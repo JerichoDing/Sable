@@ -1,0 +1,150 @@
+{"Time":"2026-11-24T21:46:03.049687+08:00","Action":"start","Package":"mygo-pilot/internal/pi"}
+{"Time":"2026-11-24T21:46:03.062501+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestEventBurstDelivery"}
+{"Time":"2026-11-24T21:46:03.06362+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestEventBurstDelivery","Output":"=== RUN   TestEventBurstDelivery\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:03.965336+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestEventBurstDelivery","Output":"[sidecar] listening on 127.0.0.1:59296 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:03.989942+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestEventBurstDelivery","Output":"--- PASS: TestEventBurstDelivery (0.93s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:03.989984+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestEventBurstDelivery","Elapsed":0.93}
+{"Time":"2026-11-24T21:46:03.990008+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestConnectHandshake"}
+{"Time":"2026-11-24T21:46:03.990013+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestConnectHandshake","Output":"=== RUN   TestConnectHandshake\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:04.866848+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestConnectHandshake","Output":"[sidecar] listening on 127.0.0.1:59298 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:04.869449+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestConnectHandshake","Output":"    client_test.go:84: handshake ok: sidecar=0.2.0 pi-sdk=0.85.1 protocol=v2\n"}
+{"Time":"2026-11-24T21:46:04.875365+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestConnectHandshake","Output":"--- PASS: TestConnectHandshake (0.89s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:04.875398+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestConnectHandshake","Elapsed":0.89}
+{"Time":"2026-11-24T21:46:04.875417+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestSessionEventStream"}
+{"Time":"2026-11-24T21:46:04.875422+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSessionEventStream","Output":"=== RUN   TestSessionEventStream\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:05.746793+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSessionEventStream","Output":"[sidecar] listening on 127.0.0.1:59300 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:05.786891+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSessionEventStream","Output":"--- PASS: TestSessionEventStream (0.91s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:05.786927+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestSessionEventStream","Elapsed":0.91}
+{"Time":"2026-11-24T21:46:05.786938+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestAbortStopsStream"}
+{"Time":"2026-11-24T21:46:05.786945+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestAbortStopsStream","Output":"=== RUN   TestAbortStopsStream\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:06.643032+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestAbortStopsStream","Output":"[sidecar] listening on 127.0.0.1:59303 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:06.67746+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestAbortStopsStream","Output":"    client_test.go:226: aborted after 3 deltas\n"}
+{"Time":"2026-11-24T21:46:06.684158+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestAbortStopsStream","Output":"--- PASS: TestAbortStopsStream (0.90s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:06.684192+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestAbortStopsStream","Elapsed":0.9}
+{"Time":"2026-11-24T21:46:06.684202+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestListSessions"}
+{"Time":"2026-11-24T21:46:06.684207+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSessions","Output":"=== RUN   TestListSessions\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:07.556806+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSessions","Output":"[sidecar] listening on 127.0.0.1:59305 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:07.590485+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSessions","Output":"    client_test.go:272: listSessions ok: 0 sessions\n"}
+{"Time":"2026-11-24T21:46:07.596531+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSessions","Output":"--- PASS: TestListSessions (0.91s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:07.596555+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestListSessions","Elapsed":0.91}
+{"Time":"2026-11-24T21:46:07.596563+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestListModels"}
+{"Time":"2026-11-24T21:46:07.596567+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListModels","Output":"=== RUN   TestListModels\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:08.45774+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListModels","Output":"[sidecar] listening on 127.0.0.1:59307 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:08.476141+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListModels","Output":"--- PASS: TestListModels (0.88s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:08.476171+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestListModels","Elapsed":0.88}
+{"Time":"2026-11-24T21:46:08.476178+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestListSkills"}
+{"Time":"2026-11-24T21:46:08.476182+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSkills","Output":"=== RUN   TestListSkills\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:09.356973+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSkills","Output":"[sidecar] listening on 127.0.0.1:59311 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:09.360072+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSkills","Output":"    client_test.go:310: 0 skills\n"}
+{"Time":"2026-11-24T21:46:09.366322+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestListSkills","Output":"--- PASS: TestListSkills (0.89s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:09.366356+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestListSkills","Elapsed":0.89}
+{"Time":"2026-11-24T21:46:09.366369+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestMemoryRPC"}
+{"Time":"2026-11-24T21:46:09.366379+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMemoryRPC","Output":"=== RUN   TestMemoryRPC\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:10.231907+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMemoryRPC","Output":"[sidecar] listening on 127.0.0.1:59313 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:10.250708+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMemoryRPC","Output":"--- PASS: TestMemoryRPC (0.88s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:10.250738+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestMemoryRPC","Elapsed":0.88}
+{"Time":"2026-11-24T21:46:10.250755+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestTransportReplayDoesNotLoseEventsOrBlockRPC"}
+{"Time":"2026-11-24T21:46:10.25077+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportReplayDoesNotLoseEventsOrBlockRPC","Output":"=== RUN   TestTransportReplayDoesNotLoseEventsOrBlockRPC\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:10.304321+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportReplayDoesNotLoseEventsOrBlockRPC","Output":"--- PASS: TestTransportReplayDoesNotLoseEventsOrBlockRPC (0.05s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:10.304368+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestTransportReplayDoesNotLoseEventsOrBlockRPC","Elapsed":0.05}
+{"Time":"2026-11-24T21:46:10.304397+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestEventQueueDrainsOnDisconnectAndCancelsWithoutConsumer"}
+{"Time":"2026-11-24T21:46:10.304404+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestEventQueueDrainsOnDisconnectAndCancelsWithoutConsumer","Output":"=== RUN   TestEventQueueDrainsOnDisconnectAndCancelsWithoutConsumer\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:10.308544+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestEventQueueDrainsOnDisconnectAndCancelsWithoutConsumer","Output":"--- PASS: TestEventQueueDrainsOnDisconnectAndCancelsWithoutConsumer (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:10.308553+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestEventQueueDrainsOnDisconnectAndCancelsWithoutConsumer","Elapsed":0}
+{"Time":"2026-11-24T21:46:10.308622+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestMCPImportedMetadataRoundTrip"}
+{"Time":"2026-11-24T21:46:10.308638+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMCPImportedMetadataRoundTrip","Output":"=== RUN   TestMCPImportedMetadataRoundTrip\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:11.160166+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMCPImportedMetadataRoundTrip","Output":"[sidecar] listening on 127.0.0.1:59317 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:11.171469+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMCPImportedMetadataRoundTrip","Output":"--- PASS: TestMCPImportedMetadataRoundTrip (0.86s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:11.171496+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestMCPImportedMetadataRoundTrip","Elapsed":0.86}
+{"Time":"2026-11-24T21:46:11.171503+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestMemoryPreferencesRPC"}
+{"Time":"2026-11-24T21:46:11.171507+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMemoryPreferencesRPC","Output":"=== RUN   TestMemoryPreferencesRPC\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:12.028535+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMemoryPreferencesRPC","Output":"[sidecar] listening on 127.0.0.1:59319 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:12.040105+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestMemoryPreferencesRPC","Output":"--- PASS: TestMemoryPreferencesRPC (0.87s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:12.040129+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestMemoryPreferencesRPC","Elapsed":0.87}
+{"Time":"2026-11-24T21:46:12.040136+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeCrossLanguageRoundTripAndAbort"}
+{"Time":"2026-11-24T21:46:12.040145+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeCrossLanguageRoundTripAndAbort","Output":"=== RUN   TestNativeCrossLanguageRoundTripAndAbort\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.072752+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeCrossLanguageRoundTripAndAbort","Output":"--- PASS: TestNativeCrossLanguageRoundTripAndAbort (1.03s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.07286+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeCrossLanguageRoundTripAndAbort","Elapsed":1.03}
+{"Time":"2026-11-24T21:46:13.072877+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativePendingCallDoesNotBlockForwardRPCOrEventsAndCancellation"}
+{"Time":"2026-11-24T21:46:13.072884+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativePendingCallDoesNotBlockForwardRPCOrEventsAndCancellation","Output":"=== RUN   TestNativePendingCallDoesNotBlockForwardRPCOrEventsAndCancellation\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.073946+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativePendingCallDoesNotBlockForwardRPCOrEventsAndCancellation","Output":"--- PASS: TestNativePendingCallDoesNotBlockForwardRPCOrEventsAndCancellation (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.073968+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativePendingCallDoesNotBlockForwardRPCOrEventsAndCancellation","Elapsed":0}
+{"Time":"2026-11-24T21:46:13.073974+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeRejectsUnavailableWrongScopePlanModeAndStaleCalls"}
+{"Time":"2026-11-24T21:46:13.073977+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeRejectsUnavailableWrongScopePlanModeAndStaleCalls","Output":"=== RUN   TestNativeRejectsUnavailableWrongScopePlanModeAndStaleCalls\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.075215+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeRejectsUnavailableWrongScopePlanModeAndStaleCalls","Output":"--- PASS: TestNativeRejectsUnavailableWrongScopePlanModeAndStaleCalls (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.075238+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeRejectsUnavailableWrongScopePlanModeAndStaleCalls","Elapsed":0}
+{"Time":"2026-11-24T21:46:13.075252+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend"}
+{"Time":"2026-11-24T21:46:13.075257+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend","Output":"=== RUN   TestNativeTimeoutRevocationAndDisconnectCancelBackend\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.075268+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/timeout"}
+{"Time":"2026-11-24T21:46:13.075272+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/timeout","Output":"=== RUN   TestNativeTimeoutRevocationAndDisconnectCancelBackend/timeout\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.107029+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/timeout","Output":"--- PASS: TestNativeTimeoutRevocationAndDisconnectCancelBackend/timeout (0.03s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.107057+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/timeout","Elapsed":0.03}
+{"Time":"2026-11-24T21:46:13.107064+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/revoke"}
+{"Time":"2026-11-24T21:46:13.107067+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/revoke","Output":"=== RUN   TestNativeTimeoutRevocationAndDisconnectCancelBackend/revoke\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.107865+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/revoke","Output":"--- PASS: TestNativeTimeoutRevocationAndDisconnectCancelBackend/revoke (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.107873+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/revoke","Elapsed":0}
+{"Time":"2026-11-24T21:46:13.107891+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/disconnect"}
+{"Time":"2026-11-24T21:46:13.107895+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/disconnect","Output":"=== RUN   TestNativeTimeoutRevocationAndDisconnectCancelBackend/disconnect\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.108565+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/disconnect","Output":"--- PASS: TestNativeTimeoutRevocationAndDisconnectCancelBackend/disconnect (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.108585+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/disconnect","Elapsed":0}
+{"Time":"2026-11-24T21:46:13.108599+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/terminal"}
+{"Time":"2026-11-24T21:46:13.108604+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/terminal","Output":"=== RUN   TestNativeTimeoutRevocationAndDisconnectCancelBackend/terminal\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.109277+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/terminal","Output":"--- PASS: TestNativeTimeoutRevocationAndDisconnectCancelBackend/terminal (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.109286+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend/terminal","Elapsed":0}
+{"Time":"2026-11-24T21:46:13.109291+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend","Output":"--- PASS: TestNativeTimeoutRevocationAndDisconnectCancelBackend (0.03s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.109296+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeTimeoutRevocationAndDisconnectCancelBackend","Elapsed":0.03}
+{"Time":"2026-11-24T21:46:13.109301+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestNativeNumericResponsesRemainSeparate"}
+{"Time":"2026-11-24T21:46:13.109305+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeNumericResponsesRemainSeparate","Output":"=== RUN   TestNativeNumericResponsesRemainSeparate\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.109799+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestNativeNumericResponsesRemainSeparate","Output":"--- PASS: TestNativeNumericResponsesRemainSeparate (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.10981+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestNativeNumericResponsesRemainSeparate","Elapsed":0}
+{"Time":"2026-11-24T21:46:13.109815+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestAbortWritesBeforeNativeCancellationWithoutWaitingForReply"}
+{"Time":"2026-11-24T21:46:13.109819+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestAbortWritesBeforeNativeCancellationWithoutWaitingForReply","Output":"=== RUN   TestAbortWritesBeforeNativeCancellationWithoutWaitingForReply\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.110694+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestAbortWritesBeforeNativeCancellationWithoutWaitingForReply","Output":"--- PASS: TestAbortWritesBeforeNativeCancellationWithoutWaitingForReply (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:13.110705+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestAbortWritesBeforeNativeCancellationWithoutWaitingForReply","Elapsed":0}
+{"Time":"2026-11-24T21:46:13.110709+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRPCConfigureAndRead"}
+{"Time":"2026-11-24T21:46:13.110715+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRPCConfigureAndRead","Output":"=== RUN   TestTransportPluginRPCConfigureAndRead\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:14.447397+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRPCConfigureAndRead","Output":"[sidecar] listening on 127.0.0.1:59339 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:14.45838+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRPCConfigureAndRead","Output":"--- PASS: TestTransportPluginRPCConfigureAndRead (1.35s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:14.458435+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRPCConfigureAndRead","Elapsed":1.35}
+{"Time":"2026-11-24T21:46:14.458462+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRealSessionRoundTrip"}
+{"Time":"2026-11-24T21:46:14.45847+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRealSessionRoundTrip","Output":"=== RUN   TestTransportPluginRealSessionRoundTrip\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:15.659527+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRealSessionRoundTrip","Output":"[sidecar] listening on 127.0.0.1:59346 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:15.744297+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRealSessionRoundTrip","Output":"--- PASS: TestTransportPluginRealSessionRoundTrip (1.29s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:15.744327+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestTransportPluginRealSessionRoundTrip","Elapsed":1.29}
+{"Time":"2026-11-24T21:46:15.744334+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestInspectProviderDraftRPC"}
+{"Time":"2026-11-24T21:46:15.744338+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestInspectProviderDraftRPC","Output":"=== RUN   TestInspectProviderDraftRPC\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:16.597231+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestInspectProviderDraftRPC","Output":"[sidecar] listening on 127.0.0.1:59353 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:16.614188+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestInspectProviderDraftRPC","Output":"--- PASS: TestInspectProviderDraftRPC (0.87s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:16.614229+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestInspectProviderDraftRPC","Elapsed":0.87}
+{"Time":"2026-11-24T21:46:16.614257+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork"}
+{"Time":"2026-11-24T21:46:16.614262+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork","Output":"=== RUN   TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:17.4996+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork","Output":"[sidecar] listening on 127.0.0.1:59361 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:18.414209+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork","Output":"[sidecar] listening on 127.0.0.1:59366 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:18.448701+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork","Output":"--- PASS: TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork (1.83s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:18.448737+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork","Elapsed":1.83}
+{"Time":"2026-11-24T21:46:18.448747+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestScopedHistoryRefusesLegacySidecarBeforeTransportEffects"}
+{"Time":"2026-11-24T21:46:18.448752+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedHistoryRefusesLegacySidecarBeforeTransportEffects","Output":"=== RUN   TestScopedHistoryRefusesLegacySidecarBeforeTransportEffects\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:18.448756+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedHistoryRefusesLegacySidecarBeforeTransportEffects","Output":"--- PASS: TestScopedHistoryRefusesLegacySidecarBeforeTransportEffects (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:18.448772+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestScopedHistoryRefusesLegacySidecarBeforeTransportEffects","Elapsed":0}
+{"Time":"2026-11-24T21:46:18.448775+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestScopedMemoryRefusesLegacySidecarBeforeTransport"}
+{"Time":"2026-11-24T21:46:18.448778+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedMemoryRefusesLegacySidecarBeforeTransport","Output":"=== RUN   TestScopedMemoryRefusesLegacySidecarBeforeTransport\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:18.449159+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestScopedMemoryRefusesLegacySidecarBeforeTransport","Output":"--- PASS: TestScopedMemoryRefusesLegacySidecarBeforeTransport (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:18.44918+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestScopedMemoryRefusesLegacySidecarBeforeTransport","Elapsed":0}
+{"Time":"2026-11-24T21:46:18.449194+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestSessionArchiveAndRunIdentityRoundTrip"}
+{"Time":"2026-11-24T21:46:18.4492+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSessionArchiveAndRunIdentityRoundTrip","Output":"=== RUN   TestSessionArchiveAndRunIdentityRoundTrip\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:19.313808+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSessionArchiveAndRunIdentityRoundTrip","Output":"[sidecar] listening on 127.0.0.1:59369 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:19.358486+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSessionArchiveAndRunIdentityRoundTrip","Output":"--- PASS: TestSessionArchiveAndRunIdentityRoundTrip (0.91s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:19.358516+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestSessionArchiveAndRunIdentityRoundTrip","Elapsed":0.91}
+{"Time":"2026-11-24T21:46:19.358525+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestSkillDocumentRoundTrip"}
+{"Time":"2026-11-24T21:46:19.358529+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSkillDocumentRoundTrip","Output":"=== RUN   TestSkillDocumentRoundTrip\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:20.232843+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSkillDocumentRoundTrip","Output":"[sidecar] listening on 127.0.0.1:59371 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:20.256042+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSkillDocumentRoundTrip","Output":"--- PASS: TestSkillDocumentRoundTrip (0.90s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:20.256084+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestSkillDocumentRoundTrip","Elapsed":0.9}
+{"Time":"2026-11-24T21:46:20.256091+08:00","Action":"run","Package":"mygo-pilot/internal/pi","Test":"TestSubscriptionLoginPromptCancelRPC"}
+{"Time":"2026-11-24T21:46:20.256095+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSubscriptionLoginPromptCancelRPC","Output":"=== RUN   TestSubscriptionLoginPromptCancelRPC\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:21.108013+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSubscriptionLoginPromptCancelRPC","Output":"[sidecar] listening on 127.0.0.1:59373 (protocol v2)\n"}
+{"Time":"2026-11-24T21:46:21.138208+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Test":"TestSubscriptionLoginPromptCancelRPC","Output":"--- PASS: TestSubscriptionLoginPromptCancelRPC (0.88s)\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:21.138249+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Test":"TestSubscriptionLoginPromptCancelRPC","Elapsed":0.88}
+{"Time":"2026-11-24T21:46:21.138255+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Output":"PASS\n","OutputType":"frame"}
+{"Time":"2026-11-24T21:46:21.139389+08:00","Action":"output","Package":"mygo-pilot/internal/pi","Output":"ok  \tmygo-pilot/internal/pi\t18.090s\n"}
+{"Time":"2026-11-24T21:46:21.139425+08:00","Action":"pass","Package":"mygo-pilot/internal/pi","Elapsed":18.09}

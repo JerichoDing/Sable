@@ -1,0 +1,145 @@
+import { createHash } from "node:crypto";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { readSessionSnapshot } from "../runtime/session-snapshot";
+import { lstat } from "node:fs/promises";
+import type { Event, ReadSessionRequest, ReadSessionResponse, ReadRunResultRequest, ReadRunResultResponse, SearchSessionsRequest, SearchSessionsResponse, SessionInfo, SessionScope } from "../protocol";
+import { RunReceipts } from "../runtime/run-receipts";
+import { emitReplayRow, isTranscriptEntry, replayRows } from "../runtime/replay";
+import { projectKey, SessionMetadataStore } from "../runtime/session-metadata";
+import { sessionDirFor, scopedAgentRoot, scopeKey } from "../runtime/store";
+import type { RpcHandler } from "./index";
+
+function page(offset = 0, limit = 50) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("invalid history page");
+  return { offset, limit };
+}
+
+async function persisted(root: string, id: string,scope?: SessionScope) {
+  const project = projectKey(root);
+  const dir = sessionDirFor(project,scopedAgentRoot({projectRoot:project,scope}));
+  const info = (await SessionManager.list(project, dir)).find(i => i.id === id && projectKey(i.cwd) === project);
+  if (!info) throw new Error("session history not found");
+  const stat = await lstat(info.path);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("invalid session history file");
+  return { info, revision: `${stat.size}:${stat.mtimeMs}` };
+}
+
+const historyPageBytes = 4 * 1024 * 1024;
+
+// The transcript remains intact on disk. A single tool call, image or message
+// can exceed an entire response; show an explicit preview and advance the cursor.
+function previewOversize(row: Event[], sessionId: string): Event[] {
+  const maxChars = 8192;
+  const excerpt = (s?: string) => s && s.length > maxChars ? s.slice(0, maxChars) + "…〔预览已截断〕" : s;
+  const preview: Event[] = [];
+  let bytes = 0;
+  for (const event of row) {
+    const next = { ...event, images: undefined, text: excerpt(event.text),
+      toolInput: excerpt(event.toolInput), toolResult: excerpt(event.toolResult) };
+    bytes += Buffer.byteLength(JSON.stringify(next));
+    if (bytes > historyPageBytes / 2) break;
+    preview.push(next);
+  }
+  preview.push({ type: "message-end", role: "assistant", sessionId, replay: true,
+    text: "此条历史超过 4 MiB，仅显示部分文字与工具记录，原始会话仍保留完整内容。" });
+  return preview;
+}
+
+export const historyRoutes: Record<string, RpcHandler> = {
+  async readRunResult(params): Promise<ReadRunResultResponse> {
+    const p = params as ReadRunResultRequest;
+    const { offset, limit } = page(p?.offset, p?.limit);
+    const receipt = await new RunReceipts(p).read(p.runId);
+    if (!["succeeded", "failed", "cancelled"].includes(receipt.state)) throw new Error("run result is not settled");
+    const refs = (receipt.messages ?? []).filter(ref => ref.role === "assistant");
+    const selected = refs.slice(offset, offset + limit);
+    const messages: ReadRunResultResponse["messages"] = [];
+    if (selected.length) {
+      const { info } = await persisted(p.projectRoot, p.sessionId, p.scope);
+      const snapshot = await readSessionSnapshot(info);
+      let bytes = 0;
+      for (const ref of selected) {
+        const entry = snapshot.getEntry(ref.entryId);
+        if (!entry || entry.type !== "message" || entry.message.role !== "assistant") throw new Error("run result entry is missing or has changed role");
+        const text = entry.message.content.filter(block => block.type === "text").map(block => block.text).join("");
+        bytes += Buffer.byteLength(text);
+        if (bytes > 1024 * 1024) throw new Error("run result page exceeds 1 MiB; request fewer entries");
+        messages.push({ entryId: ref.entryId, text });
+      }
+    }
+    return { sessionId: p.sessionId, runId: p.runId, state: receipt.state, messages,
+      total: refs.length, nextOffset: offset + limit < refs.length ? offset + limit : -1 };
+  },
+  async searchSessions(params): Promise<SearchSessionsResponse> {
+    const p = params as SearchSessionsRequest;
+    if (!Array.isArray(p?.projectRoots) || p.projectRoots.length > 100) throw new Error("invalid history projects");
+    scopeKey(p.scope); // Validate even an empty project list; never fall back to legacy.
+    const { offset, limit } = page(p.offset, p.limit);
+    const archive = p.archive ?? "active";
+    if (!["active", "archived", "all"].includes(archive)) throw new Error("invalid archive filter");
+    if (p.query !== undefined && typeof p.query !== "string") throw new Error("invalid history query");
+    const query = (p.query ?? "").trim().toLocaleLowerCase();
+    const sessions: SessionInfo[] = [];
+    for (const root of new Set(p.projectRoots.map(projectKey))) {
+      const agentRoot=scopedAgentRoot({projectRoot:root,scope:p.scope});
+      const dir = sessionDirFor(root,agentRoot);
+      const metadata = await new SessionMetadataStore(agentRoot).read(root);
+      for (const i of await SessionManager.list(root, dir)) {
+        if (projectKey(i.cwd) !== root) continue;
+        const archived = metadata.archived[i.id] === true;
+        if (archive !== "all" && archived !== (archive === "archived")) continue;
+        let matches = !query || `${i.name ?? ""}\n${i.firstMessage ?? ""}`.toLocaleLowerCase().includes(query);
+        if (!matches) {
+          const stat = await lstat(i.path);
+          if (!stat.isFile() || stat.isSymbolicLink()) continue;
+          const entries = (await readSessionSnapshot(i)).getEntries();
+          // Search visible conversation text, not serialized roles, thinking
+          // blocks, tool arguments, timestamps or other internal metadata.
+          matches = entries.some(e => {
+            if (!isTranscriptEntry(e)) return false;
+            const content = e.message.content;
+            if (typeof content === "string") return content.toLocaleLowerCase().includes(query);
+            return content.some(block => block.type === "text" && block.text.toLocaleLowerCase().includes(query));
+          });
+        }
+        if (matches) sessions.push({ id: i.id, path: i.path, cwd: root, name: i.name, modifiedMs: i.modified.getTime(),
+          messageCount: i.messageCount, firstMessage: i.firstMessage?.slice(0, 200), archived });
+      }
+    }
+    sessions.sort((a, b) => b.modifiedMs - a.modifiedMs || a.cwd!.localeCompare(b.cwd!) || a.id.localeCompare(b.id));
+    const revision = createHash("sha256").update(JSON.stringify(sessions.map(i => [i.cwd, i.id, i.modifiedMs, i.archived]))).digest("hex");
+    if (p.revision && p.revision !== revision) throw new Error("历史已更新，请重新搜索");
+    return { revision, sessions: sessions.slice(offset, offset + limit), total: sessions.length,
+      nextOffset: offset + limit < sessions.length ? offset + limit : -1 };
+  },
+  async readSession(params): Promise<ReadSessionResponse> {
+    const p = params as ReadSessionRequest;
+    if (!p?.sessionId) throw new Error("sessionId is required");
+    const { offset, limit } = page(p.offset, p.limit);
+    const { info, revision } = await persisted(p.projectRoot, p.sessionId, p.scope);
+    if (p.revision && p.revision !== revision) throw new Error("历史已更新，请重新加载");
+    const messages = replayRows((await readSessionSnapshot(info)).getEntries());
+    const events: Event[] = [];
+    let count = 0, bytes = 0;
+    for (const message of messages.slice(offset, offset + limit)) {
+      const row: Event[] = [];
+      // Keep the paged API's existing synthetic message IDs (not Pi entry IDs).
+      emitReplayRow(p.sessionId, message, 1, e => row.push({ ...e, replay: true,
+        ...(e.messageId ? { messageId: `${offset + count}-${e.messageId}` } : {}) }));
+      let selectedRow = row;
+      let size = Buffer.byteLength(JSON.stringify(row));
+      if (size > historyPageBytes) {
+        if (count) break;
+        selectedRow = previewOversize(row, p.sessionId);
+        size = Buffer.byteLength(JSON.stringify(selectedRow));
+      }
+      if (bytes + size > historyPageBytes) break;
+      events.push(...selectedRow);
+      bytes += size;
+      count++;
+    }
+    const after = await lstat(info.path);
+    if (`${after.size}:${after.mtimeMs}` !== revision) throw new Error("历史已更新，请重新加载");
+    return { events, revision, total: messages.length, nextOffset: offset + count < messages.length ? offset + count : -1 };
+  },
+};

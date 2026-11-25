@@ -1,0 +1,22 @@
+{
+  "scenario": "silent MCP startup, targeted OAuth PKCE, and stored token reuse",
+  "home": "/private/tmp/sable-pi16.iKgDla/home-integration/tmp/mygo-pp10-oauth-home-J0g4Sz",
+  "root": "/private/tmp/sable-pi16.iKgDla/home-integration/tmp/mygo-pp10-oauth-home-J0g4Sz/.sable-test",
+  "secretDir": "/private/tmp/sable-pi16.iKgDla/home-integration/tmp/mygo-pp10-oauth-home-J0g4Sz/.sable-test/secrets",
+  "pass": true,
+  "sidecarBinary": "/private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar",
+  "piSdkVersion": "1.6.0",
+  "baseURL": "http://127.0.0.1:60842",
+  "silentStartup": true,
+  "silentRefresh": true,
+  "silentSave": true,
+  "selectedConnection": true,
+  "reloadWithStoredToken": true,
+  "secretFallbackPersistence": true,
+  "authorizeCount": 1,
+  "tokenCount": 1,
+  "mcpRequestCount": 14,
+  "mcpAuthorizedCount": 6,
+  "mcpConfigContainsAccessToken": false,
+  "secretFileCount": 5
+}

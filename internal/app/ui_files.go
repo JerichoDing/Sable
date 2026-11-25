@@ -1,0 +1,379 @@
+// 文件栏（R-M2.2）：项目树（懒加载目录）+ 文件预览（markdown/
+// 文本/图片）。纯 Go 侧，不经
+// sidecar。
+package app
+
+import (
+	"bytes"
+	"image"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
+
+	bizcomponents "mygo-pilot/internal/business/components"
+	"mygo-pilot/internal/icons"
+	"mygo-pilot/internal/theme"
+)
+
+// fileNode 是项目树节点（目录懒加载：children 为 nil 表示未展开）。
+type fileNode struct {
+	path       string
+	name       string
+	dir        bool
+	children   []fileNode
+	loaded     bool
+	loadErr    error
+	loading    bool
+	generation uint64
+}
+
+// hidden 是树里隐藏的目录名。
+var hiddenDirs = map[string]bool{
+	".git": true, "node_modules": true, "build": true, "dist": true,
+	".mygo": true, "sidecar/dist": true,
+}
+
+// loadChildren 读一层目录（目录在前、字典序）。
+func (n *fileNode) loadChildren() {
+	if n.loaded {
+		return
+	}
+	n.loaded = true
+	entries, err := os.ReadDir(n.path)
+	n.loadErr = err
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".DS_Store") {
+			continue
+		}
+		if e.IsDir() && hiddenDirs[name] {
+			continue
+		}
+		if e.IsDir() && n.name == "sidecar" && name == "dist" {
+			continue
+		}
+		child := fileNode{path: filepath.Join(n.path, name), name: name, dir: e.IsDir()}
+		n.children = append(n.children, child)
+	}
+	sort.SliceStable(n.children, func(i, j int) bool {
+		if n.children[i].dir != n.children[j].dir {
+			return n.children[i].dir // 目录在前
+		}
+		return n.children[i].name < n.children[j].name
+	})
+}
+
+// filesView 画文件页：左树 + 右预览。
+func (a *App) filesView(c *ui.Context) {
+	a.pal = theme.PaletteFor(c.Theme())
+	if a.fileRoot == nil {
+		root := &fileNode{path: a.projectRoot, name: filepath.Base(a.projectRoot), dir: true}
+		a.loadFileChildren(root)
+		a.fileRoot = root
+	}
+	ui.Row(c).Fill().Children(func() {
+		a.fileTree(c, a.fileRoot)
+		ui.Box(c).Width(1).Shrink(0).FillHeight().Background(a.pal.Hairline)
+		ui.Column(c).Basis(0).Grow(1).MinWidth(0).FillHeight().Children(func() {
+			a.filePreview(c)
+		})
+	})
+}
+
+// fileTree 递归画树（Outline 的手动版：目录展开态在节点上）。
+func (a *App) fileTree(c *ui.Context, n *fileNode) {
+	ui.Column(c).Width(theme.PaneListWidth).MaxWidthPercent(38).Shrink(0).FillHeight().Padding(theme.Space2).Children(func() {
+		ui.Text(c, n.name).FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).
+			TextColor(a.pal.Text).SingleLine().Ellipsis("…").Tooltip(n.path).Shrink(0).Padding(0, theme.Space2)
+		ui.Scroll(c.Key("file-tree-scroll")).Grow(1).MinHeight(0).Children(func() { a.fileTreeLevel(c, n, 0) })
+	})
+}
+
+func (a *App) fileTreeLevel(c *ui.Context, n *fileNode, depth int) {
+	if n.loading {
+		ui.Text(c, "正在读取…").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Padding(0, theme.Space2)
+		return
+	}
+	if n.loadErr != nil {
+		ui.Text(c, "读取失败："+n.loadErr.Error()).Label("文件树读取错误").FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap().Padding(0, theme.Space2)
+		return
+	}
+	if n.loaded && len(n.children) == 0 {
+		ui.Text(c, "此目录为空").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap().Padding(0, theme.Space2)
+		return
+	}
+	for i := range n.children {
+		child := &n.children[i]
+		a.fileTreeRow(c, child, depth, a.previewPath, a.openPreview)
+	}
+}
+
+// fileTreeRow 是树的一行（会话行同款反馈律）：选中垫 Press 层
+// （选中态规范层）、悬停垫 Hover 层，均 ColorFade 120ms 过渡；
+// 紧凑列表行档（ControlHeightRow）；文字选中态转 Accent；保留
+// 默认焦点环（可访问性）。
+func (a *App) fileTreeRow(c *ui.Context, n *fileNode, depth int, selected string, open func(string)) {
+	active := selected == n.path
+	row := ui.ButtonBase(c.Key("file-" + n.path)).FillWidth().Height(theme.ControlHeightRow).
+		PaddingX(theme.Space2).Radius(theme.RadiusInput).AlignItems(ui.Center).Shrink(0).
+		Label("file-" + n.path).Checked(active).Tooltip(n.path)
+	if n.dir {
+		row.Expanded(n.loaded || n.loading)
+	}
+	listRowFeedback(c, row, a.pal, active)
+	accent := a.pal.Text
+	weight := theme.WeightRegular
+	if active {
+		accent = a.pal.AccentInk
+		weight = theme.WeightLabel
+	}
+	indent := theme.Space2 + float32(depth)*theme.Space3
+	row.Children(func() {
+		ui.Box(c).Width(indent).Shrink(0)
+		if n.dir {
+			arrow := icons.ChevronRight
+			if n.loaded {
+				arrow = icons.ChevronDown
+			}
+			ui.Icon(c, arrow).Size(theme.Space3, theme.IconSmall).Shrink(0).TextColor(a.pal.Muted)
+		} else {
+			ui.Box(c).Width(theme.Space3).Shrink(0)
+		}
+		ui.Text(c, n.name).FontSize(theme.FontBody).FontWeight(weight).TextColor(accent).
+			Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+		if active {
+			ui.Icon(c, iconCheck).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.AccentInk).Shrink(0)
+		}
+	})
+	if row.Clicked() {
+		if n.dir {
+			if n.loaded || n.loading {
+				// A second activation collapses the directory; retain no stale
+				// children so the next expansion observes filesystem changes.
+				a.collapseFileNode(n)
+			} else {
+				a.loadFileChildren(n)
+			}
+		} else {
+			open(n.path)
+		}
+	}
+	if n.dir && n.loading {
+		ui.Text(c, "正在读取…").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+	}
+	if n.dir && n.loaded {
+		for i := range n.children {
+			a.fileTreeRow(c, &n.children[i], depth+1, selected, open)
+		}
+		if n.loadErr != nil {
+			ui.Text(c, "读取失败："+n.loadErr.Error()).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+		}
+	}
+}
+
+// previewData 是当前预览内容。
+type previewData struct {
+	path    string
+	text    string // 文本/markdown 内容（读入的）
+	isMD    bool
+	tooBig  bool
+	loadErr string
+	loading bool
+	bitmap  *ui.Bitmap
+}
+
+// Match the existing attachment decoder budget; preview never sends bytes to Pi.
+const previewImageBytes = 5 * 1024 * 1024
+const previewImagePixels = 24_000_000
+
+// openPreview 读文件并切换预览。
+func (a *App) openPreview(path string) {
+	a.previewPath = path
+	a.preview = a.beginFilePreview(path)
+	a.invalidate()
+}
+
+// Bound both memory and rendered content. Devices, pipes and binary files
+// cannot be meaningfully displayed by the text/Markdown preview.
+func readFilePreview(path string) *previewData {
+	p := &previewData{path: path}
+	info, err := os.Stat(path)
+	if err != nil {
+		p.loadErr = err.Error()
+		return p
+	}
+	if !info.Mode().IsRegular() {
+		p.loadErr = "只支持预览普通文件"
+		return p
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		p.loadErr = err.Error()
+		return p
+	}
+	defer f.Close()
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp":
+		data, err := io.ReadAll(io.LimitReader(f, previewImageBytes+1))
+		if err != nil {
+			p.loadErr = err.Error()
+			return p
+		}
+		if len(data) > previewImageBytes {
+			p.loadErr = "图片不能超过 5 MB"
+			return p
+		}
+		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+		if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > previewImagePixels {
+			p.loadErr = "图片损坏或超过 2400 万像素"
+			return p
+		}
+		p.bitmap, err = ui.DecodeBitmap(data)
+		if err != nil {
+			p.loadErr = "无法解码图片：" + err.Error()
+		}
+		return p
+	}
+	data, err := io.ReadAll(io.LimitReader(f, 1024*1024+1))
+	if err != nil {
+		p.loadErr = err.Error()
+		return p
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		p.loadErr = "此文件不是可预览的文本文件"
+		return p
+	}
+	if len(data) > 1024*1024 {
+		p.tooBig = true
+		data = data[:64*1024]
+	}
+	p.text, p.isMD = string(data), isMarkdown(path)
+	return p
+}
+
+func isMarkdown(path string) bool {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".md", ".markdown":
+		return true
+	}
+	return false
+}
+
+// filePreview 画预览区。
+func (a *App) filePreview(c *ui.Context) {
+	a.filePreviewFor(c, a.preview, &a.fileMD)
+}
+
+func (a *App) filePreviewFor(c *ui.Context, p *previewData, md *markdown.Options) {
+	if p == nil {
+		ui.Column(c).Fill().Center().Children(func() {
+			ui.Text(c, "选择左侧文件预览").FontSize(theme.FontBody).TextColor(a.pal.Muted)
+		})
+		return
+	}
+	w, _ := c.Size()
+	padY, padX := theme.Space4, theme.Space5
+	if w < theme.NarrowViewportWidth {
+		padY, padX = theme.Space3, theme.Space3
+	}
+	ui.Column(c).Fill().Padding(padY, padX).Gap(theme.Space2).Children(func() {
+		ui.Text(c, filepath.Base(p.path)).FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).
+			TextColor(a.pal.Text).SingleLine().Ellipsis("…").Shrink(0).Tooltip(filepath.Base(p.path))
+		ui.Text(c, p.path).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…").Shrink(0).Tooltip(p.path)
+		if p.loading {
+			bizcomponents.Loading(c, bizcomponents.LoadingProps{
+				Model: bizcomponents.LoadingModel{Key: "file-preview-loading", Mode: bizcomponents.LoadingModeDrive, Status: bizcomponents.LoadingStatusRunning, Label: "正在读取…"},
+				Sound: a.clickAudioService(),
+			})
+			return
+		}
+		if p.loadErr != "" {
+			ui.Text(c, "读取失败："+p.loadErr).Label("文件预览错误").FontSize(theme.FontBody).TextColor(a.pal.Danger).Wrap()
+			return
+		}
+		if p.tooBig {
+			ui.Text(c, "文件超过 1MB，仅显示前 64KB。").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+		}
+		if p.bitmap != nil {
+			ui.Image(c, p.bitmap).FillWidth().Grow(1).MinHeight(0).Fit(ui.Contain).Label("文件图片预览")
+			return
+		}
+		ui.Scroll(c.Key("file-preview-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+			if p.isMD {
+				markdown.View(c, p.text, md)
+			} else {
+				bizcomponents.CodeBlock(c, bizcomponents.CodeBlockProps{
+					Model: bizcomponents.CodeBlockModel{
+						Key:      "file-code-" + p.path,
+						Filename: filepath.Base(p.path),
+						Language: strings.TrimPrefix(filepath.Ext(p.path), "."),
+						Mode:     bizcomponents.CodeBlockModeCode,
+						Source:   p.text,
+						ShowCopy: true,
+					},
+					Sound: a.clickAudioService(),
+				})
+			}
+		})
+	})
+}
+
+// File system permission dialogs and network mounts can block even open(2).
+// Never perform these operations on the native event thread.
+func (a *App) launchWorkspaceIO(work func() func()) {
+	if a.workspaceIOLaunch != nil {
+		a.workspaceIOLaunch(work)
+		return
+	}
+	if a.win == nil {
+		// Headless callers have no event dispatcher; retain single-owner state.
+		work()()
+		return
+	}
+	go func() { a.onMain(work()) }()
+}
+func (a *App) collapseFileNode(n *fileNode) {
+	n.generation++
+	n.loaded = false
+	n.loading = false
+	n.children = nil
+	n.loadErr = nil
+}
+func (a *App) loadFileChildren(n *fileNode) {
+	if n.loaded || n.loading {
+		return
+	}
+	n.loading = true
+	n.generation++
+	generation := n.generation
+	snapshot := fileNode{path: n.path, name: n.name, dir: true}
+	a.launchWorkspaceIO(func() func() {
+		snapshot.loadChildren()
+		return func() {
+			if n.generation != generation {
+				return
+			}
+			n.loading = false
+			n.loaded = true
+			n.children = snapshot.children
+			n.loadErr = snapshot.loadErr
+			a.invalidate()
+		}
+	})
+}
+func (a *App) beginFilePreview(path string) *previewData {
+	p := &previewData{path: path, loading: true}
+	a.launchWorkspaceIO(func() func() {
+		result := readFilePreview(path)
+		return func() { *p = *result; a.invalidate() }
+	})
+	return p
+}

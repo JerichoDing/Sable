@@ -1,0 +1,23 @@
+DS Bot
+Copyright 2026 Fei2411 and the DS Bot contributors
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Source: https://github.com/Fei2411/DS-Bot
+Reference: 8e0013e077eaeccc137327956e18425e73a5bb8c
+Adapted files: ds-bot/src/client/characters.js (whale only), styles.js
+(character motion), mark.js (state semantics), inks.js (deepseek ink).
+
+Modifications in MyGo Pilot: native Go component and rendering, explicit theme
+motion tokens, Pi activity projection, native keyboard interaction, reduced
+motion handling. No DS Bot runtime or DeepSeek Harness is included.
+
+Additional adapted file: ds-bot/src/client/icons.js (monochrome UI glyphs).
+The 20-unit SVG paths are rendered by MyGo in internal/icons/icons.go; React
+wrappers were replaced with static Go SVG construction. App-specific glyphs
+in supplemental.go are original additions using the same visual conventions.
+
+Additional adapted artwork: installed DS Bot connector catalog service marks
+(Notion, Linear, Sentry, DeepWiki, Context7, Microsoft Learn). Stored as native
+SVG in internal/icons/connectors.go; original geometry retained, React wrappers
+removed, brand colors replaced by palette-derived monochrome ink. These marks
+identify their respective services and do not imply affiliation or endorsement.

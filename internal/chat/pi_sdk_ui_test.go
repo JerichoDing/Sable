@@ -1,0 +1,265 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+	"mygo-pilot/internal/pi"
+	"mygo-pilot/internal/protocol"
+	"mygo-pilot/internal/services/settings"
+)
+
+const (
+	uiHoldPrompt  = "hold this request"
+	uiWritePrompt = "try a fixture write"
+	uiPlanPrompt  = "check the plan tools"
+	uiPartial     = "Partial local model reply"
+	uiDenied      = "Local reply after denied write"
+	uiReadOnly    = "Read only tools confirmed"
+	uiWritePath   = "approval-fixture.txt"
+)
+
+// A real OpenAI-compatible loopback provider. The first stream cannot finish on
+// its own: the visible partial reply is the latch for clicking Stop. Only the
+// request context (not a timer) witnesses SDK cancellation at the HTTP boundary.
+func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model    string
+			Stream   bool
+			Messages []struct {
+				Role       string
+				Content    json.RawMessage
+				ToolCallID string `json:"tool_call_id"`
+			}
+			Tools []struct{ Function struct{ Name string } }
+		}
+		if r.URL.Path != "/v1/chat/completions" || json.NewDecoder(r.Body).Decode(&body) != nil || body.Model != "local" || !body.Stream || len(body.Messages) == 0 {
+			http.Error(w, "unexpected local model request", http.StatusBadRequest)
+			return
+		}
+		last := body.Messages[len(body.Messages)-1]
+		content := string(last.Content)
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunk := func(delta any, finish any) {
+			data, _ := json.Marshal(map[string]any{"id": "ui-fixture", "object": "chat.completion.chunk", "choices": []any{map[string]any{"index": 0, "delta": delta, "finish_reason": finish}}})
+			fmt.Fprintf(w, "data: %s\n\n", data)
+		}
+		switch {
+		case last.Role == "user" && strings.Contains(content, uiHoldPrompt):
+			chunk(map[string]string{"content": uiPartial}, nil)
+			w.(http.Flusher).Flush()
+			select {
+			case <-r.Context().Done():
+				select {
+				case cancelled <- struct{}{}:
+				default:
+				}
+			case <-ctx.Done():
+			}
+			return
+		case last.Role == "user" && strings.Contains(content, uiWritePrompt):
+			args, _ := json.Marshal(map[string]string{"path": uiWritePath, "content": "fixture"})
+			call := map[string]any{"index": 0, "id": "ui-write", "type": "function", "function": map[string]string{"name": "write", "arguments": string(args)}}
+			chunk(map[string]any{"tool_calls": []any{call}}, "tool_calls")
+		case last.Role == "tool" && last.ToolCallID == "ui-write":
+			chunk(map[string]string{"content": uiDenied}, "stop")
+		case last.Role == "user" && strings.Contains(content, uiPlanPrompt):
+			tools := map[string]bool{}
+			for _, tool := range body.Tools {
+				tools[tool.Function.Name] = true
+			}
+			if !tools["read"] || tools["write"] || tools["edit"] || tools["bash"] {
+				http.Error(w, "plan session did not advertise read-only tools", http.StatusBadRequest)
+				return
+			}
+			chunk(map[string]string{"content": uiReadOnly}, "stop")
+		default:
+			http.Error(w, "unexpected fixture message or tool result", http.StatusBadRequest)
+			return
+		}
+		io.WriteString(w, "data: [DONE]\n\n")
+	}
+}
+
+// The test goroutine owns both the Tester and all UI mutations. The actual
+// Manager is the sole reader of client.Events(); workers only enqueue jobs.
+type sdkUIDriver struct {
+	ctx     context.Context
+	jobs    chan func()
+	manager *Manager
+	chat    *Chat
+	view    *ui.Tester
+}
+
+func dialSDKUI(t *testing.T, ctx context.Context, want string) (*sdkUIDriver, pi.Client) {
+	t.Helper()
+	c, err := pi.Connect(ctx)
+	if err != nil {
+		t.Fatalf("pi.Connect: %v", err)
+	}
+	got := c.HelloInfo().PiSDKVersion
+	if want != "" && want != got {
+		c.Close()
+		t.Fatalf("hello.piSdkVersion = %q, want exactly %q", got, want)
+	}
+	t.Logf("connected to %s (Pi SDK %s)", os.Getenv("MYGO_PI_SIDECAR"), got)
+	d := &sdkUIDriver{ctx: ctx, jobs: make(chan func(), 64)}
+	d.manager = NewManager(nil, func() *Chat { return New("ui-fixture/local") }, func(fn func()) {
+		select {
+		case d.jobs <- fn:
+		case <-ctx.Done():
+		}
+	})
+	d.manager.OnSelect = func(_, target *Chat) { d.show(target) }
+	d.manager.UseClient(c)
+	t.Cleanup(d.manager.Close)
+	return d, c
+}
+
+func (d *sdkUIDriver) show(ch *Chat) {
+	d.chat = ch
+	d.manager.Show(ch)
+}
+
+func (d *sdkUIDriver) mount(ch *Chat) {
+	d.show(ch)
+	d.view = ui.NewTester(func(c *ui.Context) { d.chat.View(c) }, 1100, 850)
+	d.view.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+}
+
+func (d *sdkUIDriver) wait(t *testing.T, phase string, done func() bool) {
+	t.Helper()
+	for {
+		d.view.Frame()
+		if err := d.chat.connErr; err != "" {
+			t.Fatalf("%s: %s", phase, err)
+		}
+		if done() {
+			return
+		}
+		select {
+		case fn := <-d.jobs:
+			fn()
+		case <-d.ctx.Done():
+			t.Fatalf("%s: %v (last outcome %q)", phase, d.ctx.Err(), d.chat.lastOutcome)
+		}
+	}
+}
+
+func (d *sdkUIDriver) ready(t *testing.T) {
+	t.Helper()
+	d.wait(t, "create/replay session", func() bool { return d.chat.ready != nil && d.chat.ready.closed })
+	if d.chat.ready.err != nil {
+		t.Fatal(d.chat.ready.err)
+	}
+}
+
+func (d *sdkUIDriver) click(t *testing.T, label string) {
+	t.Helper()
+	if err := d.view.Click(label); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (d *sdkUIDriver) send(t *testing.T, text string) {
+	t.Helper()
+	d.click(t, "消息输入")
+	d.view.Type(text)
+	d.click(t, "发送")
+	if !d.chat.runActive {
+		t.Fatal("Send did not start a run")
+	}
+}
+
+func (d *sdkUIDriver) terminal(t *testing.T, outcome, reply string) {
+	t.Helper()
+	d.wait(t, "session-end", func() bool { return !d.chat.runActive })
+	if d.chat.lastOutcome != outcome || (reply != "" && !d.view.HasText(reply)) {
+		t.Fatalf("run ended with %q; want %q and rendered reply %q", d.chat.lastOutcome, outcome, reply)
+	}
+}
+
+// TestPiSDKChatUI is an opt-in compiled-sidecar gate, not a native window or
+// an OS accessibility/screen capture test. No API keys or OS permissions needed.
+func TestPiSDKChatUI(t *testing.T) {
+	bin, want := os.Getenv("MYGO_PI_SIDECAR"), os.Getenv("MYGO_PI_EXPECT_SDK_VERSION")
+	if bin == "" && want == "" {
+		t.Skip("set MYGO_PI_SIDECAR to run the compiled Chat UI gate")
+	}
+	if !filepath.IsAbs(bin) {
+		t.Fatalf("Chat UI gate requires an absolute MYGO_PI_SIDECAR path, got %q", bin)
+	}
+	home, project := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("SABLE_ENV", "test")
+	root := settings.DataRoot(home)
+	t.Setenv("PILOT_MCP_SECRET_DIR", filepath.Join(root, "secrets"))
+	t.Setenv("PILOT_DELEGATION_ROOT", root)
+	t.Setenv("PILOT_MEMORY_ROOT", filepath.Join(root, "memory"))
+	t.Setenv("PILOT_PLANNING_ROOT", filepath.Join(root, "planning"))
+	t.Setenv("PI_SIDECAR_SESSION_MODE", "")
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cancelled := make(chan struct{}, 1)
+	server := httptest.NewServer(sdkUIProvider(ctx, cancelled))
+	t.Cleanup(server.Close)
+	d, client := dialSDKUI(t, ctx, want)
+	_, err := client.SetModelsConfig(ctx, protocol.SetModelsConfigRequest{ProviderID: "ui-fixture", ModelID: "local", BaseURL: server.URL + "/v1", API: "openai-completions", APIKey: "local-fixture"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mount(d.manager.Open(project, "", nil))
+	d.ready(t)
+	sessionID := d.chat.currentSessionID()
+
+	d.send(t, uiHoldPrompt)
+	d.wait(t, "render live partial reply", func() bool { return d.view.HasText(uiPartial) })
+	d.click(t, "停止")
+	d.terminal(t, "cancelled", "")
+	select {
+	case <-cancelled:
+	case <-ctx.Done():
+		t.Fatal("Stop did not cancel the local HTTP request")
+	}
+
+	d.send(t, uiWritePrompt)
+	d.wait(t, "show real write approval", func() bool { _, ok := d.view.Find("阻止"); return ok })
+	d.click(t, "阻止")
+	d.terminal(t, "succeeded", uiDenied)
+	if _, err := os.Stat(filepath.Join(project, uiWritePath)); !os.IsNotExist(err) {
+		t.Fatalf("denied path should not exist: %v", err)
+	}
+
+	d.click(t, "会话工具")
+	d.click(t, "计划模式")
+	d.ready(t)
+	d.send(t, uiPlanPrompt)
+	d.terminal(t, "succeeded", uiReadOnly)
+
+	// Reopen the non-plan conversation in a fresh process, not the live view cache.
+	d.manager.Close()
+	restored, _ := dialSDKUI(t, ctx, want)
+	restored.mount(restored.manager.Inspect(project, sessionID))
+	restored.wait(t, "read persisted transcript", func() bool { return !restored.chat.history.loading })
+	if !restored.view.HasText(uiDenied) {
+		t.Fatalf("persisted reply missing: %s", restored.chat.history.err)
+	}
+	restored.click(t, "继续此会话")
+	restored.ready(t)
+	if restored.chat.history.only || !restored.view.HasText(uiDenied) {
+		t.Fatal("SDK replay did not restore the live transcript")
+	}
+}

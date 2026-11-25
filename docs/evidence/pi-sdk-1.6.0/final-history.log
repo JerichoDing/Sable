@@ -1,0 +1,7 @@
+Synthetic fixture: /private/tmp/sable-pi16.iKgDla/home-integration/tmp/sable-history-PnFgpo
+seed 0.85.1: wrote 14/2/1 personal/team/user-only entries; archived both namespaces, scoped receipt and project data
+upgrade 1.6.0: old raw IDs/content, namespace, receipt and user-only import verified; projected edits/omission/system checkpoint differ from original UI and paired tools
+old-copy 0.85.1: all 22 raw entries opened; model ignored edits/omission and system, old UI mislabeled system. Appended two linked entries on a COPY only
+reconcile 1.6.0: 24 raw entries, old receipt and both appended IDs accounted for; new projection restored, old continuation was based on DIFFERENT input
+restore 0.85.1: matched old HOME + project backup restored original entry graph, receipt and model input
+PASS: 8 sealed file digests unchanged. Reject in-place downgrade; restore matched pre-upgrade HOME and project data. Evidence: /private/tmp/sable-pi16.iKgDla/home-integration/tmp/sable-history-PnFgpo/evidence

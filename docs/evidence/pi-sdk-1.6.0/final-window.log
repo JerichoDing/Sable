@@ -1,0 +1,7 @@
+window {
+    Height = 780;
+    Width = 1180;
+    X = 166;
+    Y = 61;
+} bundle tech.bestfulfill.sable.test
+second launch routed to first process; visible window and bundled protocol-v2 sidecar: PASS

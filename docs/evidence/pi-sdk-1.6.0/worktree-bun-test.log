@@ -1,0 +1,582 @@
+bun test v1.3.11 (af24e281)
+
+src/main.permissions.test.ts:
+(pass) actual WebSocket close rejects only its owned sessions, no pending/late tool side effects [19.20ms]
+(pass) disconnect while factory awaits: late session is denied/closed, never enters global map [6.60ms]
+(pass) explicit close releases connection tracking instead of closing the same session again [4.77ms]
+(pass) a factory ID collision cannot replace another connection’s session [7.56ms]
+(pass) shutdown denies sessions from every authenticated connection before awaiting a close [4.32ms]
+(pass) shutdown denies ALL gates before awaiting any session close [4.48ms]
+
+src/mcp-oauth.test.ts:
+(pass) OAuth 全流程：401 → discovery → authorize → token → Keychain → 重连 [44.87ms]
+(pass) callback rejects wrong state without consuming the pending authorization [4.99ms]
+(pass) IPv6 loopback callback handles the supported ::1 host [4.69ms]
+(pass) callback storage failure terminates authorization and returns a redacted HTTP error [3.85ms]
+(pass) explicit callback teardown cancels pending authorization immediately [3.75ms]
+(pass) teardown before ready does not leak the callback listener [3.31ms]
+
+src/mcp.transports.test.ts:
+[mcp] test-http: connected, 1 tools
+(pass) http 传输：真实握手并列出工具 [7.96ms]
+[mcp] test-sse: connected, 1 tools
+(pass) sse 传输（legacy）：握手列工具 [8.85ms]
+[mcp] broken: connect failed: assigned connection unavailable
+(pass) stdio 旧配置回归：无 type 仍走 stdio [1.95ms]
+
+src/automation-permissions.test.ts:
+(pass) unattended grants deny without opening an approval and remain latched [1.68ms]
+(pass) unattended exact MCP allowlist and paths cannot expand authority [0.55ms]
+
+src/mcp-config.test.ts:
+(pass) MCP configuration persistence > duplicate and malformed servers leave the previous config intact [1.58ms]
+(pass) MCP configuration persistence > corrupt existing configuration is not overwritten [0.39ms]
+(pass) MCP configuration persistence > successful replacement preserves names, quoted arguments, environment and OAuth discovery [0.65ms]
+(pass) MCP configuration persistence > validation does not mutate caller data [0.03ms]
+(pass) capability description survives validation and persistence [0.59ms]
+(pass) changing the endpoint path or disabling the connector erases its previous credentials [2.27ms]
+
+src/prompt.test.ts:
+(pass) convergeSystemPrompt：锚点手术 > 身份头被替换为 mygo-pilot 身份，pi harness 身份消失
+(pass) convergeSystemPrompt：锚点手术 > Available tools → cwd 之前的中间区域逐字保留
+(pass) convergeSystemPrompt：锚点手术 > project_context 与 skills 内容逐字保留
+(pass) convergeSystemPrompt：锚点手术 > 规范段追加且带 sentinel；cwd 行保持最后一行
+(pass) convergeSystemPrompt：锚点手术 > 幂等：二次收敛逐字节不变；sentinel 优先于 opts 差异
+(pass) convergeSystemPrompt：锚点手术 > readOnly 差异：追加只读约束，普通模式没有 [1.23ms]
+(pass) convergeSystemPrompt：无锚点兜底 > custom prompt（含 cwd 行）：头部原样保留，尾部补身份说明与规范段 [0.09ms]
+(pass) convergeSystemPrompt：无锚点兜底 > 正文中夹带的 Available tools:（非行首）不误判为锚点
+(pass) convergeSystemPrompt：无锚点兜底 > 行首但后随空格的 Available tools: 同样不误判
+(pass) convergeSystemPrompt：无锚点兜底 > 乱码/无结构字符串：不抛异常、原文不丢
+(pass) convergeSystemPrompt：无锚点兜底 > 空串：不抛异常，返回可用的身份说明 + 规范段
+(pass) buildPromptExtension：before_agent_start 接线 > 形状：name 与 factory 符合 InlineExtension 约定
+(pass) buildPromptExtension：before_agent_start 接线 > 默认：handler 返回收敛后的 systemPrompt 整串替换
+(pass) buildPromptExtension：before_agent_start 接线 > readOnly：opts 透传到收敛逻辑
+(pass) 角色偏向只来自显式选择，可替换、清除且保留只读约束 [0.33ms]
+
+src/skill-documents.test.ts:
+(pass) create, edit and reload preserve metadata, comments, assets and disabled state [14.24ms]
+(pass) external and concurrent edits cannot overwrite an existing revision [4.12ms]
+(pass) duplicate create, empty content, unsafe IDs and symlink files are rejected [1.44ms]
+(pass) toggle is idempotent and refuses to overwrite a disabled copy [1.47ms]
+(pass) saved skill is discoverable by the real SDK; disabled files are excluded [2.66ms]
+
+src/main.native.test.ts:
+(pass) RPC filesystem and invalid error codes are normalized to numeric responses [16.51ms]
+(pass) WebSocket upgrade rejects missing/wrong token and browser Origin before exposing any RPC [5.75ms]
+(pass) native calls bind session/run/project, coexist with RPC, and are unavailable without host opt-in [5.80ms]
+(pass) abort cancels reverse RPC and a late response cannot fulfill the next run [5.66ms]
+(pass) another authenticated connection cannot resolve an owned permission or question [5.33ms]
+(pass) plan mode does not expose native capabilities or execute host calls [3.99ms]
+
+src/publish-binary.test.ts:
+(pass) binary publication never exposes unsigned or failed candidates [1.75ms]
+
+src/prompt.context.test.ts:
+(pass) readProjectContext > README.md 存在 → 其全文（含来源标注块） [1.82ms]
+(pass) readProjectContext > linked project context is omitted [0.40ms]
+(pass) readProjectContext > README 缺失 → 一层目录清单摘要 [0.94ms]
+(pass) readProjectContext > .context 不存在 → 空串（不注入） [0.16ms]
+(pass) readProjectContext > 超 8KB 截断并标注 [0.48ms]
+(pass) convergeSystemPrompt 注入位 > context 块在规范段之后、cwd 行之前 [0.45ms]
+(pass) convergeSystemPrompt 注入位 > 无 context 块时行为与旧版逐字节一致
+
+src/mcp.transport.test.ts:
+(pass) MCP transport factory > legacy config defaults to stdio [0.10ms]
+(pass) MCP transport factory > creates Streamable HTTP transport [0.03ms]
+(pass) MCP transport factory > creates SSE transport for legacy servers [0.03ms]
+(pass) MCP transport factory > rejects incomplete remote configs [0.06ms]
+(pass) MCP transport factory > connects to a real local legacy SSE MCP server [7.04ms]
+(pass) MCP transport factory > connects to a real local Streamable HTTP MCP server [17.70ms]
+(pass) stdio transport starts in the imported working directory [2653.69ms]
+
+src/permissions.boundary.test.ts:
+(pass) allowedRootsFor > 归一化：去尾斜杠、去重、保序 [0.73ms]
+(pass) path boundary > read 附加目录内：放行（无确认事件）
+(pass) path boundary > read 白名单外：block，reason 含「未授权目录」 [0.89ms]
+(pass) path boundary > 相对路径按 projectRoot 解析：项目内放行、.. 逃逸 block [0.29ms]
+(pass) path boundary > write 附加目录内：过边界检查、进确认流程
+(pass) path boundary > write 白名单外：边界拦截优先（不出确认事件）
+(pass) path boundary > grep 的 filePath 字段同样校验；ls/find 的 path 校验 [0.75ms]
+(pass) path boundary > ~ 开头按 HOME 展开；bash 不做路径校验（走确认） [0.17ms]
+
+src/home.test.ts:
+(pass) persistent paths require an absolute home even if cwd is writable
+
+src/keychain.test.ts:
+(pass) set/get/delete round trip with isolated names and idempotent deletion [2.85ms]
+(pass) missing secret returns null [0.29ms]
+(pass) fallback hashes untrusted names and creates private directory/files [0.78ms]
+(pass) credential service errors reach the caller [0.28ms]
+
+src/permissions.security.test.ts:
+(pass) fail-closed approvals > abort: pending and late tools have zero side effects; stale approval rejected [1.66ms]
+(pass) fail-closed approvals > closeSession: pending and late tools have zero side effects; stale approval rejected [0.56ms]
+(pass) fail-closed approvals > deleteSession: pending and late tools have zero side effects; stale approval rejected [1.20ms]
+(pass) fail-closed approvals > pending is registered before synchronous approval event delivery [0.09ms]
+(pass) fail-closed approvals > emit failure rejects the request without leaving it pending [0.03ms]
+(pass) fail-closed approvals > approval cards show the requested action and redact assigned values [1.21ms]
+(pass) fail-closed approvals > safe preview hides commands, content, credentials and unknown nested structures [0.84ms]
+(pass) canonical path boundary > existing symlink, new target below symlink, dangling link and loop cannot escape [1.25ms]
+(pass) canonical path boundary > approval rechecks a parent symlink swapped while permission was pending [1.19ms]
+(pass) canonical path boundary > a replaced cwd symlink does not change the previously authorized root [0.85ms]
+(pass) canonical path boundary > safe symlink, nearest existing parent and canonical root aliases are allowed [1.12ms]
+(pass) canonical path boundary > filesystem root is retained, home paths use HOME, relative roots resolve [0.29ms]
+(pass) canonical path boundary > sibling prefix, invalid paths, missing required path and file parents fail closed [0.93ms]
+(pass) canonical path boundary > SDK @ prefix/file URL/Unicode-space/read fallback cannot bypass canonical checks [1.05ms]
+(pass) canonical path boundary > read fallback applied to the full cwd cannot switch to an unauthorized sibling [4.30ms]
+(pass) canonical path boundary > project root spelling is not transformed with tool-only Unicode normalization [0.74ms]
+(pass) canonical path boundary > case is resolved by filesystem rather than blindly lowercasing paths [0.69ms]
+(pass) recursive searches reject ancestors of protected private directories [0.92ms]
+
+src/memory/recall.sdk.test.ts:
+(pass) real SDK delivers memory to the provider and reads changed recall prefs on the next turn [46.50ms]
+
+src/memory/preferences.test.ts:
+(pass) preferences persist atomically; dynamic budgets warn without truncating files [5.71ms]
+(pass) invalid settings and unsafe config paths are never overwritten [1.24ms]
+(pass) recall respects live preference, query relevance, revision dedup and project boundary [10.09ms]
+(pass) recall bounds main snapshots and related snippets, preserving source files [5.47ms]
+
+src/memory/store.test.ts:
+(pass) MemoryStore > 写读往返：内容与 rev 一致，返回字符数 [0.93ms]
+(pass) MemoryStore > 路径安全：拒绝穿越与非法文件名 [0.31ms]
+(pass) MemoryStore > 乐观锁：rev 不匹配返回冲突错误 [2.22ms]
+(pass) MemoryStore > 历史快照：写前落一份，版本列表新→旧 [2.57ms]
+(pass) MemoryStore > 预算警告：全局画像超 5000、索引超 3500、索引行超 120 字符 [4.48ms]
+(pass) MemoryStore > list：global+project 两层合集，不含 archive/history [2.26ms]
+(pass) MemoryStore > 归档：移入 archive/、索引入口移除、幂等 [9.39ms]
+(pass) MemoryStore > 按版本读历史快照（只读）；非法版本名拒绝 [2.00ms]
+(pass) MemoryStore > 缺 schema 标记的旧文件读侧容错 [0.45ms]
+(pass) MemoryStore > 更名前的项目记忆（<project>/.mygo-pilot）仍可读写，不会新建 .sable [1.57ms]
+
+src/memory/tools.security.test.ts:
+(pass) read/index/search fail closed for leaf symlink; no outside marker [2.61ms]
+(pass) read/index/search fail closed for root symlink; no outside marker [1.71ms]
+(pass) read/index/search fail closed for parent symlink; no outside marker [1.33ms]
+(pass) search reads contents through MemoryStore.read instead of a direct filesystem read [1.49ms]
+(pass) a missing index remains a normal empty state, not a boundary error [1.46ms]
+
+src/memory/tools.test.ts:
+(pass) memory tools > memory_write + memory_read 往返；name 空读索引 [4.71ms]
+(pass) memory tools > appendLine 只收单行条目，多行拒绝 [1.55ms]
+(pass) memory tools > 路径穿越拒绝 [0.07ms]
+(pass) memory tools > memory_search 命中 file:line [2.10ms]
+(pass) memory tools > readOnly 只挂 read/search [0.19ms]
+(pass) memory tools > 缺必填参数报 isError [0.08ms]
+
+src/memory/plan.security.test.ts:
+(pass) real plan loop denies leaf memory escape while retaining safe custom tools [301.56ms]
+(pass) real plan loop denies parent memory escape while retaining safe custom tools [299.51ms]
+
+src/memory/store.security.test.ts:
+(pass) memory canonical boundary > project leaf symlink outside: read/list/write fail closed [2.22ms]
+(pass) memory canonical boundary > project root symlink outside: read/list/write fail closed [1.13ms]
+(pass) memory canonical boundary > global leaf symlink outside: read/list/write fail closed [0.91ms]
+(pass) memory canonical boundary > global root symlink outside: read/list/write fail closed [1.03ms]
+(pass) memory canonical boundary > project .mygo-pilot parent is not promoted to an authorized root [1.36ms]
+(pass) memory canonical boundary > default global .mygo-pilot parent outside HOME is denied without creating directories [20.18ms]
+(pass) memory canonical boundary > dangling cannot fall back to an unchecked path [1.47ms]
+(pass) memory canonical boundary > loop cannot fall back to an unchecked path [1.16ms]
+(pass) memory canonical boundary > file-parent cannot fall back to an unchecked path [1.56ms]
+(pass) memory canonical boundary > history parent/leaf symlinks cannot leak snapshots or redirect snapshot writes [2.53ms]
+(pass) memory canonical boundary > archive validates archive before moving/writing anything [1.45ms]
+(pass) memory canonical boundary > archive validates index before moving/writing anything [1.22ms]
+(pass) memory canonical boundary > archiving an allowed in-root symlink moves the entry, not its target [2.69ms]
+(pass) memory canonical boundary > missing roots remain absent on constructor/read/list; legitimate write creates them [23.03ms]
+(pass) memory canonical boundary > in-root symlinks and a project-root alias retain normal read/write/history behavior [5.28ms]
+
+src/native/bridge.test.ts:
+(pass) deadline, capability revocation and connection closure cancel outstanding calls [7.04ms]
+(pass) responses use string IDs and malformed/unknown capabilities do not dispatch
+
+src/plugins/plugins.test.ts:
+(pass) stable scoped tokens, known values, JSON quote/newline restoration [1.47ms]
+(pass) all token split positions, interleaved indices, dangling literal, immutable source [3.04ms]
+(pass) tool JSON delta and final arguments restore before execution [8.44ms]
+(pass) real OpenAI HTTP payload masked, SDK stream restored, callbacks preserved [48.20ms]
+(pass) clear/disable in-flight prevents resurrection, config persists, truncation explicit [25.82ms]
+(pass) corrupt config and plugin failure prevent sending [1.78ms]
+(pass) logger independently scrubs secrets split across chunks with privacy off [1.04ms]
+(pass) registered request plugin failures fail closed, observer failures cannot hang [1.33ms]
+(pass) signed reasoning and image bytes remain untouched; tool fields named id/name restore [0.10ms]
+(pass) logger scrubs raw secret fields and their unlabeled repetitions [0.42ms]
+(pass) clearing one session and changing words does not strand other active records [0.60ms]
+(pass) privacy runs last on outbound extensions; configuration off still restores prior tokens [1.08ms]
+(pass) extension cannot drop a terminal event and leave result pending [0.83ms]
+(pass) SDK tool schemas retain functions and symbol metadata without mutating context [0.91ms]
+(pass) quoted assignments and JSON-in-text hide the complete secret including spaces [0.15ms]
+
+src/runtime/session-metadata.test.ts:
+(pass) 归档并发更新不会丢失，重开后恢复，不修改 JSONL [11.64ms]
+(pass) SDK 目录编码碰撞不会共享归档状态 [1.13ms]
+(pass) 损坏元数据报错且保持原样，修复后可再次更新 [1.80ms]
+(pass) 元数据符号链接不能读取或覆盖外部文件 [1.35ms]
+
+src/runtime/delegation-tools.test.ts:
+(pass) 工具面完整：8 个工具 [0.62ms]
+(pass) delegate_agent 发起即返回，含 ID 与状态 [1.46ms]
+(pass) delegate_agents 批量 + sharedContext 拼接 [0.97ms]
+(pass) wait_for_delegations 等到全部收敛并带预览 [504.50ms]
+(pass) get_delegation_results full 单 ID 校验与全文 [515.94ms]
+(pass) stop_delegation 与 list_delegations [22.21ms]
+(pass) 错误路径：stop 不存在 ID [2.12ms]
+
+src/runtime/planning-tools.test.ts:
+(pass) planning tools > create → list → complete 闭环；ISO 日期转换 [3.97ms]
+(pass) planning tools > event + reminder + ack；数字时间戳透传 [2.24ms]
+(pass) planning tools > 越权/非法输入 isError [0.18ms]
+
+src/runtime/store.test.ts:
+(pass) encodeCwd > Unix 绝对路径：去头斜杠、分隔符转短横线、首尾包 -- [0.05ms]
+(pass) encodeCwd > 多级与含冒号路径：斜杠与冒号都转短横线 [0.02ms]
+(pass) encodeCwd > Windows 路径：盘符冒号与反斜杠各自转短横线（相邻保留）
+(pass) encodeCwd > 根路径：仅去掉一个头斜杠
+(pass) sessionDirFor > 落在 <root>/sessions/<encoded> 下（root 注入隔离真实 home）
+(pass) sessionDirFor > cwd 含特殊字符时目录名仍是合法文件名（无 / :）
+(pass) openSessionManager > 分支一：目录中存在该 id 的会话文件 → open 恢复 [3.68ms]
+(pass) openSessionManager > opens only the matching cwd header when personal projects share both default directory and session ID [3.24ms]
+(pass) openSessionManager > does not resume a linked transcript for writing [1.48ms]
+(pass) openSessionManager > 分支二：带 id 但目录中没有 → 以该 id 新建（restored=false） [0.58ms]
+(pass) openSessionManager > 分支三：不带 id → 全新 id 新建（restored=false） [0.52ms]
+(pass) openSessionManager > 同名 id 恢复时优先命中最早的落盘文件而非误建新会话 [2.51ms]
+
+src/runtime/browser-tools.test.ts:
+(pass) browser tools require advertised capability and never exist in plan mode
+(pass) browser tool binds action, forwards abort, and returns screenshots as image content [0.45ms]
+(pass) browser_script passes SDK permission hook and cannot execute before explicit approval
+(pass) native browser does not advertise unsupported CDP operations [0.54ms]
+
+src/runtime/capabilities.test.ts:
+(pass) scoped loader excludes discovered resources and grants exact assigned files read only [6.62ms]
+(pass) old scoped caller gets empty selection; readonly never starts assigned MCP [5.26ms]
+[mcp] assigned: connected, 1 tools
+[mcp] assigned: connected, 1 tools
+(pass) assigned MCP connections are independent, retain server errors and close with session [13.28ms]
+[mcp] assigned: connect failed: assigned connection unavailable
+(pass) invalid manifests fail before loading and failed assigned MCP does not degrade to globals [6.22ms]
+(pass) lifecycle fences capability changes at the same Bot revision and closes a creator after disconnect [0.92ms]
+(pass) reopening scope reclaims an exited process Skill directory but retains live and unknown owners [207.29ms]
+
+src/runtime/model.test.ts:
+(pass) resolveSessionModel 缓存 > 同键二次调用不重建 runtime（工厂只调一次） [1.71ms]
+(pass) resolveSessionModel 缓存 > 无 req.model 时也返回 runtime（SDK 默认模型路径）且走缓存 [0.06ms]
+(pass) resolveSessionModel 缓存 > invalidateModelRuntimeCache 后下次调用重建 [0.06ms]
+(pass) resolveSessionModel 解析 > provider/model 形式命中 → options.model + resolvedModel 全限定 id [0.05ms]
+(pass) resolveSessionModel 解析 > 未知模型 → 抛错且消息以 unknown model 开头、含原始输入与原因 [0.23ms]
+(pass) resolveSessionModel 解析 > 裸模型名未命中 → 同样走 unknown model 异常封装
+
+src/runtime/scope.test.ts:
+(pass) real SDK transcript restores only in the matching Bot/context [3.83ms]
+(pass) scope IDs reject partial, null and path-like values before session creation [0.18ms]
+(pass) live session scope cannot be rebound or mutated via legacy metadata routes [0.41ms]
+(pass) memory global and project layers remain separate for two contexts sharing cwd [2.90ms]
+(pass) scoped history, archive and deletion use only the authorized namespace and retain receipts [12.89ms]
+(pass) scoped deletion refuses a running session without stopping it [1.76ms]
+
+src/runtime/subscriptions.test.ts:
+(pass) prompt, device code, login/logout catalog and credential redaction [0.96ms]
+(pass) cancel/disconnect release pending prompt and reject concurrent login [0.36ms]
+(pass) SDK browser callback aborts manual prompt and still succeeds [0.12ms]
+(pass) unknown provider and endpoint errors do not expose secrets [0.02ms]
+(pass) dropdown browser flow automatically selects default method and can replace an in-flight flow [0.25ms]
+(pass) Copilot dropdown uses github.com and interactive fallback preserves enterprise prompt
+
+src/runtime/events.test.ts:
+(pass) message_start / message_end > memory/custom strings and tool results never become assistant replies
+(pass) message_start / message_end > SDK 错误与取消 stopReason 保留，工具失败不冒充整个任务失败
+(pass) message_start / message_end > start：timestamp 存在时 mid 用 timestamp [0.77ms]
+(pass) message_start / message_end > end：无 timestamp 时 mid 用自增 msgSeq（跨 start/end 共用计数器） [0.04ms]
+(pass) message_start / message_end > end：content 中多个 text 块拼接，非 text 块（thinking）排除
+(pass) message_start / message_end > end：无 content 结构（bash 执行等 custom 消息）落空串
+(pass) message_start / message_end > msgSeq 是每个 mapper 实例独立的（每会话一份） [0.10ms]
+(pass) message_update 分流 > text_delta → message-delta [0.02ms]
+(pass) message_update 分流 > thinking_delta → thinking-delta [0.02ms]
+(pass) message_update 分流 > 其他 inner 类型（tool_call 等）不转发
+(pass) tool_execution 三事件 > start：args JSON 序列化，缺省为 {} [0.04ms]
+(pass) tool_execution 三事件 > update：带 partialResult 序列化 [0.03ms]
+(pass) tool_execution 三事件 > end：result 序列化 + isError 透传
+(pass) 回合与队列 > agent_start → agent-start
+(pass) 回合与队列 > agent_end → agent-end 且 willRetry 原样透传（true=自动重试非终态）
+(pass) 回合与队列 > queue_update → steering/followUp 计数
+(pass) 回合与队列 > compaction_start → compaction-start
+(pass) 回合与队列 > compaction_end → compaction-end，保留摘要/重试/错误字段
+(pass) 回合与队列 > compaction_end 无 result 时仍保留 aborted/error
+(pass) 回合与队列 > v1 未覆盖的 SDK 事件（bash_execution 等）不转发
+(pass) does not send the SDK's structured duplicate to desktop tool cards [0.26ms]
+
+src/runtime/computer-tools.test.ts:
+(pass) computer tools need native capability and are absent in read-only sessions
+(pass) computer observation forwards cancellation, returns image separately and cannot grant or choose target [1.46ms]
+(pass) native rejection stays an SDK tool error [0.03ms]
+
+src/runtime/team-tools.test.ts:
+(pass) goal tools require group capability and forward no caller identities [0.88ms]
+(pass) handoff tool forwards stable request and cancellation without source identities [0.26ms]
+(pass) scoped direct bot sessions expose DS-Bot roster, messaging, group and secret tools without goal/handoff [0.23ms]
+
+src/runtime/vault-tools.test.ts:
+(pass) vault_list and vault_read stay inside configured root [2.31ms]
+(pass) symlink escape is rejected [0.62ms]
+
+src/runtime/questions.test.ts:
+(pass) QuestionsGate > ask 推送事件并挂起；resolve 提交答案后继续 [0.76ms]
+(pass) QuestionsGate > resolve 未知 questionId 返回 false
+(pass) QuestionsGate > flush 取消全部挂起（答案为取消标记）
+(pass) ask_user 工具 > 完整链路：挂起 → 提交 → 工具返回用户选择 [7.55ms]
+(pass) ask_user 工具 > 取消（flush）返回错误说明 [6.53ms]
+(pass) ask_user 工具 > 题目形状校验：空 questions / 选项不足 / 空 label
+
+src/runtime/side-question.test.ts:
+(pass) side snapshot omits reasoning/images and marks bounded history [0.02ms]
+(pass) side call freezes a fresh snapshot, deduplicates and never mutates the source [1.44ms]
+(pass) tool requests retry text-only once and never dispatch a tool [0.78ms]
+(pass) early cancel tombstone and foreign scope both prevent any model call [0.59ms]
+(pass) persisted-result acknowledgement releases capacity without enabling replay [35.23ms]
+(pass) cancel stops only the side request and ignores a late provider success [0.67ms]
+(pass) disconnect stops only the side request and ignores a late provider success
+
+src/runtime/memory-store.test.ts:
+(pass) scoped memory management shares Agent storage with isolation and atomic revisions [225.50ms]
+
+src/runtime/toolchain.test.ts:
+(pass) assembleToolchain > readOnly=true：只读白名单 + 加载器 + 权限 gate（无 MCP 工具） [1.89ms]
+(pass) assembleToolchain > readOnly 缺省：不写 tools 键（SDK 默认工具面） [1.04ms]
+(pass) assembleToolchain > MCP 工具非空：并入 customTools 且保持顺序 [1.50ms]
+
+src/runtime/prompt-images.test.ts:
+(pass) RPC forwards typed images and rejects malformed payloads before calling a session [0.36ms]
+(pass) image count, MIME and decoded size limits [52.65ms]
+
+src/runtime/secrets.test.ts:
+(pass) secrets normalize names, inject PILOT/DSH env, and redact raw/escaped/urlencoded values [0.29ms]
+(pass) idle scoped session refreshes live instance when botSecrets or protectedPaths change [0.75ms]
+
+src/runtime/toolchain.sdk.test.ts:
+(pass) plan mode: actual SDK registry includes safe custom tools, excludes writes/MCP/delegation [11.72ms]
+(pass) plan loader never executes a discovered extension even if it spoofs a safe name [7.08ms]
+(pass) ordinary chat only discovers user-installed extensions [650.39ms]
+(pass) plan loader: global packages/npmCommand cannot execute even before noExtensions [5.58ms]
+(pass) plan loader: project packages/npmCommand cannot execute even before noExtensions [4.73ms]
+(pass) plan loader retains configured and discovered local skills plus project context [287.01ms]
+(pass) real SDK agent loop: flush denies queued write, abort settles and leaves zero files [11.34ms]
+(pass) PiSession abort: real SDK pending write settles, gate cannot reopen mid-cancel [17.63ms]
+(pass) PiSession close: real SDK pending write settles, gate cannot reopen mid-cancel [8.66ms]
+(pass) real SDK: MCP approval sees the same normalized arguments the tool receives [9.83ms]
+
+src/runtime/replay.test.ts:
+(pass) buildReplay > message timestamps survive replay; missing dates are not fabricated
+(pass) buildReplay > user 消息：只发一条 message-end（无 delta/thinking）
+(pass) buildReplay > assistant 消息：thinking 一次到位 → 工具配对 → message-end 全文 [0.46ms]
+(pass) buildReplay > 工具结果 entry 按 toolCallId 回放可读输出与错误标记 [0.02ms]
+(pass) buildReplay > pairs delayed results on their own SDK branch, even when a provider reuses the call ID [0.23ms]
+(pass) buildReplay > 工具块缺 id/name 时用 hist-tool-<seq> 与 tool 兜底 [0.10ms]
+(pass) buildReplay > 多消息：seq 连续递增，user/assistant 前缀正确
+(pass) buildReplay > only user and assistant produce transcript rows; system and orphan tool results never impersonate replies
+(pass) buildReplay > 无 thinking 块时不发 thinking-delta（空串也不发）
+(pass) replays images as typed blocks without base64 in message text
+
+src/runtime/quiescence.test.ts:
+(pass) scoped quiescence fences late dispatch, waits for creation and preserves other Bots [220.11ms]
+
+src/runtime/usage.test.ts:
+(pass) SDK defaults, missing and malformed counters remain unknown rather than free [0.02ms]
+(pass) SDK usage preserves cache and actual response model without asserting a verified price
+
+src/runtime/compaction-context.test.ts:
+(pass) compaction entry makes SDK context keep summary and recent entries only [1.07ms]
+
+src/runtime/run-receipts.test.ts:
+(pass) durable receipt has one accept winner, survives reopen, isolates full scope and rejects corruption [3.14ms]
+(pass) scoped lifecycle persists before event delivery and reopened connection cannot dispatch the same run [2.38ms]
+
+src/runtime/session.preflight.sdk.test.ts:
+(pass) real prompt positive control: offline auth and before_agent_start reach the faux provider [10.24ms]
+(pass) real prompt abort during before_agent_start: stop returns before release; late stream stays zero [27.09ms]
+(pass) real prompt close during before_agent_start: stop returns before release; late stream stays zero [5.33ms]
+(pass) real prompt abort during input: stop returns before release; late stream stays zero [27.98ms]
+(pass) real prompt close during input: stop returns before release; late stream stays zero [30.47ms]
+(pass) real prompt abort during auth: stop returns before release; late stream stays zero [29.62ms]
+(pass) real prompt close during auth: stop returns before release; late stream stays zero [27.09ms]
+(pass) abort after request preparation still fences the stream when a context hook resumes [20.90ms]
+(pass) abort while the transport awaits credentials never dispatches to the provider [11.59ms]
+(pass) abort signals an executing tool and waits for cleanup; the next tool never executes [8.80ms]
+(pass) close after request preparation still fences the stream when a context hook resumes [23.54ms]
+(pass) close while the transport awaits credentials never dispatches to the provider [27.72ms]
+(pass) close signals an executing tool and waits for cleanup; the next tool never executes [23.90ms]
+(pass) a cancelled preflight cannot give the transcript to a virtual model router [11.20ms]
+(pass) a completed pre-prompt summary does not make the blocked user turn an executing tool or model [34.58ms]
+(pass) stopping a cacheable run leaves no paid replay scheduled outside the stream gate [5.53ms]
+(pass) a rejected SDK idle wait is observed during preflight and reaches the prompt owner [21.04ms]
+(pass) RPC emits one terminal event per real run across repeated preflight cancellation and reuse [33.59ms]
+(pass) native image prompt survives the real SDK and session history [53.03ms]
+(pass) 真实 Pi 回合按显式用途更新提示词，通用清除旧偏向 [29.54ms]
+
+src/runtime/bot-config.test.ts:
+(pass) Bot config is validated before factory and prompt instructions replace without accumulation
+(pass) idle Bot reconfiguration serializes creators, retains identity, and never dispatches a prompt [2.26ms]
+(pass) running Bot refuses config edits without cancelling or replacing its run [2.02ms]
+
+src/planning/store.test.ts:
+(pass) PlanningStore > todo CRUD + 过滤 + 全量更新清字段 [1.85ms]
+(pass) PlanningStore > event 创建/范围过滤/更新 [1.46ms]
+(pass) PlanningStore > reminder 创建/ack；group/tag [2.16ms]
+(pass) PlanningStore > 持久化：新实例读到旧数据 [0.60ms]
+(pass) PlanningStore > 损坏文件报错且不覆盖 [0.46ms]
+(pass) PlanningStore > 并发实例原子提交且保留原文件 [9.88ms]
+(pass) PlanningStore > 删除目标同时移除提醒；送达不等于确认；推迟重置送达 [3.72ms]
+
+src/delegation/engine.test.ts:
+(pass) start → running；prompt resolve → completed（文本捕获经事件闭包） [1.35ms]
+(pass) 池满排队：max=1 时第二个 pending，首完成后放行 [1.38ms]
+(pass) stop：running → stopped（abort 后 promise 晚到不迁移） [0.98ms]
+(pass) prompt reject → failed 带错误文本 [0.87ms]
+(pass) spawn 失败 → failed + 队列继续放行 [0.69ms]
+(pass) continue：completed → running 复活 [1.46ms]
+(pass) stop 未运行委派抛错 [0.13ms]
+
+src/delegation/registry.test.ts:
+(pass) create 初始 pending 且持久化（新→旧） [0.98ms]
+(pass) 迁移表：合法路径与非法路径 [1.26ms]
+(pass) listByParent 只返回本父会话 [0.55ms]
+(pass) 损坏文件备份 .bak 后空集启动 [0.33ms]
+(pass) reconcileStale 把 running/pending 标 interrupted [1.73ms]
+(pass) preview 截 500 字 [0.06ms]
+
+src/rpc/models.test.ts:
+(pass) listModels > models.json 渠道项：id 全限定、name 取定义、source=channel [267.89ms]
+(pass) listModels > id 全表唯一 [271.84ms]
+(pass) listModels > 无 models.json：返回空列表，不生成假模型 [272.44ms]
+(pass) listModels > setModelsConfig：新增真实 provider/model 并保留配置结构 [268.85ms]
+(pass) listModels > 渠道文件内容与夹具一致（handler 只读不写） [277.27ms]
+(pass) provider presets > catalog is separate; save imports presets and redacts credentials [545.52ms]
+(pass) provider presets > corrupt files, unsafe URLs and missing credentials preserve the file [506.32ms]
+(pass) provider presets > presets resolve offline; literal secrets stay literal; save invalidates runtime [601.55ms]
+(pass) configured model selection > disabled models stay disabled after editing, retain metadata, and can be restored [823.72ms]
+(pass) configured model selection > disabled built-ins cannot resolve for new sessions, including default fallback [247.87ms]
+(pass) fetched catalog saves only selected models, preserves metadata, and stays authoritative on later edits [1066.11ms]
+(pass) inspect route uses stored environment key, returns only remote models, and never writes config [209.20ms]
+(pass) saved endpoint roots match inspection and Pi runtime URL conventions [1077.98ms]
+(pass) official subscriptions use SDK catalogs, preserve selection and reject disabled/logged-out sessions [268.14ms]
+(pass) restored chats do not send history to another configured provider without an explicit choice [302.55ms]
+
+src/rpc/questions.test.ts:
+(pass) resolveQuestion > 有效提交：gate 收到答案，返回 {} [0.03ms]
+(pass) resolveQuestion > 未知 session：报 unknown session [0.28ms]
+(pass) resolveQuestion > Echo 会话（无 questions）：报 unknown question
+(pass) resolveQuestion > 未知 questionId：报 unknown question（消息逐字等价）
+(pass) resolveQuestion > 参数校验：缺 sessionId / questionId / answers [0.21ms]
+
+src/rpc/history.test.ts:
+(pass) history searches all requested projects, body, archive and pages without any session factory [6.60ms]
+(pass) read-only pages preserve text and cross-page tool results, archive and file contents [2.92ms]
+(pass) read/search do not repair the source JSONL, even when its final newline is missing [1.65ms]
+(pass) 1.6 model-only entries do not consume a UI page or replace the raw tool output [3.36ms]
+(pass) history search matches visible message text, not message metadata or tool calls [5.25ms]
+(pass) an oversized history message preserves navigation to subsequent messages [41.44ms]
+(pass) a changed search result invalidates the next offset [3.69ms]
+
+src/rpc/routes.test.ts:
+(pass) buildRouteTable > 覆盖协议 v1 方法集合（快照） [0.10ms]
+(pass) buildRouteTable > 各方法注册到所属域（引用相等，防串域）
+(pass) buildRouteTable > 未知方法 get 不到（main.ts 据此回 -32601）
+
+src/rpc/sessions.test.ts:
+(pass) hello > 返回三字段版本信息 [0.07ms]
+(pass) createSession > 缺 projectRoot 抛错（消息逐字等价）
+(pass) createSession > 响应字段 + 会话入表 + replay 在响应前触发一次
+(pass) createSession > factory 结果无 resolvedModel 时 wire 上省略该键
+(pass) listSessions > 缺 projectRoot 抛错
+(pass) listSessions > 返回 SessionInfo 映射（id/messageCount/firstMessage） [1.12ms]
+(pass) listSessions > 归档仅隐藏；筛选、恢复和项目边界不改变对话文件 [2.98ms]
+(pass) deleteSession > 内存命中：出表 → flush → close；磁盘未命中不报错 [0.36ms]
+(pass) deleteSession > 内存未命中 + 磁盘命中：落盘文件被删除 [0.91ms]
+(pass) deleteSession > 两处都未命中：静默返回 {} [0.27ms]
+(pass) closeSession > 出表 → flush → close（与 deleteSession 一致，关闭时不接收新 prompt） [0.12ms]
+(pass) closeSession > 未知 sessionId：静默返回 {}
+(pass) prompt > 未知 session 抛错（消息逐字等价） [0.08ms]
+(pass) prompt > fire-and-forget：不 await 回合；回合完成补发 session-end [0.03ms]
+(pass) prompt > 回合出错：session-end 带 error 字段 [0.21ms]
+(pass) setThinkingLevel > 缺少参数/未知 session 报错，成功透传 SDK clamp [0.08ms]
+(pass) compactSession > 缺少 sessionId 与未知 session 均报错 [0.14ms]
+(pass) compactSession > 透传 customInstructions 并返回 SDK 结果
+(pass) abort > 未知 session 抛错（消息逐字等价） [0.17ms]
+(pass) abort > 先 flush 挂起权限再 abort（顺序） [0.06ms]
+
+src/rpc/run-result.test.ts:
+(pass) run results resolve exact durable SDK entries and reject foreign scopes/missing entries [8.75ms]
+
+src/rpc/resources.test.ts:
+(pass) listSkills > 全局+项目双目录扫描：frontmatter 解析与回退、无 SKILL.md 跳过 [1.43ms]
+(pass) listSkills > projectRoot 缺省回退 process.cwd()（不抛错） [0.31ms]
+(pass) listSkills > frontmatter 之外的键不解析（轻量解析器只认 name/description） [0.93ms]
+(pass) installSkill / setSkillEnabled > 本地目录安装到 project scope，复制 SKILL.md 并可启停 [3.68ms]
+(pass) installSkill / setSkillEnabled > URL 直接 Markdown 安装使用可替换 fetch，非 URL scheme 拒绝 [0.80ms]
+(pass) installSkill / setSkillEnabled > 重名、路径穿越和空文档拒绝 [0.76ms]
+(pass) MCP 面（listMCPServers / setMCPConfig / reloadMCP） > 无配置：ensure 幂等，servers 为空 [257.08ms]
+(pass) MCP 面（listMCPServers / setMCPConfig / reloadMCP） > setMCPConfig：mcp.json 整体覆盖写入（空字段省略/disabled 序列化）+ reload 后状态回读 [257.51ms]
+(pass) MCP 面（listMCPServers / setMCPConfig / reloadMCP） > reloadMCP：重读同一配置，列表不丢 [249.65ms]
+
+src/rpc/import.test.ts:
+(pass) importSession > 缺 projectRoot 或 messages 非数组：抛错（消息逐字等价）
+(pass) importSession > 落盘可读回：sessionId 命中 SessionManager.list，消息数/首条消息正确 [2.17ms]
+(pass) importSession > 时间戳单调递增：乱序 ts 输入仍严格递增（覆盖 Math.max 分支） [1.44ms]
+(pass) importSession > thinking 块落盘（第二条消息含 thinking 内容） [1.25ms]
+(pass) legacy text imports reject system messages and never downgrade scoped requests to personal [0.88ms]
+(pass) a colliding cwd is not a successful retry of another project's import [2.41ms]
+(pass) concurrent retries publish one complete user-only import [1.37ms]
+
+src/rpc/delegation.test.ts:
+(pass) listDelegations 空与按父过滤 [1.11ms]
+(pass) listDelegations 缺 sessionId 报错 [0.10ms]
+(pass) getDelegationResults preview 与 full [0.98ms]
+(pass) getDelegationResults 不存在报错 [0.12ms]
+(pass) stopDelegation 终态直接返回（幂等） [0.86ms]
+
+src/rpc/planning.test.ts:
+(pass) planning rpc > createTodo → listTodos → completeTodo 全链 [1.28ms]
+(pass) planning rpc > createTodo 校验：空 title / 非法 priority
+(pass) planning rpc > event 校验与往返 [0.85ms]
+(pass) planning rpc > reminder 校验与 ack [0.92ms]
+(pass) planning rpc > group/tag 校验 [0.84ms]
+
+src/rpc/memory.test.ts:
+(pass) memory rpc routes > listMemory 返回 global+project 合集 [2.52ms]
+(pass) memory rpc routes > readMemory：无 projectRoot 走 global，带版本列表 [0.41ms]
+(pass) memory rpc routes > writeMemory 冲突抛错（rev 不匹配，带 code 供 Go 侧识别） [0.31ms]
+(pass) memory rpc routes > archiveMemory 后索引不再含该入口 [2.08ms]
+(pass) memory rpc routes > 必填校验 [0.09ms]
+
+src/rpc/permissions.test.ts:
+(pass) resolvePermission > allow=true：返回 {}，挂起请求放行 [0.22ms]
+(pass) resolvePermission > allow=false：reason 进工具结果
+(pass) resolvePermission > string false cannot accidentally grant permission [0.23ms]
+(pass) resolvePermission > 未知 requestId：抛错（消息逐字等价）
+(pass) resolvePermission > 未知 session：先抛 unknown session（消息逐字等价） [0.05ms]
+(pass) resolvePermission > 会话无 permissions 能力（Echo）：等价于未知请求
+
+src/rpc/session-lifecycle.test.ts:
+(pass) 并发恢复同一个会话只建一个 Agent；运行中切回不重放、不停止 [1.54ms]
+(pass) 另一个连接或项目不能恢复／停止已有会话 [0.29ms]
+(pass) 归档运行中的会话不停止，查看不恢复，发送下一轮才恢复 [1.67ms]
+(pass) 取消优先于 SDK 返回的错误，不伪装成成功或失败 [0.44ms]
+(pass) SDK resolve 但末条 assistant 报错时仍是失败；重试后成功可清除旧错误 [0.52ms]
+(pass) 首次恢复回放显式标记，实时事件带本轮 ID [0.42ms]
+(pass) 提前取消阻止迟到 prompt，旧 run 的取消不停止新 run [0.35ms]
+(pass) 用途传递到选中会话；非法用途拒绝执行 [0.13ms]
+(pass) cancelling a single create closes a late agent and preserves its connection [0.31ms]
+
+src/rpc/provider-access.test.ts:
+(pass) OpenAI uses draft key, normalizes completion URL, deduplicates catalog and distinguishes test semantics [3.83ms]
+(pass) Anthropic pagination carries authentication and names without duplicate v1 [3.26ms]
+(pass) Google paginates, keeps key out of URL, excludes embedding-only models [2.45ms]
+(pass) DeepSeek/Kimi use native catalogs and selected model for message tests [2.82ms]
+(pass) saved literal credentials and team JSON resolve without echoing secrets [4.74ms]
+(pass) saved credentials cannot cross origins or execute shell [1.60ms]
+(pass) HTTP failures redact upstream bodies; malformed lists differ from empty lists [16.94ms]
+(pass) redirects never send keys to redirect targets; repeated cursors reject partial catalogs [3.84ms]
+(pass) aborted requests never apply partial results or expose the abort reason [1.51ms]
+
+ 434 pass
+ 0 fail
+ 2306 expect() calls
+Ran 434 tests across 68 files. [15.67s]

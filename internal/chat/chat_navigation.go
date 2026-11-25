@@ -1,0 +1,689 @@
+package chat
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+
+	"mygo-pilot/internal/business"
+	"mygo-pilot/internal/components"
+	"mygo-pilot/internal/icons"
+	"mygo-pilot/internal/theme"
+	"mygo-pilot/internal/whale"
+)
+
+var iconNavigationSearch = icons.Search
+
+// NavigationActions belongs to the shell's brand row. It also stays available
+// on the rail; callers own routing, while Chat owns session/search state.
+func (ch *Chat) NavigationActions(c *ui.Context) {
+	ch.pal = theme.PaletteFor(c.Theme())
+	if ch.navigationAction(c, "navigation-search", "搜索会话", iconNavigationSearch, false).Clicked() {
+		ch.navigationQuery = ""
+		ch.historySearch.cursor, ch.historySearch.chosen, ch.historySearch.reveal, ch.historySearch.cursorKey = 0, nil, false, ""
+		ch.historySearch.pointerKnown = false
+		ch.navigationSearchOpen = true
+		if ch.manager != nil {
+			ch.searchHistory(false)
+		}
+	}
+	newLabel := "新会话"
+	if ch.team != nil {
+		newLabel = "新普通会话"
+	}
+	if ch.navigationAction(c, "navigation-new", newLabel, iconChatPlus, ch.manager == nil && (ch.compacting || ch.streaming())).Clicked() {
+		ch.NewSession()
+		if ch.OnNavigate != nil {
+			ch.OnNavigate()
+		}
+	}
+}
+
+// NavigationRailActions renders the same search / new-session actions as
+// borderless rail icon buttons, matching every other control on the rail.
+func (ch *Chat) NavigationRailActions(c *ui.Context) {
+	ch.pal = theme.PaletteFor(c.Theme())
+	components.IconButton(c, components.IconButtonOptions{
+		Key: "navigation-search", Icon: iconNavigationSearch, Label: "搜索会话",
+		Size: theme.SidebarRailRow, IconSize: theme.IconNav,
+		OnClick: func() { ch.OpenNavigationSearch("") },
+	})
+	newLabel := "新会话"
+	if ch.team != nil {
+		newLabel = "新普通会话"
+	}
+	components.IconButton(c, components.IconButtonOptions{
+		Key: "navigation-new", Icon: iconChatPlus, Label: newLabel,
+		Size: theme.SidebarRailRow, IconSize: theme.IconNav,
+		Disabled: ch.manager == nil && (ch.compacting || ch.streaming()),
+		OnClick: func() {
+			ch.NewSession()
+			if ch.OnNavigate != nil {
+				ch.OnNavigate()
+			}
+		},
+	})
+}
+
+func (ch *Chat) navigationAction(c *ui.Context, key, label string, icon *ui.SVG, disabled bool) ui.Element {
+	return ch.iconActionOn(c, key, label, icon, false, disabled, ch.pal.Bg)
+}
+
+// OpenNavigationSearch opens the full-text session history search dialog.
+func (ch *Chat) OpenNavigationSearch(initialQuery string) {
+	ch.navigationQuery = initialQuery
+	ch.historySearch.cursor, ch.historySearch.chosen, ch.historySearch.reveal, ch.historySearch.cursorKey = 0, nil, false, ""
+	ch.historySearch.pointerKnown = false
+	ch.navigationSearchOpen = true
+	if ch.manager != nil {
+		ch.searchHistory(false)
+	}
+}
+
+// SidebarOverlays mounts Chat-owned dialogs (history search, archived sessions,
+// background tasks) when the shell renders its own mygo-music sidebar scroll.
+func (ch *Chat) SidebarOverlays(c *ui.Context) {
+	ch.pal = theme.PaletteFor(c.Theme())
+	ch.NavigationSearch(c)
+	ch.sidebarDialogs(c)
+}
+
+// SidebarSessions renders compact mygo-music 36-DIP session rows inside the
+// unified sidebar scroll container.
+func (ch *Chat) SidebarSessions(c *ui.Context) {
+	ch.pal = theme.PaletteFor(c.Theme())
+	sessions := ch.sessions
+	disabled := ch.manager == nil && (ch.streaming() || ch.compacting)
+	for _, raw := range sessions {
+		s := ch.navigationSessionMeta(raw)
+		if s.archived {
+			continue
+		}
+		title := sessionTitle(s)
+		tip := title + " · 右键管理会话"
+		row := ui.ButtonBase(c.Key("sidebar-sess-" + s.id)).FillWidth().MinWidth(0).Height(theme.ControlHeightPill).
+			PaddingX(theme.Space2).Gap(theme.SidebarNavPadX).Radius(theme.RadiusInput).AlignItems(ui.Center).Justify(ui.Start).
+			FocusRing(false).Label("会话 " + title).Tooltip(tip).Checked(s.current).Disabled(disabled)
+		bg := ui.Transparent
+		switch {
+		case s.current || (!disabled && row.Pressed()):
+			bg = ch.pal.Press
+		case !disabled && (row.Hovered() || row.FocusVisible()):
+			bg = ch.pal.Hover
+		}
+		row.Background(components.ColorFade(c, row, "bg", bg))
+		if row.FocusVisible() {
+			row.Border(theme.BorderHairline, ch.pal.FocusRing)
+		}
+		row.Children(func() {
+			ui.Box(c).Size(theme.SidebarBotAvatar, theme.SidebarBotAvatar).Shrink(0).Children(func() {
+				whale.View(c, whale.Options{
+					Size: theme.SidebarBotAvatar, Look: ch.sessionAvatarLook(s), State: ch.navigationAvatarState(s),
+					Motion: ch.characterMotion, Live: true, Pet: !disabled, ID: ch.navigationAvatarID(s),
+				})
+			})
+			weight := theme.WeightRegular
+			if s.current {
+				weight = theme.WeightMedium
+			}
+			ui.Text(c, title).FontSize(theme.FontSecondary).FontWeight(weight).TextColor(ch.pal.Text).
+				Grow(1).Shrink(1).MinWidth(0).SingleLine().Ellipsis("…").Label("session-name-" + s.id)
+			if s.waiting {
+				ui.Box(c).Size(theme.PulseDotSize, theme.PulseDotSize).Radius(theme.RadiusPill).Shrink(0).Background(ch.pal.Warning)
+			} else if s.running {
+				ui.Box(c).Size(theme.PulseDotSize, theme.PulseDotSize).Radius(theme.RadiusPill).Shrink(0).Background(ch.pal.Accent)
+			} else if s.unread && s.outcome == "failed" {
+				ui.Box(c).Size(theme.PulseDotSize, theme.PulseDotSize).Radius(theme.RadiusPill).Shrink(0).Background(ch.pal.Danger)
+			}
+		})
+		if !s.teamSession {
+			row.ContextMenu(func(m *ui.Menu) {
+				if ch.manager != nil {
+					label := "归档（隐藏）会话"
+					if s.archived {
+						label = "恢复会话"
+					}
+					if m.Item(label).Disabled(ch.manager.archiving[s.id]).Chosen() {
+						ch.manager.archiveSession(ch, s.projectRoot, s.id, !s.archived)
+					}
+				}
+				if m.Item("删除会话").Disabled(disabled || s.running).Chosen() {
+					if ch.manager != nil {
+						ch.manager.deleteSession(ch, s.projectRoot, s.id)
+					} else {
+						ch.deleteSession(s.id)
+					}
+				}
+			})
+		}
+		if row.Clicked() {
+			ch.openNavigationSession(s)
+		}
+	}
+	if ch.directoryError != "" && ch.manager != nil {
+		ui.Text(c, ch.directoryError).FontSize(theme.FontCaption).TextColor(ch.pal.Danger).PaddingX(theme.Space2)
+		if textAction(c.Key("retry-inline-sessions"), ch.pal, "重试会话列表", "重新加载会话", false, false, false, true).Clicked() {
+			ch.manager.Refresh(ch.projectRoot)
+		}
+	}
+	if !ch.navigationSearchOpen && len(ch.pilotList) > 0 {
+		ch.pilotSection(c)
+	}
+}
+
+// SidebarSessionMatches returns matching active sessions for the sidebar search combobox.
+func (ch *Chat) SidebarSessionMatches(query string) []NavigationSearchItem {
+	matches := matchingSessions(ch.sessions, query)
+	out := make([]NavigationSearchItem, 0, min(len(matches), 6))
+	for _, raw := range matches {
+		if len(out) >= 6 {
+			break
+		}
+		s := ch.navigationSessionMeta(raw)
+		if s.archived {
+			continue
+		}
+		meta := s
+		title := sessionTitle(s)
+		out = append(out, NavigationSearchItem{
+			ID:       "session:" + s.id,
+			Section:  "对话",
+			Title:    title,
+			Subtitle: strings.Join(strings.Fields(s.firstMessage), " "),
+			Icon:     icons.Side,
+			Run:      func() { ch.openNavigationSession(meta) },
+		})
+	}
+	return out
+}
+
+// Navigation uses real sessions, not synthetic team members. The shell owns
+// the fixed assistant tile; this independent list keeps the footer pinned.
+func (ch *Chat) Navigation(c *ui.Context) {
+	ch.pal = theme.PaletteFor(c.Theme())
+	ch.navigationSessions(c, &ch.navigationList, ch.sessions, false)
+	ch.NavigationSearch(c)
+	ch.sidebarDialogs(c)
+}
+
+func (ch *Chat) NavigationRail(c *ui.Context) {
+	ch.pal = theme.PaletteFor(c.Theme())
+	ch.navigationSessions(c, &ch.navigationRailList, ch.sessions, true)
+	ch.NavigationSearch(c)
+	ch.sidebarDialogs(c)
+}
+
+func (ch *Chat) navigationSessions(c *ui.Context, list *ui.ListState, sessions []sessionMeta, rail bool) {
+	// Snapshot shared by Count, Key and row construction during this frame.
+	list.Key = func(i int) any { return sessions[i].id }
+	ui.Column(c).Fill().MinHeight(0).Children(func() {
+		gap := theme.SidebarListGap
+		if rail {
+			gap = theme.Space1
+		}
+		ui.List(c, list, len(sessions), func(i int) {
+			ch.navigationSessionRow(c, sessions[i], rail)
+		}).Grow(1).MinHeight(0).FillWidth().Gap(gap)
+		if ch.directoryError != "" && ch.manager != nil && !rail {
+			ui.Text(c, ch.directoryError).FontSize(theme.FontSecondary).TextColor(ch.pal.Danger)
+			if textAction(c.Key("retry-nav-sessions"), ch.pal, "重试会话列表", "重新加载会话", false, false, false, true).Clicked() {
+				ch.manager.Refresh(ch.projectRoot)
+			}
+		}
+		if !rail && !ch.navigationSearchOpen && len(ch.pilotList) > 0 {
+			// Legacy history can be long too; never push the footer off screen.
+			ui.Scroll(c.Key("legacy-navigation")).FillWidth().MaxHeight(theme.SidebarSearchHeight / 2).Children(func() { ch.pilotSection(c) })
+		}
+	})
+}
+
+func sessionTitle(s sessionMeta) string {
+	return orDefault(s.name, orDefault(s.firstMessage, "（无消息）"))
+}
+
+// Sidebar avatars use the same observed run state as the row's status text.
+// A pending question takes priority over an active run; a read failure is not
+// inferred from a past outcome once the user has already acknowledged it.
+func sessionAvatarState(s sessionMeta) whale.State {
+	if s.waiting {
+		return whale.Alert
+	}
+	if s.unresolved {
+		return whale.Waiting
+	}
+	if s.running {
+		return whale.Working
+	}
+	if s.unread && s.outcome == "failed" {
+		return whale.Alert
+	}
+	return whale.Idle
+}
+
+// An open session has more precise activity than the persisted directory:
+// use its live phase only for the matching project and session identity.
+func (ch *Chat) navigationAvatarState(s sessionMeta) whale.State {
+	if ch.manager != nil {
+		root := s.projectRoot
+		if root == "" {
+			root = ch.projectRoot
+		}
+		if target := ch.manager.views[s.id]; target != nil && (target.team == nil || s.teamSession) && target.projectRoot == root {
+			if target.AwaitingUser() {
+				return whale.Alert
+			}
+			if state, live := target.LiveAvatarActivity(); live {
+				return state
+			}
+		}
+	}
+	return sessionAvatarState(s)
+}
+
+func (ch *Chat) navigationAvatarID(s sessionMeta) string {
+	if s.teamSession && ch.manager != nil {
+		if target := ch.manager.views[s.id]; target != nil && target.team != nil && target.projectRoot == s.projectRoot {
+			return target.team.binding.Team + "\x00" + target.team.binding.Bot
+		}
+	}
+	return s.projectRoot + "\x00" + s.id
+}
+
+// Search results are snapshots from the history service. Merge the matching
+// open session's current state so status text and available actions stay in
+// step with its avatar after the search response has arrived.
+func (ch *Chat) navigationSessionMeta(s sessionMeta) sessionMeta {
+	if ch.manager == nil || !s.historyResult {
+		return s
+	}
+	root := s.projectRoot
+	if root == "" {
+		root = ch.projectRoot
+	}
+	if target := ch.manager.views[s.id]; target != nil && target.team == nil && target.projectRoot == root {
+		s.running, s.waiting, s.unread, s.outcome = target.runActive, target.AwaitingUser(), target.unread, target.lastOutcome
+	}
+	s.current = ch.team == nil && ch.projectRoot == root && ch.currentSessionID() == s.id
+	return s
+}
+
+func (ch *Chat) sessionRow(c *ui.Context, s sessionMeta) { ch.navigationSessionRow(c, s, false) }
+
+// Row states: transparent default, Hover, Press+scale, native focus ring;
+// selected=Press+check+Checked; streaming/compaction=real Disabled. Deletion
+// lives in the native context menu (secondary click / Shift+F10), so the entire
+// 54-DIP row remains a single selection target with no permanent trash column.
+func (ch *Chat) navigationSessionRow(c *ui.Context, s sessionMeta, rail bool) {
+	ch.navigationSessionSearchRow(c, s, rail, nil, nil)
+}
+
+func (ch *Chat) navigationSessionSearchRow(c *ui.Context, s sessionMeta, rail bool, search *ui.Element, observe func(ui.Element) bool) {
+	s = ch.navigationSessionMeta(s)
+	title := sessionTitle(s)
+	tip := title + " · 右键管理会话"
+	if s.teamSession {
+		tip = title
+	}
+	disabled := ch.manager == nil && (ch.streaming() || ch.compacting)
+	ui.Row(c.Key("sess-" + s.id)).FillWidth().Justify(ui.Center).Children(func() {
+		row := ui.ButtonBase(c.Key("session-select")).FillWidth().MinWidth(0).Height(theme.SessionRowHeight).
+			Padding(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusCard).AlignItems(ui.Center).
+			Label("会话 " + title).Tooltip(tip).Checked(s.current).Disabled(disabled)
+		gliding := false
+		if s.searchKey != "" {
+			s.highlighted = ch.historySearch.hoverResult(c, row, s.searchKey, s.searchIndex)
+			row.Selected(s.highlighted)
+			if s.highlighted && search != nil {
+				search.ActiveDescendant(row)
+				if observe != nil {
+					gliding = observe(row)
+				}
+			}
+		}
+		avatar := theme.SessionAvatarSize
+		if rail {
+			// 轨上只显示头像方格（标题在 tooltip/无障碍标签里），与其他轨按钮同尺寸同圆角。
+			avatar = theme.SidebarRailAvatar
+			row.Size(theme.SidebarRailRow, theme.SidebarRailRow).MinWidth(theme.SidebarRailRow).Padding(0).Gap(0).Radius(theme.RadiusControl).Justify(ui.Center).Shrink(0)
+		}
+		bg := ui.Transparent
+		if !disabled && row.Hovered() && s.searchKey == "" {
+			bg = ch.pal.Hover
+		}
+		row.Background(components.ColorFade(c, row, "bg", bg))
+		if (s.current && s.searchKey == "") || (s.highlighted && !gliding) || (!disabled && row.Pressed()) {
+			row.Background(ch.pal.Press)
+		}
+		if !c.Preferences().ReduceMotion {
+			pose := ui.Pose{}
+			if !disabled && row.Pressed() {
+				pose.Scale = theme.PressScalePill
+			}
+			row.AnimatePose(pose, ui.Snappy)
+		}
+		row.Children(func() {
+			ui.Box(c).Size(avatar, avatar).Shrink(0).Children(func() {
+				whale.View(c, whale.Options{Size: avatar, Look: ch.sessionAvatarLook(s), State: ch.navigationAvatarState(s), Motion: ch.characterMotion,
+					Live: true, Pet: !disabled, ID: ch.navigationAvatarID(s)})
+				if s.current {
+					ui.Box(c).Absolute().Right(0).Bottom(0).Size(theme.IconSmall, theme.IconSmall).
+						Radius(theme.RadiusPill).Background(ch.pal.Sidebar).Center().Children(func() {
+						ui.Icon(c, iconChatCheck).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Text)
+					})
+				}
+			})
+			if rail {
+				return
+			}
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
+				weight := theme.WeightRegular
+				if s.current {
+					weight = theme.WeightLabel
+				}
+				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(weight).TextColor(ch.pal.Text).
+					SingleLine().MinWidth(0).Ellipsis("…").Label("session-name-" + s.id)
+				preview := strings.Join(strings.Fields(s.firstMessage), " ")
+				if s.historyResult && s.projectRoot != "" {
+					preview = s.projectRoot + " · " + preview
+				}
+				if preview == "" {
+					preview = "暂无消息"
+				}
+				if s.waiting {
+					preview = "等待你的处理 · " + preview
+				} else if s.unresolved {
+					preview = "结果待确认 · " + preview
+				} else if s.running {
+					preview = "运行中 · " + preview
+				} else if s.unread {
+					preview = map[bool]string{true: "执行失败 · ", false: "任务已结束 · "}[s.outcome == "failed"] + preview
+				}
+				ui.Text(c, preview).FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).SingleLine().MinWidth(0).Ellipsis("…")
+			})
+		})
+		if !s.teamSession {
+			row.ContextMenu(func(m *ui.Menu) {
+				if ch.manager != nil {
+					label := "归档（隐藏）会话"
+					if s.archived {
+						label = "恢复会话"
+					}
+					if m.Item(label).Disabled(ch.manager.archiving[s.id]).Chosen() {
+						ch.manager.archiveSession(ch, s.projectRoot, s.id, !s.archived)
+					}
+				}
+				if m.Item("删除会话").Disabled(disabled || s.running).Chosen() {
+					if ch.manager != nil {
+						ch.manager.deleteSession(ch, s.projectRoot, s.id)
+					} else {
+						ch.deleteSession(s.id)
+					}
+				}
+			})
+		}
+		if row.Clicked() {
+			ch.openNavigationSession(s)
+		}
+	})
+}
+
+// Shared by pointer and keyboard selection so both preserve the same live
+// session, project routing and draft behavior.
+func (ch *Chat) openNavigationSession(s sessionMeta) {
+	if ch.team != nil && s.scopedResult {
+		ch.openScopedHistory(s)
+		return
+	}
+	if s.teamSession {
+		var target *Chat
+		if ch.manager != nil {
+			target = ch.manager.views[s.id]
+		}
+		if target == nil || target.team == nil || target.projectRoot != s.projectRoot {
+			ch.backgroundOpen = false
+			ch.setErr(fmt.Errorf("该 Bot 后台会话已关闭，请从团队入口重新打开。"))
+			return
+		}
+		if ch.manager.OnSelect != nil {
+			ch.manager.OnSelect(ch, target)
+		}
+	} else if ch.manager != nil && s.projectRoot != "" {
+		target := ch.manager.Inspect(s.projectRoot, s.id)
+		if ch.manager.OnSelect != nil {
+			ch.manager.OnSelect(ch, target)
+		}
+	} else {
+		ch.openSession(s.id)
+	}
+	if ch.OnNavigate != nil {
+		ch.OnNavigate()
+	}
+	ch.closeNavigationSearch()
+	ch.archiveOpen, ch.backgroundOpen = false, false
+}
+
+func (ch *Chat) archivePrimaryRoot() string {
+	if ch.WorkspaceRoot != nil {
+		if w := strings.TrimSpace(ch.WorkspaceRoot()); w != "" {
+			return filepath.Clean(w)
+		}
+	}
+	if strings.TrimSpace(ch.projectRoot) != "" {
+		return filepath.Clean(ch.projectRoot)
+	}
+	return ch.projectRoot
+}
+
+func (ch *Chat) reloadArchivedSessions() {
+	if ch.manager != nil {
+		ch.manager.RefreshAll(ch.archivePrimaryRoot())
+		return
+	}
+	ch.loadingSessions = true
+	go ch.refreshSessions()
+}
+
+func (ch *Chat) archivedSessionRows() ([]sessionMeta, bool) {
+	if ch.manager != nil {
+		rows, loading := ch.manager.archivedRowsFor(ch.archivePrimaryRoot())
+		currentID := ch.currentSessionID()
+		for i := range rows {
+			rows[i].current = rows[i].id == currentID
+		}
+		return rows, loading
+	}
+	return ch.archivedSessions, ch.loadingSessions
+}
+
+// OpenArchivedSessions keeps the current chat and its draft while browsing.
+func (ch *Chat) OpenArchivedSessions() {
+	ch.archiveOpen, ch.archiveError = true, ""
+	ch.reloadArchivedSessions()
+}
+
+func (ch *Chat) OpenBackgroundTasks() { ch.backgroundOpen = true }
+
+func (ch *Chat) sidebarDialogs(c *ui.Context) {
+	if ch.archiveOpen {
+		ch.dialog(c, "archived-sessions", &ch.archiveOpen, theme.SidebarSearchWidth, func() {
+			rows, loading := ch.archivedSessionRows()
+			var teamItems []ArchivedTeamItem
+			if ch.ExtraArchivedItems != nil {
+				teamItems = ch.ExtraArchivedItems()
+			}
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+				ui.Text(c, "已归档的对话").FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).TextColor(ch.pal.Text).Grow(1)
+				if loading && (len(rows) > 0 || len(teamItems) > 0) {
+					ui.Text(c, "正在同步…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
+				}
+				if ch.iconAction(c, "refresh-archive", "刷新已归档对话", icons.Refresh, false, loading).Clicked() {
+					ch.reloadArchivedSessions()
+				}
+				if ch.iconAction(c, "close", "关闭已归档对话", icons.Close, false, false).Clicked() {
+					ch.archiveOpen = false
+				}
+			})
+			if ch.directoryError != "" {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+					ui.Text(c, ch.directoryError).FontSize(theme.FontSecondary).TextColor(ch.pal.Danger).Wrap().Grow(1)
+					if textAction(c.Key("retry-archive-sessions"), ch.pal, "重新加载", "重新加载", false, false, false, false).Clicked() {
+						ch.reloadArchivedSessions()
+					}
+				})
+			}
+			if ch.archiveError != "" {
+				ui.Text(c, ch.archiveError).FontSize(theme.FontSecondary).TextColor(ch.pal.Danger).Wrap()
+			}
+			if len(rows) == 0 && len(teamItems) == 0 {
+				if ch.directoryError == "" {
+					label := "暂无已归档的对话"
+					if ch.manager != nil {
+						if ch.manager.Client() == nil {
+							label = "等待连接会话服务…"
+						} else if loading {
+							label = "正在读取已归档的对话…"
+						}
+					} else if ch.loadingSessions {
+						label = "正在读取已归档的对话…"
+					}
+					ui.Column(c).FillWidth().PaddingY(theme.Space5).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+						ui.Icon(c, icons.Archive).Size(theme.SidebarSearchEmptyIcon, theme.SidebarSearchEmptyIcon).TextColor(ch.pal.Muted)
+						ui.Text(c, label).FontSize(theme.FontSecondary).TextColor(ch.pal.Muted)
+					})
+				}
+				return
+			}
+			_, height := c.Size()
+			if len(rows) > 0 {
+				ch.archiveList.Key = func(i int) any { return rows[i].id }
+				rowPitch := theme.SessionRowHeight + theme.SidebarListGap
+				listH := min(max(float32(len(rows))*rowPitch, theme.SessionRowHeight+theme.Space2), theme.SidebarSearchHeight, height/2)
+				ui.List(c, &ch.archiveList, len(rows), func(i int) {
+					s := rows[i]
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+						ui.Box(c).Grow(1).Basis(0).MinWidth(0).Children(func() { ch.sessionRow(c, s) })
+						if ch.manager != nil && ch.compactAction(c, "restore-"+s.id, "恢复会话 "+sessionTitle(s), "恢复", ch.manager.archiving[s.id]).Clicked() {
+							ch.manager.archiveSession(ch, s.projectRoot, s.id, false)
+						}
+					})
+				}).Gap(theme.SidebarListGap).FillWidth().Height(listH)
+			}
+			if len(teamItems) > 0 {
+				ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+					ui.Text(c, "已隐藏的团队成员与群聊").FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).TextColor(ch.pal.Muted)
+					ui.Scroll(c.Key("archived-team-items")).FillWidth().MaxHeight(theme.SidebarSearchHeight / 2).Gap(theme.Space1).Children(func() {
+						for _, item := range teamItems {
+							item := item
+							ui.Row(c.Key("arch-team-" + item.ID)).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+								row := ui.ButtonBase(c.Key("arch-team-open-"+item.ID)).Grow(1).Basis(0).MinWidth(0).
+									MinHeight(theme.ControlHeightRow).Padding(theme.Space1, theme.Space2).Radius(theme.RadiusInput).
+									AlignItems(ui.Center).Justify(ui.Start).Label(item.Title)
+								bg := ui.Transparent
+								if row.Hovered() {
+									bg = ch.pal.Hover
+								}
+								if row.Pressed() {
+									bg = ch.pal.Press
+								}
+								row.Background(components.ColorFade(c, row, "arch-team-bg", bg)).Children(func() {
+									ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
+										ui.Text(c, item.Title).FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).TextColor(ch.pal.Text).SingleLine().Ellipsis("…").Tooltip(item.Title)
+										if item.Subtitle != "" {
+											ui.Text(c, item.Subtitle).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").Tooltip(item.Subtitle)
+										}
+									})
+								})
+								if row.Clicked() && item.Open != nil {
+									ch.archiveOpen = false
+									item.Open()
+								}
+								if item.Restore != nil && ch.compactAction(c, "restore-team-"+item.ID, "恢复 "+item.Title, "恢复", false).Clicked() {
+									item.Restore()
+								}
+							})
+						}
+					})
+				})
+			}
+		})
+	}
+	ch.backgroundDialog(c)
+}
+
+func (ch *Chat) sidebarDialogHeading(c *ui.Context, title, closeLabel string, open *bool) {
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+		ui.Text(c, title).FontSize(theme.FontTitle).TextColor(ch.pal.Text).Grow(1)
+		if ch.iconAction(c, "close", closeLabel, icons.Close, false, false).Clicked() {
+			*open = false
+		}
+	})
+}
+
+func (ch *Chat) backgroundDialog(c *ui.Context) {
+	if !ch.backgroundOpen {
+		return
+	}
+	ch.dialog(c, "background-sessions", &ch.backgroundOpen, theme.SidebarSearchWidth, func() {
+		ch.sidebarDialogHeading(c, "后台任务", "关闭后台任务", &ch.backgroundOpen)
+		var rows []sessionMeta
+		if ch.manager != nil {
+			rows = ch.manager.backgroundRows()
+		}
+		if len(rows) == 0 {
+			ui.Text(c, "没有待处理的后台任务").TextColor(ch.pal.Muted)
+			return
+		}
+		_, height := c.Size()
+		ui.Box(c).FillWidth().Height(min(theme.SidebarSearchHeight, height/2)).Children(func() {
+			ch.navigationSessions(c, &ch.backgroundList, rows, false)
+		})
+	})
+}
+
+func matchingSessions(sessions []sessionMeta, query string) []sessionMeta {
+	if strings.TrimSpace(query) == "" {
+		return sessions
+	}
+	index := business.SearchCoordinator[sessionMeta]{Index: business.NewDirectoryIndex(query)}
+	for _, session := range sessions {
+		index.Add("对话", sessionTitle(session), session, session.firstMessage)
+	}
+	return index.Results(0)
+}
+
+// Search uses a separate list state, retains the current draft and selection,
+// and closes with Escape/backdrop or selection.
+func (ch *Chat) NavigationSearch(c *ui.Context) {
+	if !ch.navigationSearchOpen {
+		if ch.historySearch.visible {
+			h := &ch.historySearch
+			h.visible, h.pending, h.loading = false, false, false
+			h.chosen, h.preview = nil, nil
+			h.invalidate()
+		}
+		return
+	}
+	ch.historySearch.visible = true
+	if ch.historySearch.chosen != nil {
+		choice := *ch.historySearch.chosen
+		ch.historySearch.chosen = nil
+		ch.chooseNavigationSearchResult(choice)
+		if !ch.navigationSearchOpen {
+			return
+		}
+	}
+	ch.dialog(c, "navigation-search-dialog", &ch.navigationSearchOpen, theme.SidebarSearchWidth, func() {
+		if ch.manager != nil {
+			ch.historySearchView(c)
+			return
+		}
+		search, cleared := ch.navigationSearchInput(c, "navigation-query")
+		if search.Changed() && !cleared {
+			ch.historySearch.cursor, ch.historySearch.reveal, ch.historySearch.cursorKey = 0, false, ""
+			ch.navigationSearchList = ui.ListState{}
+		}
+		ch.navigationSearchResultsView(c, search, ch.navigationSearchResults(ch.navigationQuery))
+	})
+}

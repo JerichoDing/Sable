@@ -1,0 +1,366 @@
+{
+  "source": "/Users/jerichoding/Desktop/pilot",
+  "revision": "d033f2492c8a26fd94dc4e0a41a5e1ad376fc319",
+  "assets": [
+    {
+      "source": "apps/electron/src/renderer/assets/models/chatglm.png",
+      "destination": "internal/assets/models/chatglm.png",
+      "sha256": "9826ee53d8ba793a25ce576c4f6e88a0aa2e47b732ec0c967ac853b20f412618"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/chatglm_dark.png",
+      "destination": "internal/assets/models/chatglm_dark.png",
+      "sha256": "9826ee53d8ba793a25ce576c4f6e88a0aa2e47b732ec0c967ac853b20f412618"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/claude.png",
+      "destination": "internal/assets/models/claude.png",
+      "sha256": "d56dc11e7d7251b45db5ee26c2a5669f92499d7ab6cb16e5bf3493db076a7a79"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/claude_dark.png",
+      "destination": "internal/assets/models/claude_dark.png",
+      "sha256": "d16ba02c0ee0c9716d88e0e1036748ae4e6d11be476372380f6f386dbf7b9924"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/codestral.png",
+      "destination": "internal/assets/models/codestral.png",
+      "sha256": "7fe3a74434b87297a9ee03c2f3274bbdb7306237ad7b20470aac6f18e97edf7c"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/cohere.png",
+      "destination": "internal/assets/models/cohere.png",
+      "sha256": "10d95c53deae945dd84b6d5108521c3ab9c399728a4ba9be0ff9ff50d496a8af"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/cohere_dark.png",
+      "destination": "internal/assets/models/cohere_dark.png",
+      "sha256": "98a23840e2b99bb4b36c9d4c2dfe9c617354ee80b511d3b7702ad46511b3e325"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/deepgemini.png",
+      "destination": "internal/assets/models/deepgemini.png",
+      "sha256": "406ae46ff491ede05a29d10fa608b474b04f03cfc5a29f136986d18d4a1ff852"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/deepseek.png",
+      "destination": "internal/assets/models/deepseek.png",
+      "sha256": "ddf6a24bef50748b3becccbbe753b02095fdf86b709a91c0c6840f1879155a09"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/deepseek_dark.png",
+      "destination": "internal/assets/models/deepseek_dark.png",
+      "sha256": "6a4eadc53477f55d49b0dbf6ca1cb56cea3b40b02809a493ce08182ef43eb905"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/default.png",
+      "destination": "internal/assets/models/default.png",
+      "sha256": "45a7ef7e8a374ed5953dd4b841cd994129ff74d62514c14182f1d11e49852d75"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/doubao.png",
+      "destination": "internal/assets/models/doubao.png",
+      "sha256": "84166e167c209552fdc9a9801842b9351ad6d5752d278d6acd4b335d0a9da96c"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/doubao_dark.png",
+      "destination": "internal/assets/models/doubao_dark.png",
+      "sha256": "0ef73001cb61bfd57ca6e93a93f9d601a347d7d83a1aa20f498569c2aebdfa23"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/embedding.png",
+      "destination": "internal/assets/models/embedding.png",
+      "sha256": "b91ecadc72c350156d93b3bd77e1d6a6471312569b61b3b6f6eff04ece737f5c"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gemini.png",
+      "destination": "internal/assets/models/gemini.png",
+      "sha256": "37788acef5838dc7bc4d45caa90ee13c70dfb78f8160ab742eaa67f684c37a08"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gemini_dark.png",
+      "destination": "internal/assets/models/gemini_dark.png",
+      "sha256": "3e03bef2b383a5cbe90a525f25e72d7d771dbddb1d5f1beb61e976d40eb3634f"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gemma.png",
+      "destination": "internal/assets/models/gemma.png",
+      "sha256": "0730ed340d89e037d166711486c6664c4e0fcee318adfa10914521df0daa4ebb"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gemma_dark.png",
+      "destination": "internal/assets/models/gemma_dark.png",
+      "sha256": "a1909cb665b1783bd0f9c72972bb8a86cb0a6f57de434a1b8616f43da5727435"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5-chat.png",
+      "destination": "internal/assets/models/gpt-5-chat.png",
+      "sha256": "cfb74f51fc5fca65c60e9ede5aa4a8cb29c04cc948251d31b946deea27d88645"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5-codex.png",
+      "destination": "internal/assets/models/gpt-5-codex.png",
+      "sha256": "ab8bfee9320eb6aaeee78d86f16502cca55bde3d8358a9481f52612ebfa27d78"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5-mini.png",
+      "destination": "internal/assets/models/gpt-5-mini.png",
+      "sha256": "ed2c3c0827b104bcdd6a05e8d129a90b15ccf1d369e143b232fefda118c83cc5"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5-nano.png",
+      "destination": "internal/assets/models/gpt-5-nano.png",
+      "sha256": "29a3819c097eacbbf621d5bf9147208ebfd14970a703cc125dee12d81905c869"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5.1-chat.png",
+      "destination": "internal/assets/models/gpt-5.1-chat.png",
+      "sha256": "01750b02f89dcc33cf1eb742a71a4071847edafd4dbaad661b74df419103608c"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5.1-codex-mini.png",
+      "destination": "internal/assets/models/gpt-5.1-codex-mini.png",
+      "sha256": "343d2fb3668b18348954857b3d4ef684e66aff654338096c1e64a347169a2ce4"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5.1-codex.png",
+      "destination": "internal/assets/models/gpt-5.1-codex.png",
+      "sha256": "26d42317c7751332dbf5bfbb61c3a0ae8241c586923117d04275e9ca70eda72d"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5.1.png",
+      "destination": "internal/assets/models/gpt-5.1.png",
+      "sha256": "0b689eb02995e9dcaa5ea0ae058ed993fabd7bc184d1bdb36d4a0ce8cf87503a"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-5.png",
+      "destination": "internal/assets/models/gpt-5.png",
+      "sha256": "5a6432262081a08136917b01321f53ce71acf3a17def7f16c6af67b7caa03b8c"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt-6.png",
+      "destination": "internal/assets/models/gpt-6.png",
+      "sha256": "e46517a642d14b07a9c049364f92be975eb3ca0402387dc660bcb791fbbc89b7"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt_3.5.png",
+      "destination": "internal/assets/models/gpt_3.5.png",
+      "sha256": "1f7aac13dd287ee2dc6bca5fa4a172eeda6bb363f0462fa27a5de5538ec2e8df"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt_4.png",
+      "destination": "internal/assets/models/gpt_4.png",
+      "sha256": "8905b7464d84aa1ed89371ad6b2329c0ee80e1c474e96c9426501c23b80f80b0"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt_dark.png",
+      "destination": "internal/assets/models/gpt_dark.png",
+      "sha256": "9bf729cf67e057e764af4536d21912c686654e9c9f314cdf3145c0d954bac418"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt_image_1.png",
+      "destination": "internal/assets/models/gpt_image_1.png",
+      "sha256": "6066bb3146f9a0ba1723bb0bb5b7246364e9d4c4b6533f918ab7a23f1c73bd94"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/gpt_o1.png",
+      "destination": "internal/assets/models/gpt_o1.png",
+      "sha256": "bc3ffb5af6e38fdac7eb1b4dc406f7dd3fe618a218f6bc02157f8b6e567e3a30"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/grok.png",
+      "destination": "internal/assets/models/grok.png",
+      "sha256": "7ff8af845b5b7ef19381c99b49e75d22c022405f67ef677e943d2208dbd88024"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/grok_dark.png",
+      "destination": "internal/assets/models/grok_dark.png",
+      "sha256": "fb3e5625cc553cb64d3d7937b3ef4917ab2822ea703cdbceaea1e9316b5e7f47"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/hunyuan.png",
+      "destination": "internal/assets/models/hunyuan.png",
+      "sha256": "5609f7ef2a3219d4ed67a1fec0abd51f433d68073f36747448d507d6323621de"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/hunyuan_dark.png",
+      "destination": "internal/assets/models/hunyuan_dark.png",
+      "sha256": "d8ea52794d03c21ad726495a9ff8b86ab8b16f587a9228c07b1bba95d8d8e2f9"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/kimigemini.png",
+      "destination": "internal/assets/models/kimigemini.png",
+      "sha256": "add65223f0938ab93cce244638bb8affd051b2f30532803660062a501823204c"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/llama.png",
+      "destination": "internal/assets/models/llama.png",
+      "sha256": "f0b31e52a1798af3dceeb6abe214c2e197821c1ba921d99ed2f591da968bcc4a"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/llama_dark.png",
+      "destination": "internal/assets/models/llama_dark.png",
+      "sha256": "14c80843a3fe598414872c9fb8ac986a68a7291b53a20bb9af7f206f73f0e177"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/minimax.png",
+      "destination": "internal/assets/models/minimax.png",
+      "sha256": "dac3a5032bf0ef5f5a5228c3ffdc26e2ae6a4748dab98e265a8e7699f3cffeb3"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/mixtral.png",
+      "destination": "internal/assets/models/mixtral.png",
+      "sha256": "e3df6dc2fd1922b21e8d062a00cb1741fb0092ed0737b13a67de00dcdde4fdfd"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/mixtral_dark.png",
+      "destination": "internal/assets/models/mixtral_dark.png",
+      "sha256": "77e625e61114e0f46f485a96dc16354a207d7cea874f159011b84d074c6818b0"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/moonshot.png",
+      "destination": "internal/assets/models/moonshot.png",
+      "sha256": "9571df1d1217ac1e64557b7bb66a0e798e0245adddd8ca97a675adf89cd7aef8"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/moonshot.webp",
+      "destination": "internal/assets/models/moonshot.webp",
+      "sha256": "05e6224597e98a83e80eba369bff153198b04d447b4cf31c3637ca6536f2994e"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/openai.png",
+      "destination": "internal/assets/models/openai.png",
+      "sha256": "9bf729cf67e057e764af4536d21912c686654e9c9f314cdf3145c0d954bac418"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/pilot.png",
+      "destination": "internal/assets/models/pilot.png",
+      "sha256": "d19250d189baada2683b9de0730946ba9c3c3b7ad56e0c4491c05cf923668dab"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/qwen.png",
+      "destination": "internal/assets/models/qwen.png",
+      "sha256": "efd7a0ec7a053e77954575e195446be792d8784b3959a529811c14a5f527f31d"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/qwen_dark.png",
+      "destination": "internal/assets/models/qwen_dark.png",
+      "sha256": "c61afec38aa161539744fbd92185130d981da3214480d00cda5b34a6acab0c21"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/qwengemini.png",
+      "destination": "internal/assets/models/qwengemini.png",
+      "sha256": "147594aa8175257d8aef989ea7c32b28665985d1166b9d533df4518dbffd5407"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/seedgemini.png",
+      "destination": "internal/assets/models/seedgemini.png",
+      "sha256": "d37ccabd8277b8676cc7a2d1de2f27e01ae8a6406e027694c9b018d62e2b5cf6"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/sparkdesk.png",
+      "destination": "internal/assets/models/sparkdesk.png",
+      "sha256": "187e67aabec0001a478e2959bff519e7812b1821ef35ab21dc1efce87b0e710b"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/sparkdesk_dark.png",
+      "destination": "internal/assets/models/sparkdesk_dark.png",
+      "sha256": "94fcbc504a5063d980d811c6da30cad742aa91380972e787d232ab704f96923e"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/step.png",
+      "destination": "internal/assets/models/step.png",
+      "sha256": "fcf44d575057abfca9e2815fa097bc7a455c988163f8f64bdad6db8e2c404ec2"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/step_dark.png",
+      "destination": "internal/assets/models/step_dark.png",
+      "sha256": "363d9530b7c164057081738fc0ffc74f7956aed01d5938afd90d29c8d1cf3482"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/wenxin.png",
+      "destination": "internal/assets/models/wenxin.png",
+      "sha256": "d20323de952cc0f0108cc33f8b1c3215ab94d0516865b08d6b50b278644d03cd"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/wenxin_dark.png",
+      "destination": "internal/assets/models/wenxin_dark.png",
+      "sha256": "9aa0190e8003aea475e91f4076790c6aefdd62c514ae10129f70c03f447620eb"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/xiaomi.png",
+      "destination": "internal/assets/models/xiaomi.png",
+      "sha256": "58a54b8d77ced4fed54ece3ae47a2e0f9abef22520d557465e05a117a822656e"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/yi.png",
+      "destination": "internal/assets/models/yi.png",
+      "sha256": "a1f7117acaa1c80e1ee240b8d511fec7bdb4bfacef01e7610dbc2c0d8f19bece"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/yi_dark.png",
+      "destination": "internal/assets/models/yi_dark.png",
+      "sha256": "8c11fe7b507708fc6ce23cdd629103e41ca0813eaf6b7b4915876b4cf5c6b5e7"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/zhipu.png",
+      "destination": "internal/assets/models/zhipu.png",
+      "sha256": "9826ee53d8ba793a25ce576c4f6e88a0aa2e47b732ec0c967ac853b20f412618"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/models/zhipu_dark.png",
+      "destination": "internal/assets/models/zhipu_dark.png",
+      "sha256": "9826ee53d8ba793a25ce576c4f6e88a0aa2e47b732ec0c967ac853b20f412618"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/bots/dingding.png",
+      "destination": "internal/assets/bots/dingding.png",
+      "sha256": "1379fdbfa04c81ace242fa49eac036ee618efeb6f72b74c690746c1a4c66ad45"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/bots/feishu.png",
+      "destination": "internal/assets/bots/feishu.png",
+      "sha256": "41a1b460e85aa460e4d75f29d3c36fee2fe0f61389694ce97edef3955bd3d4ca"
+    },
+    {
+      "source": "apps/electron/src/renderer/assets/bots/wechat.png",
+      "destination": "internal/assets/bots/wechat.png",
+      "sha256": "d2950dc500dd6b3309d3242aa2edc8b70e05eba889feb1ea8dd279fd587429c5"
+    },
+    {
+      "source": "apps/electron/resources/pilot-logo/iconTemplate.png",
+      "destination": "internal/assets/tray/iconTemplate.png",
+      "sha256": "47f9cbbbbc1b398d90ff7da715b1051fae0c5abfb356af100d5ebbcbb052d6e7"
+    },
+    {
+      "source": "apps/electron/resources/pilot-logo/iconTemplate@2x.png",
+      "destination": "internal/assets/tray/iconTemplate@2x.png",
+      "sha256": "2cbcc6b9a069092a173441bf65b57bf34003229275a441ebaf8dc30097c700f1"
+    },
+    {
+      "source": "apps/electron/resources/pilot-logo/iconTemplate@3x.png",
+      "destination": "internal/assets/tray/iconTemplate@3x.png",
+      "sha256": "f071d90955995ebc78d3286d299d836a51ecf1056372a6e8f030d3dce7b8da55"
+    },
+    {
+      "source": "apps/electron/resources/pilot-logo-source.png",
+      "destination": "internal/assets/brand/pilot-logo-source.png",
+      "sha256": "b826e998a6bd24795302a794e3390057248cef551a239c9ec46ff786d3173066"
+    },
+    {
+      "source": "apps/electron/resources/icon.icns",
+      "destination": "resources/icon.icns",
+      "sha256": "3f3545a0cb18708c9e06a9079b205fee6bcc3cd92374fa3f843dd066e35ee1fe"
+    },
+    {
+      "source": "apps/electron/resources/icon.ico",
+      "destination": "resources/icon.ico",
+      "sha256": "693bbb722cc43eb3226bfb61598cdc4dd23f1eac34c91c7dc1321e39fa1104e1"
+    },
+    {
+      "source": "apps/electron/resources/icon.png",
+      "destination": "resources/icon.png",
+      "sha256": "29a4dabacd8690c69767b491356b50ab61b89ec1f80e50e37b574d47c1a6b1ee"
+    }
+  ]
+}

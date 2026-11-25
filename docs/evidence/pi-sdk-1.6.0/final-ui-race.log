@@ -1,0 +1,32 @@
+=== RUN   TestPiSDKChatUI
+[sidecar] listening on 127.0.0.1:61377 (protocol v2)
+    pi_sdk_ui_test.go:219: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+[sidecar] listening on 127.0.0.1:61414 (protocol v2)
+    pi_sdk_ui_test.go:254: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+--- PASS: TestPiSDKChatUI (5.59s)
+=== RUN   TestPiSDKChatUI
+[sidecar] listening on 127.0.0.1:61417 (protocol v2)
+    pi_sdk_ui_test.go:219: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+[sidecar] listening on 127.0.0.1:61425 (protocol v2)
+    pi_sdk_ui_test.go:254: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+--- PASS: TestPiSDKChatUI (5.86s)
+=== RUN   TestPiSDKChatUI
+[sidecar] listening on 127.0.0.1:61432 (protocol v2)
+    pi_sdk_ui_test.go:219: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+[sidecar] listening on 127.0.0.1:61457 (protocol v2)
+    pi_sdk_ui_test.go:254: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+--- PASS: TestPiSDKChatUI (5.38s)
+=== RUN   TestPiSDKChatUI
+[sidecar] listening on 127.0.0.1:61469 (protocol v2)
+    pi_sdk_ui_test.go:219: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+[sidecar] listening on 127.0.0.1:61476 (protocol v2)
+    pi_sdk_ui_test.go:254: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+--- PASS: TestPiSDKChatUI (5.19s)
+=== RUN   TestPiSDKChatUI
+[sidecar] listening on 127.0.0.1:61479 (protocol v2)
+    pi_sdk_ui_test.go:219: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+[sidecar] listening on 127.0.0.1:61483 (protocol v2)
+    pi_sdk_ui_test.go:254: connected to /private/tmp/sable-pi16.iKgDla/artifacts/final/darwin-arm64/Sable Test.app/Contents/Resources/pi-sidecar (Pi SDK 1.6.0)
+--- PASS: TestPiSDKChatUI (5.20s)
+PASS
+ok  	mygo-pilot/internal/chat	28.276s

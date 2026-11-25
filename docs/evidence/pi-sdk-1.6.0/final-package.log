@@ -1,0 +1,22 @@
+准备 sidecar 依赖...
+bun install v1.3.11 (af24e281)
+
+Checked 215 installs across 211 packages (no changes) [8.00ms]
+$ bun run build.ts
+ [777ms]  bundle  2480 modules
+ [186ms] compile  dist/.sidecar-build-NStBjy/pi-sidecar
+built dist/pi-sidecar (pi-sdk 1.6.0)
+构建 Sable Test（数据目录 ~/.sable-test）...
+
+  MyGo!!!!! v0.7.0  build
+
+  ○ Compiling darwin/arm64
+  ✓ Compiled darwin/arm64  2.8s
+  ○ Signing Sable Test.app
+  ✓ Signed Sable Test.app  140ms
+
+  ✓ Built Sable Test 0.1.0 in 3.6s
+
+    ../artifacts/final/darwin-arm64/
+      Sable Test.app   101.1 MB
+

@@ -1,0 +1,46 @@
+# Build outputs
+build/
+dist/
+*.dmg
+*.app/
+
+# Go
+*.test
+*.out
+*.prof
+coverage*.out
+/.mygo/
+mygo.json.build-backup
+
+# Sidecar (bun/Node)
+node_modules/
+sidecar/dist/
+
+# Logs / temp
+*.log
+*.tmp
+*.bak
+*.orig
+
+# Secrets — never commit
+mygo-update.key
+*.pem
+.env
+.env.*
+!.env.example
+
+# Local app state (may contain credentials)
+**/.mygo-pilot/
+**/.sable/
+**/.sable-dev/
+**/.sable-test/
+
+# Editor / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+.claude/settings.local.json
+
+# Keep archived regression evidence logs
+!docs/evidence/**/*.log

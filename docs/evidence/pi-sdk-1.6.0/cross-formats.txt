@@ -1,0 +1,4 @@
+/private/tmp/sable-pi16.iKgDla/artifacts/cross-final/pi-sidecar-linux:       ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 3.2.0, BuildID[sha1]=30da621a0e30d5904329204ea54f331c89714bc9, not stripped
+/private/tmp/sable-pi16.iKgDla/artifacts/cross-final/pi-sidecar-windows.exe: PE32+ executable (console) x86-64, for MS Windows
+/private/tmp/sable-pi16.iKgDla/artifacts/cross-final/sable-linux:            ELF 64-bit LSB executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, Go BuildID=uW3QqflgX98qGIPm6P3S/Y-vxOKmmY_7s2nTet9iK/IM8zSYQgmcL2iJaMgDeB/m8IWQCROKIADT1ymqdUK, BuildID[sha1]=d343817328d79e697afb849ad83bbd60b67ea0c6, with debug_info, not stripped
+/private/tmp/sable-pi16.iKgDla/artifacts/cross-final/sable-windows.exe:      PE32+ executable (console) x86-64, for MS Windows

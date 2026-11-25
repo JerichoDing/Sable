@@ -1,0 +1,2 @@
+{"version":"0.85.1","samples":20,"fileBytes":72428304,"helloP95Ms":1169.27,"firstDeltaP95Ms":37.72,"coldPeakRssP95MiB":347.05,"longPeakRssMiB":406.05,"closedSessions":[0,8,16,32,64,96,128],"directChildren":[0,0,0,0,0,0,0],"postCloseRssMiB":[354.61,372.5,379.55,385.42,395.36,401.25,405.89]}
+{"version":"1.6.0","samples":20,"fileBytes":74723472,"helloP95Ms":1154.54,"firstDeltaP95Ms":46.03,"coldPeakRssP95MiB":349.47,"longPeakRssMiB":419.64,"closedSessions":[0,8,16,32,64,96,128],"directChildren":[0,0,0,0,0,0,0],"postCloseRssMiB":[353.47,384.38,387.66,395.13,406.05,412.67,419.53]}

@@ -1,0 +1,22 @@
+{
+  "name": "Sable",
+  "identifier": "tech.bestfulfill.sable",
+  "slug": "sable",
+  "version": "0.1.0",
+  "out": "build",
+  "macos": {
+    "minimumSystemVersion": "13.0"
+  },
+  "linux": {
+    "comment": "Sable Agent 桌面客户端（MyGo 原生 UI）",
+    "categories": [
+      "Utility",
+      "Development"
+    ],
+    "webview": false
+  },
+  "resources": [
+    "sidecar/dist/pi-sidecar"
+  ],
+  "icon": "resources/icon.png"
+}

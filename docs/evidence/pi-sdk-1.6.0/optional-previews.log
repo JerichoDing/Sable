@@ -1,0 +1,8 @@
+=== RUN   TestMessageActionsPreview
+--- PASS: TestMessageActionsPreview (0.35s)
+PASS
+ok  	mygo-pilot/internal/chat	0.367s
+=== RUN   TestSkillsFormPreview
+--- PASS: TestSkillsFormPreview (1.37s)
+PASS
+ok  	mygo-pilot/internal/app	1.391s

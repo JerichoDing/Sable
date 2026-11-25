@@ -1,0 +1,1603 @@
+{
+  "seen": {
+    "path": "sessions/--private-tmp-sable-pi16.iKgDla-home-integration-tmp-sable-history-PnFgpo-synthetic project-repo-history--/2026-11-24T14-02-32-049Z_fixture-personal.jsonl",
+    "sha256": "96d7e3680837dbe3a0d0476fadcfc557d81ddd8c915c4d0503227e9f66698cd0",
+    "header": {
+      "type": "session",
+      "version": 3,
+      "id": "fixture-personal",
+      "timestamp": "2026-11-24T14:02:32.049Z",
+      "cwd": "/private/tmp/sable-pi16.iKgDla/home-integration/tmp/sable-history-PnFgpo/synthetic project/repo:history"
+    },
+    "entries": [
+      {
+        "type": "session_info",
+        "id": "e3c47649",
+        "parentId": null,
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "name": "Synthetic old session"
+      },
+      {
+        "type": "model_change",
+        "id": "fa345753",
+        "parentId": "e3c47649",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "provider": "fixture",
+        "modelId": "synthetic"
+      },
+      {
+        "type": "thinking_level_change",
+        "id": "34e55231",
+        "parentId": "fa345753",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "thinkingLevel": "low"
+      },
+      {
+        "type": "message",
+        "id": "b49dbfcf",
+        "parentId": "34e55231",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "user",
+          "content": "before compaction",
+          "timestamp": 1700000000001
+        }
+      },
+      {
+        "type": "message",
+        "id": "4efbbaea",
+        "parentId": "b49dbfcf",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "old prefix answer"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000002
+        }
+      },
+      {
+        "type": "message",
+        "id": "3061e212",
+        "parentId": "4efbbaea",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "user",
+          "content": "branch point",
+          "timestamp": 1700000000003
+        }
+      },
+      {
+        "type": "message",
+        "id": "cb1a67fc",
+        "parentId": "3061e212",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "abandoned call"
+            },
+            {
+              "type": "toolCall",
+              "id": "reused-call",
+              "name": "fixture_tool",
+              "arguments": {
+                "turn": "abandoned call"
+              }
+            }
+          ],
+          "stopReason": "toolUse",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000004
+        }
+      },
+      {
+        "type": "message",
+        "id": "e60d37c6",
+        "parentId": "cb1a67fc",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "reused-call",
+          "toolName": "fixture_tool",
+          "content": [
+            {
+              "type": "text",
+              "text": "sibling tool output"
+            }
+          ],
+          "isError": false,
+          "details": {
+            "fixture": "sibling tool output"
+          },
+          "timestamp": 1700000000005
+        }
+      },
+      {
+        "type": "branch_summary",
+        "id": "bd88b9db",
+        "parentId": "3061e212",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "fromId": "e60d37c6",
+        "summary": "old branch summary"
+      },
+      {
+        "type": "message",
+        "id": "ac55ec94",
+        "parentId": "bd88b9db",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "user",
+          "content": "original kept user",
+          "timestamp": 1700000000006
+        }
+      },
+      {
+        "type": "message",
+        "id": "6d204d14",
+        "parentId": "ac55ec94",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "active call"
+            },
+            {
+              "type": "toolCall",
+              "id": "reused-call",
+              "name": "fixture_tool",
+              "arguments": {
+                "turn": "active call"
+              }
+            }
+          ],
+          "stopReason": "toolUse",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000007
+        }
+      },
+      {
+        "type": "message",
+        "id": "4859f4ab",
+        "parentId": "6d204d14",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "reused-call",
+          "toolName": "fixture_tool",
+          "content": [
+            {
+              "type": "text",
+              "text": "original active tool output"
+            }
+          ],
+          "isError": true,
+          "details": {
+            "fixture": "original active tool output"
+          },
+          "timestamp": 1700000000008
+        }
+      },
+      {
+        "type": "compaction",
+        "id": "5ac225f6",
+        "parentId": "4859f4ab",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "summary": "old checkpoint",
+        "firstKeptEntryId": "ac55ec94",
+        "tokensBefore": 101,
+        "details": {
+          "fixture": "old details"
+        },
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "fromHook": false
+      },
+      {
+        "type": "message",
+        "id": "50795ea2",
+        "parentId": "5ac225f6",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "old final to omit from context"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000009
+        }
+      },
+      {
+        "type": "message",
+        "id": "03ba97b7",
+        "parentId": "50795ea2",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "message": {
+          "role": "system",
+          "content": "fixture system instruction",
+          "sections": {
+            "fixture": "fixture section"
+          },
+          "timestamp": 1700000010001
+        }
+      },
+      {
+        "type": "context_edit",
+        "id": "b909770c",
+        "parentId": "03ba97b7",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "targetId": "ac55ec94",
+        "replacement": {
+          "content": "model-only user replacement"
+        }
+      },
+      {
+        "type": "context_edit",
+        "id": "88a3750b",
+        "parentId": "b909770c",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "targetId": "4859f4ab",
+        "replacement": {
+          "content": [
+            {
+              "type": "text",
+              "text": "model-only tool replacement"
+            }
+          ]
+        }
+      },
+      {
+        "type": "context_edit",
+        "id": "c58ddb7e",
+        "parentId": "88a3750b",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "targetId": "50795ea2",
+        "replacement": null
+      },
+      {
+        "type": "usage",
+        "id": "af35c0c6",
+        "parentId": "c58ddb7e",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "kind": "cache_warm",
+        "provider": "fixture",
+        "model": "synthetic",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "note": "state-only usage note"
+      },
+      {
+        "type": "compaction",
+        "id": "c3ee6c1d",
+        "parentId": "af35c0c6",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "summary": "new checkpoint",
+        "firstKeptEntryId": "ac55ec94",
+        "tokensBefore": 120,
+        "systemMessage": {
+          "role": "system",
+          "content": "fixture system instruction",
+          "sections": {
+            "fixture": "fixture section"
+          },
+          "timestamp": 1795528952937
+        }
+      },
+      {
+        "type": "message",
+        "id": "10a8ce8b",
+        "parentId": "c3ee6c1d",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "message": {
+          "role": "user",
+          "content": "new question",
+          "timestamp": 1700000010002
+        }
+      },
+      {
+        "type": "message",
+        "id": "4000027d",
+        "parentId": "10a8ce8b",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "new answer"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000010003
+        }
+      }
+    ],
+    "leaf": "4000027d",
+    "branch": [
+      "e3c47649",
+      "fa345753",
+      "34e55231",
+      "b49dbfcf",
+      "4efbbaea",
+      "3061e212",
+      "bd88b9db",
+      "ac55ec94",
+      "6d204d14",
+      "4859f4ab",
+      "5ac225f6",
+      "50795ea2",
+      "03ba97b7",
+      "b909770c",
+      "88a3750b",
+      "c58ddb7e",
+      "af35c0c6",
+      "c3ee6c1d",
+      "10a8ce8b",
+      "4000027d"
+    ],
+    "context": {
+      "messages": [
+        {
+          "role": "compactionSummary",
+          "summary": "new checkpoint",
+          "tokensBefore": 120,
+          "timestamp": 1795528952937
+        },
+        {
+          "role": "user",
+          "content": "original kept user",
+          "timestamp": 1700000000006
+        },
+        {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "active call"
+            },
+            {
+              "type": "toolCall",
+              "id": "reused-call",
+              "name": "fixture_tool",
+              "arguments": {
+                "turn": "active call"
+              }
+            }
+          ],
+          "stopReason": "toolUse",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000007
+        },
+        {
+          "role": "toolResult",
+          "toolCallId": "reused-call",
+          "toolName": "fixture_tool",
+          "content": [
+            {
+              "type": "text",
+              "text": "original active tool output"
+            }
+          ],
+          "isError": true,
+          "details": {
+            "fixture": "original active tool output"
+          },
+          "timestamp": 1700000000008
+        },
+        {
+          "role": "compactionSummary",
+          "summary": "old checkpoint",
+          "tokensBefore": 101,
+          "timestamp": 1795528952050
+        },
+        {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "old final to omit from context"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000009
+        },
+        {
+          "role": "system",
+          "content": "fixture system instruction",
+          "sections": {
+            "fixture": "fixture section"
+          },
+          "timestamp": 1700000010001
+        },
+        {
+          "role": "user",
+          "content": "new question",
+          "timestamp": 1700000010002
+        },
+        {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "new answer"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000010003
+        }
+      ],
+      "thinkingLevel": "low",
+      "model": {
+        "provider": "fixture",
+        "modelId": "synthetic"
+      }
+    },
+    "llm": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "The conversation history before this point was compacted into the following summary:\n\n<summary>\nnew checkpoint\n</summary>"
+          }
+        ],
+        "timestamp": 1795528952937
+      },
+      {
+        "role": "user",
+        "content": "original kept user",
+        "timestamp": 1700000000006
+      },
+      {
+        "role": "assistant",
+        "api": "openai-completions",
+        "provider": "fixture",
+        "model": "synthetic",
+        "content": [
+          {
+            "type": "text",
+            "text": "active call"
+          },
+          {
+            "type": "toolCall",
+            "id": "reused-call",
+            "name": "fixture_tool",
+            "arguments": {
+              "turn": "active call"
+            }
+          }
+        ],
+        "stopReason": "toolUse",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "timestamp": 1700000000007
+      },
+      {
+        "role": "toolResult",
+        "toolCallId": "reused-call",
+        "toolName": "fixture_tool",
+        "content": [
+          {
+            "type": "text",
+            "text": "original active tool output"
+          }
+        ],
+        "isError": true,
+        "details": {
+          "fixture": "original active tool output"
+        },
+        "timestamp": 1700000000008
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "The conversation history before this point was compacted into the following summary:\n\n<summary>\nold checkpoint\n</summary>"
+          }
+        ],
+        "timestamp": 1795528952050
+      },
+      {
+        "role": "assistant",
+        "api": "openai-completions",
+        "provider": "fixture",
+        "model": "synthetic",
+        "content": [
+          {
+            "type": "text",
+            "text": "old final to omit from context"
+          }
+        ],
+        "stopReason": "stop",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "timestamp": 1700000000009
+      },
+      {
+        "role": "user",
+        "content": "new question",
+        "timestamp": 1700000010002
+      },
+      {
+        "role": "assistant",
+        "api": "openai-completions",
+        "provider": "fixture",
+        "model": "synthetic",
+        "content": [
+          {
+            "type": "text",
+            "text": "new answer"
+          }
+        ],
+        "stopReason": "stop",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "timestamp": 1700000010003
+      }
+    ]
+  },
+  "rawPrefixUnchanged": true,
+  "oldMislabelsSystem": true,
+  "q": "24d1fb32",
+  "a": "9aa1786a",
+  "snapshot": {
+    "path": "sessions/--private-tmp-sable-pi16.iKgDla-home-integration-tmp-sable-history-PnFgpo-synthetic project-repo-history--/2026-11-24T14-02-32-049Z_fixture-personal.jsonl",
+    "sha256": "ae2f5b854faf774683c3e2b7367eff920a1bd66fb40ef165b95db8824f9f4750",
+    "header": {
+      "type": "session",
+      "version": 3,
+      "id": "fixture-personal",
+      "timestamp": "2026-11-24T14:02:32.049Z",
+      "cwd": "/private/tmp/sable-pi16.iKgDla/home-integration/tmp/sable-history-PnFgpo/synthetic project/repo:history"
+    },
+    "entries": [
+      {
+        "type": "session_info",
+        "id": "e3c47649",
+        "parentId": null,
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "name": "Synthetic old session"
+      },
+      {
+        "type": "model_change",
+        "id": "fa345753",
+        "parentId": "e3c47649",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "provider": "fixture",
+        "modelId": "synthetic"
+      },
+      {
+        "type": "thinking_level_change",
+        "id": "34e55231",
+        "parentId": "fa345753",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "thinkingLevel": "low"
+      },
+      {
+        "type": "message",
+        "id": "b49dbfcf",
+        "parentId": "34e55231",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "user",
+          "content": "before compaction",
+          "timestamp": 1700000000001
+        }
+      },
+      {
+        "type": "message",
+        "id": "4efbbaea",
+        "parentId": "b49dbfcf",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "old prefix answer"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000002
+        }
+      },
+      {
+        "type": "message",
+        "id": "3061e212",
+        "parentId": "4efbbaea",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "user",
+          "content": "branch point",
+          "timestamp": 1700000000003
+        }
+      },
+      {
+        "type": "message",
+        "id": "cb1a67fc",
+        "parentId": "3061e212",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "abandoned call"
+            },
+            {
+              "type": "toolCall",
+              "id": "reused-call",
+              "name": "fixture_tool",
+              "arguments": {
+                "turn": "abandoned call"
+              }
+            }
+          ],
+          "stopReason": "toolUse",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000004
+        }
+      },
+      {
+        "type": "message",
+        "id": "e60d37c6",
+        "parentId": "cb1a67fc",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "reused-call",
+          "toolName": "fixture_tool",
+          "content": [
+            {
+              "type": "text",
+              "text": "sibling tool output"
+            }
+          ],
+          "isError": false,
+          "details": {
+            "fixture": "sibling tool output"
+          },
+          "timestamp": 1700000000005
+        }
+      },
+      {
+        "type": "branch_summary",
+        "id": "bd88b9db",
+        "parentId": "3061e212",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "fromId": "e60d37c6",
+        "summary": "old branch summary"
+      },
+      {
+        "type": "message",
+        "id": "ac55ec94",
+        "parentId": "bd88b9db",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "user",
+          "content": "original kept user",
+          "timestamp": 1700000000006
+        }
+      },
+      {
+        "type": "message",
+        "id": "6d204d14",
+        "parentId": "ac55ec94",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "active call"
+            },
+            {
+              "type": "toolCall",
+              "id": "reused-call",
+              "name": "fixture_tool",
+              "arguments": {
+                "turn": "active call"
+              }
+            }
+          ],
+          "stopReason": "toolUse",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000007
+        }
+      },
+      {
+        "type": "message",
+        "id": "4859f4ab",
+        "parentId": "6d204d14",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "toolResult",
+          "toolCallId": "reused-call",
+          "toolName": "fixture_tool",
+          "content": [
+            {
+              "type": "text",
+              "text": "original active tool output"
+            }
+          ],
+          "isError": true,
+          "details": {
+            "fixture": "original active tool output"
+          },
+          "timestamp": 1700000000008
+        }
+      },
+      {
+        "type": "compaction",
+        "id": "5ac225f6",
+        "parentId": "4859f4ab",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "summary": "old checkpoint",
+        "firstKeptEntryId": "ac55ec94",
+        "tokensBefore": 101,
+        "details": {
+          "fixture": "old details"
+        },
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "fromHook": false
+      },
+      {
+        "type": "message",
+        "id": "50795ea2",
+        "parentId": "5ac225f6",
+        "timestamp": "2026-11-24T14:02:32.050Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "old final to omit from context"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000009
+        }
+      },
+      {
+        "type": "message",
+        "id": "03ba97b7",
+        "parentId": "50795ea2",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "message": {
+          "role": "system",
+          "content": "fixture system instruction",
+          "sections": {
+            "fixture": "fixture section"
+          },
+          "timestamp": 1700000010001
+        }
+      },
+      {
+        "type": "context_edit",
+        "id": "b909770c",
+        "parentId": "03ba97b7",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "targetId": "ac55ec94",
+        "replacement": {
+          "content": "model-only user replacement"
+        }
+      },
+      {
+        "type": "context_edit",
+        "id": "88a3750b",
+        "parentId": "b909770c",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "targetId": "4859f4ab",
+        "replacement": {
+          "content": [
+            {
+              "type": "text",
+              "text": "model-only tool replacement"
+            }
+          ]
+        }
+      },
+      {
+        "type": "context_edit",
+        "id": "c58ddb7e",
+        "parentId": "88a3750b",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "targetId": "50795ea2",
+        "replacement": null
+      },
+      {
+        "type": "usage",
+        "id": "af35c0c6",
+        "parentId": "c58ddb7e",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "kind": "cache_warm",
+        "provider": "fixture",
+        "model": "synthetic",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "note": "state-only usage note"
+      },
+      {
+        "type": "compaction",
+        "id": "c3ee6c1d",
+        "parentId": "af35c0c6",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "summary": "new checkpoint",
+        "firstKeptEntryId": "ac55ec94",
+        "tokensBefore": 120,
+        "systemMessage": {
+          "role": "system",
+          "content": "fixture system instruction",
+          "sections": {
+            "fixture": "fixture section"
+          },
+          "timestamp": 1795528952937
+        }
+      },
+      {
+        "type": "message",
+        "id": "10a8ce8b",
+        "parentId": "c3ee6c1d",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "message": {
+          "role": "user",
+          "content": "new question",
+          "timestamp": 1700000010002
+        }
+      },
+      {
+        "type": "message",
+        "id": "4000027d",
+        "parentId": "10a8ce8b",
+        "timestamp": "2026-11-24T14:02:32.937Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "new answer"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000010003
+        }
+      },
+      {
+        "type": "message",
+        "id": "24d1fb32",
+        "parentId": "4000027d",
+        "timestamp": "2026-11-24T14:02:33.865Z",
+        "message": {
+          "role": "user",
+          "content": "synthetic old-writer continuation",
+          "timestamp": 1700000020001
+        }
+      },
+      {
+        "type": "message",
+        "id": "9aa1786a",
+        "parentId": "24d1fb32",
+        "timestamp": "2026-11-24T14:02:33.865Z",
+        "message": {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "synthetic old-writer reply"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000020002
+        }
+      }
+    ],
+    "leaf": "9aa1786a",
+    "branch": [
+      "e3c47649",
+      "fa345753",
+      "34e55231",
+      "b49dbfcf",
+      "4efbbaea",
+      "3061e212",
+      "bd88b9db",
+      "ac55ec94",
+      "6d204d14",
+      "4859f4ab",
+      "5ac225f6",
+      "50795ea2",
+      "03ba97b7",
+      "b909770c",
+      "88a3750b",
+      "c58ddb7e",
+      "af35c0c6",
+      "c3ee6c1d",
+      "10a8ce8b",
+      "4000027d",
+      "24d1fb32",
+      "9aa1786a"
+    ],
+    "context": {
+      "messages": [
+        {
+          "role": "compactionSummary",
+          "summary": "new checkpoint",
+          "tokensBefore": 120,
+          "timestamp": 1795528952937
+        },
+        {
+          "role": "user",
+          "content": "original kept user",
+          "timestamp": 1700000000006
+        },
+        {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "active call"
+            },
+            {
+              "type": "toolCall",
+              "id": "reused-call",
+              "name": "fixture_tool",
+              "arguments": {
+                "turn": "active call"
+              }
+            }
+          ],
+          "stopReason": "toolUse",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000007
+        },
+        {
+          "role": "toolResult",
+          "toolCallId": "reused-call",
+          "toolName": "fixture_tool",
+          "content": [
+            {
+              "type": "text",
+              "text": "original active tool output"
+            }
+          ],
+          "isError": true,
+          "details": {
+            "fixture": "original active tool output"
+          },
+          "timestamp": 1700000000008
+        },
+        {
+          "role": "compactionSummary",
+          "summary": "old checkpoint",
+          "tokensBefore": 101,
+          "timestamp": 1795528952050
+        },
+        {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "old final to omit from context"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000000009
+        },
+        {
+          "role": "system",
+          "content": "fixture system instruction",
+          "sections": {
+            "fixture": "fixture section"
+          },
+          "timestamp": 1700000010001
+        },
+        {
+          "role": "user",
+          "content": "new question",
+          "timestamp": 1700000010002
+        },
+        {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "new answer"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000010003
+        },
+        {
+          "role": "user",
+          "content": "synthetic old-writer continuation",
+          "timestamp": 1700000020001
+        },
+        {
+          "role": "assistant",
+          "api": "openai-completions",
+          "provider": "fixture",
+          "model": "synthetic",
+          "content": [
+            {
+              "type": "text",
+              "text": "synthetic old-writer reply"
+            }
+          ],
+          "stopReason": "stop",
+          "usage": {
+            "input": 3,
+            "output": 2,
+            "cacheRead": 1,
+            "cacheWrite": 0,
+            "totalTokens": 6,
+            "cost": {
+              "input": 0,
+              "output": 0,
+              "cacheRead": 0,
+              "cacheWrite": 0,
+              "total": 0
+            }
+          },
+          "timestamp": 1700000020002
+        }
+      ],
+      "thinkingLevel": "low",
+      "model": {
+        "provider": "fixture",
+        "modelId": "synthetic"
+      }
+    },
+    "llm": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "The conversation history before this point was compacted into the following summary:\n\n<summary>\nnew checkpoint\n</summary>"
+          }
+        ],
+        "timestamp": 1795528952937
+      },
+      {
+        "role": "user",
+        "content": "original kept user",
+        "timestamp": 1700000000006
+      },
+      {
+        "role": "assistant",
+        "api": "openai-completions",
+        "provider": "fixture",
+        "model": "synthetic",
+        "content": [
+          {
+            "type": "text",
+            "text": "active call"
+          },
+          {
+            "type": "toolCall",
+            "id": "reused-call",
+            "name": "fixture_tool",
+            "arguments": {
+              "turn": "active call"
+            }
+          }
+        ],
+        "stopReason": "toolUse",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "timestamp": 1700000000007
+      },
+      {
+        "role": "toolResult",
+        "toolCallId": "reused-call",
+        "toolName": "fixture_tool",
+        "content": [
+          {
+            "type": "text",
+            "text": "original active tool output"
+          }
+        ],
+        "isError": true,
+        "details": {
+          "fixture": "original active tool output"
+        },
+        "timestamp": 1700000000008
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "The conversation history before this point was compacted into the following summary:\n\n<summary>\nold checkpoint\n</summary>"
+          }
+        ],
+        "timestamp": 1795528952050
+      },
+      {
+        "role": "assistant",
+        "api": "openai-completions",
+        "provider": "fixture",
+        "model": "synthetic",
+        "content": [
+          {
+            "type": "text",
+            "text": "old final to omit from context"
+          }
+        ],
+        "stopReason": "stop",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "timestamp": 1700000000009
+      },
+      {
+        "role": "user",
+        "content": "new question",
+        "timestamp": 1700000010002
+      },
+      {
+        "role": "assistant",
+        "api": "openai-completions",
+        "provider": "fixture",
+        "model": "synthetic",
+        "content": [
+          {
+            "type": "text",
+            "text": "new answer"
+          }
+        ],
+        "stopReason": "stop",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "timestamp": 1700000010003
+      },
+      {
+        "role": "user",
+        "content": "synthetic old-writer continuation",
+        "timestamp": 1700000020001
+      },
+      {
+        "role": "assistant",
+        "api": "openai-completions",
+        "provider": "fixture",
+        "model": "synthetic",
+        "content": [
+          {
+            "type": "text",
+            "text": "synthetic old-writer reply"
+          }
+        ],
+        "stopReason": "stop",
+        "usage": {
+          "input": 3,
+          "output": 2,
+          "cacheRead": 1,
+          "cacheWrite": 0,
+          "totalTokens": 6,
+          "cost": {
+            "input": 0,
+            "output": 0,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "total": 0
+          }
+        },
+        "timestamp": 1700000020002
+      }
+    ]
+  }
+}

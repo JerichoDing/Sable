@@ -1,0 +1,12 @@
+Pilot artwork imported from /Users/jerichoding/Desktop/pilot on 2026-11-11.
+Source revision: d033f2492c8a26fd94dc4e0a41a5e1ad376fc319.
+
+Original image bytes, filenames, light/dark variants and resolutions are
+preserved. assets-manifest.json records source/destination paths and SHA-256.
+The source repository's LICENSE (AGPL-3.0) is included in this directory.
+Vendor logos retain their respective owners' identities; no affiliation is
+implied. This notice does not grant additional trademark rights.
+
+The native model identity resolver adapts the ordering and provider mappings
+from apps/electron/src/renderer/lib/model-logo.ts, with native dark variants,
+provider-prefix handling and hostname-boundary checks.

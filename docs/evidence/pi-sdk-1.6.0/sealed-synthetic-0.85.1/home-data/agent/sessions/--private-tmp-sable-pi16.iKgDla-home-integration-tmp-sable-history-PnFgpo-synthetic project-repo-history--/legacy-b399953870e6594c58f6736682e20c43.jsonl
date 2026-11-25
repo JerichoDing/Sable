@@ -1,0 +1,2 @@
+{"type":"session","version":3,"id":"legacy-b399953870e6594c58f6736682e20c43","timestamp":"2026-11-24T14:02:32.056Z","cwd":"/private/tmp/sable-pi16.iKgDla/home-integration/tmp/sable-history-PnFgpo/synthetic project/repo:history"}
+{"type":"message","id":"6fccfe79","parentId":null,"timestamp":"2026-11-24T14:02:32.056Z","message":{"role":"user","content":[{"type":"text","text":"old user-only import"}],"timestamp":1795528951057}}
