@@ -159,7 +159,7 @@ func TestDetailLayoutNarrowAndPreview(t *testing.T) {
 			ch := selectorFixture()
 			ch.rightPanel = panelDetails
 			ch.sessionID = "fixture-session"
-			ch.projectRoot = "/workspace/mygo-pilot"
+			ch.projectRoot = "/workspace/sable"
 			ch.sessions = []sessionMeta{{id: "fixture-session", name: strings.Repeat("发布检查", 12), current: true}}
 			ch.CharacterSettings = func(c *ui.Context) { ui.Button(c, "角色编辑测试") }
 			tt := ui.NewTester(func(c *ui.Context) { ch.ViewInShell(c, width > 900) }, width, 700)

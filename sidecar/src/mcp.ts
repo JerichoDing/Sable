@@ -1,4 +1,4 @@
-// MCP 桥接（R-M3.2）：读 ~/.mygo-pilot/agent/mcp.json 的 stdio server 配置，
+// MCP 桥接（R-M3.2）：读 <数据目录>/agent/mcp.json（~/.sable 等，见 pilotDataContainer） 的 stdio server 配置，
 // 经 @modelcontextprotocol/sdk 连接，把 server 工具包装为 Pi SDK 的
 // customTools（defineTool 语义）。失败降级（server 标 error，不阻塞
 // 会话创建）。

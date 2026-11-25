@@ -131,12 +131,12 @@ func TestWorkbenchHeader(t *testing.T) {
 	if tt.HasText("工作台") {
 		t.Fatal("未设置工作台不应渲染入口")
 	}
-	ch.SetWorkbench("/tmp/wb/mygo-pilot-ab12cd/sess-123")
+	ch.SetWorkbench("/tmp/wb/sable-ab12cd/sess-123")
 	tt.Frame()
 	if _, ok := tt.Find("workbench-open"); !ok {
 		t.Fatal("打开按钮缺失")
 	}
-	if !tt.HasText("mygo-pilot-ab12cd/sess-123") {
+	if !tt.HasText("sable-ab12cd/sess-123") {
 		t.Fatal("短路径标签缺失")
 	}
 }

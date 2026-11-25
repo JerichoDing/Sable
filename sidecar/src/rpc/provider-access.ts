@@ -97,7 +97,7 @@ export async function inspectProvider(req: InspectProviderRequest, saved: SavedP
     headers['content-type'] = 'application/json';
     body = JSON.stringify({ model: req.modelId || preset?.models[0]?.id, max_tokens: 8, messages: [{ role: 'user', content: 'ping' }] });
   }
-  if (preset?.id.includes('coding') || preset?.id.includes('token-plan')) headers['User-Agent'] = 'mygo-pilot/1.0';
+  if (preset?.id.includes('coding') || preset?.id.includes('token-plan')) headers['User-Agent'] = 'sable/1.0';
   const target = endpoint(url, api, preset?.id || '', messages);
   const models = new Map<string, PresetModel>();
   const cursors = new Set<string>();

@@ -194,8 +194,8 @@ func (s *Store) safeTeamDirectory(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// 所有环境的数据根（开发/测试/生产）与旧版目录都不能被群聊工作目录覆盖。
-	for _, protected := range []string{filepath.Join(home, ".sable"), filepath.Join(home, ".sable-dev"), filepath.Join(home, ".sable-test"), filepath.Join(home, ".mygo-pilot"), s.path} {
+	// 所有环境的数据根（开发/测试/生产）都不能被群聊工作目录覆盖。
+	for _, protected := range []string{filepath.Join(home, ".sable"), filepath.Join(home, ".sable-dev"), filepath.Join(home, ".sable-test"), s.path} {
 		if pathsOverlap(root, protected) {
 			return "", ErrForbidden
 		}

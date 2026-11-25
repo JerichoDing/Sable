@@ -113,147 +113,32 @@ func NormalizeAttachedDirs(dirs []string, home string) ([]string, error) {
 
 // Store 是设置的文件存取（并发安全）。
 type Store struct {
-	path          string
-	fallbackPaths []string
-	mu            sync.Mutex
+	path string
+	mu   sync.Mutex
 }
 
 // DataRoot returns the active user data root directory under home. The
 // directory name depends on the running environment (see internal/appenv):
 // ~/.sable-dev (dev), ~/.sable-test (test), ~/.sable (production).
-// Production only: when "~/.sable" does not exist yet (or migration failed) and
-// a non-symlink legacy "~/.mygo-pilot" directory exists, it returns the legacy
-// directory so existing data remains reachable.
 func DataRoot(home string) string {
 	if home == "" {
 		home, _ = os.UserHomeDir()
 	}
-	root := filepath.Join(home, appenv.DataDirName())
-	if appenv.Current() != appenv.Production {
-		return root
-	}
-	if isRealDir(root) {
-		return root
-	}
-	if legacy := filepath.Join(home, ".mygo-pilot"); isRealDir(legacy) {
-		return legacy
-	}
-	return root
-}
-
-func isRealDir(path string) bool {
-	info, err := os.Lstat(path)
-	return err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir()
+	return filepath.Join(home, appenv.DataDirName())
 }
 
 // AppConfigDir returns the application settings/automations directory under the
-// resolved data root ("<root>/sable" or legacy "~/.mygo-pilot/mygopilot").
+// resolved data root ("<root>/sable").
 func AppConfigDir(home string) string {
-	root := DataRoot(home)
-	if filepath.Base(root) == ".mygo-pilot" {
-		return filepath.Join(root, "mygopilot")
-	}
-	sableCfg := filepath.Join(root, "sable")
-	if info, err := os.Lstat(sableCfg); err == nil && info.IsDir() {
-		return sableCfg
-	}
-	legacyCfg := filepath.Join(root, "mygopilot")
-	if info, err := os.Lstat(legacyCfg); err == nil && info.IsDir() {
-		return legacyCfg
-	}
-	return sableCfg
+	return filepath.Join(DataRoot(home), "sable")
 }
 
-// EnsureDataRoot prepares the environment's data root on startup. In
-// production it first migrates legacy "~/.mygo-pilot" into "~/.sable" when the
-// latter does not exist yet. Migration is all-or-nothing: data is copied into a
-// sibling temp directory and renamed into place only after every file copied,
-// so a failed copy leaves "~/.sable" absent and DataRoot keeps using the legacy
-// directory (and the next launch retries). Symlinks are never followed.
-// It returns the data root that is active afterwards.
+// EnsureDataRoot prepares the environment's data root on startup and returns
+// the active data root.
 func EnsureDataRoot(home string) string {
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	root := filepath.Join(home, appenv.DataDirName())
-	if _, err := os.Lstat(root); os.IsNotExist(err) && appenv.Current() == appenv.Production {
-		if legacy := filepath.Join(home, ".mygo-pilot"); isRealDir(legacy) {
-			if err := migrateLegacyRoot(legacy, root); err != nil {
-				return DataRoot(home)
-			}
-		}
-	}
+	root := DataRoot(home)
 	_ = os.MkdirAll(filepath.Join(root, "sable"), 0o700)
 	return root
-}
-
-func migrateLegacyRoot(legacy, root string) error {
-	tmp, err := os.MkdirTemp(filepath.Dir(root), filepath.Base(root)+".migrating-*")
-	if err != nil {
-		return err
-	}
-	ok := false
-	defer func() {
-		if !ok {
-			_ = os.RemoveAll(tmp)
-		}
-	}()
-	if err := copySafeDir(legacy, tmp); err != nil {
-		return err
-	}
-	if oldSub := filepath.Join(tmp, "mygopilot"); isRealDir(oldSub) {
-		if err := copySafeDir(oldSub, filepath.Join(tmp, "sable")); err != nil {
-			return err
-		}
-	}
-	if err := os.Chmod(tmp, 0o700); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, root); err != nil {
-		return err
-	}
-	ok = true
-	return nil
-}
-
-// copySafeDir copies regular files and directories (never symlinks) and
-// reports the first failure so callers can abandon a partial copy.
-func copySafeDir(src, dst string) error {
-	if err := os.MkdirAll(dst, 0o700); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(src)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		srcPath := filepath.Join(src, entry.Name())
-		info, err := os.Lstat(srcPath)
-		if err != nil {
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			continue
-		}
-		dstPath := filepath.Join(dst, entry.Name())
-		if info.IsDir() {
-			if err := copySafeDir(srcPath, dstPath); err != nil {
-				return err
-			}
-			continue
-		}
-		if !info.Mode().IsRegular() {
-			continue
-		}
-		data, err := os.ReadFile(srcPath)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(dstPath, data, info.Mode().Perm()); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // Default 返回默认位置的 Store（按运行环境隔离）。
@@ -262,20 +147,7 @@ func Default() (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	root := DataRoot(home)
-	primary := filepath.Join(root, "sable", "settings.json")
-	if filepath.Base(root) == ".mygo-pilot" {
-		primary = filepath.Join(root, "mygopilot", "settings.json")
-	}
-	st := &Store{path: primary}
-	if appenv.Current() == appenv.Production {
-		// 只有生产环境回退读取旧版位置；开发/测试环境与生产数据完全隔离。
-		st.fallbackPaths = []string{
-			filepath.Join(home, ".sable", "mygopilot", "settings.json"),
-			filepath.Join(home, ".mygo-pilot", "mygopilot", "settings.json"),
-		}
-	}
-	return st, nil
+	return &Store{path: filepath.Join(DataRoot(home), "sable", "settings.json")}, nil
 }
 
 // NewStore 以显式路径构造（测试/自定义数据目录用）。
@@ -292,35 +164,21 @@ func (s *Store) load(recover bool) (Settings, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out Settings
-	readPath := s.path
-	data, err := os.ReadFile(readPath)
+	data, err := os.ReadFile(s.path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			for _, fb := range s.fallbackPaths {
-				if fb == s.path {
-					continue
-				}
-				if fbData, fbErr := os.ReadFile(fb); fbErr == nil {
-					readPath, data, err = fb, fbData, nil
-					break
-				}
-			}
+			return out, nil
 		}
-		if err != nil {
-			if os.IsNotExist(err) {
-				return out, nil
-			}
-			return out, err
-		}
+		return out, err
 	}
-	if err := os.Chmod(readPath, 0600); err != nil {
+	if err := os.Chmod(s.path, 0600); err != nil {
 		return Settings{}, err
 	}
 	if err := json.Unmarshal(data, &out); err != nil {
 		if !recover {
 			return Settings{}, err
 		}
-		backup, readErr := os.ReadFile(readPath + ".bak")
+		backup, readErr := os.ReadFile(s.path + ".bak")
 		var recovered Settings
 		if readErr != nil || json.Unmarshal(backup, &recovered) != nil {
 			return Settings{}, err
@@ -342,22 +200,6 @@ func (s *Store) RepairCorrupt() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	data, err := os.ReadFile(s.path)
-	if os.IsNotExist(err) {
-		// 主文件不存在时 Load 读的是旧版回退文件：把它的副本归档到主目录后，
-		// 在主路径写入空设置（不改动旧版文件）。
-		for _, fb := range s.fallbackPaths {
-			if fbData, fbErr := os.ReadFile(fb); fbErr == nil {
-				data, err = fbData, nil
-				break
-			}
-		}
-		if err != nil {
-			return err
-		}
-		if mkErr := os.MkdirAll(filepath.Dir(s.path), 0o700); mkErr != nil {
-			return mkErr
-		}
-	}
 	if err != nil {
 		return err
 	}

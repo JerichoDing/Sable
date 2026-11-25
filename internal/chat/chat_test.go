@@ -13,7 +13,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/protocol"
-	"sable/internal/sessions"
 )
 
 // feedEvent 直接向状态机注入事件（不经 sidecar；连接层已有 pi 包
@@ -555,49 +554,6 @@ func TestHistoryReplayUserDedup(t *testing.T) {
 	feedEvent(ch, protocol.Event{Type: protocol.EventMessageEnd, Role: "assistant", Text: "历史回答"})
 	if len(ch.messages) != 2 || ch.messages[1].text != "历史回答" {
 		t.Fatalf("history assistant: %+v", ch.messages)
-	}
-}
-
-// memStore 是测试用仓库（内存文件）。
-type memStore struct{ dir string }
-
-func (m *memStore) List() ([]sessions.Summary, error) {
-	return []sessions.Summary{{ID: "p1", Title: "旧"}}, nil
-}
-func (m *memStore) Read(id string) ([]sessions.Message, error) {
-	return []sessions.Message{
-		{Role: "user", Text: "旧问题"},
-		{Role: "assistant", Text: "旧回答", Thinking: "旧思考",
-			Tools: []sessions.ToolUse{{ID: "t", Name: "lark", Input: "{}"}}},
-	}, nil
-}
-
-// TestPilotReadOnly 验证旧会话只读浏览与输入禁用标记。
-func TestPilotReadOnly(t *testing.T) {
-	ch := New("")
-	ch.pilotList = []pilotSession{{id: "p1", title: "旧"}}
-	openStore = func() (pilotStore, error) { return &memStore{}, nil }
-	defer func() { openStore = func() (pilotStore, error) { return sessions.DefaultStore() } }()
-	if ch.pilotOpen != "" {
-		t.Fatal("pilotOpen should start empty")
-	}
-	ch.openPilotSession("p1")
-	if ch.pilotOpen != "p1" {
-		t.Fatalf("pilotOpen: %q", ch.pilotOpen)
-	}
-	if len(ch.messages) != 2 || ch.messages[0].text != "旧问题" ||
-		ch.messages[1].thinking != "旧思考" || len(ch.messages[1].tools) != 1 {
-		t.Fatalf("pilot history: %+v", ch.messages)
-	}
-	// 只读浏览时新建会话应清除标记。
-	fake := newFakeClient()
-	ch.mu.Lock()
-	ch.client = fake
-	ch.sessionID = "s-x"
-	ch.mu.Unlock()
-	ch.NewSession()
-	if ch.pilotOpen != "" {
-		t.Fatal("pilotOpen not cleared on newSession")
 	}
 }
 

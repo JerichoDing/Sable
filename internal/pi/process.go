@@ -81,11 +81,11 @@ func startSidecar(ctx context.Context) (*exec.Cmd, int, string, error) {
 		}
 	}
 	cmd.Env = append(cmd.Env, "MYGO_PI_AUTH_TOKEN="+token)
-	// 所有 sidecar/SDK 数据都收敛到 Sable 自己的命名空间（~/.sable，或兼容旧目录）。
+	// 所有 sidecar/SDK 数据都收敛到 Sable 自己的命名空间（~/.sable 等）。
 	if home, err := os.UserHomeDir(); err == nil {
 		root := settings.DataRoot(home)
 		cmd.Env = append(cmd.Env,
-			"MYGO_PILOT_ROOT="+root,
+			"SABLE_ROOT="+root,
 			"PI_CODING_AGENT_DIR="+filepath.Join(root, "agent"),
 		)
 	}

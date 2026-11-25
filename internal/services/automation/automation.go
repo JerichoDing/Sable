@@ -1,6 +1,6 @@
 // Package automation 是定时任务（R-M3.3，对齐 Pilot 的 automation 模式）：
 // interval / daily / once 三种调度 + prompt 下发到新 Agent 会话。
-// 存储 ~/.mygo-pilot/mygopilot/automations.json；调度器在 App 内跑一个
+// 存储 <数据目录>/sable/automations.json；调度器在 App 内跑一个
 // 分钟级 tick 的 goroutine。
 package automation
 

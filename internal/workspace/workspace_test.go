@@ -13,8 +13,8 @@ import (
 
 // TestSlugify slug 稳定、安全、可区分。
 func TestSlugify(t *testing.T) {
-	a := Slugify("/Users/jericho/Desktop/mygo-pilot")
-	b := Slugify("/Users/jericho/Desktop/mygo-pilot")
+	a := Slugify("/Users/jericho/Desktop/sable")
+	b := Slugify("/Users/jericho/Desktop/sable")
 	if a != b {
 		t.Fatalf("unstable: %q vs %q", a, b)
 	}
@@ -25,7 +25,7 @@ func TestSlugify(t *testing.T) {
 		}
 	}
 	// 不同路径不同 slug（哈希后缀保证）。
-	c := Slugify("/Users/jericho/Desktop/mygo-pilot2")
+	c := Slugify("/Users/jericho/Desktop/sable2")
 	if a == c {
 		t.Fatalf("collision: %q", a)
 	}

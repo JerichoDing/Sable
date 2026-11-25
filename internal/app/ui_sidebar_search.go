@@ -1,0 +1,199 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"sable/internal/chat"
+	"sable/internal/components"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
+)
+
+const searchHistoryLimit = 12
+
+func (a *App) rememberSearch(q string) {
+	if !a.searchHistory.Remember(q, searchHistoryLimit) {
+		return
+	}
+	a.saveSearchHistory()
+}
+
+func (a *App) clearSearchHistory() {
+	if len(a.searchHistory) == 0 {
+		return
+	}
+	a.searchHistory = nil
+	a.saveSearchHistory()
+}
+
+// Persist snapshots in order. Edits during a write are coalesced on the UI
+// thread, so an older search cannot reappear on disk after "clear".
+func (a *App) saveSearchHistory() {
+	t, ok := a.searchSave.Start("search-history")
+	if !ok {
+		return
+	}
+	snapshot := slices.Clone(a.searchHistory)
+	a.launchWorkspaceIO(func() func() {
+		err := a.persistSettings(func(s *settings.Settings) { s.SearchHistory = snapshot })
+		return func() {
+			if !a.searchSave.Finish(t) {
+				return
+			}
+			if !slices.Equal(a.searchHistory, snapshot) {
+				a.saveSearchHistory()
+			} else if err != nil {
+				a.appearanceError = err.Error()
+				a.invalidate()
+			}
+		}
+	})
+}
+
+// searchField is the Beautiful UI inset search combobox atop the sidebar:
+// 32 DIP tall, radius 9, 2.5px AccentTint focus halo, clear button, Kbd hint,
+// Recent Searches when empty, and live Bot/Group/Session/Route suggestions while typing.
+func (a *App) searchField(c *ui.Context) {
+	p := a.pal
+	focused := c.Focused(a.sidebarSearchBox)
+	field := ui.Row(c.Key("sidebar-search-field")).Height(theme.ControlHeightSearch).Radius(theme.SidebarSearchFieldRadius).
+		PaddingX(theme.SidebarNavPadX).Gap(theme.SidebarSwitcherInset).AlignItems(ui.Center).Margin(0, 0, theme.SidebarNavPadX, 0)
+	if focused {
+		field.Background(p.Card).Shadow(0, 0, 0, 2.5, p.AccentTint).Border(theme.BorderHairline, p.FocusRing)
+	} else if field.Hovered() {
+		field.Background(p.Field).Border(theme.BorderHairline, p.LineStrong)
+	} else {
+		field.Background(p.Field).Border(theme.BorderHairline, p.Hairline)
+	}
+	sideW := a.frameLayout.sidebar
+	if sideW <= 0 {
+		sideW = sidebarWidth
+	}
+	field.Children(func() {
+		clearable := a.sidebarQuery != ""
+		ui.Icon(c, iconSearch).Size(theme.IconSmall, theme.IconSmall).TextColor(p.Muted).Shrink(0)
+		cb := ui.ComboboxBase(c.Key("sidebar-search"), &a.sidebarQuery)
+		in := cb.Input.Bind(&a.sidebarSearchBox).Grow(1).MinWidth(0).
+			Placeholder("搜索会话、Bot、群聊…").FontSize(theme.FontSecondary).Label("搜索会话")
+		protectIMEEscape(in)
+		if clearable {
+			x := ui.ButtonBase(c.Key("clear-sidebar-search")).Size(theme.IdentityBadgeHeight, theme.IdentityBadgeHeight).Center().Shrink(0).
+				Radius(theme.RadiusPill).KeepFocus().FocusRing(false).Label("清除搜索").Tooltip("清除搜索")
+			fill := p.Faint
+			if x.Hovered() || x.Pressed() || x.FocusVisible() {
+				fill = p.Muted
+			}
+			if x.FocusVisible() {
+				x.Border(theme.BorderHairline, p.FocusRing)
+			}
+			x.Children(func() {
+				ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Radius(theme.RadiusPill).Center().Background(fill).Children(func() {
+					ui.Icon(c, iconClose).Size(theme.Space2, theme.Space2).TextColor(p.Bg)
+				})
+			})
+			if x.Clicked() {
+				cb.SetOpen(false)
+				a.sidebarQuery = ""
+			}
+		} else if !focused {
+			components.Kbd(c, "⌘F")
+		}
+		q := strings.TrimSpace(a.sidebarQuery)
+		if q == "" && len(a.searchHistory) == 0 {
+			cb.SetOpen(false)
+		}
+		var matches []chat.NavigationSearchItem
+		if q != "" {
+			matches = a.sidebarSuggestions(q)
+		}
+		cb.Popup(func(panel ui.Element) {
+			panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).
+				Margin(6, 0, 0, 0).MaxWidth(sideW + 80)
+			popoverSurface(c, panel, -theme.Space1)
+			if w := field.Bounds().W; w > 0 {
+				panel.MinWidth(w)
+			}
+			header := func(label string) {
+				ui.Text(c, label).FontSize(theme.SidebarChipFont).FontWeight(theme.WeightLabel).TextColor(p.Muted).SingleLine().Padding(theme.Space1, theme.Space2, theme.SpaceHalf, theme.Space2)
+			}
+			option := func(key, label, sub string, weight int) {
+				row := cb.Item(key).Height(theme.ControlHeightRow).PaddingX(theme.Space2).Gap(theme.Space1 + theme.SpaceHalf).Radius(theme.RadiusSmall).AlignItems(ui.Center).Label(label)
+				if row.Highlighted() {
+					row.Background(p.Press)
+				}
+				row.Children(func() {
+					ui.Text(c, label).FontSize(theme.FontSecondary).FontWeight(weight).TextColor(p.Text).SingleLine().Shrink(1).MinWidth(0).Ellipsis("…")
+					if sub != "" {
+						ui.Text(c, sub).FontSize(theme.SidebarSectionFont).TextColor(p.Muted).SingleLine().Shrink(1).MinWidth(0).Ellipsis("…")
+					}
+				})
+			}
+			if q == "" {
+				panel.Label("最近搜索")
+				header("最近搜索")
+				for _, h := range a.searchHistory {
+					option("history:"+h, h, "", theme.WeightRegular)
+				}
+				ui.Box(c).Height(theme.BorderHairline).Margin(theme.Space1, theme.Space2).Background(p.PopoverEdge)
+				option("clear", "清除最近搜索", "", theme.WeightRegular)
+				return
+			}
+			panel.Label("搜索建议")
+			option("deep:"+q, fmt.Sprintf("搜索全部消息 “%s”", q), "全文检索", theme.WeightMedium)
+			if len(matches) > 0 {
+				ui.Box(c).Height(theme.BorderHairline).Margin(theme.Space1, theme.Space2).Background(p.PopoverEdge)
+				section := ""
+				for _, item := range matches {
+					if item.Section != "" && item.Section != section {
+						section = item.Section
+						header(section)
+					}
+					option("match:"+item.ID, item.Title, item.Subtitle, theme.WeightRegular)
+				}
+			}
+		})
+		if key, ok := cb.Chosen(); ok {
+			cb.SetOpen(false)
+			switch {
+			case key == "clear":
+				a.clearSearchHistory()
+			case strings.HasPrefix(key, "history:"):
+				h := strings.TrimPrefix(key, "history:")
+				a.sidebarQuery = h
+				a.rememberSearch(h)
+				if a.chat != nil {
+					a.chat.OpenNavigationSearch(h)
+				}
+			case strings.HasPrefix(key, "deep:"):
+				a.rememberSearch(q)
+				a.sidebarQuery = ""
+				if a.chat != nil {
+					a.chat.OpenNavigationSearch(q)
+				}
+			case strings.HasPrefix(key, "match:"):
+				targetID := strings.TrimPrefix(key, "match:")
+				a.rememberSearch(q)
+				a.sidebarQuery = ""
+				for _, item := range matches {
+					if item.ID == targetID && item.Run != nil {
+						item.Run()
+						break
+					}
+				}
+			}
+		} else if in.Submitted() && q != "" {
+			cb.SetOpen(false)
+			a.rememberSearch(q)
+			if len(matches) > 0 && matches[0].Run != nil {
+				a.sidebarQuery = ""
+				matches[0].Run()
+			} else if a.chat != nil {
+				a.sidebarQuery = ""
+				a.chat.OpenNavigationSearch(q)
+			}
+		}
+	})
+}

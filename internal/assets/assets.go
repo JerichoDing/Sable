@@ -1,4 +1,4 @@
-// Package assets owns Pilot's embedded brand artwork and native image views.
+// Package assets owns Sable's embedded brand artwork and native image views.
 package assets
 
 import (
@@ -19,11 +19,11 @@ func bitmap(path string) *ui.Bitmap {
 	load, _ := bitmaps.LoadOrStore(path, sync.OnceValue(func() *ui.Bitmap {
 		data, err := files.ReadFile(path)
 		if err != nil {
-			panic(fmt.Errorf("embedded Pilot asset %s: %w", path, err))
+			panic(fmt.Errorf("embedded Sable asset %s: %w", path, err))
 		}
 		img, err := ui.DecodeBitmap(data)
 		if err != nil {
-			panic(fmt.Errorf("decode Pilot asset %s: %w", path, err))
+			panic(fmt.Errorf("decode Sable asset %s: %w", path, err))
 		}
 		return img
 	}))
@@ -67,7 +67,7 @@ func Platform(c *ui.Context, platform string, size float32) ui.Element {
 // TrayIcon uses the original Retina template on macOS, and the colored mark
 // on other platforms where a black template can disappear against a dark tray.
 func TrayIcon(template bool) []byte {
-	path := "models/pilot.png"
+	path := "models/sable.png"
 	if template {
 		path = "tray/iconTemplate@2x.png"
 	}

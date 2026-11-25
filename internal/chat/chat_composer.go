@@ -309,7 +309,7 @@ func readClipboardImageBytes() (data []byte, ext string) {
 // Returns true when an attachment or validation notice consumed the paste so
 // accompanying filename/URL strings on NSPasteboard do not pollute the draft.
 func (ch *Chat) pasteClipboardAttachment(explicit bool) bool {
-	if ch.pilotOpen != "" || ch.history.only {
+	if ch.history.only {
 		return false
 	}
 	if paths, err := clipboardReadFiles(); err == nil && len(paths) > 0 {

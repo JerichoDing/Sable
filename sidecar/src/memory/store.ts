@@ -46,7 +46,7 @@ export interface MemoryStoreOptions {
   context?: MemoryContext;
   /** Product context storage, independent of the shared project directory. */
   projectMemoryRoot?: string;
-  /** 测试注入；缺省 PILOT_MEMORY_ROOT 环境变量，再缺省 ~/.mygo-pilot/memory。 */
+  /** 测试注入；缺省 PILOT_MEMORY_ROOT 环境变量，再缺省 <数据目录>/memory。 */
   globalRoot?: string;
 }
 
@@ -90,7 +90,7 @@ export class MemoryStore {
       this.scopedProjectBoundary = new MemoryBoundary(dirname(root), [basename(root)]);
     }
     // Explicit configuration authorizes its parent; default storage is anchored
-    // at HOME so a .mygo-pilot symlink cannot silently grant another directory.
+    // at HOME so a data-container symlink cannot silently grant another directory.
     const configured = opts.globalRoot ?? process.env.PILOT_MEMORY_ROOT;
     const container = pilotDataContainer();
     this.globalRoot = configured ?? join(pilotHome(), container, "memory");

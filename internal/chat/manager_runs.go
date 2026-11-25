@@ -1,0 +1,222 @@
+package chat
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/egoist/mygo/ui"
+	"sable/internal/protocol"
+)
+
+func (m *Manager) enqueue(e managedEvent) {
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return
+	}
+	m.events = append(m.events, e)
+	schedule := !m.scheduled
+	m.scheduled = true
+	m.mu.Unlock()
+	if schedule {
+		m.dispatch(m.drain)
+	}
+}
+
+func (m *Manager) drain() {
+	m.mu.Lock()
+	batch := m.events
+	m.events, m.scheduled = nil, false
+	closed := m.closed
+	m.mu.Unlock()
+	if closed {
+		return
+	}
+	for _, item := range batch {
+		if m.Client() != item.client {
+			continue
+		}
+		if item.disconnected {
+			m.disconnect(item.client)
+			continue
+		}
+		e := item.event
+		if e.Type == "memory-changed" || e.Type == "planning-changed" || e.Type == "resources-changed" {
+			if m.OnResourceChanged != nil {
+				m.OnResourceChanged(e)
+			}
+			continue
+		}
+		ch := m.views[e.SessionID]
+		if ch == nil {
+			if !e.Replay && e.Type == protocol.EventSessionEnd {
+				m.teamChanged()
+			}
+			continue
+		}
+		if e.Replay && ch.ready != nil {
+			ch.ready.received++
+		}
+		if e.Replay && ch.ignoreReplay {
+			m.finishReplay(ch)
+			continue
+		}
+		if e.RunID != "" && (e.RunID != ch.runID || !ch.runActive) {
+			continue
+		}
+		if e.Type == protocol.EventSessionEnd {
+			if e.Replay {
+				m.finishReplay(ch)
+				continue
+			}
+			if ch.runActive {
+				m.finishRun(ch, e)
+			}
+			continue
+		}
+		if e.Replay && ch.history.resuming {
+			ch.messages = nil
+			ch.list = ui.ListState{}
+			ch.history.resuming = false
+		}
+		// Legacy replay emits thinking/tools followed by message-end, without a
+		// message-start. Assemble each historical assistant message independently.
+		if e.Replay && (e.Type == protocol.EventThinkingDelta || e.Type == protocol.EventToolStart ||
+			(e.Type == protocol.EventMessageEnd && e.Role == "assistant")) {
+			if len(ch.messages) == 0 || ch.messages[len(ch.messages)-1].mine || ch.messages[len(ch.messages)-1].done {
+				ch.messages = append(ch.messages, ch.newReply())
+			}
+		}
+		ch.handleEvent(e)
+		if e.Replay {
+			m.finishReplay(ch)
+		}
+		if e.Type == protocol.EventPermissionRequest || e.Type == protocol.EventQuestionRequest {
+			m.updateDirectory(ch.projectRoot)
+		}
+	}
+	m.changed()
+}
+
+func (m *Manager) finishRun(ch *Chat, e protocol.Event) {
+	if !ch.runActive || e.RunID != ch.runID {
+		return
+	}
+	ch.runActive, ch.lastOutcome = false, e.Outcome
+	if ch.team != nil {
+		ch.team.run.ID, ch.team.run.State = e.RunID, e.Outcome
+		m.teamChanged()
+	}
+	if ch.runCancel != nil {
+		ch.runCancel()
+		ch.runCancel = nil
+	}
+	ch.unread = !m.visible[ch]
+	ch.onSessionEnd(e)
+	for _, msg := range ch.messages {
+		msg.done = true
+		for _, tool := range msg.tools {
+			if tool.state == toolRunning {
+				tool.state = toolError
+			}
+		}
+	}
+	ch.perm = nil
+	m.updateDirectory(ch.projectRoot)
+	if result := m.backgroundResults[e.RunID]; result != nil {
+		delete(m.backgroundResults, e.RunID)
+		result <- RunCompletion{ProjectRoot: ch.projectRoot, SessionID: ch.sessionID, RunID: e.RunID, Outcome: e.Outcome, Error: e.Error}
+	}
+	if m.OnRunFinished != nil {
+		m.OnRunFinished(RunCompletion{ProjectRoot: ch.projectRoot, SessionID: ch.sessionID,
+			RunID: e.RunID, Title: ch.currentTitle(), Outcome: e.Outcome, Error: e.Error})
+	}
+}
+
+func (m *Manager) disconnect(c Client) {
+	m.mu.Lock()
+	if m.client != c {
+		m.mu.Unlock()
+		return
+	}
+	m.client = nil
+	m.mu.Unlock()
+	if m.OnDisconnected != nil {
+		m.OnDisconnected()
+	}
+	for _, ch := range m.views {
+		ch.mu.Lock()
+		ch.bindClientLocked(nil)
+		ch.connecting, ch.connErr = false, "sidecar 连接已断开；任务不会自动重跑"
+		ch.preparing, ch.deleting = false, false
+		ch.mu.Unlock()
+		if ch.compacting {
+			ch.compacting, ch.compactionNotice = false, "压缩被连接中断；可重连后检查历史"
+		}
+		m.finishReady(ch, fmt.Errorf("sidecar 连接已断开"))
+		if ch.runActive {
+			m.finishRun(ch, protocol.Event{SessionID: ch.sessionID, RunID: ch.runID,
+				Outcome: "interrupted", Error: "连接中断，已保留收到的输出"})
+		}
+		// History RPCs may still complete after the transport closes. Release
+		// their controls now and invalidate those results without losing drafts
+		// or the last successfully loaded transcript/search results.
+		if ch.history.loading {
+			ch.history.generation++
+			ch.history.loading = false
+			ch.history.err = "历史读取被连接中断；请重连后重试"
+		}
+		if h := &ch.historySearch; h.loading || h.pending {
+			h.invalidate()
+			h.loading, h.pending = false, false
+			h.err = "历史搜索被连接中断；请重连后重试"
+		}
+		ch.perm = nil
+		ch.cancelQuestion()
+	}
+	_ = c.Close()
+}
+
+func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Context) {
+	if ch.team != nil {
+		m.submitTeam(ch, req, ctx)
+		return
+	}
+	ready := ch.ready
+	go func() {
+		var err error
+		select {
+		case <-ready.done:
+			err = ready.err
+		case <-ctx.Done():
+			err = ctx.Err()
+		}
+		if err == nil {
+			if c := m.Client(); c != nil {
+				err = c.Prompt(ctx, req)
+			} else {
+				err = fmt.Errorf("sidecar 未连接")
+			}
+		}
+		if ctx.Err() != nil {
+			if c := m.Client(); c != nil {
+				_ = c.Abort(context.Background(), protocol.AbortRequest{SessionID: req.SessionID, RunID: req.RunID})
+			}
+		}
+		if err == nil {
+			m.dispatch(func() { m.Refresh(ch.projectRoot) })
+		}
+		if err != nil {
+			m.dispatch(func() {
+				outcome := "failed"
+				message := err.Error()
+				if ctx.Err() != nil {
+					outcome, message = "cancelled", ""
+				}
+				m.finishRun(ch, protocol.Event{Type: protocol.EventSessionEnd, SessionID: req.SessionID,
+					RunID: req.RunID, Outcome: outcome, Error: message})
+				m.changed()
+			})
+		}
+	}()
+}

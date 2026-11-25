@@ -119,7 +119,6 @@ func (ch *Chat) NewSessionIn(root string) {
 	ch.projectRoot = root // 绑定：后续会话域操作以 worktree 为根
 	ch.mu.Unlock()
 	ch.messages = nil
-	ch.pilotOpen = ""
 	ch.markCurrent(res.SessionID, true)
 	ch.wtree.open = false
 	ch.invalidate()

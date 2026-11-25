@@ -168,9 +168,6 @@ func (ch *Chat) SidebarSessions(c *ui.Context) {
 			ch.manager.Refresh(ch.projectRoot)
 		}
 	}
-	if !ch.navigationSearchOpen && len(ch.pilotList) > 0 {
-		ch.pilotSection(c)
-	}
 }
 
 // SidebarSessionMatches returns matching active sessions for the sidebar search combobox.
@@ -231,10 +228,6 @@ func (ch *Chat) navigationSessions(c *ui.Context, list *ui.ListState, sessions [
 			if textAction(c.Key("retry-nav-sessions"), ch.pal, "重试会话列表", "重新加载会话", false, false, false, true).Clicked() {
 				ch.manager.Refresh(ch.projectRoot)
 			}
-		}
-		if !rail && !ch.navigationSearchOpen && len(ch.pilotList) > 0 {
-			// Legacy history can be long too; never push the footer off screen.
-			ui.Scroll(c.Key("legacy-navigation")).FillWidth().MaxHeight(theme.SidebarSearchHeight / 2).Children(func() { ch.pilotSection(c) })
 		}
 	})
 }

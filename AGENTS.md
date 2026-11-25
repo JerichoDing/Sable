@@ -1,9 +1,21 @@
 # AGENTS.md
 
+## 最高规则
+1. 不保留向后兼容，过时的东西直接删，别加兼容层、别写迁移脚本、别留备用回退方案。
+2. 选能满足当前需求的最简单实现。别搞预防性抽象，也别加那些“万一以后用得上”的配置层。
+3. 系统要分层生长。先跑通一个最小的端到端版本，能跑了再往上加东西。绝对不要因为未来可能出现的复杂度，就去拆掉一个当前能正常工作的东西。
+4. 组件保持模块化，关注点要分离清楚。
+5. 优先用成熟的、有人维护的第三方库。没有特别硬的理由，别自己重写。
+6. 动手之前，先翻翻项目里已经有的依赖能做什么，再决定要不要加新包或自己写。别想当然地觉得库里肯定没有。
+7. 架构决策要往长远做。不接受“先凑合用，以后再说”这种临时方案。
+8. 先看成熟产品是怎么解决同一个问题的，用已经被验证过的模式，别从零开始发明。
+
+
 ## 常用命令
 
 - 开发：`scripts/dev.sh`（Sable Dev，数据 `~/.sable-dev`）；打包：`scripts/build.sh`（生产 `~/.sable`）/ `scripts/build.sh --env test`（Sable Test、`.test` Bundle ID、`~/.sable-test`）；`go test` 恒用 `~/.sable-test`；环境判定只在 `internal/appenv`；编译检查：`go build ./...`
 - 测试：`go test ./internal/...`（提交前必跑；新 UI 测试加 `-count=5`）
+- 端到端：`scripts/e2e.sh`（编译 sidecar + 真实 Pi SDK + 本地假模型跑主流程，跳过即失败；`--full` 追加全部单测）；新增主流程须登记到脚本 flows 表
 - Sidecar：`cd sidecar && bun install && bun run build`
 
 ## 架构边界
@@ -22,10 +34,4 @@
 
 当前执行 DS-Bot UI/功能对齐计划，按 W1–W5 阶段推进；持久实施状态与后续入口见 `docs/ds-bot-alignment.md`，T01–T18 仅为历史任务索引。`docs/执行计划.md` 的 R-M0 等阶段保留为早期重写规划，不再表示当前完成状态。
 
-<!-- proma:memory:start -->
-## 记忆维护
 
-- **个人层（常驻）**：[user_profile.md](</Users/jericho/.proma/memory/user_profile.md>)，跨项目共享，仅记录换个项目也成立的个人背景与稳定偏好。
-- **项目护栏层（常驻）**：本文件（AGENTS.md，预算 ≤4000 非空白字符），仅保留不看就会在本项目犯错的子项目结构、常用命令与全局红线；具体模块细节、排障经过和某日状态快照一律下沉到项目 memory/。
-- **专题手册层（按需）**：[MEMORY.md](</Users/jericho/.proma/agent-workspaces/mygo-pilot/memory/MEMORY.md>) 仅维护一行一条的场景路由索引（预算 ≤3500 字符，不写长篇结论摘要），详细主题按索引按需读取；过期或已合并的存量文件（含历史 project-preferences.md）通过可恢复归档移出有效入口。读取不等于核验，不编造用户事实。
-<!-- proma:memory:end -->

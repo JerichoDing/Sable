@@ -1,0 +1,263 @@
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
+	"sable/internal/team"
+	"sable/internal/theme"
+)
+
+func botState(b team.Bot) string {
+	switch b.RunState {
+	case "accepted":
+		return "等待运行"
+	case "running":
+		return "运行中"
+	case "cancelling":
+		return "正在停止"
+	case "interrupted", "needs_attention":
+		return "结果待确认"
+	case "failed":
+		return "上次运行失败"
+	case "cancelled":
+		return "已停止"
+	case "abandoned":
+		return "已人工结束"
+	case "succeeded":
+		return "已完成"
+	default:
+		return "尚未运行"
+	}
+}
+
+func (a *App) editTeamBot(b team.Bot) {
+	a.teamUI.avatarOpen, a.teamUI.modelOpen, a.teamUI.modelQuery = false, false, ""
+	a.teamUI.selected, a.teamUI.draft, a.teamUI.mode, a.teamUI.deleteID = b.ID, b, "edit", ""
+	a.teamUI.role = 0
+	if b.Role == "main" {
+		a.teamUI.role = 1
+	}
+	a.teamUI.err = ""
+}
+
+func (a *App) newTeamBot(provision bool) {
+	u := &a.teamUI
+	u.avatarOpen, u.modelOpen, u.modelQuery = false, false, ""
+	u.draft = team.Bot{Team: u.teamID, ID: rand.Text(), Role: "member", ProjectRoot: a.projectRoot}
+	u.mode, u.role, u.deleteID, u.err = "create", 0, "", ""
+	if provision {
+		u.mode = "provision"
+		u.draft.Team = rand.Text()
+		u.draft.Name = "Main"
+		u.draft.Role = "main"
+		u.role = 1
+	}
+}
+
+func (a *App) saveTeamBot() {
+	u := &a.teamUI
+	b, actor, mode, name, copyID := u.draft, u.actor, u.mode, u.teamName, u.copyID
+	// Match the repository's stored name before applying the shared limit.
+	b.Name = strings.TrimSpace(b.Name)
+	b.Role = "member"
+	if u.role == 1 {
+		b.Role = "main"
+	}
+	if strings.TrimSpace(b.Name) == "" || strings.TrimSpace(b.ProjectRoot) == "" {
+		u.err = "请填写 Bot 名称与绝对工作目录。"
+		return
+	}
+	if message := botNameError(b.Name); message != "" {
+		u.err = message
+		return
+	}
+	if mode == "provision" && strings.TrimSpace(name) == "" {
+		u.err = "请填写团队名称。"
+		return
+	}
+	a.teamJob(b.Team, func(ctx context.Context, s *team.Store) error {
+		switch mode {
+		case "provision":
+			return s.Provision(ctx, name, b)
+		case "create":
+			return s.CreateBot(ctx, actor, b)
+		case "edit":
+			return s.UpdateBot(ctx, actor, b)
+		case "copy":
+			return s.CopyBot(ctx, b.Team, actor, b.ID, b.Revision, copyID, b.Name)
+		default:
+			return errors.New("没有可保存的 Bot 草稿")
+		}
+	}, func() {
+		if u.mode == "copy" && u.copySource != nil {
+			a.restoreTeamForm(u.copySource)
+			u.recordFocus = "team-copy"
+			return
+		}
+		u.mode, u.deleteID, u.tab = "", "", 0
+		u.draft = team.Bot{}
+		u.recordFocus = "team-bot-new"
+		if strings.Contains(strings.ToLower(b.Name+" "+b.Instructions+" "+b.Model), strings.ToLower(strings.TrimSpace(u.query))) {
+			u.recordFocus = "team-edit-" + b.ID
+		}
+	})
+}
+
+func (a *App) teamBotForm(c *ui.Context) {
+	u := &a.teamUI
+	title := map[string]string{"provision": "创建团队与 Main", "create": "创建 Bot", "edit": "Bot 详情", "copy": "复制 Bot 配置"}[u.mode]
+	// teamSubpage owns busy disabling; nested disabling compounds opacity.
+	ui.Column(c).FillWidth().Gap(theme.Space4).Children(func() {
+		ui.Text(c, title).FontSize(theme.FontSection).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+		if u.mode == "provision" {
+			a.settingsListSection(c, "团队", func() {
+				a.settingsGroupedRow(c, func() { a.teamField(c, "团队名称", &u.teamName, "") })
+			})
+		}
+		a.settingsListSection(c, "资料", func() {
+			a.settingsGroupedRow(c, func() { a.teamField(c, "Bot 名称", &u.draft.Name, "") })
+			if u.mode != "copy" {
+				a.settingsGroupedRow(c, func() {
+					ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.End).Wrap().Children(func() {
+						a.teamAvatarPicker(c)
+						ui.Box(c).Grow(1).MinWidth(160).Children(func() {
+							a.teamField(c, "职责头衔（选填）", &u.draft.RoleTitle, "例如：前端工程师")
+						})
+					})
+				})
+			}
+		})
+		if u.mode != "copy" {
+			a.settingsListSection(c, "模型", func() {
+				a.settingsGroupedRow(c, func() { a.teamModelPicker(c) })
+			})
+			a.settingsListSection(c, "工作文件夹", func() {
+				a.settingsGroupedRow(c, func() {
+					a.teamProjectRootField(c, &u.draft.ProjectRoot, u.mode == "edit" && u.draft.Contexts > 0)
+				})
+			})
+			a.settingsListSection(c, "说明", func() {
+				a.settingsGroupedRow(c, func() {
+					ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
+						ui.Text(c, "角色说明").FontSize(theme.FontSecondary).TextColor(a.pal.Text)
+						inst := ui.TextArea(c, &u.draft.Instructions).Label("Bot 角色说明").Placeholder("描述职责、工作方式和交付要求").FillWidth().Height(theme.SettingsHeaderHeight * 2)
+						protectIMEEscape(inst)
+					})
+				})
+			})
+			if u.mode != "provision" {
+				a.settingsListSection(c, "团队角色与隔离", func() {
+					a.settingsGroupedRow(c, func() {
+						ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Wrap().Children(func() {
+							if segmented(c, &u.role, "普通 Bot", "Main") && u.role == 1 {
+								u.draft.Private = false
+							}
+							if u.role == 0 {
+								a.namedCheckbox(c.Key("bot-private"), &u.draft.Private, "私密 Bot（目录隔离）")
+							}
+							a.namedCheckbox(c.Key("bot-pinned"), &u.draft.Pinned, "侧栏置顶")
+						})
+					})
+				})
+			}
+		} else {
+			a.settingsNote(c, "复制形象、模型、工作目录、角色说明和已分配能力引用；新 Bot 默认为普通成员，不复制历史、记忆或凭据内容。", a.pal.Muted)
+		}
+		if u.mode == "edit" {
+			a.settingsListSection(c, "管理", func() {
+				a.settingsGroupedRow(c, func() {
+					ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
+						a.settingsNote(c, fmt.Sprintf("%s · %d 个专属会话", botState(u.draft), u.draft.Contexts), a.pal.Muted)
+						ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
+							copy := a.settingsAction(c, "team-copy", "复制配置", settingsNeutral, u.actor == "")
+							a.teamRecordRefocus("team-copy", copy)
+							if copy.Clicked() {
+								a.startBotCopy()
+							}
+							remove := a.settingsAction(c, "team-delete", "删除 Bot", settingsDanger, u.actor == "")
+							a.teamRecordRefocus("team-delete", remove)
+							if remove.Clicked() {
+								u.deleteID = u.draft.ID
+							}
+						})
+						if u.deleteID != "" {
+							a.settingsNote(c, "仅可删除尚未建立专属会话的 Bot；不会删除工作目录文件。此操作不可撤销。", a.pal.Danger)
+							ui.Row(c).Gap(theme.Space2).Children(func() {
+								if a.settingsAction(c, "team-delete-cancel", "保留 Bot", settingsNeutral, false).Clicked() {
+									u.deleteID = ""
+								}
+								if a.teamFormAction(c, "team-delete-confirm", "确认删除", settingsDanger, false) {
+									a.deleteTeamBot()
+								}
+							})
+						}
+					})
+				})
+			})
+		}
+		ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
+			ui.Box(c).Grow(1)
+			if a.settingsAction(c, "team-form-cancel", "取消", settingsNeutral, false).Clicked() {
+				a.leaveTeamForm(false)
+			}
+			if a.teamFormAction(c, "team-form-save", "保存", settingsPrimary, u.mode != "provision" && u.actor == "") {
+				a.saveTeamBot()
+			}
+		})
+	})
+}
+
+func (a *App) teamField(c *ui.Context, label string, value *string, placeholder string) ui.Element {
+	var input ui.Element
+	ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+		ui.Text(c, label).FontSize(theme.FontSecondary).TextColor(a.pal.Text)
+		input = ui.TextInput(c, value).Label("编辑" + label).Placeholder(placeholder).FillWidth()
+		protectIMEEscape(input)
+	})
+	return input
+}
+
+// The repository fixes a Bot's working directory once a context exists.
+// Expose that constraint before editing instead of rejecting it only on save.
+func (a *App) teamProjectRootField(c *ui.Context, value *string, locked bool) {
+	ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+		ui.Text(c, "Bot 工作目录").FontSize(theme.FontSecondary).TextColor(a.pal.Text)
+		input := ui.TextInput(c, value).Label("编辑Bot 工作目录").Placeholder("绝对路径；创建专属会话后固定").FillWidth().Disabled(locked)
+		protectIMEEscape(input)
+		if locked {
+			a.settingsNote(c, "已有专属会话，工作目录不可修改。", a.pal.Muted).Label("Bot 工作目录已固定")
+		}
+	})
+}
+
+func (a *App) startBotCopy() {
+	u := &a.teamUI
+	// Start from persisted source, never from an unsaved edit draft.
+	for _, b := range u.bots {
+		if b.ID == u.draft.ID {
+			u.copySource = a.captureTeamForm()
+			u.draft = b
+			u.draft.Name = suggestedBotName(b.Name, " 副本")
+			u.mode, u.deleteID, u.err, u.formActionFocus = "copy", "", "", ""
+			u.copyID = rand.Text()
+			return
+		}
+	}
+}
+
+func (a *App) deleteTeamBot() {
+	u := &a.teamUI
+	b, actor := u.draft, u.actor
+	a.teamJob(b.Team, func(ctx context.Context, s *team.Store) error {
+		return s.DeleteBot(ctx, b.Team, actor, b.ID, b.Revision)
+	}, func() {
+		u.mode, u.deleteID, u.selected = "", "", ""
+		u.draft = team.Bot{}
+		u.recordFocus = "team-bot-new"
+	})
+}

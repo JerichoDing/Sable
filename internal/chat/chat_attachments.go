@@ -98,7 +98,7 @@ func (ch *Chat) acceptAttachments(files []attachment, failures []string) {
 }
 
 func (ch *Chat) attachFiles(paths []string) {
-	if len(paths) == 0 || ch.pilotOpen != "" {
+	if len(paths) == 0 {
 		return
 	}
 	ch.composer.loading++
@@ -119,10 +119,6 @@ func (ch *Chat) attachFiles(paths []string) {
 		}
 		ch.onMain(func() {
 			ch.composer.loading--
-			if ch.pilotOpen != "" {
-				ch.invalidate()
-				return
-			}
 			ch.acceptAttachments(files, failures)
 		})
 	}
@@ -147,9 +143,6 @@ func (ch *Chat) chooseAttachments(imagesOnly bool) {
 		paths, err := mygo.Dialog.Open(opts)
 		ch.onMain(func() {
 			ch.composer.picking = false
-			if ch.pilotOpen != "" {
-				return
-			}
 			if err != nil {
 				ch.composer.notice = "选择文件失败：" + err.Error()
 			} else {
