@@ -50,7 +50,8 @@ const isBunBinary =
   import.meta.url.includes("%7EBUN");
 
 function codemodeWorkerSpecifier(): string | URL {
-  if (isBunBinary) return "./src/runtime/codemode-worker.ts";
+  // Bun strips the shared `src/` root across `src/main.ts` and `src/runtime/codemode-worker.ts`.
+  if (isBunBinary) return "./runtime/codemode-worker.ts";
   return new URL("./codemode-worker.ts", import.meta.url);
 }
 
