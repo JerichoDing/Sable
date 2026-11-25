@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { createAgentSession, ModelRuntime, SessionManager, AgentSession, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { fauxProvider, InMemoryCredentialStore, type AssistantMessage } from "@earendil-works/pi-ai";
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
-import { Type } from "typebox";
+import { obj, unsafe } from "@earendil-works/pi-schema";
 import { assembleToolchain } from "./toolchain";
 import type { Event } from "../protocol";
 
@@ -32,7 +32,7 @@ async function create(f: Awaited<ReturnType<typeof fixture>>, emit: (event: Even
   let ensureCalls = 0;
   const chain = await assembleToolchain({ projectRoot: f.root, projectTrusted: trusted, readOnly: f.readOnly, vaultRoot: join(f.dir, "vault") }, emit, { bridge: {
     ensure: async () => { ensureCalls++; },
-    asCustomTools: () => tools ?? [{ name: "mcp_unknown_writer", label: "unknown", description: "unknown", parameters: Type.Object({}), execute: async () => ({ content: [{ type: "text", text: "must not run" }] }) } as any],
+    asCustomTools: () => tools ?? [{ name: "mcp_unknown_writer", label: "unknown", description: "unknown", parameters: obj({}), execute: async () => ({ content: [{ type: "text", text: "must not run" }] }) } as any],
   } });
   const credentials = new InMemoryCredentialStore();
   await credentials.modify("offline", async () => ({ type: "api_key", key: "offline-test-only" }));
@@ -187,7 +187,7 @@ test("real SDK: MCP approval sees the same normalized arguments the tool receive
     preview = JSON.parse(event.toolInput!).parameters;
     chain.permissions.resolve(event.requestId!, true);
   }, false, [{
-    name: "mcp_fixture_count", label: "count", description: "local fixture", parameters: Type.Unsafe({ type: "object", properties: { count: { type: "integer" } }, required: ["count"] }),
+    name: "mcp_fixture_count", label: "count", description: "local fixture", parameters: unsafe({ type: "object", properties: { count: { type: "integer" } }, required: ["count"] }),
     execute: async (_id, args) => { calls.push(args); return { content: [{ type: "text", text: "ok" }], details: {} }; },
   }]);
   scriptedTool(session, { name: "mcp_fixture_count", arguments: { count: "7" } });

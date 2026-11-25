@@ -67,7 +67,7 @@ test("assigned MCP connections are independent, retain server errors and close w
  const f=httpFixture(), req=await request(withMCP(manifest(),f.url));
  const a=await assemble(req), b=await assemble({...req,scope:{...scope,contextId:"second"}});
  expect(f.calls.filter(c=>c==="initialize")).toHaveLength(2);
- const tool=(c:ToolchainResult)=>c.options.customTools!.find(t=>t.name==="mcp_assigned_inspect")!;
+ const tool=(c:ToolchainResult)=>c.options.customTools!.find(t=>t.name==="mcp__assigned__inspect")!;
  await expect((tool(a).execute as any)("call",{fail:true})).rejects.toThrow("fixture result");
  await a.dispose();const before=f.calls.length;
  await expect((tool(a).execute as any)("closed",{})).rejects.toThrow("MCP call failed");expect(f.calls).toHaveLength(before);

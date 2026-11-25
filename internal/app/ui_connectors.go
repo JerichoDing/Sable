@@ -245,10 +245,9 @@ func (a *App) editMCPServer(name string) {
 			data, _ := json.Marshal(sc.Args)
 			a.mcpDraft.args = string(data)
 		}
-		if sc.Type == "http" {
+		legacySSE := sc.Type == "sse"
+		if sc.Type == "http" || legacySSE {
 			a.mcpDraft.transport = 1
-		} else if sc.Type == "sse" {
-			a.mcpDraft.transport = 2
 		}
 		if sc.OAuth != nil {
 			a.mcpDraft.oauthEnabled = true
@@ -262,7 +261,11 @@ func (a *App) editMCPServer(name string) {
 		a.connectorUI.custom, a.connectorUI.creating = true, true
 		a.connectorImport.active = false
 		a.connectorUI.editing = name
-		a.mcpErr = ""
+		if legacySSE {
+			a.mcpErr = "不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）后保存"
+		} else {
+			a.mcpErr = ""
+		}
 		return
 	}
 }
@@ -270,6 +273,9 @@ func (a *App) editMCPServer(name string) {
 func mcpTransportLabel(sv protocol.McpServerInfo) string {
 	if sv.Config == nil || sv.Config.Type == "" {
 		return "stdio"
+	}
+	if sv.Config.Type == "sse" {
+		return "sse（不再支持）"
 	}
 	return sv.Config.Type
 }
@@ -363,13 +369,6 @@ func (a *App) mcpForm(c *ui.Context) {
 					a.connectorUI.advanced = !a.connectorUI.advanced
 				}
 				if a.connectorUI.advanced {
-					legacy := a.mcpDraft.transport == 2
-					ui.Checkbox(c, &legacy, "使用旧版 SSE 传输").Label("mcp-legacy-sse")
-					if legacy {
-						a.mcpDraft.transport = 2
-					} else {
-						a.mcpDraft.transport = 1
-					}
 					ui.Checkbox(c, &a.mcpDraft.oauthEnabled, "需要时使用浏览器登录").Label("mcp-oauth-enabled")
 					if a.mcpDraft.oauthEnabled {
 						ui.Text(c, "通常会自动发现登录地址；仅在服务商要求时填写以下信息。").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()

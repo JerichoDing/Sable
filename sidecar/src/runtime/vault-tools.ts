@@ -2,7 +2,7 @@
 // 只允许在用户显式配置的根目录内读取 Markdown。
 import { readdir, readFile, realpath, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
-import { Type as TypeBox } from "typebox";
+import { obj, opt, str } from "@earendil-works/pi-schema";
 
 interface ToolResult {
   content: Array<{ type: string; text?: string }>;
@@ -53,8 +53,8 @@ export function vaultToolsFor(vaultRoot: string): any[] {
     name: "vault_list",
     label: "vault/list",
     description: "列出已配置 Obsidian Vault 中的 Markdown 笔记。只读，不修改 Vault。",
-    parameters: TypeBox.Object({
-      query: TypeBox.Optional(TypeBox.String({ description: "可选的相对路径或标题片段" })),
+    parameters: obj({
+      query: opt(str({ description: "可选的相对路径或标题片段" })),
     }),
     async execute(_id: string, params: unknown): Promise<ToolResult> {
       try {
@@ -74,8 +74,8 @@ export function vaultToolsFor(vaultRoot: string): any[] {
     name: "vault_read",
     label: "vault/read",
     description: "读取 Obsidian Vault 中一篇 Markdown 笔记。path 必须是相对 Vault 根目录的路径。",
-    parameters: TypeBox.Object({
-      path: TypeBox.String({ description: "相对 Vault 根目录的 Markdown 路径" }),
+    parameters: obj({
+      path: str({ description: "相对 Vault 根目录的 Markdown 路径" }),
     }),
     async execute(_id: string, params: unknown): Promise<ToolResult> {
       const path = String((params as { path?: string })?.path ?? "").trim();

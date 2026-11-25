@@ -4,9 +4,8 @@
 // projectRoot 在组装时闭包绑定；readOnly（计划模式）不挂写工具。
 //
 // 形态与 mcp.ts 的 customTools 同构（defineTool 语义：name/label/
-// description/parameters(TypeBox)/execute）。
-// TypeBox 经 pi-ai 重导出（SDK 的 parameters 用它）。
-import { Type as TypeBox } from "typebox";
+// description/parameters(pi-schema)/execute）。
+import { obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import { MemoryNotFoundError, MemoryStore } from "./store";
 
 export interface MemoryToolOptions {
@@ -39,9 +38,9 @@ export function memoryToolsFor(opts: MemoryToolOptions): any[] {
     description:
       "读取记忆文件。name 为空时返回索引层全文（scope=global 返回全局画像 + 预算，scope=project 返回 MEMORY.md 索引）；" +
       "name 非空时返回该专题正文。记忆是跨会话的长期事实源。",
-    parameters: TypeBox.Object({
-      scope: TypeBox.Union([TypeBox.Literal("global"), TypeBox.Literal("project")], { description: "global=跨项目画像；project=当前项目" }),
-      name: TypeBox.Optional(TypeBox.String({ description: "文件名（如 topic.md）；空 = 索引层" })),
+    parameters: obj({
+      scope: oneOf(["global", "project"], { description: "global=跨项目画像；project=当前项目" }),
+      name: opt(str({ description: "文件名（如 topic.md）；空 = 索引层" })),
     }),
     async execute(_id: string, params: unknown): Promise<ToolResult> {
       const p = (params ?? {}) as { scope?: string; name?: string };
@@ -81,11 +80,11 @@ export function memoryToolsFor(opts: MemoryToolOptions): any[] {
     description:
       "写入记忆文件。mode=replace 全文替换（重写索引/画像时用）；mode=appendLine 追加一条 `- ` 单行条目（记录新事实的常规方式）。" +
       "只有明确稳定、会重复影响后续协作的事实才写；一次性细节不要写。",
-    parameters: TypeBox.Object({
-      scope: TypeBox.Union([TypeBox.Literal("global"), TypeBox.Literal("project")]),
-      name: TypeBox.String({ description: "目标文件名（user_profile.md / MEMORY.md / <topic>.md）" }),
-      content: TypeBox.String({ description: "replace=完整正文；appendLine=单行条目（以 - 开头）" }),
-      mode: TypeBox.Optional(TypeBox.Union([TypeBox.Literal("replace"), TypeBox.Literal("appendLine")])),
+    parameters: obj({
+      scope: oneOf(["global", "project"]),
+      name: str({ description: "目标文件名（user_profile.md / MEMORY.md / <topic>.md）" }),
+      content: str({ description: "replace=完整正文；appendLine=单行条目（以 - 开头）" }),
+      mode: opt(oneOf(["replace", "appendLine"])),
     }),
     async execute(_id: string, params: unknown): Promise<ToolResult> {
       const p = (params ?? {}) as { scope?: string; name?: string; content?: string; mode?: string };
@@ -130,9 +129,9 @@ export function memoryToolsFor(opts: MemoryToolOptions): any[] {
     name: "memory_search",
     label: "memory/search",
     description: "按关键词检索记忆（全局画像 + 项目索引与专题），返回 file:line 片段。回答用户问题前先查记忆。",
-    parameters: TypeBox.Object({
-      query: TypeBox.String({ description: "关键词（子串匹配）" }),
-      scope: TypeBox.Optional(TypeBox.Union([TypeBox.Literal("global"), TypeBox.Literal("project")])),
+    parameters: obj({
+      query: str({ description: "关键词（子串匹配）" }),
+      scope: opt(oneOf(["global", "project"])),
     }),
     async execute(_id: string, params: unknown): Promise<ToolResult> {
       const p = (params ?? {}) as { query?: string; scope?: string };

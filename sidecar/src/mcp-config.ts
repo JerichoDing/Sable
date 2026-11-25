@@ -22,6 +22,8 @@ function strings(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
+export const UNSUPPORTED_SSE_MESSAGE = "不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）";
+
 /** Reject ambiguous configuration before writing or starting any server. */
 export function validateMCPConfig(value: unknown): McpServerConfig[] {
   if (!Array.isArray(value)) throw new Error("servers must be an array");
@@ -33,7 +35,8 @@ export function validateMCPConfig(value: unknown): McpServerConfig[] {
     names.add(name);
     if (entry.description !== undefined && typeof entry.description !== "string") throw new Error(`invalid description: ${name}`);
     const type = entry.type ?? "stdio";
-    if (!["stdio", "http", "sse"].includes(String(type))) throw new Error(`invalid transport: ${name}`);
+    if (String(type) === "sse") throw new Error(`${name}: ${UNSUPPORTED_SSE_MESSAGE}`);
+    if (!["stdio", "http"].includes(String(type))) throw new Error(`invalid transport: ${name}`);
     if (type === "stdio" && (typeof entry.command !== "string" || !entry.command.trim())) throw new Error(`command is required: ${name}`);
     if (type !== "stdio" && !endpoint(entry.url)) throw new Error(`invalid server URL: ${name}`);
     if (entry.args !== undefined && !strings(entry.args)) throw new Error(`arguments must be strings: ${name}`);
@@ -95,7 +98,7 @@ export async function saveMCPConfig(path: string, input: unknown, secrets: Secre
     for (const server of previous) {
       const identity = oauthIdentity(server.name, server);
       if (!server.disabled && !retained.has(identity)) {
-        const parts = ["client-information", "client-secret", "tokens", "code-verifier", "state", "discovery"];
+        const parts = ["oauth-state", "client-secret"];
         await Promise.all(parts.map(part => secrets.deleteSecret(`oauth/${identity}/${part}`)));
       }
     }

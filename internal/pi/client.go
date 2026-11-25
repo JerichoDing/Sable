@@ -26,6 +26,7 @@ type Client interface {
 	MutatePlanning(ctx context.Context, req protocol.PlanningMutation) error
 	SetNativeHandler(context.Context, []string, NativeHandler) error
 	TransportPlugins(context.Context, protocol.TransportPluginsRequest) (protocol.TransportPluginsResponse, error)
+	TelemetryDiagnostics(context.Context, protocol.TelemetryDiagnosticsRequest) (protocol.TelemetryDiagnosticsResponse, error)
 	// Hello 握手并取得版本信息（含协议版本）。
 	Hello(ctx context.Context) (protocol.Hello, error)
 	// CreateSession 创建（或恢复）一个 Agent 会话。
@@ -569,5 +570,11 @@ func (c *client) ReadSkill(ctx context.Context, req protocol.SkillDocumentReques
 func (c *client) SaveSkill(ctx context.Context, req protocol.SaveSkillRequest) (protocol.SkillDocument, error) {
 	var res protocol.SkillDocument
 	err := c.transport.call(ctx, "saveSkill", req, &res)
+	return res, err
+}
+
+func (c *client) TelemetryDiagnostics(ctx context.Context, req protocol.TelemetryDiagnosticsRequest) (protocol.TelemetryDiagnosticsResponse, error) {
+	var res protocol.TelemetryDiagnosticsResponse
+	err := c.transport.call(ctx, "telemetryDiagnostics", req, &res)
 	return res, err
 }

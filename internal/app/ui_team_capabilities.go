@@ -22,6 +22,7 @@ type capabilityDraft struct {
 	kind         int
 	mcp          mcpFormDraft
 	base         protocol.McpServerConfig
+	legacySSE    bool
 	cwd          string
 	env, headers []capabilityParameter
 	picked       map[string]bool
@@ -88,7 +89,8 @@ func newCapabilityDraft(c team.Capability) *capabilityDraft {
 		case "http":
 			d.mcp.transport = 1
 		case "sse":
-			d.mcp.transport = 2
+			d.mcp.transport = 1
+			d.legacySSE = true
 		}
 		if len(d.base.Args) > 0 {
 			raw, _ := json.Marshal(d.base.Args)
@@ -147,10 +149,10 @@ func (d *capabilityDraft) configuration() (team.CapabilityInput, error) {
 		sc := d.base
 		sc.Name = in.Name
 		sc.Disabled = false
-		if d.mcp.transport < 0 || d.mcp.transport > 2 {
+		if d.mcp.transport < 0 || d.mcp.transport > 1 {
 			return in, team.ErrCapabilityConfig
 		}
-		sc.Type = []string{"stdio", "http", "sse"}[d.mcp.transport]
+		sc.Type = []string{"stdio", "http"}[d.mcp.transport]
 		sc.Command, sc.URL, sc.Cwd = "", "", ""
 		sc.Args = nil
 		sc.Env = nil
@@ -354,7 +356,10 @@ func (a *App) capabilityEditor(c *ui.Context, p *capabilityPage) {
 				case 0:
 					ui.TextArea(c, &d.input.Spec.Skill).Label("Skill 正文").Placeholder("填写 Markdown 指令").FillWidth().Height(theme.SettingsHeaderHeight * 2)
 				case 1:
-					segmented(c, &d.mcp.transport, "命令", "HTTP", "SSE")
+					segmented(c, &d.mcp.transport, "命令", "HTTP")
+					if d.legacySSE {
+						a.settingsNote(c, "不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）后保存。", a.pal.Danger)
+					}
 					a.mcpConnectionInputs(c, &d.mcp, "capability-mcp", false)
 					if d.mcp.transport == 0 {
 						a.teamField(c, "MCP 工作目录", &d.cwd, "可选；绝对路径")
@@ -412,7 +417,11 @@ func (a *App) capabilityDefinitionView(c *ui.Context, d *capabilityDraft) {
 	case 0:
 		field("skill", "Skill 正文", d.input.Spec.Skill)
 	case 1:
-		field("transport", "连接方式", []string{"命令", "HTTP", "SSE"}[d.mcp.transport])
+		transportLabel := []string{"命令", "HTTP"}[d.mcp.transport]
+		if d.legacySSE {
+			transportLabel = "SSE（不再支持，请改用 HTTP）"
+		}
+		field("transport", "连接方式", transportLabel)
 		if d.mcp.transport == 0 {
 			field("command", "命令", d.mcp.command)
 			field("args", "参数", d.mcp.args)

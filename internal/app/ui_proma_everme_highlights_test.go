@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,5 +165,77 @@ func TestSettingsAdvancedRedactedDiagnosticsCopyAndExport(t *testing.T) {
 	}
 	if !strings.Contains(text, "[REDACTED]") {
 		t.Fatal("exported diagnostics did not redact secret token")
+	}
+}
+
+type fakeTelemetryDiagnosticsClient struct {
+	res protocol.TelemetryDiagnosticsResponse
+	err error
+}
+
+func (f fakeTelemetryDiagnosticsClient) TelemetryDiagnostics(context.Context, protocol.TelemetryDiagnosticsRequest) (protocol.TelemetryDiagnosticsResponse, error) {
+	return f.res, f.err
+}
+
+func TestSettingsAdvancedDiagnosticsIncludesRedactedTelemetry(t *testing.T) {
+	origClientFor := telemetryDiagnosticsClientFor
+	origLaunch := diagnosticsLaunch
+	t.Cleanup(func() {
+		telemetryDiagnosticsClientFor = origClientFor
+		diagnosticsLaunch = origLaunch
+	})
+
+	home, _ := os.UserHomeDir()
+	telemetryDiagnosticsClientFor = func(*App) telemetryDiagnosticsAPI {
+		return fakeTelemetryDiagnosticsClient{
+			res: protocol.TelemetryDiagnosticsResponse{
+				TraceCount:         3,
+				ErrorTraceCount:    1,
+				RequestDuration:    &protocol.TelemetryMetricSummary{Count: 3, AvgMs: 150.0, MaxMs: 240.5},
+				FirstChunkDuration: &protocol.TelemetryMetricSummary{Count: 3, AvgMs: 35.5, MaxMs: 60.0},
+				RenderedTraces:     "sable.session.prompt 150ms [ok]\n  pi.ai.request 148ms [error] path=" + filepath.Join(home, "secret-dir") + " key=sk-telemetrytoken9999",
+			},
+		}
+	}
+	diagnosticsLaunch = func(a *App, work func() func()) {
+		a.onMain(work())
+	}
+
+	a := newDialogTestApp()
+	exportDir := t.TempDir()
+	a.diagnosticsExportDirOverride = exportDir
+	a.settingsOpen = true
+	a.settingsTab = "advanced"
+
+	tt := ui.NewTester(a.view, theme.WindowWidth, theme.WindowHeight)
+	tt.Frame()
+
+	if err := tt.Click("导出脱敏诊断报告"); err != nil {
+		t.Fatalf("click export diagnostics failed: %v", err)
+	}
+	tt.Frame()
+	if a.diagnosticsBusy || a.diagnosticsErr || !strings.Contains(a.diagnosticsMsg, "已导出") {
+		t.Fatalf("unexpected diagnostics export state: busy=%v err=%v msg=%q", a.diagnosticsBusy, a.diagnosticsErr, a.diagnosticsMsg)
+	}
+
+	entries, err := os.ReadDir(exportDir)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("expected 1 exported file, got %d (err=%v)", len(entries), err)
+	}
+	raw, err := os.ReadFile(filepath.Join(exportDir, entries[0].Name()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	for _, want := range []string{"[Telemetry]", "traces=3, errors=1", "reqAvg=150.0ms", "ttftAvg=35.5ms", "sable.session.prompt", "[REDACTED]"} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("expected %q in exported diagnostics:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "sk-telemetrytoken9999") {
+		t.Fatalf("telemetry token leaked in exported diagnostics:\n%s", text)
+	}
+	if home != "" && strings.Contains(text, filepath.Join(home, "secret-dir")) {
+		t.Fatalf("home directory leaked in exported telemetry:\n%s", text)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"path/filepath"
 	"regexp"
@@ -16,8 +17,9 @@ import (
 )
 
 var (
-	ErrCapabilityConfig     = errors.New("invalid capability definition")
-	ErrCapabilityApproval   = errors.New("MCP capability requires Main approval")
+	ErrCapabilityConfig        = errors.New("invalid capability definition")
+	ErrUnsupportedMCPTransport = fmt.Errorf("%w: 不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）", ErrCapabilityConfig)
+	ErrCapabilityApproval      = errors.New("MCP capability requires Main approval")
 	ErrCapabilityInUse      = errors.New("capability is assigned or referenced by a pack")
 	ErrBotCapabilityHistory = errors.New("Bot has capability definitions or assignment history that must be retained")
 	capabilityName          = regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`)
@@ -129,7 +131,9 @@ func normalizeCapability(in CapabilityInput) (Capability, error) {
 				(m.Cwd != "" && (!filepath.IsAbs(m.Cwd) || strings.ContainsRune(m.Cwd, 0))) {
 				return Capability{}, ErrCapabilityConfig
 			}
-		case "http", "sse":
+		case "sse":
+			return Capability{}, ErrUnsupportedMCPTransport
+		case "http":
 			if !capabilityEndpoint(m.URL) || m.Command != "" || len(m.Args) != 0 || m.Cwd != "" || len(m.Env) != 0 {
 				return Capability{}, ErrCapabilityConfig
 			}

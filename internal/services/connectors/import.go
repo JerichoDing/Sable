@@ -196,7 +196,9 @@ func parseConfig(name string, data []byte, root string) (protocol.McpServerConfi
 		} else if !filepath.IsAbs(cfg.Cwd) {
 			cfg.Cwd = filepath.Join(root, cfg.Cwd)
 		}
-	case "http", "sse":
+	case "sse":
+		return fail("不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）")
+	case "http":
 		u, err := url.Parse(cfg.URL)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
 			return fail("服务器地址无效")

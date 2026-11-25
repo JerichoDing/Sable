@@ -14,11 +14,13 @@ describe("MCP configuration persistence", () => {
       [{ name: "url", type: "http", url: "file:///etc/test" }],
       [{ name: "args", command: "node", args: [1] }],
       [{ name: "auth", type: "http", url: "https://example.test", oauth: { authorizeUrl: "https://example.test/auth" } }],
+      [{ name: "legacy", type: "sse", url: "https://example.test/sse" }],
       [{ name: "blank", command: "" }],
     ]) {
       await expect(saveMCPConfig(path, bad)).rejects.toThrow();
       expect(await readFile(path, "utf8")).toBe(original);
     }
+    expect(() => validateMCPConfig([{ name: "legacy", type: "sse", url: "https://example.test/sse" }])).toThrow("不再支持");
   });
   test("corrupt existing configuration is not overwritten", async () => {
     const path = join(await mkdtemp(join(tmpdir(), "mcp-corrupt-")), "mcp.json");
@@ -68,7 +70,7 @@ test("changing the endpoint path or disabling the connector erases its previous 
   };
   const original = { name: "fixture", type: "http" as const, url: "https://local.test/first", oauth: {} };
   const next = { ...original, url: "https://local.test/second" };
-  const tokenKey = (cfg: typeof original) => "oauth/" + oauthIdentity(cfg.name, cfg) + "/tokens";
+  const tokenKey = (cfg: typeof original) => "oauth/" + oauthIdentity(cfg.name, cfg) + "/oauth-state";
   await saveMCPConfig(path, [original], store);
   await store.setSecret(tokenKey(original), "fixture");
   await saveMCPConfig(path, [next], store);

@@ -525,7 +525,7 @@ type McpOAuthMeta = OAuthMeta
 type McpServerConfig struct {
 	Description string            `json:"description,omitempty"`
 	Name        string            `json:"name"`
-	Type        string            `json:"type,omitempty"` // stdio | http | sse
+	Type        string            `json:"type,omitempty"` // stdio | http
 	Command     string            `json:"command,omitempty"`
 	URL         string            `json:"url,omitempty"`
 	Args        []string          `json:"args,omitempty"`
@@ -553,7 +553,7 @@ type McpServerInfo struct {
 // McpServerConfigData 是 server 定义的数据面（McpServerConfig 去 name）。
 type McpServerConfigData struct {
 	Description string            `json:"description,omitempty"`
-	Type        string            `json:"type,omitempty"` // stdio | http | sse
+	Type        string            `json:"type,omitempty"` // stdio | http
 	Command     string            `json:"command,omitempty"`
 	URL         string            `json:"url,omitempty"`
 	Args        []string          `json:"args,omitempty"`
@@ -1455,4 +1455,29 @@ type PlanningMutation struct {
 	ID        string `json:"id"`
 	Name      string `json:"name,omitempty"`
 	TriggerAt int64  `json:"triggerAt,omitempty"`
+}
+
+// TelemetryDiagnosticsRequest queries bounded, privacy-redacted sidecar trace
+// diagnostics produced via @earendil-works/pi-telemetry (additive RPC).
+type TelemetryDiagnosticsRequest struct {
+	Limit int `json:"limit,omitempty"`
+}
+
+// TelemetryMetricSummary summarizes a low-cardinality diagnostic metric series.
+type TelemetryMetricSummary struct {
+	Count int     `json:"count"`
+	AvgMs float64 `json:"avgMs,omitempty"`
+	MaxMs float64 `json:"maxMs,omitempty"`
+	Sum   float64 `json:"sum,omitempty"`
+}
+
+// TelemetryDiagnosticsResponse carries strictly non-sensitive span trees and
+// latency/token diagnostic summaries for export in Settings -> Advanced.
+type TelemetryDiagnosticsResponse struct {
+	TraceCount         int                     `json:"traceCount"`
+	ErrorTraceCount    int                     `json:"errorTraceCount"`
+	RequestDuration    *TelemetryMetricSummary `json:"requestDuration,omitempty"`
+	FirstChunkDuration *TelemetryMetricSummary `json:"firstChunkDuration,omitempty"`
+	RenderedTraces     string                  `json:"renderedTraces"`
+	Truncated          bool                    `json:"truncated,omitempty"`
 }

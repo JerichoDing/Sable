@@ -358,12 +358,20 @@ func TestCapabilityRejectsAmbiguousDefinitionsAndNestedPacks(t *testing.T) {
 		func(in *CapabilityInput) {
 			in.Spec.MCP = &protocol.McpServerConfig{Type: "http", URL: "https://example.invalid", OAuth: &protocol.OAuthMeta{AuthorizeURL: "https://example.invalid/auth"}}
 		},
+		func(in *CapabilityInput) {
+			in.Spec.MCP = &protocol.McpServerConfig{Type: "sse", URL: "https://example.invalid/sse"}
+		},
 	} {
 		in := testMCP("invalid-server")
 		mutate(&in)
 		if _, err := s.SaveCapability(ctx, "main", in); !errors.Is(err, ErrCapabilityConfig) {
 			t.Fatal(err)
 		}
+	}
+	sseIn := testMCP("legacy-sse")
+	sseIn.Spec.MCP = &protocol.McpServerConfig{Type: "sse", URL: "https://example.invalid/sse"}
+	if _, err := s.SaveCapability(ctx, "main", sseIn); !errors.Is(err, ErrUnsupportedMCPTransport) || !strings.Contains(err.Error(), "不再支持") {
+		t.Fatalf("expected unsupported SSE transport error, got %v", err)
 	}
 	if _, err := s.db.Exec("INSERT INTO capability_pack_items VALUES ('t','research','research')"); err == nil {
 		t.Fatal("SQL permitted nested pack")

@@ -2,7 +2,7 @@
 // network, real credentials, or real provider: pi-ai's explicit faux provider
 // counts actual stream calls and uses an in-memory fixture credential.
 import { afterEach, expect, test } from "bun:test";
-import { Type } from "typebox";
+import { obj } from "@earendil-works/pi-schema";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -181,7 +181,7 @@ for (const operation of ["abort", "close"] as const) {
     const order: string[] = [];
     const calls: string[] = [];
     const tool: ToolDefinition = {
-      name: "hold", label: "hold", description: "Hold until cleanup finishes", parameters: Type.Object({}),
+      name: "hold", label: "hold", description: "Hold until cleanup finishes", parameters: obj({}),
       executionMode: "sequential",
       async execute(callId, _args, signal) {
         calls.push(callId);

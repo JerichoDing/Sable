@@ -106,7 +106,7 @@ func MCPServerStatus(s protocol.McpServerInfo) ServerStatus {
 type MCPForm struct {
 	Name, Command, Args, URL                              string
 	ClientID, AuthorizeURL, TokenURL, RegisterURL, Scopes string
-	Transport                                             int // 0=stdio, 1=http, 2=sse (connector form order)
+	Transport                                             int // 0=stdio, 1=http
 	OAuthEnabled, ClientSecretRequired                    bool
 }
 
@@ -137,11 +137,14 @@ func (d MCPForm) Config(editing string, configs []protocol.McpServerConfig) (pro
 			return sc, fmt.Errorf("已存在名为 %s 的连接器，请使用其他名字", sc.Name)
 		}
 	}
-	if d.Transport < 0 || d.Transport > 2 {
+	if d.Transport == 2 {
+		return sc, errors.New("不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）")
+	}
+	if d.Transport < 0 || d.Transport > 1 {
 		return sc, errors.New("请选择有效的连接方式")
 	}
 	originalURL := sc.URL
-	sc.Type = []string{"stdio", "http", "sse"}[d.Transport]
+	sc.Type = []string{"stdio", "http"}[d.Transport]
 	sc.Command, sc.URL, sc.Args, sc.OAuth = "", "", nil, nil
 	if sc.Type == "stdio" {
 		sc.Headers = nil
@@ -226,11 +229,10 @@ func (d SharedMCPForm) Config(original *protocol.McpServerConfig, configs []prot
 		if original == nil || sc.Command != original.Command || !slices.Equal(sc.Args, original.Args) || !maps.Equal(sc.Env, original.Env) || (original.Type != "" && original.Type != "stdio") {
 			sc.Disabled = true
 		}
-	} else if d.Transport == "HTTP 服务" || d.Transport == "SSE 服务器" {
+	} else if d.Transport == "SSE 服务器" {
+		return sc, errors.New("不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）")
+	} else if d.Transport == "HTTP 服务" {
 		sc.Type = "http"
-		if d.Transport == "SSE 服务器" {
-			sc.Type = "sse"
-		}
 		sc.Command, sc.Cwd, sc.Args = "", "", nil
 		sc.URL = strings.TrimSpace(d.URL)
 		if !ValidMCPURL(sc.URL) {

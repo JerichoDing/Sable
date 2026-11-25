@@ -1,7 +1,7 @@
 // planning_* 工具组（PP-03 Task 4）：Agent 会话内操作清单/日程/提醒。
 // 八个工具薄封装同一 PlanningStore（进程级，与 RPC 同域）；日期字符串
 // → Unix 毫秒转换在此层。命名沿用 RPC 语义，无 delete（首版 YAGNI）。
-import { Type as TypeBox } from "typebox";
+import { arr, bool, num, obj, oneOf, opt, str, union } from "@earendil-works/pi-schema";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { PlanningStore } from "../planning/store";
 
@@ -53,25 +53,25 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
   return [
     ...(["todo", "event", "reminder", "group", "tag"] as const).map(entity => wrap(
       `planning_delete_${entity}`, `删除${entity}；删除任务或日程同时删除关联提醒。`,
-      TypeBox.Object({id: TypeBox.String()}), async p => { await store.change({entity,action:"delete",id:String(p.id)});return "已删除"; })),
-    wrap("planning_restore_todo", "恢复已完成任务", TypeBox.Object({id:TypeBox.String()}), async p=>{await store.change({entity:"todo",action:"restore",id:String(p.id)});return "已恢复";}),
-    wrap("planning_list_events", "按时间范围列出日程", TypeBox.Object({startAt:TypeBox.Optional(TypeBox.Number()),endAt:TypeBox.Optional(TypeBox.Number())}), async p=>JSON.stringify(await store.listEvents(p))),
-    wrap("planning_snooze_reminder", "推迟提醒到指定时间",TypeBox.Object({id:TypeBox.String(),triggerAt:TypeBox.Number()}),async p=>{await store.change({entity:"reminder",action:"snooze",id:String(p.id),triggerAt:Number(p.triggerAt)});return "已推迟";}),
-    wrap("planning_list_groups", "列出规划分组",TypeBox.Object({}),async()=>JSON.stringify(await store.listGroups())),
-    wrap("planning_list_tags", "列出规划标签",TypeBox.Object({}),async()=>JSON.stringify(await store.listTags())),
-    wrap("planning_create_group", "创建规划分组",TypeBox.Object({name:TypeBox.String(),scope:TypeBox.Union([TypeBox.Literal("todo"),TypeBox.Literal("calendar")])}),async p=>JSON.stringify(await store.createGroup(p as any))),
-    wrap("planning_create_tag", "创建规划标签",TypeBox.Object({name:TypeBox.String()}),async p=>JSON.stringify(await store.createTag(p as any))),
-    ...(["group","tag"] as const).map(entity=>wrap(`planning_update_${entity}`,`重命名${entity}`,TypeBox.Object({id:TypeBox.String(),name:TypeBox.String()}),async p=>{await store.change({entity,action:"update",id:String(p.id),name:String(p.name)});return "已更新";})),
-    wrap("planning_update_event", "修改日程（完整替换，保留未改字段）",TypeBox.Object({id:TypeBox.String(),title:TypeBox.String(),startAt:TypeBox.Number(),endAt:TypeBox.Optional(TypeBox.Number()),allDay:TypeBox.Optional(TypeBox.Boolean()),notes:TypeBox.Optional(TypeBox.String()),groupId:TypeBox.Optional(TypeBox.String()),tagIds:TypeBox.Optional(TypeBox.Array(TypeBox.String()))}),async p=>JSON.stringify(await store.updateEvent(p as any))),
+      obj({ id: str() }), async p => { await store.change({ entity, action: "delete", id: String(p.id) }); return "已删除"; })),
+    wrap("planning_restore_todo", "恢复已完成任务", obj({ id: str() }), async p => { await store.change({ entity: "todo", action: "restore", id: String(p.id) }); return "已恢复"; }),
+    wrap("planning_list_events", "按时间范围列出日程", obj({ startAt: opt(num()), endAt: opt(num()) }), async p => JSON.stringify(await store.listEvents(p))),
+    wrap("planning_snooze_reminder", "推迟提醒到指定时间", obj({ id: str(), triggerAt: num() }), async p => { await store.change({ entity: "reminder", action: "snooze", id: String(p.id), triggerAt: Number(p.triggerAt) }); return "已推迟"; }),
+    wrap("planning_list_groups", "列出规划分组", obj({}), async () => JSON.stringify(await store.listGroups())),
+    wrap("planning_list_tags", "列出规划标签", obj({}), async () => JSON.stringify(await store.listTags())),
+    wrap("planning_create_group", "创建规划分组", obj({ name: str(), scope: oneOf(["todo", "calendar"]) }), async p => JSON.stringify(await store.createGroup(p as any))),
+    wrap("planning_create_tag", "创建规划标签", obj({ name: str() }), async p => JSON.stringify(await store.createTag(p as any))),
+    ...(["group", "tag"] as const).map(entity => wrap(`planning_update_${entity}`, `重命名${entity}`, obj({ id: str(), name: str() }), async p => { await store.change({ entity, action: "update", id: String(p.id), name: String(p.name) }); return "已更新"; })),
+    wrap("planning_update_event", "修改日程（完整替换，保留未改字段）", obj({ id: str(), title: str(), startAt: num(), endAt: opt(num()), allDay: opt(bool()), notes: opt(str()), groupId: opt(str()), tagIds: opt(arr(str())) }), async p => JSON.stringify(await store.updateEvent(p as any))),
     wrap(
       "planning_create_todo",
       "创建清单项（待办）。dueAt 接受 Unix 毫秒或 ISO 日期字符串。priority: low|medium|high。",
-      TypeBox.Object({
-        title: TypeBox.String({ description: "清单标题" }),
-        notes: TypeBox.Optional(TypeBox.String()),
-        priority: TypeBox.Optional(TypeBox.Union([TypeBox.Literal("low"), TypeBox.Literal("medium"), TypeBox.Literal("high")])),
-        groupId: TypeBox.Optional(TypeBox.String()),
-        dueAt: TypeBox.Optional(TypeBox.Union([TypeBox.String(), TypeBox.Number()], { description: "截止时间（ISO 字符串或 Unix 毫秒）" })),
+      obj({
+        title: str({ description: "清单标题" }),
+        notes: opt(str()),
+        priority: opt(oneOf(["low", "medium", "high"])),
+        groupId: opt(str()),
+        dueAt: opt(union([str(), num()], { description: "截止时间（ISO 字符串或 Unix 毫秒）" })),
       }),
       async (p) => {
         const t = await store.createTodo({
@@ -87,9 +87,9 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
     wrap(
       "planning_list_todos",
       "列清单项。status 过滤 open|completed；dueBefore 只返回截止早于该时刻的项。",
-      TypeBox.Object({
-        status: TypeBox.Optional(TypeBox.Union([TypeBox.Literal("open"), TypeBox.Literal("completed")])),
-        dueBefore: TypeBox.Optional(TypeBox.Union([TypeBox.String(), TypeBox.Number()])),
+      obj({
+        status: opt(oneOf(["open", "completed"])),
+        dueBefore: opt(union([str(), num()])),
       }),
       async (p) => {
         const todos = await store.listTodos({
@@ -105,7 +105,7 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
     wrap(
       "planning_complete_todo",
       "完成一个清单项。",
-      TypeBox.Object({ id: TypeBox.String({ description: "清单 id（todo-…）" }) }),
+      obj({ id: str({ description: "清单 id（todo-…）" }) }),
       async (p) => {
         await store.completeTodo(String(p.id));
         return `已完成：${p.id}`;
@@ -114,13 +114,13 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
     wrap(
       "planning_update_todo",
       "更新清单项（全量字段，零值即清除该字段；id 必填）。",
-      TypeBox.Object({
-        id: TypeBox.String(),
-        title: TypeBox.String(),
-        notes: TypeBox.Optional(TypeBox.String()),
-        priority: TypeBox.Optional(TypeBox.Union([TypeBox.Literal("low"), TypeBox.Literal("medium"), TypeBox.Literal("high")])),
-        groupId: TypeBox.Optional(TypeBox.String()),
-        dueAt: TypeBox.Optional(TypeBox.Union([TypeBox.String(), TypeBox.Number()])),
+      obj({
+        id: str(),
+        title: str(),
+        notes: opt(str()),
+        priority: opt(oneOf(["low", "medium", "high"])),
+        groupId: opt(str()),
+        dueAt: opt(union([str(), num()])),
       }),
       async (p) => {
         const t = await store.updateTodo({
@@ -138,11 +138,11 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
     wrap(
       "planning_create_event",
       "创建日程（startAt 必填；ISO 字符串或 Unix 毫秒）。",
-      TypeBox.Object({
-        title: TypeBox.String(),
-        startAt: TypeBox.Union([TypeBox.String(), TypeBox.Number()]),
-        endAt: TypeBox.Optional(TypeBox.Union([TypeBox.String(), TypeBox.Number()])),
-        notes: TypeBox.Optional(TypeBox.String()),
+      obj({
+        title: str(),
+        startAt: union([str(), num()]),
+        endAt: opt(union([str(), num()])),
+        notes: opt(str()),
       }),
       async (p) => {
         const startAt = toMillis(p.startAt, "startAt");
@@ -159,10 +159,10 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
     wrap(
       "planning_create_reminder",
       "为清单/日程创建定点提醒（targetType: todo|calendar_event；triggerAt 后 UI 侧到点弹系统通知）。",
-      TypeBox.Object({
-        targetType: TypeBox.Union([TypeBox.Literal("todo"), TypeBox.Literal("calendar_event")]),
-        targetId: TypeBox.String(),
-        triggerAt: TypeBox.Union([TypeBox.String(), TypeBox.Number()]),
+      obj({
+        targetType: oneOf(["todo", "calendar_event"]),
+        targetId: str(),
+        triggerAt: union([str(), num()]),
       }),
       async (p) => {
         const triggerAt = toMillis(p.triggerAt, "triggerAt");
@@ -178,7 +178,7 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
     wrap(
       "planning_list_reminders",
       "列全部提醒（含已触发未确认）。",
-      TypeBox.Object({}),
+      obj({}),
       async () => {
         const rems = await store.listReminders();
         if (!rems.length) return "（无提醒）";
@@ -188,7 +188,7 @@ export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
     wrap(
       "planning_ack_reminder",
       "确认（关闭）一个提醒。",
-      TypeBox.Object({ id: TypeBox.String() }),
+      obj({ id: str() }),
       async (p) => {
         await store.ackReminder(String(p.id));
         return `已确认提醒：${p.id}`;

@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createAssistantMessageEventStream, type AssistantMessage, type AssistantMessageEvent } from "@earendil-works/pi-ai";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
+import type { TelemetryContext, TelemetrySpan } from "@earendil-works/pi-telemetry";
+import { activeSessionSpan, appTelemetry, startSableSpan } from "../runtime/telemetry";
 import { MaskingSession, transformText } from "./masking";
 import { PluginHost, callLogPlugin, type CallHooks } from "./host";
 import { privacyPlugin } from "./privacy";
@@ -9,23 +11,41 @@ export const transportPlugins = new PluginHost();
 transportPlugins.register(privacyPlugin);
 transportPlugins.register(callLogPlugin);
 
+function isTelemetrySpan(ctx: TelemetryContext): ctx is TelemetrySpan {
+  return "addEvent" in ctx && "setStatus" in ctx;
+}
+
 /** Wrap the Pi stream function, also used by compaction/branch summaries.
  * No global fetch patch, no Agent loop duplicated in Go or here. */
-export function pluginStream(next: StreamFn, sessionId: string, host = transportPlugins) {
+export function pluginStream(
+  next: StreamFn,
+  sessionId: string,
+  host = transportPlugins,
+  telemetryParent?: TelemetryContext,
+) {
   const session = new MaskingSession();
   const stream: StreamFn = (model, context, options) => {
     const output = createAssistantMessageEventStream();
-    void (async () => {
+    const run = async (telemetrySpan?: TelemetrySpan): Promise<string> => {
       let hooks: CallHooks[] = [];
       let finished = false;
-      const finish = (status: string) => { if (!finished) { finished = true; for (const h of hooks) { try { h.finish?.(status); } catch { /* observers must not hang the stream */ } } } };
+      let finalStatus = "error";
+      const finish = (status: string) => {
+        if (!finished) {
+          finished = true;
+          finalStatus = status;
+          for (const h of hooks) {
+            try { h.finish?.(status); } catch { /* observers must not hang the stream */ }
+          }
+        }
+      };
       const observe = (stage: string, value: unknown) => { for (const h of hooks) { try { h.observe?.(stage, value); } catch { /* diagnostic failure is isolated */ } } };
       try {
         const config = host.config();
         hooks = host.start({ id: randomUUID(), sessionId, model: model.id, provider: model.provider }, config, session);
         const request = (v: unknown) => hooks.reduce((value, h) => h.request ? h.request(value) : value, v);
-        // TypeBox schemas carry callable helpers and symbol metadata. A JSON
-        // value copy preserves them; structuredClone rejects these contexts.
+        // External tool schemas may carry callable helpers or symbol metadata.
+        // A JSON value copy preserves them; structuredClone rejects those contexts.
         const ctx = transformText(context, value => value);
         const masked = request(ctx) as typeof context;
         let endpoint = "[provider-managed]";
@@ -34,6 +54,7 @@ export function pluginStream(next: StreamFn, sessionId: string, host = transport
         observe("context", masked);
         const source = await next(model, masked, {
           ...options,
+          ...(telemetrySpan ? { telemetry: telemetrySpan } : {}),
           onPayload: async (payload, m) => {
             const transformed = await options?.onPayload?.(payload, m) ?? payload;
             const wire = request(transformed);
@@ -73,7 +94,22 @@ export function pluginStream(next: StreamFn, sessionId: string, host = transport
         output.push({ type: "error", reason: options?.signal?.aborted ? "aborted" : "error", error: message });
         finish(message.stopReason);
       }
-    })();
+      return finalStatus;
+    };
+    const parent = options?.telemetry ?? telemetryParent ?? activeSessionSpan(sessionId) ?? appTelemetry;
+    if (isTelemetrySpan(parent)) {
+      void run(parent);
+    } else {
+      void startSableSpan(parent)(
+        "sable.model.stream",
+        { provider: model.provider, model: model.id },
+        async (span) => {
+          const status = await run(span);
+          span.setAttributes({ stop: status });
+          if (status === "error") span.setStatus({ status: "error" });
+        },
+      );
+    }
     return output;
   };
   return { stream, dispose: () => { session.clear(); } };

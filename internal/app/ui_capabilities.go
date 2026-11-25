@@ -117,9 +117,6 @@ func (a *App) capabilityMCPFields(c *ui.Context, busy bool) {
 	d := &a.skillUI.mcp
 	a.capabilitySelectRow(c, "连接方式", func() {
 		choices := []string{"本地命令", "HTTP 服务"}
-		if d.original != nil && d.original.Type == "sse" {
-			choices = append(choices, "SSE 服务器")
-		}
 		a.settingsSelect(c.Key("capability-transport"), "能力连接方式", &d.transport, choices, theme.CapabilitySelectWidth, theme.SettingsSegmentHeight, busy)
 	})
 	if d.transport == "本地命令" {
@@ -158,6 +155,8 @@ func (a *App) capabilityList(c *ui.Context) {
 		detail := "HTTP 服务"
 		if sc.Type == "" || sc.Type == "stdio" {
 			detail = "本地命令"
+		} else if sc.Type == "sse" {
+			detail = "SSE（不再支持，请改用 HTTP）"
 		}
 		if sc.Description != "" {
 			detail = sc.Description
@@ -236,7 +235,8 @@ func (a *App) openCapabilityMCP(name string) {
 		if sc.Type == "http" {
 			s.mcp.transport = "HTTP 服务"
 		} else if sc.Type == "sse" {
-			s.mcp.transport = "SSE 服务器"
+			s.mcp.transport = "HTTP 服务"
+			a.mcpErr = "不再支持已废弃的 SSE 传输协议，请改用 Streamable HTTP（http）后保存"
 		}
 		return
 	}

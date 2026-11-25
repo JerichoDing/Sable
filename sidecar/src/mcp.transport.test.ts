@@ -1,141 +1,140 @@
+// MCP transport & client tests built directly on @earendil-works/pi-mcp (no official MCP SDK / zod).
 import { afterEach, describe, expect, test } from "bun:test";
-import { createServer, type Server } from "node:http";
-import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createMcpExpressApp } from "@modelcontextprotocol/sdk/server/express.js";
-import { z } from "zod";
+import { McpClient, StdioTransport, StreamableHttpTransport } from "@earendil-works/pi-mcp";
+import { createInMemoryTransportPair } from "@earendil-works/pi-mcp/testing";
 import { makeTransport } from "./mcp";
 
-let activeServer: Server | undefined;
+const servers: Array<ReturnType<typeof Bun.serve>> = [];
 
 afterEach(async () => {
-  if (!activeServer) return;
-  await new Promise<void>((resolve, reject) =>
-    activeServer!.close((err: Error | undefined) => (err ? reject(err) : resolve())),
-  );
-  activeServer = undefined;
+  for (const srv of servers.splice(0)) await srv.stop(true);
 });
 
 describe("MCP transport factory", () => {
   test("legacy config defaults to stdio", () => {
     const transport = makeTransport({ command: "bun", args: ["--version"] });
-    expect(transport).toBeInstanceOf(StdioClientTransport);
+    expect(transport).toBeInstanceOf(StdioTransport);
   });
 
   test("creates Streamable HTTP transport", () => {
     const transport = makeTransport({ type: "http", url: "http://127.0.0.1:43123/mcp" });
-    expect(transport).toBeInstanceOf(StreamableHTTPClientTransport);
+    expect(transport).toBeInstanceOf(StreamableHttpTransport);
   });
 
-  test("creates SSE transport for legacy servers", () => {
-    const transport = makeTransport({ type: "sse", url: "http://127.0.0.1:43123/sse" });
-    expect(transport).toBeInstanceOf(SSEClientTransport);
+  test("rejects deprecated legacy SSE transport with explicit unsupported message", () => {
+    expect(() => makeTransport({ type: "sse" as "http", url: "http://127.0.0.1:43123/sse" })).toThrow("不再支持");
   });
 
-  test("rejects incomplete remote configs", () => {
+  test("rejects incomplete configs", () => {
     expect(() => makeTransport({ type: "http" })).toThrow("requires url");
-    expect(() => makeTransport({ type: "sse" })).toThrow("requires url");
     expect(() => makeTransport({ type: "stdio" })).toThrow("requires command");
     expect(() => makeTransport({ type: "unknown" as "stdio" })).toThrow("unsupported");
   });
 
-  test("connects to a real local legacy SSE MCP server", async () => {
-    const transports = new Map<string, SSEServerTransport>();
-    const servers = new Map<string, McpServer>();
-    const server = createServer(async (req, res) => {
-      const url = new URL(req.url ?? "/", "http://127.0.0.1");
-      if (req.headers.authorization !== "Bearer sse-fixture") { res.writeHead(403).end(); return; }
-      if (req.method === "GET" && url.pathname === "/sse") {
-        const mcp = new McpServer({ name: "pp10-sse-test", version: "1.0.0" });
-        mcp.registerTool("legacy", { description: "legacy sse", inputSchema: {} }, async () => ({
-          content: [{ type: "text", text: "ok" }],
-        }));
-        const transport = new SSEServerTransport("/messages", res);
-        transports.set(transport.sessionId, transport);
-        servers.set(transport.sessionId, mcp);
-        transport.onclose = () => {
-          transports.delete(transport.sessionId);
-          servers.delete(transport.sessionId);
-        };
-        await mcp.connect(transport);
-        return;
-      }
-      if (req.method === "POST" && url.pathname === "/messages") {
-        const sessionId = url.searchParams.get("sessionId");
-        const transport = sessionId ? transports.get(sessionId) : undefined;
-        let raw = "";
-        req.on("data", (chunk) => (raw += String(chunk)));
-        req.on("end", async () => {
-          if (!transport) {
-            res.writeHead(404).end();
-            return;
-          }
-          await transport.handlePostMessage(req as any, res, raw ? JSON.parse(raw) : undefined);
-        });
-        return;
-      }
-      res.writeHead(404).end();
+  test("connects to a real local Streamable HTTP MCP server with headers", async () => {
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        if (req.headers.get("authorization") !== "Bearer http-fixture") {
+          return new Response("forbidden", { status: 403 });
+        }
+        if (req.method !== "POST") return new Response(null, { status: 405 });
+        const body = (await req.json()) as { id?: number | string; method: string; params?: any };
+        if (body.id === undefined) return new Response(null, { status: 202 });
+        if (body.method === "initialize") {
+          return Response.json({
+            jsonrpc: "2.0",
+            id: body.id,
+            result: {
+              protocolVersion: "2025-11-25",
+              capabilities: { tools: {} },
+              serverInfo: { name: "pp10-test", version: "1.0.0" },
+            },
+          });
+        }
+        if (body.method === "tools/list") {
+          return Response.json({
+            jsonrpc: "2.0",
+            id: body.id,
+            result: {
+              tools: [
+                {
+                  name: "greet",
+                  description: "return a greeting",
+                  inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+                },
+              ],
+            },
+          });
+        }
+        if (body.method === "tools/call") {
+          return Response.json({
+            jsonrpc: "2.0",
+            id: body.id,
+            result: { content: [{ type: "text", text: `hello ${body.params?.arguments?.name ?? ""}` }] },
+          });
+        }
+        return Response.json({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "not found" } });
+      },
     });
-    activeServer = await new Promise((resolve, reject) => {
-      server.once("error", reject);
-      server.listen(0, "127.0.0.1", () => resolve(server));
-    });
-    const listener = activeServer;
-    if (!listener) throw new Error("test SSE server did not start");
-    const address = listener.address();
-    if (!address || typeof address === "string") throw new Error("test SSE server has no TCP address");
-    const client = new Client({ name: "pp10-sse-client", version: "1.0.0" }, {});
-    await client.connect(makeTransport({ type: "sse", url: `http://127.0.0.1:${address.port}/sse`, headers: { Authorization: "Bearer sse-fixture" } }));
-    const result = await client.listTools();
-    expect(result.tools.map((tool) => tool.name)).toEqual(["legacy"]);
-    await client.close();
-    for (const mcp of servers.values()) await mcp.close();
-    for (const transport of transports.values()) await transport.close();
+    servers.push(server);
+
+    const client = new McpClient({ name: "pp10-test-client", version: "1.0.0" });
+    try {
+      await client.connect(
+        makeTransport({
+          type: "http",
+          url: `http://127.0.0.1:${server.port}/mcp`,
+          headers: { Authorization: "Bearer http-fixture" },
+        }),
+      );
+      const tools = await client.listTools();
+      expect(tools.map((tool) => tool.name)).toEqual(["greet"]);
+      const called = await client.callTool("greet", { name: "Sable" });
+      expect(called.content).toEqual([{ type: "text", text: "hello Sable" }]);
+    } finally {
+      await client.close();
+    }
   });
 
-  test("connects to a real local Streamable HTTP MCP server", async () => {
-    const app = createMcpExpressApp({ host: "127.0.0.1" });
-    // Express types are not a sidecar production dependency; this test only
-    // needs its JSON middleware and request/response boundary.
-    // @ts-expect-error @types/express is intentionally not installed.
-    const express = await import("express");
-    app.use(express.json());
-    app.post("/mcp", async (req: any, res: any) => {
-      if (req.headers.authorization !== "Bearer http-fixture") { res.status(403).end(); return; }
-      const server = new McpServer({ name: "pp10-test", version: "1.0.0" });
-      server.registerTool(
-        "greet",
-        { description: "return a greeting", inputSchema: { name: z.string() } },
-        async ({ name }) => ({ content: [{ type: "text", text: `hello ${name}` }] }),
-      );
-      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      await server.connect(transport);
-      await transport.handleRequest(req, res, req.body);
-      res.on("close", () => {
-        void transport.close();
-        void server.close();
-      });
+  test("paginates tools/list across nextCursor via in-memory transport", async () => {
+    const { client: clientTransport, server: serverTransport } = createInMemoryTransportPair();
+    await serverTransport.start();
+    serverTransport.onMessage((msg) => {
+      if (!("id" in msg) || !("method" in msg)) return;
+      if (msg.method === "initialize") {
+        void serverTransport.send({
+          jsonrpc: "2.0",
+          id: msg.id,
+          result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "paged", version: "1" } },
+        });
+      } else if (msg.method === "tools/list") {
+        const cursor = (msg.params as { cursor?: string } | undefined)?.cursor;
+        if (!cursor) {
+          void serverTransport.send({
+            jsonrpc: "2.0",
+            id: msg.id,
+            result: { tools: [{ name: "first", inputSchema: { type: "object" } }], nextCursor: "p2" },
+          });
+        } else {
+          void serverTransport.send({
+            jsonrpc: "2.0",
+            id: msg.id,
+            result: { tools: [{ name: "second", inputSchema: { type: "object" } }] },
+          });
+        }
+      }
     });
-
-    activeServer = await new Promise((resolve, reject) => {
-      const server = app.listen(0, "127.0.0.1", () => resolve(server));
-      server.on("error", reject);
-    });
-    const listener = activeServer;
-    if (!listener) throw new Error("test server did not start");
-    const address = listener.address();
-    if (!address || typeof address === "string") throw new Error("test server has no TCP address");
-
-    const client = new Client({ name: "pp10-test-client", version: "1.0.0" }, {});
-    await client.connect(makeTransport({ type: "http", url: `http://127.0.0.1:${address.port}/mcp`, headers: { Authorization: "Bearer http-fixture" } }));
-    const result = await client.listTools();
-    expect(result.tools.map((tool) => tool.name)).toEqual(["greet"]);
-    await client.close();
+    const client = new McpClient({ name: "paged-client", version: "1.0.0" });
+    try {
+      await client.connect(clientTransport);
+      const tools = await client.listTools();
+      expect(tools.map((t) => t.name)).toEqual(["first", "second"]);
+    } finally {
+      await client.close();
+      await serverTransport.close();
+    }
   });
 });
 
@@ -146,14 +145,24 @@ test("stdio transport starts in the imported working directory", async () => {
   const dir = await mkdtemp(join(tmpdir(), "mcp-cwd-"));
   const transport = makeTransport({
     command: process.execPath,
-    args: ["-e", 'console.log(JSON.stringify({jsonrpc:"2.0",method:"fixture",params:{cwd:process.cwd(),marker:process.env.IMPORT_MARKER}}));setInterval(()=>{},1000)'],
-    cwd: dir, env: { IMPORT_MARKER: "fixture-only" },
+    args: [
+      "-e",
+      'console.log(JSON.stringify({jsonrpc:"2.0",method:"fixture",params:{cwd:process.cwd(),marker:process.env.IMPORT_MARKER}}));setInterval(()=>{},1000)',
+    ],
+    cwd: dir,
+    env: { IMPORT_MARKER: "fixture-only" },
   });
   try {
-    const message = new Promise<any>((resolve, reject) => { transport.onmessage = resolve; transport.onerror = reject; });
+    const message = new Promise<any>((resolve, reject) => {
+      transport.onMessage(resolve);
+      transport.onError(reject);
+    });
     await transport.start();
     const result = await message;
     expect(await realpath(result.params.cwd)).toBe(await realpath(dir));
     expect(result.params.marker).toBe("fixture-only");
-  } finally { await transport.close(); await rm(dir, { recursive: true, force: true }); }
+  } finally {
+    await transport.close();
+    await rm(dir, { recursive: true, force: true });
+  }
 });

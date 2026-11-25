@@ -3,6 +3,8 @@
 package app
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,9 +15,46 @@ import (
 
 	"sable/internal/appenv"
 	"sable/internal/diagnostics"
+	"sable/internal/protocol"
 	"sable/internal/services/settings"
 	"sable/internal/theme"
 )
+
+type telemetryDiagnosticsAPI interface {
+	TelemetryDiagnostics(context.Context, protocol.TelemetryDiagnosticsRequest) (protocol.TelemetryDiagnosticsResponse, error)
+}
+
+var telemetryDiagnosticsClientFor = func(a *App) telemetryDiagnosticsAPI {
+	client, _ := a.piClient().(telemetryDiagnosticsAPI)
+	return client
+}
+
+var diagnosticsLaunch = func(a *App, work func() func()) {
+	go func() { a.onMain(work()) }()
+}
+
+func formatTelemetrySummary(res protocol.TelemetryDiagnosticsResponse) string {
+	parts := []string{fmt.Sprintf("traces=%d, errors=%d", res.TraceCount, res.ErrorTraceCount)}
+	if res.RequestDuration != nil && res.RequestDuration.Count > 0 {
+		parts = append(parts, fmt.Sprintf("reqAvg=%.1fms (max %.1fms, n=%d)", res.RequestDuration.AvgMs, res.RequestDuration.MaxMs, res.RequestDuration.Count))
+	}
+	if res.FirstChunkDuration != nil && res.FirstChunkDuration.Count > 0 {
+		parts = append(parts, fmt.Sprintf("ttftAvg=%.1fms (max %.1fms, n=%d)", res.FirstChunkDuration.AvgMs, res.FirstChunkDuration.MaxMs, res.FirstChunkDuration.Count))
+	}
+	if res.Truncated {
+		parts = append(parts, "truncated")
+	}
+	return strings.Join(parts, ", ")
+}
+
+func applyTelemetryToSnapshot(snap *diagnostics.Snapshot, res protocol.TelemetryDiagnosticsResponse, err error) {
+	if err != nil {
+		snap.TelemetrySummary = "unavailable (" + err.Error() + ")"
+		return
+	}
+	snap.TelemetrySummary = formatTelemetrySummary(res)
+	snap.TelemetryTraces = res.RenderedTraces
+}
 
 func (a *App) buildDiagnosticsSnapshot() diagnostics.Snapshot {
 	home, _ := os.UserHomeDir()
@@ -87,28 +126,63 @@ func diagnosticsExportDir(home string) string {
 	return settings.DataRoot(home)
 }
 
-func (a *App) diagnosticsRows(c *ui.Context) {
-	a.settingsRow(c, "脱敏诊断报告", "自动隐藏主目录、密钥、聊天与记忆正文，用于排障反馈", func() {
-		if a.settingsAction(c, "advanced-copy-diagnostics", "复制摘要", settingsNeutral, false).Label("复制脱敏诊断摘要").Clicked() {
-			snap := a.buildDiagnosticsSnapshot()
-			c.Services().WriteClipboard(diagnostics.Format(snap))
+func (a *App) runDiagnosticsAction(c *ui.Context, export bool) {
+	if a.diagnosticsBusy {
+		return
+	}
+	snap := a.buildDiagnosticsSnapshot()
+	outDir := a.diagnosticsExportDirOverride
+	if strings.TrimSpace(outDir) == "" {
+		outDir = diagnosticsExportDir(snap.HomeDir)
+	}
+	writeClipboard := c.Services().WriteClipboard
+	finish := func(finalSnap diagnostics.Snapshot) {
+		if !export {
+			writeClipboard(diagnostics.Format(finalSnap))
 			a.diagnosticsMsg = "已复制脱敏诊断摘要到剪贴板"
 			a.diagnosticsErr = false
+			return
 		}
-		if a.settingsAction(c, "advanced-export-diagnostics", "导出文件", settingsNeutral, false).Label("导出脱敏诊断报告").Clicked() {
-			snap := a.buildDiagnosticsSnapshot()
-			outDir := a.diagnosticsExportDirOverride
-			if strings.TrimSpace(outDir) == "" {
-				outDir = diagnosticsExportDir(snap.HomeDir)
-			}
-			path, err := diagnostics.Export(snap, outDir)
-			if err != nil {
-				a.diagnosticsMsg = "导出失败：" + err.Error()
-				a.diagnosticsErr = true
-			} else {
-				a.diagnosticsMsg = "已导出：" + diagnostics.CleanLine(path, snap.HomeDir)
-				a.diagnosticsErr = false
-			}
+		path, err := diagnostics.Export(finalSnap, outDir)
+		if err != nil {
+			a.diagnosticsMsg = "导出失败：" + err.Error()
+			a.diagnosticsErr = true
+			return
+		}
+		a.diagnosticsMsg = "已导出：" + diagnostics.CleanLine(path, finalSnap.HomeDir)
+		a.diagnosticsErr = false
+	}
+
+	client := telemetryDiagnosticsClientFor(a)
+	if client == nil {
+		finish(snap)
+		return
+	}
+
+	a.diagnosticsBusy = true
+	a.diagnosticsMsg = "正在收集脱敏诊断报告…"
+	a.diagnosticsErr = false
+	a.invalidate()
+	diagnosticsLaunch(a, func() func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		res, err := client.TelemetryDiagnostics(ctx, protocol.TelemetryDiagnosticsRequest{Limit: 10})
+		applyTelemetryToSnapshot(&snap, res, err)
+		return func() {
+			a.diagnosticsBusy = false
+			finish(snap)
+			a.invalidate()
+		}
+	})
+}
+
+func (a *App) diagnosticsRows(c *ui.Context) {
+	a.settingsRow(c, "脱敏诊断报告", "自动隐藏主目录、密钥、聊天与记忆正文，并附带脱敏 Trace 耗时摘要", func() {
+		if a.settingsAction(c, "advanced-copy-diagnostics", "复制摘要", settingsNeutral, a.diagnosticsBusy).Label("复制脱敏诊断摘要").Clicked() {
+			a.runDiagnosticsAction(c, false)
+		}
+		if a.settingsAction(c, "advanced-export-diagnostics", "导出文件", settingsNeutral, a.diagnosticsBusy).Label("导出脱敏诊断报告").Clicked() {
+			a.runDiagnosticsAction(c, true)
 		}
 	})
 	if a.diagnosticsMsg != "" {

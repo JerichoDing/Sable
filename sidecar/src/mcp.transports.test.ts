@@ -1,98 +1,127 @@
-// MCP http/sse 传输测试（PP-10 Task 2）：本地起 StreamableHTTP MCP
-// server（bun 原生 http + SDK server 端）→ 桥 connect → listTools。
-import { expect, test } from "bun:test";
-import { createServer } from "node:http";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
-import { z } from "zod";
+// MCPBridge integration tests: Streamable HTTP handshake, multi-content results, legacy SSE rejection, stdio fallback.
+import { afterEach, expect, test } from "bun:test";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { MCPBridge } from "./mcp";
 
-/** 起一个 stateless StreamableHTTP MCP server（Bun.serve 原生
- * Request/Response 签名——node:http 兼容层在 notification 空 body
- * 场景 500，见 webStandardStreamableHttp 的 bun 注释）。 */
-async function startHttpServer(): Promise<{ url: string; close: () => void }> {
-  // stateless 模式：每请求新建 McpServer + transport（SDK 双约束——
-  // transport 不可复用；McpServer 也不可连第二个 transport）。
-  const newServer = () => {
-    const mcp = new McpServer({ name: "test-http", version: "1.0" });
-    mcp.tool("echo_http", { text: z.string() }, async ({ text }) => ({
-      content: [{ type: "text", text: `http:${text}` }],
-    }));
-    return mcp;
-  };
+const servers: Array<ReturnType<typeof Bun.serve>> = [];
+const dirs: string[] = [];
+
+afterEach(async () => {
+  for (const s of servers.splice(0)) await s.stop(true);
+  for (const d of dirs.splice(0)) await rm(d, { recursive: true, force: true });
+});
+
+function startHttpServer(): { url: string } {
   const server = Bun.serve({
+    hostname: "127.0.0.1",
     port: 0,
-    fetch: async (req) => {
-      const mcp = newServer();
-      const t = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-      await mcp.connect(t);
-      return t.handleRequest(req);
+    async fetch(req) {
+      if (req.method !== "POST") return new Response(null, { status: 405 });
+      const body = (await req.json()) as { id?: number | string; method: string; params?: any };
+      if (body.id === undefined) return new Response(null, { status: 202 });
+      if (body.method === "initialize") {
+        return Response.json({
+          jsonrpc: "2.0",
+          id: body.id,
+          result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "test-http", version: "1.0" } },
+        });
+      }
+      if (body.method === "tools/list") {
+        return Response.json({
+          jsonrpc: "2.0",
+          id: body.id,
+          result: {
+            tools: [
+              { name: "echo_http", description: "echo", inputSchema: { type: "object", properties: { text: { type: "string" } } } },
+              { name: "rich_result", description: "returns image and structured content", inputSchema: { type: "object" } },
+            ],
+          },
+        });
+      }
+      if (body.method === "tools/call") {
+        if (body.params?.name === "rich_result") {
+          return Response.json({
+            jsonrpc: "2.0",
+            id: body.id,
+            result: {
+              content: [
+                { type: "text", text: "caption" },
+                { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+              ],
+              structuredContent: { ok: true, count: 2 },
+            },
+          });
+        }
+        return Response.json({
+          jsonrpc: "2.0",
+          id: body.id,
+          result: { content: [{ type: "text", text: `http:${body.params?.arguments?.text ?? ""}` }] },
+        });
+      }
+      return Response.json({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "not found" } });
     },
   });
-  return {
-    url: `http://${server.hostname}:${server.port}/mcp`,
-    close: () => server.stop(true),
-  };
+  servers.push(server);
+  return { url: `http://127.0.0.1:${server.port}/mcp` };
 }
 
-/** 起一个 legacy SSE MCP server。 */
-async function startSSEServer(): Promise<{ url: string; close: () => void }> {
-  const mcp = new McpServer({ name: "test-sse", version: "1.0" });
-  mcp.tool("echo_sse", {}, async () => ({ content: [{ type: "text", text: "sse-ok" }] }));
-  let transport: SSEServerTransport | null = null;
-  const server = createServer(async (req, res) => {
-    if (req.url === "/sse") {
-      transport = new SSEServerTransport("/msg", res as never);
-      await mcp.connect(transport);
-    } else if ((req.url ?? "").startsWith("/msg") && transport) {
-      const chunks: Buffer[] = [];
-      for await (const ch of req) chunks.push(ch as Buffer);
-      (transport as unknown as { handlePostMessage: (r: unknown, q: unknown, b: unknown) => Promise<void> })
-        .handlePostMessage(req, res, JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}"));
-    }
-  });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  const addr = server.address() as { port: number };
-  return {
-    url: `http://127.0.0.1:${addr.port}/sse`,
-    close: () => { server.close(); transport?.close(); },
-  };
-}
-
-test("http 传输：真实握手并列出工具", async () => {
-  const srv = await startHttpServer();
+test("http 传输：真实握手、mcp__<server>__<tool> 命名与富内容透传", async () => {
+  const srv = startHttpServer();
   const bridge = new MCPBridge([{ name: "test-http", type: "http", url: srv.url }]);
   try {
     await bridge.ensure();
     const list = bridge.asCustomTools();
-    expect(list.some((t) => (t as { name: string }).name.includes("echo_http"))).toBe(true);
+    const echoTool = list.find((t) => t.name === "mcp__test_http__echo_http");
+    expect(echoTool).toBeDefined();
+    const res = await echoTool.execute("c1", { text: "ping" });
+    expect(res.content).toEqual([{ type: "text", text: "http:ping" }]);
+
+    const richTool = list.find((t) => t.name === "mcp__test_http__rich_result");
+    expect(richTool).toBeDefined();
+    const rich = await richTool.execute("c2", {});
+    expect(rich.content).toEqual([
+      { type: "text", text: "caption" },
+      { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
+    ]);
+    expect(rich.details).toEqual({ structuredContent: { ok: true, count: 2 } });
   } finally {
     await bridge.close();
-    srv.close();
   }
 }, 20_000);
 
-test("sse 传输（legacy）：握手列工具", async () => {
-  const srv = await startSSEServer();
-  const bridge = new MCPBridge([{ name: "test-sse", type: "sse", url: srv.url }]);
+test("legacy sse 配置：加载时不崩溃，并明确提示不再支持 SSE", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "mcp-legacy-sse-"));
+  dirs.push(dir);
+  const cfgPath = join(dir, "mcp.json");
+  await writeFile(cfgPath, JSON.stringify({
+    servers: {
+      "old-sse": { type: "sse", url: "http://127.0.0.1:9999/sse" },
+    },
+  }));
+  const bridge = new MCPBridge();
+  bridge.configPath = () => cfgPath;
   try {
     await bridge.ensure();
-    const list = bridge.asCustomTools();
-    expect(list.some((t) => (t as { name: string }).name.includes("echo_sse"))).toBe(true);
+    const items = bridge.list();
+    expect(items).toHaveLength(1);
+    expect(items[0]!.name).toBe("old-sse");
+    expect(items[0]!.status).toBe("error");
+    expect(items[0]!.error).toContain("不再支持");
+    expect(items[0]!.error).toContain("SSE");
+    expect(bridge.asCustomTools()).toHaveLength(0);
   } finally {
     await bridge.close();
-    srv.close();
   }
-}, 20_000);
+});
 
 test("stdio 旧配置回归：无 type 仍走 stdio", async () => {
-  // stdio 测试沿用现有 mcp 测试模式（echo 脚本）——这里只验 transport
-  // 工厂选择逻辑：无 type 配置不产生 http/sse transport（命令缺失即报
-  // connect error 而非 URL 错误）。
   const bridge = new MCPBridge([{ name: "broken", command: "/nonexistent-cmd-xyz" }]);
   try {
     await expect(bridge.ensure()).rejects.toThrow("Assigned MCP unavailable: broken");
     expect(bridge.asCustomTools()).toHaveLength(0);
-  } finally { await bridge.close(); }
+  } finally {
+    await bridge.close();
+  }
 }, 20_000);

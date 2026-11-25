@@ -51,11 +51,16 @@ func TestImportRejectsLossyDefinitionsAndMalformedJSONC(t *testing.T) {
 		`{"servers":{"one":{"url":"file:///tmp/test"}}}`,
 		`{"servers":{"one":{"command":"node","args":[3]}}}`,
 		`{"servers":{"one":{"command":"node","url":"https://example.test"}}}`,
+		`{"servers":{"one":{"type":"sse","url":"https://example.test/sse"}}}`,
 	} {
 		items, err := Parse(Source{ID: "fixture"}, []byte(data))
 		if err != nil || len(items) != 1 || items[0].Problem == "" {
 			t.Fatalf("lossy definition accepted: %s", data)
 		}
+	}
+	sseItems, err := Parse(Source{ID: "fixture"}, []byte(`{"servers":{"legacy":{"type":"sse","url":"https://example.test/sse"}}}`))
+	if err != nil || len(sseItems) != 1 || !strings.Contains(sseItems[0].Problem, "不再支持") || !strings.Contains(sseItems[0].Problem, "SSE") {
+		t.Fatalf("legacy SSE import should report unsupported notice: %+v %v", sseItems, err)
 	}
 	for _, data := range []string{`{/* unfinished`, `{"servers":null}`, `{"servers":{"x":`, `[]`, `{"servers":{"one":{},"one":{}}}`, `{"servers":{}} {}`} {
 		if _, err := Parse(Source{}, []byte(data)); err == nil {

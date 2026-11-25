@@ -27,6 +27,7 @@ import { memoryRoutes } from "./memory";
 import { questionRoutes } from "./questions";
 import { planningRoutes } from "./planning";
 import { delegationRoutes } from "./delegation";
+import { diagnosticsRoutes } from "./diagnostics";
 
 // LocalSession 的权限能力（PiSession 有，Echo 无）。
 // why: 此 augmentation 自 main.ts 迁移至此——rpc 层（sessions/
@@ -84,5 +85,6 @@ export function buildRouteTable(): Map<string, RpcHandler> {
     ...Object.entries(questionRoutes),
     ...Object.entries(planningRoutes),
     ...Object.entries(delegationRoutes),
+    ...Object.entries(diagnosticsRoutes),
   ]);
 }

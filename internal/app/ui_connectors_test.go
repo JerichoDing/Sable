@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -345,10 +346,17 @@ func TestConnectorImportSelectionCancellationAndFailure(t *testing.T) {
 		t.Fatal("mode switch lost address draft")
 	}
 	connectorClick(t, tt, "mcp-advanced")
-	connectorClick(t, tt, "mcp-legacy-sse")
-	if a.mcpDraft.transport != 2 {
-		t.Fatal("legacy SSE is no longer accessible")
+	if _, ok := tt.Find("mcp-legacy-sse"); ok {
+		t.Fatal("deprecated legacy SSE option must be removed")
 	}
+	a.mcpConfig = []protocol.McpServerConfig{{Name: "old-sse", Type: "sse", URL: "https://example.test/sse"}}
+	a.editMCPServer("old-sse")
+	if a.mcpDraft.transport != 1 || !strings.Contains(a.mcpErr, "不再支持") || !strings.Contains(a.mcpErr, "SSE") {
+		t.Fatalf("editing legacy SSE connector did not prompt unsupported notice: transport=%d err=%q", a.mcpDraft.transport, a.mcpErr)
+	}
+	a.mcpConfig = nil
+	a.connectorUI.editing = ""
+	a.mcpErr = ""
 	connectorClick(t, tt, "从其他应用导入")
 	a.mcpBusy = true
 	tt.Frame()

@@ -43,9 +43,11 @@ type Snapshot struct {
 	SkillCount     int
 	SessionID      string
 	MessageStyle   string
-	Appearance     string
-	ColorTheme     string
-	RecentErrors   []string
+	Appearance       string
+	ColorTheme       string
+	RecentErrors     []string
+	TelemetrySummary string
+	TelemetryTraces  string
 }
 
 var secretPattern = regexp.MustCompile(`(?i)\b(sk-[a-z0-9_-]{8,}|ghp_[a-z0-9]{16,}|gho_[a-z0-9]{16,}|xox[baprs]-[a-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._~+/-]{12,}|(?:api[_-]?key|token|secret|password)\s*[=:]\s*["']?[^\s"',;]{6,})`)
@@ -133,6 +135,22 @@ func Format(s Snapshot) string {
 				continue
 			}
 			lines = append(lines, "  - "+CleanLine(e, s.HomeDir))
+		}
+	}
+	if strings.TrimSpace(s.TelemetrySummary) != "" || strings.TrimSpace(s.TelemetryTraces) != "" {
+		lines = append(lines, "", "[Telemetry]")
+		if strings.TrimSpace(s.TelemetrySummary) != "" {
+			lines = append(lines, "  Summary: "+CleanLine(s.TelemetrySummary, s.HomeDir))
+		}
+		if strings.TrimSpace(s.TelemetryTraces) != "" {
+			lines = append(lines, "  Recent Traces:")
+			for _, rawLine := range strings.Split(strings.ReplaceAll(s.TelemetryTraces, "\r\n", "\n"), "\n") {
+				if strings.TrimSpace(rawLine) == "" {
+					lines = append(lines, "")
+					continue
+				}
+				lines = append(lines, "    "+CleanLine(rawLine, s.HomeDir))
+			}
 		}
 	}
 	return strings.Join(lines, "\n") + "\n"

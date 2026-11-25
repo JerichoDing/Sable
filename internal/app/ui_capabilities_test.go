@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -72,8 +73,9 @@ func TestCapabilityTypeAndTransportPreserveDrafts(t *testing.T) {
 func TestCapabilityEditPreservesMetadataAndRejectsStaleConfig(t *testing.T) {
 	a := capabilitiesTestApp(t)
 	local := protocol.McpServerConfig{Name: "local", Description: "old", Command: "node", Args: []string{"", "a path"}, Cwd: "/fixture", Env: map[string]string{"TOKEN": "fixture"}}
-	remote := protocol.McpServerConfig{Name: "remote", Type: "sse", URL: "https://example.test/mcp", Headers: map[string]string{"Authorization": "Bearer fixture"}, OAuth: &protocol.OAuthMeta{ClientID: "client"}, Disabled: true}
-	a.mcpConfig = []protocol.McpServerConfig{local, remote}
+	remote := protocol.McpServerConfig{Name: "remote", Type: "http", URL: "https://example.test/mcp", Headers: map[string]string{"Authorization": "Bearer fixture"}, OAuth: &protocol.OAuthMeta{ClientID: "client"}, Disabled: true}
+	legacySSE := protocol.McpServerConfig{Name: "legacy-sse", Type: "sse", URL: "https://example.test/sse", Disabled: true}
+	a.mcpConfig = []protocol.McpServerConfig{local, remote, legacySSE}
 	a.agentSkills = []protocol.SkillInfo{{ID: "local", Name: "local", Source: "global"}}
 	tt := foundationTester(a, 740, 1100, a.skillsSettings)
 	connectorClick(t, tt, "skill-edit-mcp-local")
@@ -100,12 +102,17 @@ func TestCapabilityEditPreservesMetadataAndRejectsStaleConfig(t *testing.T) {
 	a.closeSkill()
 	a.openCapabilityMCP("remote")
 	sc, err = a.capabilityMCPConfig()
-	if err != nil || sc.Type != "sse" || !reflect.DeepEqual(sc.Headers, remote.Headers) || !reflect.DeepEqual(sc.OAuth, remote.OAuth) || !sc.Disabled {
+	if err != nil || sc.Type != "http" || !reflect.DeepEqual(sc.Headers, remote.Headers) || !reflect.DeepEqual(sc.OAuth, remote.OAuth) || !sc.Disabled {
 		t.Fatal("remote metadata lost")
 	}
 	a.skillUI.mcp.url = "https://another.test/mcp"
 	if _, err = a.capabilityMCPConfig(); err == nil {
 		t.Fatal("saved authentication moved to another origin")
+	}
+	a.closeSkill()
+	a.openCapabilityMCP("legacy-sse")
+	if a.skillUI.mcp.transport != "HTTP 服务" || !strings.Contains(a.mcpErr, "不再支持") || !strings.Contains(a.mcpErr, "SSE") {
+		t.Fatalf("legacy SSE capability did not surface unsupported notice: transport=%q err=%q", a.skillUI.mcp.transport, a.mcpErr)
 	}
 }
 func TestCapabilityMapsRejectMalformedAndAmbiguousInput(t *testing.T) {

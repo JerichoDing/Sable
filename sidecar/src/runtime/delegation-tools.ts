@@ -3,7 +3,7 @@
 // wait_for_delegations 屏障收敛；精读用 get_delegation_results 按需。
 // 工具组只在父会话挂载——engine spawn 子会话时不挂本组（防递归委派，
 // D-PP6c）。
-import { Type as TypeBox } from "typebox";
+import { arr, bool, num, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { DelegationEngine } from "../delegation/engine";
 
@@ -16,15 +16,12 @@ const ok = (text: string): ToolResult => ({ content: [{ type: "text", text }] })
 const err = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
 
 /** 委派项 schema（单发与批量共用）。 */
-const itemSchema = TypeBox.Object({
-  task: TypeBox.String({ description: "自包含的完整子任务说明（子会话无父上下文）" }),
-  title: TypeBox.Optional(TypeBox.String({ description: "看板标题" })),
-  role: TypeBox.Optional(TypeBox.Union([
-    TypeBox.Literal("explore"), TypeBox.Literal("research"), TypeBox.Literal("implement"),
-    TypeBox.Literal("review"), TypeBox.Literal("custom"),
-  ])),
-  expectedOutput: TypeBox.Optional(TypeBox.String({ description: "期望返回格式/要点" })),
-  model: TypeBox.Optional(TypeBox.String({ description: "可选子 Agent 模型 ID" })),
+const itemSchema = obj({
+  task: str({ description: "自包含的完整子任务说明（子会话无父上下文）" }),
+  title: opt(str({ description: "看板标题" })),
+  role: opt(oneOf(["explore", "research", "implement", "review", "custom"])),
+  expectedOutput: opt(str({ description: "期望返回格式/要点" })),
+  model: opt(str({ description: "可选子 Agent 模型 ID" })),
 });
 
 /** 组装 delegation 工具面（engine 由调用方构造注入——父会话 id 绑定）。 */
@@ -53,7 +50,7 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "delegate_agent",
       "派发一个协作子 Agent 并行执行独立子任务。派发即返回（不等待）；完成后用 wait_for_delegations 收敛。子任务说明必须自包含。",
-      TypeBox.Object({ ...itemSchema.properties }),
+      itemSchema,
       async (p) => {
         const d = await engine.start({
           parentId: engine.parentId(),
@@ -69,9 +66,9 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "delegate_agents",
       "批量派发多个协作子 Agent（各自独立并行）。派发即返回；完成后用 wait_for_delegations 统一收敛。",
-      TypeBox.Object({
-        items: TypeBox.Array(itemSchema, { description: "子任务列表（每项自包含）" }),
-        sharedContext: TypeBox.Optional(TypeBox.String({ description: "各子任务共用的背景信息（会拼入任务说明）" })),
+      obj({
+        items: arr(itemSchema, { description: "子任务列表（每项自包含）" }),
+        sharedContext: opt(str({ description: "各子任务共用的背景信息（会拼入任务说明）" })),
       }),
       async (p) => {
         const items = (p.items ?? []) as Array<Record<string, unknown>>;
@@ -96,11 +93,11 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "wait_for_delegations",
       "等待协作子 Agent 收敛（屏障）。默认等全部完成；mode=any 时至少 minCompleted 个完成即返回。未完成的返回其当前状态。",
-      TypeBox.Object({
-        ids: TypeBox.Optional(TypeBox.Array(TypeBox.String(), { description: "要等的委派 ID；缺省=本会话全部未终态" })),
-        mode: TypeBox.Optional(TypeBox.Union([TypeBox.Literal("all"), TypeBox.Literal("any")])),
-        minCompleted: TypeBox.Optional(TypeBox.Number({ description: "mode=any 时最少完成数（默认 1）" })),
-        timeoutSeconds: TypeBox.Optional(TypeBox.Number({ description: "最长等待秒（默认 3600，上限 7200）" })),
+      obj({
+        ids: opt(arr(str(), { description: "要等的委派 ID；缺省=本会话全部未终态" })),
+        mode: opt(oneOf(["all", "any"])),
+        minCompleted: opt(num({ description: "mode=any 时最少完成数（默认 1）" })),
+        timeoutSeconds: opt(num({ description: "最长等待秒（默认 3600，上限 7200）" })),
       }),
       async (p) => {
         const mode = p.mode === "any" ? "any" : "all";
@@ -132,9 +129,9 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "get_delegation_results",
       "按 ID 精读委派结果全文。full=true 时只允许一个 ID。",
-      TypeBox.Object({
-        ids: TypeBox.Array(TypeBox.String(), { description: "委派 ID 列表" }),
-        full: TypeBox.Optional(TypeBox.Boolean({ description: "读全文（单 ID）" })),
+      obj({
+        ids: arr(str(), { description: "委派 ID 列表" }),
+        full: opt(bool({ description: "读全文（单 ID）" })),
       }),
       async (p) => {
         const ids = (p.ids ?? []) as string[];
@@ -152,7 +149,7 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "list_delegations",
       "列出本会话的协作子 Agent（含状态与结果预览）。",
-      TypeBox.Object({}),
+      obj({}),
       async () => {
         const list = await engine.listForParent();
         if (list.length === 0) return "（无委派）";
@@ -162,7 +159,7 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "stop_delegation",
       "停止一个协作子 Agent（running/pending 均可）。",
-      TypeBox.Object({ id: TypeBox.String() }),
+      obj({ id: str() }),
       async (p) => {
         const d = await engine.stop(String(p.id ?? ""));
         return `已停止 ${d.id}（${d.status}）`;
@@ -171,7 +168,7 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "stop_delegations",
       "批量停止协作子 Agent。",
-      TypeBox.Object({ ids: TypeBox.Array(TypeBox.String()) }),
+      obj({ ids: arr(str()) }),
       async (p) => {
         const ids = (p.ids ?? []) as string[];
         const out: string[] = [];
@@ -189,9 +186,9 @@ export function delegationToolsFor(engine: DelegationEngine): ToolDefinition[] {
     wrap(
       "continue_delegation",
       "向已完成的协作子 Agent 追加后续指令（会话保留完整上下文）。",
-      TypeBox.Object({
-        id: TypeBox.String(),
-        message: TypeBox.String({ description: "追加指令" }),
+      obj({
+        id: str(),
+        message: str({ description: "追加指令" }),
       }),
       async (p) => {
         const d = await engine.continue(String(p.id ?? ""), String(p.message ?? ""));

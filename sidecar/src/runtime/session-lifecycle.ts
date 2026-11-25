@@ -10,6 +10,7 @@ import { projectKey, sessionMetadata } from "./session-metadata";
 import { SessionMetadataStore } from "./session-metadata";
 import { scopeKey, scopedAgentRoot } from "./store";
 import { RunAlreadyAcceptedError, RunReceipts } from "./run-receipts";
+import { activeSessionSpan, setActiveSessionSpan, startSableSpan } from "./telemetry";
 
 interface Run {
   id: string;
@@ -292,8 +293,8 @@ class SessionLifecycle {
       entry.run = undefined;
       throw error;
     }
-    const settle = async (error?: unknown, rejected = false) => {
-      if (entry.run !== run) return;
+    const settle = async (error?: unknown, rejected = false): Promise<Event["outcome"] | undefined> => {
+      if (entry.run !== run) return undefined;
       run.abort.abort();
       const outcome = run.needsAttention ? "needs_attention" : run.interrupted ? "interrupted" : run.cancelled ? "cancelled"
         : rejected || run.lastOutcome === "failed" ? "failed"
@@ -313,18 +314,45 @@ class SessionLifecycle {
         // Never report a durable success when the receipt did not commit.
         entry.run = undefined;
         ctx.emit({ type: "session-end", sessionId: req.sessionId, runId: run.id, outcome: "interrupted", error: "run receipt could not be persisted" });
-        return;
+        return "interrupted";
       }
       entry.run = undefined;
       ctx.emit({ type: "session-end", sessionId: req.sessionId, runId: run.id, outcome, ...(receipt.error ? { error: receipt.error } : {}), ...(receipt.messages ? {messages:receipt.messages} : {}), ...(receipt.capabilities ? {capabilities:receipt.capabilities} : {}) });
+      return outcome;
     };
-    void Promise.resolve().then(() => {
-      if (run.cancelled || run.interrupted || ctx.signal?.aborted) {
-        if (ctx.signal?.aborted) run.interrupted = true;
-        return;
-      }
-      return session.prompt(req.text, req.images, req.rolePurpose);
-    }).then(() => settle(), error => settle(error, true));
+    void Promise.resolve()
+      .then(() =>
+        startSableSpan()(
+          "sable.session.prompt",
+          { scoped: Boolean(entry.scope), read_only: Boolean(capabilities?.readOnly) },
+          async (span) => {
+            setActiveSessionSpan(req.sessionId, span);
+            let outcome: Event["outcome"] | undefined;
+            try {
+              if (run.cancelled || run.interrupted || ctx.signal?.aborted) {
+                if (ctx.signal?.aborted) run.interrupted = true;
+                outcome = await settle();
+              } else {
+                try {
+                  await session.prompt(req.text, req.images, req.rolePurpose);
+                  outcome = await settle();
+                } catch (error) {
+                  outcome = await settle(error, true);
+                }
+              }
+            } finally {
+              if (activeSessionSpan(req.sessionId) === span) setActiveSessionSpan(req.sessionId, undefined);
+              if (outcome) {
+                span.setAttributes({ outcome });
+                if (outcome === "failed" || outcome === "interrupted") {
+                  span.setStatus({ status: "error" });
+                }
+              }
+            }
+          },
+        ),
+      )
+      .catch(() => {});
   }
 
   cancel(ctx: RpcContext, id: string, interrupted = false, runId?: string): boolean {

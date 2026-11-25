@@ -69,7 +69,7 @@ func saveRunExecution(ctx context.Context, tx *sql.Tx, team, run string, e *RunE
 				return ErrConflict
 			}
 			if ref.Kind == "mcp" {
-				assignedMCP[ref.Name] = true
+				assignedMCP[strings.ReplaceAll(ref.Name, "-", "_")] = true
 			}
 		}
 		if len(c.AdvertisedTools) > 2048 {
@@ -82,7 +82,11 @@ func saveRunExecution(ctx context.Context, tx *sql.Tx, team, run string, e *RunE
 			}
 			seen[name] = true
 			if c.BotRevision > 0 && strings.HasPrefix(name, "mcp_") {
-				server, _, ok := strings.Cut(strings.TrimPrefix(name, "mcp_"), "_")
+				trimmed, isDouble := strings.CutPrefix(name, "mcp__")
+				if !isDouble {
+					return ErrConflict
+				}
+				server, _, ok := strings.Cut(trimmed, "__")
 				if !ok || c.ReadOnly || !assignedMCP[server] {
 					return ErrConflict
 				}

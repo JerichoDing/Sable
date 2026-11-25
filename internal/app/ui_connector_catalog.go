@@ -111,7 +111,7 @@ func (a *App) connectorForPreset(p connectorPreset) *protocol.McpServerInfo {
 	// Configuration is authoritative even when a status refresh has not returned.
 	// Match the endpoint rather than the name: users can rename a catalog service.
 	for _, sc := range a.mcpConfig {
-		if (sc.Type != "http" && sc.Type != "sse") || strings.TrimRight(sc.URL, "/") != strings.TrimRight(p.url, "/") {
+		if sc.Type != "http" || strings.TrimRight(sc.URL, "/") != strings.TrimRight(p.url, "/") {
 			continue
 		}
 		for i := range a.mcpServers {

@@ -275,7 +275,7 @@ export interface OAuthMeta {
 export interface McpServerConfig {
   description?: string;
   name: string;
-  type?: "stdio" | "http" | "sse";
+  type?: "stdio" | "http";
   command?: string;
   url?: string;
   args?: string[];
@@ -1054,4 +1054,24 @@ export interface PlanningMutation {
  id: string;
  name?: string;
  triggerAt?: number;
+}
+
+export interface TelemetryDiagnosticsRequest {
+ limit?: number;
+}
+
+export interface TelemetryMetricSummary {
+ count: number;
+ avgMs?: number;
+ maxMs?: number;
+ sum?: number;
+}
+
+export interface TelemetryDiagnosticsResponse {
+ traceCount: number;
+ errorTraceCount: number;
+ requestDuration?: TelemetryMetricSummary;
+ firstChunkDuration?: TelemetryMetricSummary;
+ renderedTraces: string;
+ truncated?: boolean;
 }

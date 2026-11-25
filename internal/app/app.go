@@ -116,6 +116,7 @@ type App struct {
 	appearanceError              string
 	diagnosticsMsg               string
 	diagnosticsErr               bool
+	diagnosticsBusy              bool
 	diagnosticsExportDirOverride string
 	memoryPrefs                  memoryPreferencesState
 	settingsFeedback             map[string]settingsFeedback

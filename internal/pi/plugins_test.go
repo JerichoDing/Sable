@@ -129,6 +129,22 @@ func TestTransportPluginRealSessionRoundTrip(t *testing.T) {
 				if len(logs.Logs) != 1 || logs.Logs[0].Status != "success" || strings.Contains(logs.Logs[0].Data, secret) {
 					t.Fatalf("bad call log: count=%d", len(logs.Logs))
 				}
+				diag, err := c.TelemetryDiagnostics(ctx, protocol.TelemetryDiagnosticsRequest{Limit: 10})
+				if err != nil {
+					t.Fatalf("TelemetryDiagnostics failed: %v", err)
+				}
+				if diag.TraceCount < 1 {
+					t.Fatalf("expected at least 1 telemetry trace, got %+v", diag)
+				}
+				if !strings.Contains(diag.RenderedTraces, "sable.session.prompt") || !strings.Contains(diag.RenderedTraces, "pi.ai.request") {
+					t.Fatalf("expected prompt and pi.ai.request spans in rendered traces:\n%s", diag.RenderedTraces)
+				}
+				if diag.RequestDuration == nil || diag.RequestDuration.Count < 1 || diag.FirstChunkDuration == nil || diag.FirstChunkDuration.Count < 1 {
+					t.Fatalf("expected request & TTFT duration metrics, got %+v", diag)
+				}
+				if strings.Contains(diag.RenderedTraces, secret) {
+					t.Fatalf("telemetry trace leaked secret:\n%s", diag.RenderedTraces)
+				}
 				return
 			}
 		case <-ctx.Done():

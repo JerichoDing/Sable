@@ -11,6 +11,7 @@ import { projectKey } from "./session-metadata";
 import { scopedAgentRoot, scopeKey, sessionDirFor } from "./store";
 import { resolveSessionModel } from "./model";
 import { pluginStream } from "../plugins/runtime";
+import { startSableSpan } from "./telemetry";
 
 const SNAPSHOT_BYTES = 128 * 1024;
 const HISTORY_BYTES = 64 * 1024;
@@ -175,35 +176,53 @@ export class SideQuestions {
       const source = await snapshot(req, this.ctx);
       result.snapshot = source.metadata;
       result.snapshot.historyTruncated = !!req.historyTruncated;
-      signal.throwIfAborted();
-      const runtime = await resolveSessionModel({ model: source.model });
-      signal.throwIfAborted();
-      if (!runtime.options.model) throw new Error("source model unavailable");
-      const pipe = pluginStream(runtime.modelRuntime.streamSimple.bind(runtime.modelRuntime), `side-${req.questionId}`);
-      dispose = pipe.dispose;
-      // Encode history as evidence to prevent arbitrary assistant metadata or
-      // tool messages from becoming executable provider-level tool results.
-      const evidence = JSON.stringify({ snapshot: source.text, truncated: source.metadata.truncated, historyTruncated: !!req.historyTruncated, completedSideQuestions: req.history });
-      for (let attempt = 0; attempt < 2; attempt++) {
-        signal.throwIfAborted();
-        const stream = await pipe.stream(runtime.options.model, normalizeContext({ systemPrompt: SYSTEM, tools: [], messages: [
-          { role: "user", content: `Conversation evidence:\n${evidence}\n\nQuestion:\n${req.question}${attempt ? "\nAnswer in text only. Do not request any tools." : ""}`, timestamp: source.metadata.capturedAt },
-        ] }), { signal, maxTokens: 4096 });
-        const answer = await stream.result();
-        result.attempts.push(usageEvidence(answer, source.model));
-        signal.throwIfAborted();
-        if (answer.stopReason === "error" || answer.stopReason === "aborted") throw new Error(answer.errorMessage || "model response failed");
-        if (answer.content.some(b => b.type === "toolCall") || answer.stopReason === "toolUse") {
-          if (attempt === 0) continue;
-          throw new Error("model requested tools; side question cannot execute them");
-        }
-        result.answer = answer.content.filter(b => b.type === "text").map(b => b.text).join("");
-        if (answer.stopReason === "length") throw new Error("side answer reached the output limit");
-        if (!result.answer.trim()) throw new Error("model returned no answer");
-        result.state = "done";
-        return result;
-      }
-      throw new Error("side question did not finish");
+      return await startSableSpan()(
+        "sable.side_question",
+        { live: source.metadata.live },
+        async (span) => {
+          try {
+            signal.throwIfAborted();
+            const runtime = await resolveSessionModel({ model: source.model });
+            signal.throwIfAborted();
+            if (!runtime.options.model) throw new Error("source model unavailable");
+            const pipe = pluginStream(runtime.modelRuntime.streamSimple.bind(runtime.modelRuntime), `side-${req.questionId}`, undefined, span);
+            dispose = pipe.dispose;
+            // Encode history as evidence to prevent arbitrary assistant metadata or
+            // tool messages from becoming executable provider-level tool results.
+            const evidence = JSON.stringify({ snapshot: source.text, truncated: source.metadata.truncated, historyTruncated: !!req.historyTruncated, completedSideQuestions: req.history });
+            for (let attempt = 0; attempt < 2; attempt++) {
+              signal.throwIfAborted();
+              const stream = await pipe.stream(runtime.options.model, normalizeContext({ systemPrompt: SYSTEM, tools: [], messages: [
+                { role: "user", content: `Conversation evidence:\n${evidence}\n\nQuestion:\n${req.question}${attempt ? "\nAnswer in text only. Do not request any tools." : ""}`, timestamp: source.metadata.capturedAt },
+              ] }), { signal, maxTokens: 4096 });
+              const answer = await stream.result();
+              result.attempts.push(usageEvidence(answer, source.model));
+              signal.throwIfAborted();
+              if (answer.stopReason === "error" || answer.stopReason === "aborted") throw new Error(answer.errorMessage || "model response failed");
+              if (answer.content.some(b => b.type === "toolCall") || answer.stopReason === "toolUse") {
+                if (attempt === 0) continue;
+                throw new Error("model requested tools; side question cannot execute them");
+              }
+              result.answer = answer.content.filter(b => b.type === "text").map(b => b.text).join("");
+              if (answer.stopReason === "length") throw new Error("side answer reached the output limit");
+              if (!result.answer.trim()) throw new Error("model returned no answer");
+              result.state = "done";
+              return result;
+            }
+            throw new Error("side question did not finish");
+          } catch (error) {
+            result.state = signal.aborted ? "cancelled" : "failed";
+            result.error = signal.aborted ? "side question cancelled or timed out" : error instanceof Error ? error.message : String(error);
+            if (signal.aborted) result.answer = "";
+            return result;
+          } finally {
+            span.setAttributes({ state: result.state, attempts: result.attempts.length });
+            if (result.state === "failed") {
+              span.setStatus({ status: "error" });
+            }
+          }
+        },
+      );
     } catch (error) {
       result.state = signal.aborted ? "cancelled" : "failed";
       result.error = signal.aborted ? "side question cancelled or timed out" : error instanceof Error ? error.message : String(error);

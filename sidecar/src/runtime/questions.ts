@@ -4,7 +4,7 @@
 // QuestionsGate，无超时（UI 不响应则等待；会话 abort/关闭时 flush
 // 全部取消，避免死等）。业务校验在工具层（题目形状），裁决只认
 // 配对的 questionId。
-import { Type as TypeBox } from "typebox";
+import { arr, bool, obj, opt, str } from "@earendil-works/pi-schema";
 import type { Event, Question } from "../protocol";
 
 /** flush 时挂起提问的取消值（区别于用户主动提交的答案）。 */
@@ -103,16 +103,16 @@ export function askUserToolFor(gate: QuestionsGate): any {
       "向用户发起结构化选择题并等待其选择（UI 出交互横幅，用户提交后继续）。用于：需要用户决策、补充信息或确认偏好的分叉点。" +
       "questions 每题含 question（问题原文）、options（label + 可选 description）、multiSelect（默认单选）。" +
       "返回值为用户选择的 label（多选逗号连接）；用户取消时返回错误说明。",
-    parameters: TypeBox.Object({
-      questions: TypeBox.Array(
-        TypeBox.Object({
-          question: TypeBox.String({ description: "问题原文（将作为答案的键）" }),
-          header: TypeBox.Optional(TypeBox.String({ description: "短标题（横幅展示）" })),
-          multiSelect: TypeBox.Optional(TypeBox.Boolean({ description: "允许多选，默认 false" })),
-          options: TypeBox.Array(
-            TypeBox.Object({
-              label: TypeBox.String({ description: "选项标签" }),
-              description: TypeBox.Optional(TypeBox.String({ description: "选项说明" })),
+    parameters: obj({
+      questions: arr(
+        obj({
+          question: str({ description: "问题原文（将作为答案的键）" }),
+          header: opt(str({ description: "短标题（横幅展示）" })),
+          multiSelect: opt(bool({ description: "允许多选，默认 false" })),
+          options: arr(
+            obj({
+              label: str({ description: "选项标签" }),
+              description: opt(str({ description: "选项说明" })),
             }),
             { minItems: 2, maxItems: 8 },
           ),

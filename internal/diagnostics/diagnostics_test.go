@@ -72,3 +72,31 @@ func TestExportWritesRedactedFile(t *testing.T) {
 		t.Fatalf("exported file leaked home directory")
 	}
 }
+
+func TestFormatIncludesAndRedactsTelemetry(t *testing.T) {
+	snap := Snapshot{
+		GeneratedAt:      time.Date(2026, 11, 25, 10, 0, 0, 0, time.UTC),
+		HomeDir:          "/Users/carol",
+		TelemetrySummary: "traces=2, errors=1, reqAvg=120.5ms (max 200ms, n=2), ttftAvg=40ms (max 50ms, n=2)",
+		TelemetryTraces: strings.Join([]string{
+			"sable.session.prompt 120ms [ok]",
+			"  pi.ai.request 118ms [ok] error_path=/Users/carol/work token=sk-telemetrysecret1234",
+		}, "\n"),
+	}
+	out := Format(snap)
+	if !strings.Contains(out, "[Telemetry]") {
+		t.Fatalf("expected [Telemetry] section:\n%s", out)
+	}
+	if !strings.Contains(out, "traces=2, errors=1") || !strings.Contains(out, "sable.session.prompt 120ms [ok]") {
+		t.Fatalf("missing telemetry content:\n%s", out)
+	}
+	if strings.Contains(out, "/Users/carol") {
+		t.Fatalf("home directory leaked in telemetry:\n%s", out)
+	}
+	if strings.Contains(out, "sk-telemetrysecret1234") {
+		t.Fatalf("secret leaked in telemetry:\n%s", out)
+	}
+	if !strings.Contains(out, "~/work") || !strings.Contains(out, "[REDACTED]") {
+		t.Fatalf("expected path masking and secret redaction in telemetry:\n%s", out)
+	}
+}

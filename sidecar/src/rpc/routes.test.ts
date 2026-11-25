@@ -9,6 +9,7 @@ import { modelRoutes } from "./models";
 import { resourceRoutes } from "./resources";
 import { importRoutes } from "./import";
 import { permissionRoutes } from "./permissions";
+import { diagnosticsRoutes } from "./diagnostics";
 
 describe("buildRouteTable", () => {
   test("覆盖协议 v1 方法集合（快照）", () => {
@@ -70,6 +71,7 @@ describe("buildRouteTable", () => {
       "sideQuestion",
       "stopDelegation",
       "subscriptionAuth",
+      "telemetryDiagnostics",
       "transportPlugins",
       "updateCalendarEvent",
       "updateTodo",
@@ -94,6 +96,7 @@ describe("buildRouteTable", () => {
     expect(table.get("connectMCPServer")).toBe(resourceRoutes.connectMCPServer);
     expect(table.get("importSession")).toBe(importRoutes.importSession);
     expect(table.get("resolvePermission")).toBe(permissionRoutes.resolvePermission);
+    expect(table.get("telemetryDiagnostics")).toBe(diagnosticsRoutes.telemetryDiagnostics);
   });
 
   test("未知方法 get 不到（main.ts 据此回 -32601）", () => {
