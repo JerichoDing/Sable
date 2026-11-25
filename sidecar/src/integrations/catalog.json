@@ -175,7 +175,7 @@
       "官方契约调研"
     ],
     "setupUrl": "https://vip.tdx.com.cn/site/app/pc-mall/main.html#/page_product_mcp",
-    "agentPrompt": "请帮我配置和使用「通达信」。\n\n第一步：使用 Proma 内置浏览器打开 https://vip.tdx.com.cn/site/app/pc-mall/main.html#/page_product_mcp；不要打开手动 MCP 编辑弹窗，也不要切换到外部浏览器。\n\n用户操作：请引导我在该网站完成注册或登录。登录完成后，基于页面和官方公开文档继续指导我找到可用的正式产品、授权入口或 MCP/Agent 接入方式。\n\n执行要求：\n1. 不要尝试读取、导出或要求我粘贴 Cookie、密码、验证码、token 或其他登录态。\n2. 先核验是否存在通达信官方 MCP、CLI 或 API 契约，以及对应的权限、套餐和账户要求；不要猜测 endpoint 或安装命令。\n3. 能在当前 Proma 环境完成的非敏感步骤直接执行；需要我的确认、付费订阅、实名或额外授权时清楚说明并停下。\n4. 不要把敏感信息写入 mcp.json、AGENTS.md、日志或普通项目文件。\n5. 完成后说明已验证的接入状态、可使用能力与后续操作。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Proma 内置浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Proma/系统提供的安全凭据存储。\n最终完成形态：只有当该 MCP 已写入当前 Proma workspace 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Proma workspace 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP/CLI 已连接。"
+    "agentPrompt": "请帮我配置和使用「通达信」。\n\n第一步：使用 Sable 受控浏览器打开 https://vip.tdx.com.cn/site/app/pc-mall/main.html#/page_product_mcp；不要打开手动 MCP 编辑弹窗，也不要切换到外部浏览器。\n\n用户操作：请引导我在该网站完成注册或登录。登录完成后，基于页面和官方公开文档继续指导我找到可用的正式产品、授权入口或 MCP/Agent 接入方式。\n\n执行要求：\n1. 不要尝试读取、导出或要求我粘贴 Cookie、密码、验证码、token 或其他登录态。\n2. 先核验是否存在通达信官方 MCP、CLI 或 API 契约，以及对应的权限、套餐和账户要求；不要猜测 endpoint 或安装命令。\n3. 能在当前 Sable 环境完成的非敏感步骤直接执行；需要我的确认、付费订阅、实名或额外授权时清楚说明并停下。\n4. 不要把敏感信息写入 mcp.json、AGENTS.md、日志或普通项目文件。\n5. 完成后说明已验证的接入状态、可使用能力与后续操作。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Sable 受控浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Sable 系统钥匙串（Keychain）安全存储。\n最终完成形态：只有当该 MCP 已写入当前 Sable 工作区 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Sable 工作区 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP/CLI 已连接。"
   },
   {
     "id": "wecom-cli",
@@ -191,7 +191,7 @@
       "官方 CLI 配置"
     ],
     "setupUrl": "https://open.work.weixin.qq.com/help2/pc/21676",
-    "agentPrompt": "请帮我配置「企业微信 CLI」。\n\n请优先在当前 Proma 的「设置 → 远程连接 → 配置企业微信 CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://open.work.weixin.qq.com/help2/pc/21676\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Proma 设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma CLI 已连接；不要猜测或伪造 CLI 状态。"
+    "agentPrompt": "请帮我配置「企业微信 CLI」。\n\n请优先在当前 Sable 的「能力中心 → 集成 → 配置企业微信 CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://open.work.weixin.qq.com/help2/pc/21676\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Sable 能力中心设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable CLI 已连接；不要猜测或伪造 CLI 状态。"
   },
   {
     "id": "dingtalk-cli",
@@ -207,7 +207,7 @@
       "钉钉开发工具"
     ],
     "setupUrl": "https://open.dingtalk.com/document/development/dingtalk-cli-performing-tasks-within",
-    "agentPrompt": "请帮我配置「钉钉 CLI」。\n\n请优先在当前 Proma 的「设置 → 远程连接 → 配置钉钉 CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://open.dingtalk.com/document/development/dingtalk-cli-performing-tasks-within\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Proma 设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma CLI 已连接；不要猜测或伪造 CLI 状态。"
+    "agentPrompt": "请帮我配置「钉钉 CLI」。\n\n请优先在当前 Sable 的「能力中心 → 集成 → 配置钉钉 CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://open.dingtalk.com/document/development/dingtalk-cli-performing-tasks-within\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Sable 能力中心设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable CLI 已连接；不要猜测或伪造 CLI 状态。"
   },
   {
     "id": "exa-search-mcp",
@@ -230,7 +230,7 @@
     "credential": {
       "label": "Exa API Key",
       "placeholder": "粘贴 Exa API Key",
-      "helpText": "仅需填写 API Key。Proma 会加密保存到系统 Keychain，并通过 x-api-key 请求头连接 Exa 官方远程 MCP。",
+      "helpText": "仅需填写 API Key。Sable 会加密保存到系统 Keychain，并通过 x-api-key 请求头连接 Exa 官方远程 MCP。",
       "acquisitionUrl": "https://dashboard.exa.ai/api-keys",
       "acquisitionLabel": "打开 Exa API Console",
       "headerName": "x-api-key",
@@ -265,7 +265,7 @@
     "credential": {
       "label": "Brave Search API Key",
       "placeholder": "粘贴 Brave Search API Key",
-      "helpText": "仅需填写 API Key。Proma 会加密保存到系统 Keychain，并仅在启动 Brave MCP 时作为 BRAVE_API_KEY 注入。",
+      "helpText": "仅需填写 API Key。Sable 会加密保存到系统 Keychain，并仅在启动 Brave MCP 时作为 BRAVE_API_KEY 注入。",
       "acquisitionUrl": "https://api-dashboard.search.brave.com/app/keys",
       "acquisitionLabel": "打开 Brave Search API Console",
       "headerName": "",
@@ -295,7 +295,7 @@
     "credential": {
       "label": "Tavily API Key",
       "placeholder": "粘贴 Tavily API Key",
-      "helpText": "仅需填写 API Key。Proma 会加密保存到系统 Keychain，并通过 Authorization 请求头连接 Tavily 官方远程 MCP。",
+      "helpText": "仅需填写 API Key。Sable 会加密保存到系统 Keychain，并通过 Authorization 请求头连接 Tavily 官方远程 MCP。",
       "acquisitionUrl": "https://app.tavily.com/home",
       "acquisitionLabel": "打开 Tavily API Console",
       "headerName": "Authorization",
@@ -326,7 +326,7 @@
     "credential": {
       "label": "MCP Token",
       "placeholder": "粘贴当前腾讯文档空间的 MCP Token",
-      "helpText": "在当前空间右上角「≡ → 使用 MCP → 获取 MCP token」复制。Proma 将原样作为 Authorization 请求头保存到系统 Keychain，不会添加 Bearer 前缀。",
+      "helpText": "在当前空间右上角「≡ → 使用 MCP → 获取 MCP token」复制。Sable 将原样作为 Authorization 请求头保存到系统 Keychain，不会添加 Bearer 前缀。",
       "acquisitionUrl": "https://docs.qq.com/open/document/mcp/get-token",
       "acquisitionLabel": "打开腾讯文档官方 Token 获取说明",
       "headerName": "Authorization",
@@ -348,7 +348,7 @@
     ],
     "setupUrl": "https://ctrip.com/wendao/openclaw",
     "expectedSkillSlug": "ctrip-wendao",
-    "agentPrompt": "请帮我为当前 Proma 工作区配置「携程问道」。\n\n官方入口：https://ctrip.com/wendao/openclaw\n认证方式线索：携程问道开放平台 API Token；获取后安装官方 Skill 封装并验证\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Proma 设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Proma 内置浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Proma/系统提供的安全凭据存储。\n最终完成形态：只有当该 MCP 已写入当前 Proma workspace 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Proma workspace 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP/CLI 已连接。"
+    "agentPrompt": "请帮我为当前 Sable 工作区配置「携程问道」。\n\n官方入口：https://ctrip.com/wendao/openclaw\n认证方式线索：携程问道开放平台 API Token；获取后安装官方 Skill 封装并验证\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Sable 能力中心设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Sable 受控浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Sable 系统钥匙串（Keychain）安全存储。\n最终完成形态：只有当该 MCP 已写入当前 Sable 工作区 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Sable 工作区 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP/CLI 已连接。"
   },
   {
     "id": "baidu-netdisk",
@@ -363,7 +363,7 @@
       "OAuth Access Token"
     ],
     "setupUrl": "https://pan.baidu.com/union/doc/mcp-server/%E4%BD%BF%E7%94%A8%E6%A6%82%E8%BF%B0/",
-    "agentPrompt": "请帮我为当前 Proma 工作区配置「百度网盘」。\n\n官方入口：https://pan.baidu.com/union/doc/mcp-server/%E4%BD%BF%E7%94%A8%E6%A6%82%E8%BF%B0/\n认证方式线索：百度网盘 OAuth Access Token；SSE 模式不支持上传，上传需官方本地 stdio 方案\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Proma 设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Proma 内置浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Proma/系统提供的安全凭据存储。\n最终完成形态：只有当该 MCP 已写入当前 Proma workspace 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Proma workspace 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP/CLI 已连接。"
+    "agentPrompt": "请帮我为当前 Sable 工作区配置「百度网盘」。\n\n官方入口：https://pan.baidu.com/union/doc/mcp-server/%E4%BD%BF%E7%94%A8%E6%A6%82%E8%BF%B0/\n认证方式线索：百度网盘 OAuth Access Token；SSE 模式不支持上传，上传需官方本地 stdio 方案\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Sable 能力中心设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Sable 受控浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Sable 系统钥匙串（Keychain）安全存储。\n最终完成形态：只有当该 MCP 已写入当前 Sable 工作区 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Sable 工作区 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP/CLI 已连接。"
   },
   {
     "id": "qichacha-mcp",
@@ -379,7 +379,7 @@
     ],
     "setupUrl": "https://agent.qcc.com/",
     "serverName": "qcc-company",
-    "agentPrompt": "请帮我为当前 Proma 工作区配置「企查查」。\n\n官方入口：https://agent.qcc.com/\n认证方式线索：开放平台 API Key 或企业应用授权\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Proma 设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Proma 内置浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Proma/系统提供的安全凭据存储。\n最终完成形态：只有当该 MCP 已写入当前 Proma workspace 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Proma workspace 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP/CLI 已连接。"
+    "agentPrompt": "请帮我为当前 Sable 工作区配置「企查查」。\n\n官方入口：https://agent.qcc.com/\n认证方式线索：开放平台 API Key 或企业应用授权\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Sable 能力中心设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Sable 受控浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Sable 系统钥匙串（Keychain）安全存储。\n最终完成形态：只有当该 MCP 已写入当前 Sable 工作区 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Sable 工作区 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP/CLI 已连接。"
   },
   {
     "id": "eastmoney-miaoxiang",
@@ -395,7 +395,7 @@
     ],
     "setupUrl": "https://choice.eastmoney.com/mcp/",
     "serverName": "eastmoney-miaoxiang",
-    "agentPrompt": "请帮我为当前 Proma 工作区配置「东方财富妙想」。\n\n官方入口：https://choice.eastmoney.com/mcp/\n认证方式线索：东方财富妙想 Skills API Key 或平台预授权\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Proma 设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Proma 内置浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Proma/系统提供的安全凭据存储。\n最终完成形态：只有当该 MCP 已写入当前 Proma workspace 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Proma workspace 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma MCP/CLI 已连接。"
+    "agentPrompt": "请帮我为当前 Sable 工作区配置「东方财富妙想」。\n\n官方入口：https://choice.eastmoney.com/mcp/\n认证方式线索：东方财富妙想 Skills API Key 或平台预授权\n\n执行要求：\n1. 先通过公开官方文档核验 MCP server URL、transport、所需 scope/权限和认证字段；不要猜测或使用非官方 endpoint。\n2. 若可得到可用 MCP 配置，将非敏感 transport 配置写入当前工作区的 mcp.json；不要覆盖已有同名服务器。\n3. 不要把 API Key、AppSecret、Cookie、OAuth code 或 access token 写入 mcp.json、AGENTS.md、日志或普通项目文件。需要用户在 Sable 能力中心设置中输入敏感值时，明确说明字段名与来源页面。\n4. 若官方接入要求企业应用审核、管理员授权、桌面客户端登录或没有公开的 MCP 合约，停止在安全步骤处，说明已核验的事实、缺失条件和用户需要完成的操作。\n5. 完成后测试 MCP 连接；仅在测试成功时启用。\n\n如果配置需要 API Key、Access Token、授权码或其他必须由用户手动获取的内容：请使用 Sable 受控浏览器打开对应的官方获取或授权页面，先让我自行完成登录、注册、申请权限或授权。不要代替我输入密码、验证码，也不要读取或导出 Cookie、浏览器登录态或其他凭据。页面成功显示需要配置的凭据后，请让我将该凭据直接发送到当前 Agent 对话；收到后仅将其用于本次配置，绝不在回复、日志、AGENTS.md、mcp.json 或其他普通项目文件中回显或保存，并优先使用 Sable 系统钥匙串（Keychain）安全存储。\n最终完成形态：只有当该 MCP 已写入当前 Sable 工作区 的 MCP 配置、处于启用状态，并完成真实 SDK handshake 与 listTools 验证成功后，才能显示为「已连接」或称可用；届时才可以通过 # 调用。仅在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP 已连接，必须如实说明未完成的条件。\n完成状态必须按实际接入类型如实报告：若最终接入 MCP，只有它已写入当前 Sable 工作区 的 MCP 配置、启用，并完成真实 SDK handshake 与 listTools 验证后，才能显示为「已连接」并可通过 # 调用；若最终接入 CLI，只有官方 CLI 已真实认证且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。仅在会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable MCP/CLI 已连接。"
   },
   {
     "id": "github-cli",
@@ -409,7 +409,7 @@
       "认证与 API 调用"
     ],
     "setupUrl": "https://cli.github.com/",
-    "agentPrompt": "请帮我配置「GitHub CLI」。\n\n请优先在当前 Proma 的「设置 → 远程连接 → 配置 GitHub CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://cli.github.com/\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Proma 设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma CLI 已连接；不要猜测或伪造 CLI 状态。"
+    "agentPrompt": "请帮我配置「GitHub CLI」。\n\n请优先在当前 Sable 的「能力中心 → 集成 → 配置 GitHub CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://cli.github.com/\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Sable 能力中心设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable CLI 已连接；不要猜测或伪造 CLI 状态。"
   },
   {
     "id": "feishu-cli",
@@ -424,6 +424,6 @@
       "多 Profile 授权"
     ],
     "setupUrl": "https://www.feishu.cn/feishu-cli",
-    "agentPrompt": "请帮我配置「飞书 CLI」。\n\n请优先在当前 Proma 的「设置 → 远程连接 → 配置飞书 CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://www.feishu.cn/feishu-cli\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Proma 设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Proma workspace 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、OpenClaw/mcporter、临时 shell 中可用，或只安装了 Skill，都不等于 Proma CLI 已连接；不要猜测或伪造 CLI 状态。"
+    "agentPrompt": "请帮我配置「飞书 CLI」。\n\n请优先在当前 Sable 的「能力中心 → 集成 → 配置飞书 CLI」中完成配置，不要只给我一个网页链接，也不要自动把我切到外部网页。\n\n官方入口：https://www.feishu.cn/feishu-cli\n\n执行要求：\n1. 先核验官方安装命令、认证方式、权限范围与当前环境要求；不要使用第三方安装包或猜测命令。\n2. 能通过终端或当前 Sable 能力中心设置完成的步骤直接执行；需要用户登录、授权或确认时，在对应步骤停下来让我操作。\n3. CLI 的 token、cookie、OAuth code 和其他敏感信息交给 CLI 自己的安全存储，不写入工作区 mcp.json、AGENTS.md、日志或普通项目文件。\n4. 完成后使用官方 CLI 的 status/check 命令验证；不要把 CLI 伪装成 MCP 服务器。\n5. 如果官方能力或权限不足，说明已核验事实和下一步，不要只返回链接。\n最终完成形态：只有当对应官方 CLI 已完成真实认证验证，且已在当前 Sable 工作区 的目录中被允许/启用后，才能显示为「已连接」。只在当前会话环境、临时 shell 中可用，或只安装了 Skill，都不等于 Sable CLI 已连接；不要猜测或伪造 CLI 状态。"
   }
 ]

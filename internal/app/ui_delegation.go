@@ -188,22 +188,25 @@ func (a *App) delegationFullJob(id string) func() {
 		b.results.Finish(ticket, "", errors.New("sidecar 未连接"))
 		return nil
 	}
-	client := b.client
 	return func() {
-		// Bind the RPC to its original transport as well as binding the reply
-		// to its board. Preserve Chat.GetDelegationFull's empty/nil result when
-		// the chat exists but does not yet have a client.
-		var result protocol.GetDelegationResultsResponse
+		var fullText string
 		var err error
-		if client != nil {
-			result, err = client.GetDelegationResults(context.Background(), protocol.GetDelegationResultsRequest{ID: id, Full: true})
+		if coord, _ := a.collabHost(); coord != nil && a.collabStore != nil {
+			if rec, gerr := a.collabStore.GetDelegation(context.Background(), id); gerr != nil {
+				err = gerr
+			} else {
+				fullText = rec.ResultText
+				if fullText == "" {
+					fullText = rec.ResultPreview
+				}
+			}
 		}
 		a.onMain(func() {
 			a.discardStaleDelegation()
 			// Ticket identity rejects a replaced board even when the ID is
 			// reused; the worker need not retain that board's cached full texts.
 			if current := a.delegation; current != nil {
-				current.results.Finish(ticket, result.FullText, err)
+				current.results.Finish(ticket, fullText, err)
 			}
 		})
 	}

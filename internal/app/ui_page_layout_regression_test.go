@@ -19,7 +19,7 @@ func TestUIPageContentStartsInMainPaneAtMinimumWindow(t *testing.T) {
 		{"planning", "清单"},
 		// Anchor to the editable control, not a descriptive subtitle that can
 		// change without affecting the main-pane layout contract.
-		{"browser", "browser-url"},
+		{"vault", "vault-refresh"},
 		{"review", "会话回顾"},
 		// The channel page now shares the settings model form; its old subtitle
 		// was removed. Keep checking the visible page heading's main-pane bounds.

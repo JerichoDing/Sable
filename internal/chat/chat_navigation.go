@@ -161,6 +161,9 @@ func (ch *Chat) SidebarSessions(c *ui.Context) {
 		if row.Clicked() {
 			ch.openNavigationSession(s)
 		}
+		if ch.RenderSessionChildren != nil {
+			ch.RenderSessionChildren(c, s.id)
+		}
 	}
 	if ch.directoryError != "" && ch.manager != nil {
 		ui.Text(c, ch.directoryError).FontSize(theme.FontCaption).TextColor(ch.pal.Danger).PaddingX(theme.Space2)

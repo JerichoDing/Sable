@@ -94,12 +94,12 @@ func TestCapabilityRealSDKAssignmentIsolationAndRevocation(t *testing.T) {
 		delta := map[string]any{"content": "Fixture completed"}
 		finish := "stop"
 		if strings.Contains(user, "CAP_WORKER_RUN") {
-			if !strings.Contains(string(body.Tools), "mcp__notes__inspect") || !strings.Contains(system, "Assigned summary evidence") {
+			if !strings.Contains(string(body.Tools), `"Inspect"`) || !strings.Contains(system, "Assigned summary evidence") {
 				t.Error("missing assigned tools/Skill")
 			}
 			n := workerCalls.Add(1)
 			if n < 4 {
-				name, args := "mcp__notes__inspect", `{}`
+				name, args := "Inspect", `{}`
 				if n == 3 {
 					args = `{"fail":true}`
 				}
@@ -122,7 +122,7 @@ func TestCapabilityRealSDKAssignmentIsolationAndRevocation(t *testing.T) {
 				finish = "tool_calls"
 			}
 		} else {
-			if strings.Contains(string(body.Tools), "mcp__notes__inspect") || strings.Contains(system, "Assigned summary evidence") {
+			if strings.Contains(string(body.Tools), `"Inspect"`) || strings.Contains(system, "Assigned summary evidence") {
 				t.Error("unassigned capability inherited")
 			}
 		}
@@ -174,7 +174,7 @@ func TestCapabilityRealSDKAssignmentIsolationAndRevocation(t *testing.T) {
 					t.Fatal(err)
 				}
 				if e.Type == "permission-request" {
-					if e.ToolName != "mcp__notes__inspect" {
+					if e.ToolName != "Inspect" {
 						t.Fatalf("unexpected permission %s", e.ToolName)
 					}
 					if err := client.ResolvePermission(ctx, protocol.ResolvePermissionRequest{SessionID: e.SessionID, RequestID: e.RequestID, Allow: true}); err != nil {
@@ -204,7 +204,7 @@ func TestCapabilityRealSDKAssignmentIsolationAndRevocation(t *testing.T) {
 	}
 	toolSuccess, toolFailure := 0, 0
 	for _, m := range usage[0].Execution.Messages {
-		if m.Tool != nil && m.Tool.Name == "mcp__notes__inspect" {
+		if m.Tool != nil && m.Tool.Name == "Inspect" {
 			if m.Tool.IsError {
 				toolFailure++
 			} else {

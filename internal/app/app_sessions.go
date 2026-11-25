@@ -118,7 +118,18 @@ func (a *App) newChat() *chat.Chat {
 		return err == nil && slices.Contains(prefs.TrustedProjects, canonical)
 	}
 	ch.SetAttachedDirs(a.attachedDirsForSessions())
-	ch.SetVaultRoot(a.vaultRootForSessions())
+	ch.SetVaultAccess(a.vaultAccessForSessions())
+	ch.Queue = a.queueCoordinator()
+	ch.LoadCollab = a.collabDelegationInfos
+	ch.StopCollab = a.stopCollabDelegation
+	ch.ReadCollabFull = a.readCollabFull
+	ch.RenderSessionChildren = a.renderSidebarCollabChildren
+	ch.PlanningContextFor = a.planningContextFor
+	ch.PlanningMentionsFor = a.planningMentionsFor
+	ch.SkillMentionsFor = a.skillMentionsFor
+	ch.MCPMentionsFor = a.mcpMentionsFor
+	ch.VaultContextFor = a.vaultContextFor
+	ch.OnSkillActivationClick = a.openSkillBySlug
 	return ch
 }
 
@@ -252,6 +263,7 @@ func (a *App) chatView(c *ui.Context) {
 	}
 	if !a.split || a.chats[1] == nil {
 		a.chat.ViewInShell(c, a.frameLayout.inlinePanel)
+		a.browserQuietPreviewOverlay(c, a.chat)
 		return
 	}
 	ui.Row(c).Fill().Children(func() {

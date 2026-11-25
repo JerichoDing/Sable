@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/business"
+	bizcomponents "sable/internal/business/components"
 	"sable/internal/icons"
 	"sable/internal/protocol"
 	"sable/internal/theme"
@@ -18,9 +20,26 @@ type skillController struct {
 	agentSkills    []protocol.SkillInfo
 	skillDraft     skillImportDraft
 	skillUI        skillUIState
+	skillTree      skillTreeState
 	skillLoadEpoch uint64
 	skillListErr   string
 	skillWrite     business.DraftForm[skillSubmission]
+}
+
+// skillTreeState lives outside skillUIState so skillUIState stays comparable.
+type skillTreeState struct {
+	open         bool
+	readOnly     bool
+	scope        string
+	files        []bizcomponents.SkillTreeEditorFileEntry
+	selectedPath string
+	content      string
+	isText       bool
+	revision     string
+	dirty        bool
+	addingEntry  bool
+	newEntryPath string
+	err          string
 }
 
 type skillUIState struct {
@@ -94,7 +113,30 @@ func (a *App) skillForm(c *ui.Context) {
 			if s.kind == "MCP 服务" {
 				a.capabilityMCPFields(c, busy)
 			} else {
-				a.capabilityTextArea(c, "skill-content", "技能说明", "", &s.content, busy)
+				a.capabilityTextArea(c, "skill-content", "技能说明", "", &s.content, busy || a.skillTree.readOnly)
+				if s.mode == "edit" && s.id != "" {
+					a.settingsGroupedRow(c, func() {
+						ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+							ui.Text(c, "多文件目录编辑").FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).TextColor(a.pal.Text).Grow(1)
+							label := "展开文件树"
+							if a.skillTree.open {
+								label = "收起文件树"
+							}
+							if a.settingsSoftAction(c, "skill-tree-toggle", label, settingsNeutral, busy).Clicked() {
+								a.skillTree.open = !a.skillTree.open
+								if a.skillTree.open && len(a.skillTree.files) == 0 {
+									a.loadSkillTreeFiles()
+								}
+								a.invalidate()
+							}
+						})
+					})
+					if a.skillTree.open {
+						a.settingsGroupedRow(c, func() {
+							a.renderSkillTreeEditor(c, busy)
+						})
+					}
+				}
 			}
 		}
 		if s.mode == "import" || s.kind == "技能" {
@@ -165,6 +207,7 @@ func (a *App) closeSkill() {
 		return
 	}
 	a.skillUI = skillUIState{epoch: a.skillUI.epoch + 1}
+	a.skillTree = skillTreeState{}
 	a.skillWrite.Open(skillSubmission{})
 	a.skillDraft.err = ""
 	a.invalidate()
@@ -175,6 +218,10 @@ func (a *App) openSkill(sk protocol.SkillInfo) {
 	s.id, s.name, s.description = skillIDForUI(sk), sk.Name, sk.Description
 	if sk.Source == "project" {
 		s.scope = 1
+	}
+	a.skillTree = skillTreeState{
+		scope:    sk.Source,
+		readOnly: sk.IsCore || sk.Source == "default",
 	}
 	client := a.piSkillsClient()
 	if client == nil {
@@ -343,4 +390,277 @@ func (a *App) invalidateProjectSkills() {
 		}
 	}
 	a.agentSkills = kept
+}
+
+type skillTreeClient interface {
+	ListSkillFiles(context.Context, protocol.ListSkillFilesRequest) (protocol.ListSkillFilesResponse, error)
+	ReadSkillFile(context.Context, protocol.ReadSkillFileRequest) (protocol.ReadSkillFileResponse, error)
+	WriteSkillFile(context.Context, protocol.WriteSkillFileRequest) (protocol.WriteSkillFileResponse, error)
+	CreateSkillEntry(context.Context, protocol.CreateSkillEntryRequest) error
+	DeleteSkillEntry(context.Context, protocol.DeleteSkillEntryRequest) error
+}
+
+func (a *App) skillTreeScope() string {
+	if a.skillTree.scope != "" {
+		return a.skillTree.scope
+	}
+	if a.skillUI.scope == 1 {
+		return "project"
+	}
+	return "global"
+}
+
+func (a *App) renderSkillTreeEditor(c *ui.Context, busy bool) {
+	scopeLabel := "全局"
+	switch a.skillTreeScope() {
+	case "project":
+		scopeLabel = "项目"
+	case "default":
+		scopeLabel = "内置（只读）"
+	}
+	bizcomponents.SkillTreeEditor(c.Key("skill-tree-editor"), bizcomponents.SkillTreeEditorProps{
+		Model: bizcomponents.SkillTreeEditorModel{
+			Key:          "skill-tree-" + a.skillUI.id,
+			SkillName:    a.skillUI.name,
+			ScopeLabel:   scopeLabel,
+			Files:        a.skillTree.files,
+			SelectedPath: a.skillTree.selectedPath,
+			Content:      a.skillTree.content,
+			IsText:       a.skillTree.isText,
+			Revision:     a.skillTree.revision,
+			Dirty:        a.skillTree.dirty,
+			ReadOnly:     a.skillTree.readOnly,
+			ErrorMessage: a.skillTree.err,
+			NewEntryPath: a.skillTree.newEntryPath,
+			AddingEntry:  a.skillTree.addingEntry,
+			Disabled:     busy,
+		},
+		Sound: a.clickAudioService(),
+		OnSelectFile: func(relPath string) {
+			a.selectSkillTreeFile(relPath)
+		},
+		OnContentChange: func(content string) {
+			a.skillTree.content = content
+			a.skillTree.dirty = true
+			a.invalidate()
+		},
+		OnSaveFile: func(relPath, content, rev string) {
+			a.saveSkillTreeFile(relPath, content, rev)
+		},
+		OnStartAddFile: func() {
+			if a.skillTree.readOnly {
+				return
+			}
+			a.skillTree.addingEntry = true
+			a.skillTree.newEntryPath = ""
+			a.invalidate()
+		},
+		OnNewEntryPath: func(path string) {
+			a.skillTree.newEntryPath = path
+			a.invalidate()
+		},
+		OnCommitAddFile: func(relPath string) {
+			a.addSkillTreeFile(relPath)
+		},
+		OnCancelAddFile: func() {
+			a.skillTree.addingEntry = false
+			a.skillTree.newEntryPath = ""
+			a.invalidate()
+		},
+		OnDeleteFile: func(relPath string) {
+			a.deleteSkillTreeFile(relPath)
+		},
+	})
+}
+
+func (a *App) loadSkillTreeFiles() {
+	cl, ok := any(a.piClient()).(skillTreeClient)
+	if !ok || cl == nil {
+		a.skillTree.err = "sidecar 未连接或不支持多文件技能树"
+		return
+	}
+	epoch, root, id, scope := a.skillUI.epoch, a.skillUI.root, a.skillUI.id, a.skillTreeScope()
+	a.runCapabilityWork(func() {
+		res, err := cl.ListSkillFiles(context.Background(), protocol.ListSkillFilesRequest{
+			ProjectRoot: root,
+			ID:          id,
+			Scope:       scope,
+		})
+		a.onMain(func() {
+			if a.skillUI.epoch != epoch {
+				return
+			}
+			if err != nil {
+				a.skillTree.err = err.Error()
+				a.invalidate()
+				return
+			}
+			entries := make([]bizcomponents.SkillTreeEditorFileEntry, 0, len(res.Files))
+			for _, f := range res.Files {
+				entries = append(entries, bizcomponents.SkillTreeEditorFileEntry{
+					RelativePath: f.RelativePath,
+					Name:         f.Name,
+					IsDir:        f.IsDir,
+					Size:         f.Size,
+				})
+			}
+			a.skillTree.files = bizcomponents.SkillTreeEditorSortFiles(entries)
+			a.skillTree.err = ""
+			if a.skillTree.selectedPath == "" && len(a.skillTree.files) > 0 {
+				for _, f := range a.skillTree.files {
+					if !f.IsDir {
+						a.selectSkillTreeFile(f.RelativePath)
+						break
+					}
+				}
+			}
+			a.invalidate()
+		})
+	})
+}
+
+func (a *App) selectSkillTreeFile(relPath string) {
+	cl, ok := any(a.piClient()).(skillTreeClient)
+	if !ok || cl == nil {
+		return
+	}
+	epoch, root, id, scope := a.skillUI.epoch, a.skillUI.root, a.skillUI.id, a.skillTreeScope()
+	a.skillTree.selectedPath = relPath
+	a.skillTree.err = ""
+	a.runCapabilityWork(func() {
+		res, err := cl.ReadSkillFile(context.Background(), protocol.ReadSkillFileRequest{
+			ProjectRoot:  root,
+			ID:           id,
+			Scope:        scope,
+			RelativePath: relPath,
+		})
+		a.onMain(func() {
+			if a.skillUI.epoch != epoch {
+				return
+			}
+			if err != nil {
+				a.skillTree.err = err.Error()
+			} else {
+				a.skillTree.selectedPath = res.RelativePath
+				a.skillTree.content = res.Content
+				a.skillTree.isText = res.IsText
+				a.skillTree.revision = res.Revision
+				a.skillTree.dirty = false
+				a.skillTree.err = ""
+			}
+			a.invalidate()
+		})
+	})
+}
+
+func (a *App) saveSkillTreeFile(relPath, content, rev string) {
+	if a.skillTree.readOnly {
+		a.skillTree.err = "内置核心技能只读，无法修改"
+		a.invalidate()
+		return
+	}
+	cl, ok := any(a.piClient()).(skillTreeClient)
+	if !ok || cl == nil {
+		return
+	}
+	epoch, root, id, scope := a.skillUI.epoch, a.skillUI.root, a.skillUI.id, a.skillTreeScope()
+	a.runCapabilityWork(func() {
+		res, err := cl.WriteSkillFile(context.Background(), protocol.WriteSkillFileRequest{
+			ProjectRoot:  root,
+			ID:           id,
+			Scope:        scope,
+			RelativePath: relPath,
+			Content:      content,
+			Revision:     rev,
+		})
+		a.onMain(func() {
+			if a.skillUI.epoch != epoch {
+				return
+			}
+			if err != nil {
+				a.skillTree.err = err.Error()
+			} else {
+				a.skillTree.revision = res.Revision
+				a.skillTree.dirty = false
+				a.skillTree.err = ""
+			}
+			a.invalidate()
+		})
+	})
+}
+
+func (a *App) addSkillTreeFile(relPath string) {
+	relPath = strings.TrimSpace(relPath)
+	if a.skillTree.readOnly || relPath == "" {
+		return
+	}
+	cl, ok := any(a.piClient()).(skillTreeClient)
+	if !ok || cl == nil {
+		return
+	}
+	epoch, root, id, scope := a.skillUI.epoch, a.skillUI.root, a.skillUI.id, a.skillTreeScope()
+	a.runCapabilityWork(func() {
+		err := cl.CreateSkillEntry(context.Background(), protocol.CreateSkillEntryRequest{
+			ProjectRoot:  root,
+			ID:           id,
+			Scope:        scope,
+			RelativePath: relPath,
+		})
+		a.onMain(func() {
+			if a.skillUI.epoch != epoch {
+				return
+			}
+			if err != nil {
+				a.skillTree.err = err.Error()
+			} else {
+				a.skillTree.addingEntry = false
+				a.skillTree.newEntryPath = ""
+				a.skillTree.err = ""
+				a.loadSkillTreeFiles()
+			}
+			a.invalidate()
+		})
+	})
+}
+
+func (a *App) deleteSkillTreeFile(relPath string) {
+	if a.skillTree.readOnly {
+		a.skillTree.err = "内置核心技能只读，无法删除文件"
+		a.invalidate()
+		return
+	}
+	if strings.EqualFold(strings.TrimSpace(relPath), "SKILL.md") {
+		a.skillTree.err = "SKILL.md 不可在文件级删除"
+		a.invalidate()
+		return
+	}
+	cl, ok := any(a.piClient()).(skillTreeClient)
+	if !ok || cl == nil {
+		return
+	}
+	epoch, root, id, scope := a.skillUI.epoch, a.skillUI.root, a.skillUI.id, a.skillTreeScope()
+	a.runCapabilityWork(func() {
+		err := cl.DeleteSkillEntry(context.Background(), protocol.DeleteSkillEntryRequest{
+			ProjectRoot:  root,
+			ID:           id,
+			Scope:        scope,
+			RelativePath: relPath,
+		})
+		a.onMain(func() {
+			if a.skillUI.epoch != epoch {
+				return
+			}
+			if err != nil {
+				a.skillTree.err = err.Error()
+			} else {
+				if a.skillTree.selectedPath == relPath {
+					a.skillTree.selectedPath = ""
+					a.skillTree.content = ""
+				}
+				a.skillTree.err = ""
+				a.loadSkillTreeFiles()
+			}
+			a.invalidate()
+		})
+	})
 }

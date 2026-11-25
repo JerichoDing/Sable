@@ -1,4 +1,3 @@
-import { sharedRegistry } from "./delegation/registry";
 // Pi sidecar：把 Pi Agent SDK 封装为 JSON-RPC 服务，供 Go 主进程调用
 // （协议 v2，启动令牌鉴权）。启动协议：监听 127.0.0.1 随机端口 →
 // stdout 打印一行 READY JSON，此后 stdout 不再输出（日志全走 stderr）。
@@ -195,7 +194,6 @@ export async function startSidecar(sessionFactory: SessionFactory = defaultSessi
 }
 
 async function main() {
-  await sharedRegistry().reconcileStale();
   if (!process.env.PI_CODING_AGENT_DIR) {
     process.env.PI_CODING_AGENT_DIR = join(pilotHome(), pilotDataContainer(), "agent");
   }

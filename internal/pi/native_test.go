@@ -294,3 +294,73 @@ func TestAbortWritesBeforeNativeCancellationWithoutWaitingForReply(t *testing.T)
 		t.Fatal(err)
 	}
 }
+
+func TestNativeBridgeV2CapabilitiesReadOnlyScopeAndTimeouts(t *testing.T) {
+	tr, ws := nativeSocketFixture(t)
+	project := t.TempDir()
+	reqScope := &protocol.SessionScope{TeamID: "team-1", BotID: "bot-1", ContextID: "ctx-1"}
+	tr.registerNativeSession(protocol.SessionRequest{
+		ProjectRoot: project,
+		ReadOnly:    true,
+		TriggeredBy: "automation",
+		Scope:       reqScope,
+	}, "s-ro")
+	// Mutating caller's scope after registration must not affect stored NativeScope.
+	reqScope.TeamID = "mutated"
+	promptReq := protocol.PromptRequest{SessionID: "s-ro", RunID: "run-ro"}
+	if err := tr.beginNativeRun(&promptReq); err != nil {
+		t.Fatal(err)
+	}
+	var gotScope NativeScope
+	tr.configureNative([]string{"planning", "browser", "vault", "collab", "automation", "computer", "team"}, func(_ context.Context, scope NativeScope, call protocol.NativeCall) (any, error) {
+		gotScope = scope
+		return map[string]string{"action": call.Action}, nil
+	})
+	// Allowed read-only planning query succeeds and carries TriggeredBy + deep-copied Scope.
+	_ = ws.WriteJSON(protocol.NativeRequest{
+		JSONRPC: "2.0", ID: "native:1", Method: "native.call",
+		Params: protocol.NativeCall{SessionID: "s-ro", RunID: "run-ro", ProjectRoot: project, Capability: "planning", Action: "list_todos", TimeoutMS: 5000},
+	})
+	if res := readNative(t, ws); res.Error != nil {
+		t.Fatalf("allowlisted read-only planning call rejected: %+v", res.Error)
+	}
+	if gotScope.TriggeredBy != "automation" || gotScope.Scope == nil || gotScope.Scope.TeamID != "team-1" {
+		t.Fatalf("unexpected NativeScope: %+v", gotScope)
+	}
+	// Mutating planning call in plan mode is rejected fail-closed.
+	_ = ws.WriteJSON(protocol.NativeRequest{
+		JSONRPC: "2.0", ID: "native:2", Method: "native.call",
+		Params: protocol.NativeCall{SessionID: "s-ro", RunID: "run-ro", ProjectRoot: project, Capability: "planning", Action: "create_todo", TimeoutMS: 5000},
+	})
+	if res := readNative(t, ws); res.Error == nil {
+		t.Fatal("mutating planning call allowed in plan mode")
+	}
+	// Browser remains blocked in plan mode.
+	_ = ws.WriteJSON(protocol.NativeRequest{
+		JSONRPC: "2.0", ID: "native:3", Method: "native.call",
+		Params: protocol.NativeCall{SessionID: "s-ro", RunID: "run-ro", ProjectRoot: project, Capability: "browser", Action: "observe", TimeoutMS: 5000},
+	})
+	if res := readNative(t, ws); res.Error == nil {
+		t.Fatal("browser call allowed in plan mode")
+	}
+	// Collab wait allows long timeout up to 7,230,000ms; non-collab rejects >120,000ms.
+	tr.registerNativeSession(protocol.SessionRequest{ProjectRoot: project, TriggeredBy: "user"}, "s-rw")
+	rwPrompt := protocol.PromptRequest{SessionID: "s-rw", RunID: "run-rw"}
+	if err := tr.beginNativeRun(&rwPrompt); err != nil {
+		t.Fatal(err)
+	}
+	_ = ws.WriteJSON(protocol.NativeRequest{
+		JSONRPC: "2.0", ID: "native:4", Method: "native.call",
+		Params: protocol.NativeCall{SessionID: "s-rw", RunID: "run-rw", ProjectRoot: project, Capability: "collab", Action: "wait", TimeoutMS: 7_200_000},
+	})
+	if res := readNative(t, ws); res.Error != nil {
+		t.Fatalf("collab.wait long timeout rejected: %+v", res.Error)
+	}
+	_ = ws.WriteJSON(protocol.NativeRequest{
+		JSONRPC: "2.0", ID: "native:5", Method: "native.call",
+		Params: protocol.NativeCall{SessionID: "s-rw", RunID: "run-rw", ProjectRoot: project, Capability: "browser", Action: "observe", TimeoutMS: 300_000},
+	})
+	if res := readNative(t, ws); res.Error == nil {
+		t.Fatal("browser call exceeded 120s cap without error")
+	}
+}

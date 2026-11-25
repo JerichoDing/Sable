@@ -19,7 +19,9 @@ import type { Event, SessionRequest } from "../protocol";
 import { allowedRootsFor, buildPermissionExtension, PermissionGate } from "../permissions";
 import { askUserToolFor, QuestionsGate } from "./questions";
 import { planningToolsFor } from "./planning-tools";
-import { PlanningStore } from "../planning/store";
+import { automationToolsFor } from "./automation-tools";
+import { buildCollabBoundaryExtension } from "./delegation-tools";
+import type { NativeSession } from "../native/bridge";
 import { buildPromptExtension, readProjectContext, type PromptOptions } from "../prompt";
 import { bridge, MCPBridge } from "../mcp";
 import { capabilityManifest, capabilityNamespace, capabilitySkills } from "./capabilities";
@@ -36,6 +38,7 @@ import { join } from "node:path";
  *  gate（编排层在拿到 sessionId 后 bind）。 */
 export interface ToolchainResult {
   promptOptions: PromptOptions;
+  mcpToolServers: Record<string, string>;
   dispose(): Promise<void>;
   options: {
     tools?: string[];
@@ -52,6 +55,7 @@ export interface ToolchainResult {
 export interface BridgeLike {
   ensure(): Promise<void>;
   asCustomTools(): ToolDefinition[];
+  toolServers?(): Record<string, string>;
 }
 
 /** Loader-only, read-only snapshot of both settings scopes. Pi
@@ -79,9 +83,27 @@ function planLoaderSettings(cwd: string, agentDir: string): SettingsManager {
  *  会话创建）→ 权限扩展 + 资源加载器（reload 后交给 SDK）。
  *  deps 仅供测试注入 fake bridge，生产调用缺省真 bridge 单例。 */
 export async function assembleToolchain(
-  req: Pick<SessionRequest, "projectRoot" | "projectTrusted" | "readOnly" | "attachedDirs" | "vaultRoot" | "efficiencyMode" | "scope" | "botConfig" | "botCapabilities" | "protectedPaths" | "botSecrets" | "groupNotice" | "noDelegation">,
+  req: Pick<
+    SessionRequest,
+    | "projectRoot"
+    | "projectTrusted"
+    | "readOnly"
+    | "attachedDirs"
+    | "vault"
+    | "planningEnabled"
+    | "calendarEnabled"
+    | "triggeredBy"
+    | "efficiencyMode"
+    | "scope"
+    | "botConfig"
+    | "botCapabilities"
+    | "protectedPaths"
+    | "botSecrets"
+    | "groupNotice"
+    | "noDelegation"
+  >,
   emit: (e: Event) => void,
-  deps: { bridge: BridgeLike } = { bridge },
+  deps: { bridge?: BridgeLike; native?: NativeSession } = {},
 ): Promise<ToolchainResult> {
   // 工具白名单/自定义工具只在命中时写键（不带 undefined 键），
   // 便于编排层展开合并时不覆盖其他来源。
@@ -113,10 +135,12 @@ export async function assembleToolchain(
     }
     // Unknown MCP tools are not read-only. Do not even initialize their servers
     // in plan mode: startup itself can have side effects.
+    let mcpToolServers: Record<string, string> = {};
     if (!req.readOnly) {
-      const activeBridge = ownedBridge ?? deps.bridge;
+      const activeBridge = ownedBridge ?? deps.bridge ?? bridge;
       await activeBridge.ensure();
       fragment.customTools = activeBridge.asCustomTools();
+      mcpToolServers = activeBridge.toolServers?.() ?? {};
     }
     // 记忆工具（PP-01）：会话级 projectRoot 闭包绑定；readOnly
     // （计划模式）不挂写工具，与白名单同源。
@@ -129,19 +153,22 @@ export async function assembleToolchain(
     // 机制经 questions gate（会话 abort/关闭时 flush 取消）。
     const questions = new QuestionsGate("pending", emit);
     if (!req.noDelegation) fragment.customTools = [...(fragment.customTools ?? []), askUserToolFor(questions)];
-    // 规划工具（PP-03）：与 RPC 同域进程单例；计划模式（readOnly）
-    // 只挂查询类（list/list），写操作不进白名单。
-    const planningStore = new PlanningStore(scoped ? join(contextRoot, "planning") : undefined);
-    const planTools = planningToolsFor(planningStore);
-    const picked = req.readOnly
-      ? planTools.filter((t) => t.name.startsWith("planning_list_"))
-      : planTools;
-    fragment.customTools = [...(fragment.customTools ?? []), ...picked];
-    // Vault（PP-13）：只读笔记工具，根目录由会话请求显式注入；
-    // 不挂写工具，不参与项目路径白名单。
-    if (req.vaultRoot) {
-      fragment.customTools = [...(fragment.customTools ?? []), ...vaultToolsFor(req.vaultRoot)];
-    }
+    // 规划工具（Plan 01）：25 个 planning_* 统一走 Go NativeBridge ("planning")；
+    // 计划模式（readOnly）仅挂只读查询类。
+    const planTools = planningToolsFor(deps.native, {
+      readOnly: req.readOnly,
+      planningEnabled: req.planningEnabled,
+      calendarEnabled: req.calendarEnabled,
+    });
+    fragment.customTools = [...(fragment.customTools ?? []), ...planTools];
+    // Vault（Plan 03）：仅挂 vault_open；读写由原生 read/grep/ls/find/edit/write
+    // 经 PermissionGate (allowedRoots / readOnlyRoots) 强制单活库与默认只读守卫。
+    fragment.customTools = [...(fragment.customTools ?? []), ...vaultToolsFor(deps.native, req.vault)];
+    // Automation（Plan 05）：7 个自动化定时任务工具，经 Go NativeBridge ("automation")。
+    fragment.customTools = [
+      ...(fragment.customTools ?? []),
+      ...automationToolsFor(deps.native, { readOnly: req.readOnly, triggeredBy: req.triggeredBy }),
+    ];
     if (!req.readOnly && Object.keys(secretEnv).length > 0) {
       fragment.customTools = [
         ...(fragment.customTools ?? []),
@@ -153,8 +180,23 @@ export async function assembleToolchain(
     if (req.readOnly) {
       // The SDK tools option is an allowlist for BOTH built-ins and customTools.
       // Keep an explicit trusted-name list; no prefix-based/MCP read-only guesses.
-      const safe = new Set(["memory_read", "memory_search", "ask_user", "planning_list_todos", "planning_list_reminders", "vault_list", "vault_read"]);
-      const tools = (fragment.customTools ?? []).filter(t => safe.has(t.name) || t.name.startsWith("planning_list_"));
+      const safe = new Set([
+        "memory_read",
+        "memory_search",
+        "ask_user",
+        "vault_open",
+        "planning_list_todos",
+        "planning_get_todo",
+        "planning_list_calendar_events",
+        "planning_get_calendar_event",
+        "planning_list_groups",
+        "planning_list_tags",
+        "planning_list_active_reminders",
+        "list_workspaces",
+        "list_automations",
+        "get_automation",
+      ]);
+      const tools = (fragment.customTools ?? []).filter(t => safe.has(t.name));
       fragment.customTools = tools;
       fragment.tools = ["read", "grep", "ls", "find", ...tools.map(t => t.name)];
     }
@@ -162,17 +204,22 @@ export async function assembleToolchain(
     // prompt 扩展：before_agent_start 收敛内置提示词（SC-1 接线，
     // readOnly 传入使规范段与工具白名单同源）。多扩展改 systemPrompt
     // 时 SDK 链式合并，prompt.ts 的 sentinel 保证链中重复收敛安全。
-    // allowedRoots（PP-04）：projectRoot + attachedDirs；边界校验在
-    // permissions.ts（路径型工具逐一检查）。
+    // allowedRoots（PP-04 + Plan 03）：projectRoot + attachedDirs + 可写活跃 Vault；
+    // 只读活跃 Vault 放进 readOnlyRoots，仅允许 read/grep/ls/find，写操作返回明确提示。
+    const vaultWritable = !!(req.vault?.enabled && req.vault.activeRoot && req.vault.allowWrites);
+    const vaultReadOnly = !!(req.vault?.enabled && req.vault.activeRoot && !req.vault.allowWrites);
+    const extraDirs = vaultWritable ? [...(req.attachedDirs ?? []), req.vault!.activeRoot!] : req.attachedDirs;
+    const readOnlyRoots = vaultReadOnly ? [req.vault!.activeRoot!] : [];
     const permissions = new PermissionGate(
       "pending",
       emit,
-      allowedRootsFor(req.projectRoot, req.attachedDirs),
+      allowedRootsFor(req.projectRoot, extraDirs),
       req.projectRoot,
       assigned.readFiles,
       req.protectedPaths,
       !req.noDelegation,
       botSecrets,
+      readOnlyRoots,
     );
     const agentDir = scoped ? join(contextRoot, "agent") : getAgentDir();
     const secretNames = botSecrets.map(s => normalizeSecretName(s.name)).filter(validSecretName);
@@ -203,9 +250,15 @@ export async function assembleToolchain(
         buildMemoryExtension(req.projectRoot, memoryStore).factory,
         buildSecretsExtension(botSecrets).factory,
         buildPromptExtension(promptOptions).factory,
+        buildCollabBoundaryExtension(deps.native, {
+          noDelegation: req.noDelegation,
+          readOnly: req.readOnly,
+          scoped,
+          triggeredBy: req.triggeredBy,
+        }).factory,
       ],
     });
     await loader.reload();
-    return { options: { ...fragment, settingsManager, resourceLoader: loader }, permissions, questions, promptOptions, dispose };
+    return { options: { ...fragment, settingsManager, resourceLoader: loader }, permissions, questions, promptOptions, mcpToolServers, dispose };
   } catch(error) { await dispose(); throw error; }
 }

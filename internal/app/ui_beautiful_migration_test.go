@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/computer"
+	"sable/internal/planning"
 	"sable/internal/protocol"
 )
 
@@ -27,9 +28,9 @@ func TestBeautifulUIPagesThemeResizeAndInteractiveWiring(t *testing.T) {
 		{Scope: "global", Name: "user_profile.md", Chars: 320, Rev: "r1"},
 		{Scope: "project", Name: "MEMORY.md", Chars: 840, Rev: "r2"},
 	})
-	seedWorkspaceResult(t, &a.planTodos, a.projectRoot, []protocol.Todo{
-		{ID: "t-open", Title: "整理组件文档索引", Status: "open"},
-		{ID: "t-done", Title: "统一双主题 AA 对比度", Status: "completed"},
+	seedWorkspaceResult(t, &a.planTodos, a.projectRoot, []planning.Todo{
+		{ID: "t-open", Title: "整理组件文档索引", Status: planning.TodoStatusOpen},
+		{ID: "t-done", Title: "统一双主题 AA 对比度", Status: planning.TodoStatusCompleted},
 	})
 
 	verifyDir := os.Getenv("BEAUTIFUL_UI_VERIFY_DIR")
@@ -80,7 +81,7 @@ func TestBeautifulUIPagesThemeResizeAndInteractiveWiring(t *testing.T) {
 		{
 			id:       "planning",
 			setup:    func(a *App) { a.settingsOpen = false; a.nav = "planning" },
-			mustFind: "todo-complete-t-open",
+			mustFind: "planning-quick-capture",
 		},
 		{
 			id:       "review",
@@ -93,14 +94,16 @@ func TestBeautifulUIPagesThemeResizeAndInteractiveWiring(t *testing.T) {
 				a.settingsOpen = false
 				a.nav = "computer"
 				a.computerUI.loaded = true
-				a.computerUI.permissions = computer.Permissions{Supported: true, ScreenCapture: false}
+				a.computerUI.permissions = computer.DualPermissions{
+					Sable: computer.SablePermissions{Supported: true, ScreenRecording: computer.PermDenied},
+				}
 			},
 			mustFind: "computer-refresh",
 		},
 		{
-			id:       "browser",
-			setup:    func(a *App) { a.settingsOpen = false; a.nav = "browser" },
-			mustFind: "browser-url",
+			id:       "vault",
+			setup:    func(a *App) { a.settingsOpen = false; a.nav = "vault" },
+			mustFind: "vault-refresh",
 		},
 		{
 			id: "agent",

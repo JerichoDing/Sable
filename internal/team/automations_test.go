@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"sable/internal/protocol"
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 )
 
 var automationNow = time.Date(2026, 11, 13, 9, 0, 0, 0, time.Local)

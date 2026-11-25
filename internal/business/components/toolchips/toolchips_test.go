@@ -15,6 +15,8 @@ func TestHumanActionLabelMapping(t *testing.T) {
 		"grep":            "搜索内容",
 		"browser_click":   "浏览器操作",
 		"memory_write":    "读写记忆",
+		"EchoHttp":        "MCP 调用",
+		"NotesInspect":    "MCP 调用",
 		"custom_analyzer": "custom_analyzer",
 	}
 	for raw, want := range cases {

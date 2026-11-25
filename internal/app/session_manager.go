@@ -67,13 +67,29 @@ func (a *App) startSessionManager() {
 		return h, nil
 	}
 	a.sessionManager.OnObserverError = a.reportTeamError
+	a.sessionManager.OnSessionEvent = a.handleCollabSessionEvent
 	host := a.browserHost()
 	desktop := a.computerHost()
 	a.sessionManager.ConfigureClient = func(ctx context.Context, c chat.Client) error {
 		if native, ok := c.(interface {
 			SetNativeHandler(context.Context, []string, pi.NativeHandler) error
 		}); ok {
+			_, planHost, _ := a.planningHost()
+			_, vaultHost := a.vaultHost()
+			_, collabHost := a.collabHost()
 			capabilities := []string{"browser"}
+			if planHost != nil {
+				capabilities = append(capabilities, "planning")
+			}
+			if vaultHost != nil {
+				capabilities = append(capabilities, "vault")
+			}
+			if collabHost != nil {
+				capabilities = append(capabilities, "collab")
+			}
+			if a.automationNativeHost() != nil {
+				capabilities = append(capabilities, "automation")
+			}
 			if slices.Contains(c.HelloInfo().Capabilities, "scoped-team-goals") {
 				capabilities = append(capabilities, "team")
 			}
@@ -81,7 +97,29 @@ func (a *App) startSessionManager() {
 				capabilities = append(capabilities, "computer")
 			}
 			return native.SetNativeHandler(ctx, capabilities, func(ctx context.Context, scope pi.NativeScope, call protocol.NativeCall) (any, error) {
-				if call.Capability == "team" {
+				switch call.Capability {
+				case "planning":
+					if planHost == nil {
+						return nil, fmt.Errorf("planning native host unavailable")
+					}
+					return planHost.Handle(ctx, scope, call)
+				case "vault":
+					if vaultHost == nil {
+						return nil, fmt.Errorf("vault native host unavailable")
+					}
+					return vaultHost.Handle(ctx, scope, call)
+				case "collab":
+					if collabHost == nil {
+						return nil, fmt.Errorf("collab native host unavailable")
+					}
+					return collabHost.Handle(ctx, scope, call)
+				case "automation":
+					ah := a.automationNativeHost()
+					if ah == nil {
+						return nil, fmt.Errorf("automation native host unavailable")
+					}
+					return ah.Handle(ctx, scope, call)
+				case "team":
 					_, h, err := a.teamRuntime.ForRuntime(c)
 					if err != nil {
 						return nil, err
@@ -89,11 +127,11 @@ func (a *App) startSessionManager() {
 					result, err := h.HandleTeamCall(ctx, scope.SessionID, call.RunID, call.Action, call.Args)
 					a.onMain(a.refreshTeamAfterRun)
 					return result, err
-				}
-				if call.Capability == "computer" {
+				case "computer":
 					return desktop.Handle(ctx, scope, call)
+				default:
+					return host.Handle(ctx, scope, call)
 				}
-				return host.Handle(ctx, scope, call)
 			})
 		}
 		return nil // Test/echo clients may not implement native execution.
@@ -190,7 +228,7 @@ func (a *App) loadConnectedResources() {
 }
 
 func (a *App) forgetDeletedSession(id string) {
-	a.computerHost().Revoke(id)
+	a.computerHost().RevokeSession(context.Background(), id)
 	for ch := range a.conversationDocks {
 		if ch.SessionID() == id {
 			a.closeConversationDock(ch)

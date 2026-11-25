@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"sable/internal/protocol"
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 )
 
 var ErrAutomation = errors.New("invalid Bot automation")

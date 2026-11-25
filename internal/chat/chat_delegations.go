@@ -1,19 +1,14 @@
 package chat
 
 import (
-	"context"
 	"reflect"
 
 	"sable/internal/protocol"
 )
 
-// onDelegationUpdate 委派状态迁移（PP-06）：更新缓存并通知 UI 刷新。
-func (ch *Chat) onDelegationUpdate(e protocol.Event) {
-	if e.Delegation == nil {
-		return
-	}
+// UpdateDelegation 由 Go orchestration/collab 推送子任务状态迁移，更新缓存并通知 UI 刷新。
+func (ch *Chat) UpdateDelegation(d protocol.DelegationInfo) {
 	ch.mu.Lock()
-	d := *e.Delegation
 	for i := range ch.delegations {
 		if ch.delegations[i].ID == d.ID {
 			ch.delegations[i] = d
@@ -43,14 +38,15 @@ func (ch *Chat) SetDelegationsForTesting(ds []protocol.DelegationInfo) {
 	ch.mu.Unlock()
 }
 
-// LoadDelegations 主动拉全量看板（进入 Agent 页时）。
+// LoadDelegations 主动拉全量看板（经 Go orchestration/collab 宿主回调）。
 func (ch *Chat) LoadDelegations(parentID string) {
-	_, _, revision, client := ch.SessionBinding()
-	if client == nil {
+	_, _, revision, _ := ch.SessionBinding()
+	loader := ch.LoadCollab
+	if loader == nil {
 		return
 	}
 	go func() {
-		res, err := client.ListDelegations(context.Background(), protocol.ListDelegationsRequest{SessionID: parentID})
+		rows, err := loader(parentID)
 		if err == nil {
 			ch.onMain(func() {
 				ch.mu.Lock()
@@ -58,7 +54,7 @@ func (ch *Chat) LoadDelegations(parentID string) {
 					ch.mu.Unlock()
 					return
 				}
-				ch.delegations = res.Delegations
+				ch.delegations = rows
 				ch.mu.Unlock()
 				ch.notifyDelegations()
 			})
@@ -109,14 +105,15 @@ func (ch *Chat) SetOnDelegations(fn func()) {
 	ch.mu.Unlock()
 }
 
-// StopDelegationByID 停止委派（UI 看板按钮；结果经事件流刷新）。
+// StopDelegationByID 停止协作子任务（经 Go orchestration/collab 宿主回调）。
 func (ch *Chat) StopDelegationByID(id string) {
-	_, _, revision, client := ch.SessionBinding()
-	if client == nil {
+	_, _, revision, _ := ch.SessionBinding()
+	stopper := ch.StopCollab
+	if stopper == nil {
 		return
 	}
 	go func() {
-		if _, err := client.StopDelegation(context.Background(), id); err != nil {
+		if err := stopper(id); err != nil {
 			ch.onMain(func() {
 				ch.mu.Lock()
 				if ch.closed || ch.sessionRevision != revision {
@@ -131,19 +128,12 @@ func (ch *Chat) StopDelegationByID(id string) {
 	}()
 }
 
-// GetDelegationFull 精读委派全文（UI「全文」展开）。
+// GetDelegationFull 精读协作子任务全文（UI「全文」展开）。
 func (ch *Chat) GetDelegationFull(id string) (string, error) {
-	ch.mu.RLock()
-	client := ch.client
-	ch.mu.RUnlock()
-	if client == nil {
+	if ch.ReadCollabFull == nil {
 		return "", nil
 	}
-	res, err := client.GetDelegationResults(context.Background(), protocol.GetDelegationResultsRequest{ID: id, Full: true})
-	if err != nil {
-		return "", err
-	}
-	return res.FullText, nil
+	return ch.ReadCollabFull(id)
 }
 
 // notifyDelegations 触发 UI 回调（onMain）。

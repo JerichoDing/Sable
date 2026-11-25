@@ -4,12 +4,14 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"sable/internal/protocol"
 )
 
 func TestNewSessionCarriesModelDepthSettings(t *testing.T) {
 	ch := New("")
 	fake := newFakeClient()
-	ch.SetVaultRoot("/tmp/vault")
+	ch.SetVaultAccess(&protocol.VaultAccess{Enabled: true, ActiveRoot: "/tmp/vault", AllowedRoots: []string{"/tmp/vault"}})
 	ch.thinkingLevel = "high"
 	ch.efficiencyMode = true
 	ch.mu.Lock()
@@ -32,7 +34,7 @@ func TestNewSessionCarriesModelDepthSettings(t *testing.T) {
 		t.Fatalf("created requests = %+v", fake.createdReqs)
 	}
 	req := fake.createdReqs[0]
-	if req.VaultRoot != "/tmp/vault" || req.ThinkingLevel != "high" || !req.EfficiencyMode {
+	if req.Vault == nil || req.Vault.ActiveRoot != "/tmp/vault" || req.ThinkingLevel != "high" || !req.EfficiencyMode {
 		t.Fatalf("model depth request = %+v", req)
 	}
 }

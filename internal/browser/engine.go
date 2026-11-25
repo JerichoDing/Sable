@@ -1,12 +1,9 @@
 package browser
 
-import (
-	"context"
-	"sable/internal/cdp"
-)
+import "context"
 
-// Engine owns pages in one browser container. Production uses NativeEngine;
-// the CDP adapter is retained solely for the existing transport integration tests.
+// Engine owns pages in one managed browser container.
+// Production uses NativeEngine backed by MyGo's native WKWebView container.
 type Engine interface {
 	NewTabContext(context.Context) (Tab, error)
 	Tabs() []Tab
@@ -14,12 +11,13 @@ type Engine interface {
 	Close()
 	SetOnChanged(func())
 }
+
+// Tab represents one managed browser page.
 type Tab interface {
 	ID() string
 	Done() <-chan struct{}
-	CachedMetadata() cdp.Metadata
-	Execute(context.Context, string, cdp.Operation) (cdp.Result, error)
-	Download(context.Context, cdp.Operation) (cdp.Download, error)
+	CachedMetadata() TabMetadata
+	Execute(context.Context, string, Operation) (Result, error)
 	Close() error
 	Navigate(string) error
 	Title() (string, error)
@@ -28,4 +26,18 @@ type Tab interface {
 	Screenshot(string) error
 	Activate() error
 }
+
+// CaptureTab is an optional interface implemented by native tabs that support
+// on-demand viewport PNG capture for Quiet Mode floating preview thumbnails.
+type CaptureTab interface {
+	CapturePage() ([]byte, error)
+}
+
+// StoppableTab is an optional interface implemented by tabs that can interrupt
+// an in-progress network load immediately (used by CancelSession).
+type StoppableTab interface {
+	StopLoading()
+}
+
+// Factory creates the managed browser container on demand.
 type Factory func(context.Context) (Engine, error)

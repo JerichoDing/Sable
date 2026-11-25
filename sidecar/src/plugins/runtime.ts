@@ -26,6 +26,8 @@ export function pluginStream(
   const session = new MaskingSession();
   const stream: StreamFn = (model, context, options) => {
     const output = createAssistantMessageEventStream();
+    const started = performance.now();
+    let firstChunk = true;
     const run = async (telemetrySpan?: TelemetrySpan): Promise<string> => {
       let hooks: CallHooks[] = [];
       let finished = false;
@@ -34,6 +36,11 @@ export function pluginStream(
         if (!finished) {
           finished = true;
           finalStatus = status;
+          telemetrySpan?.setAttributes({ stop: status });
+          telemetrySpan?.metrics
+            ?.histogram("pi.ai.request.duration", { unit: "ms" })
+            .record(performance.now() - started, { provider: model.provider, model: model.id, stop: status }, telemetrySpan);
+          if (status === "error") telemetrySpan?.setStatus({ status: "error" });
           for (const h of hooks) {
             try { h.finish?.(status); } catch { /* observers must not hang the stream */ }
           }
@@ -68,6 +75,13 @@ export function pluginStream(
         });
         let terminal = false;
         for await (const event of source) {
+          if (firstChunk) {
+            firstChunk = false;
+            telemetrySpan?.addEvent("pi.ai.first_chunk");
+            telemetrySpan?.metrics
+              ?.histogram("pi.ai.first_chunk.duration", { unit: "ms" })
+              .record(performance.now() - started, { provider: model.provider, model: model.id }, telemetrySpan);
+          }
           const raw = transformText(event, value => value);
           // Capture upstream before restoration. Deltas omit repeated partial
           // snapshots so long responses do not consume the log budget twice.
@@ -98,7 +112,12 @@ export function pluginStream(
     };
     const parent = options?.telemetry ?? telemetryParent ?? activeSessionSpan(sessionId) ?? appTelemetry;
     if (isTelemetrySpan(parent)) {
-      void run(parent);
+      void parent.startSpan(
+        { name: "pi.ai.request", attributes: { provider: model.provider, api: model.api, model: model.id } },
+        async (span) => {
+          await run(span);
+        },
+      );
     } else {
       void startSableSpan(parent)(
         "sable.model.stream",

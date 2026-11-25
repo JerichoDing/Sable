@@ -15,13 +15,17 @@ import (
 	"sable/internal/components"
 	"sable/internal/computer"
 	"sable/internal/notification"
+	"sable/internal/orchestration/automation"
+	"sable/internal/orchestration/collab"
+	"sable/internal/orchestration/queue"
 	"sable/internal/planning"
 	"sable/internal/protocol"
-	"sable/internal/services/automation"
+	"sable/internal/services/credentials"
 	"sable/internal/services/settings"
 	"sable/internal/team"
 	"sable/internal/term"
 	"sable/internal/theme"
+	"sable/internal/vault"
 	"sable/internal/whale"
 	"sable/internal/workspace"
 )
@@ -132,24 +136,51 @@ type App struct {
 	chats [2]*chat.Chat
 	split bool
 
-	// automation（R-M3.3）：任务存储 + 调度器。
-	autoStore    *automation.Store
-	autoSched    *automation.Scheduler
-	autoTasks    []automation.Task
-	automationUI automationUIState
+	// orchestration：统一 SQLite 定时任务、协作子会话、Go 权威排队队列。
+	orchMu           sync.Mutex
+	autoDBPath       string
+	autoStore        *automation.Store
+	autoSched        *automation.Scheduler
+	autoNativeHost   *automation.NativeHost
+	autoTasks        []automation.Task
+	automationUI     automationUIState
+	collabDBPath     string
+	collabStore      *collab.Store
+	collabCoord      *collab.Coordinator
+	collabNativeHost *collab.NativeHost
+	collabChildren   map[string][]collab.Delegation
+	collabExpanded   map[string]bool
+	collabChildText  map[string]string
+	msgQueue         *queue.Coordinator
+
+	// credentials：MCP 凭据收口到 Go mygo.Secrets。
+	credMu   sync.Mutex
+	mcpCreds *credentials.MCPStore
+
+	// planning：Go SQLite planning.db + EventKit 双向同步。
+	planMu         sync.Mutex
+	planDBPath     string
+	planStore      *planning.Store
+	planSvc        *planning.Service
+	planNativeHost *planning.NativeHost
+	planSync       *planning.SyncCoordinator
+
+	// vault：本地 Obsidian 文档库（双宿主：侧栏独立页 + 对话右侧 Vault Tab）。
+	vaultMu         sync.Mutex
+	vaultDataDir    string
+	vaultSvc        *vault.Service
+	vaultNativeHost *vault.NativeHost
+	vaultUnsub      func()
+	vaultUI         vaultPageState
 
 	computerMu       sync.Mutex
 	desktop          *computer.Service
 	computerUI       computerPageState
 	computerHUD      *mygo.Window
-	browserMu        sync.Mutex
-	managedBrowser   *browser.Service
-	browserCancel    context.CancelFunc
-	browserOperation uint64
-	// activeBrowserTab 是浏览器页激活 tab id（PP-08）。
+	browserMu      sync.Mutex
+	managedBrowser *browser.Service
+	// activeBrowserTab 是右侧浏览器面板激活 tab id。
 	activeBrowserTab string
-	// browserOverride 是测试注入的 BrowserAPI（nil=生产懒启动）。
-	browserOverride BrowserAPI
 
 	// sidecarState 是侧栏底部状态行的数据源。
 	muStatus     sync.RWMutex
@@ -250,15 +281,8 @@ func Run() error {
 	a.chat = a.newChat()
 	a.chat.OnToggleSplit = a.toggleSplit
 	a.chat.OnFork = a.forkToSplit
-	// 提醒调度器（PP-03）：30s 轮询；provider 经 chat.PI() 取当前连接。
-	a.planScheduler = planning.NewScheduler(func() planning.API {
-		if c := a.piClient(); c != nil {
-			return c.(planning.API)
-		}
-		return nil
-	}, newOSNotifier(), 0)
 	mygo.App.WhenReady(func() {
-		a.planScheduler.Start()
+		a.startPlanningServices()
 		a.win = mygo.NewWindow(mygo.WindowOptions{
 			Title:         mygo.App.Name(),
 			Width:         theme.WindowWidth,
@@ -281,7 +305,9 @@ func Run() error {
 		a.setupShell()
 		go a.watchSidecar()
 	})
-	defer a.planScheduler.Stop()
+	defer a.closePlanningServices()
+	defer a.closeVaultServices()
+	defer a.closeOrchestrationServices()
 	defer a.closeClickAudio()
 	return mygo.App.Run()
 }
@@ -384,8 +410,6 @@ func (a *App) view(c *ui.Context) {
 				a.term.View(c)
 			case "computer":
 				a.computerView(c)
-			case "browser":
-				a.browserView(c)
 			case "files":
 				a.filesView(c)
 			case "agent":
@@ -398,6 +422,8 @@ func (a *App) view(c *ui.Context) {
 				a.reviewView(c)
 			case "planning":
 				a.planningView(c)
+			case "vault":
+				a.vaultView(c)
 			case "channels":
 				a.channelsView(c)
 			default:
@@ -410,6 +436,7 @@ func (a *App) view(c *ui.Context) {
 	a.settingsDialog(c)
 	a.providerDeleteDialog(c)
 	a.sessionTransportLogsDialog(c)
+	a.planningQuickCaptureDialog(c)
 	a.syncTrayStatusEndOfFrame()
 }
 
@@ -429,7 +456,6 @@ type piClientRef = interface {
 	chat.ModelPort
 	chat.CapabilityPort
 	chat.MemoryPort
-	chat.PlanningPort
 	CompactSession(ctx context.Context, req protocol.CompactSessionRequest) (protocol.CompactionResult, error)
 	ImportSession(ctx context.Context, req protocol.ImportSessionRequest) (protocol.SessionResponse, error)
 	HelloInfo() protocol.Hello

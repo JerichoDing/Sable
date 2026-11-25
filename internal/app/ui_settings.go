@@ -228,12 +228,16 @@ func (a *App) saveVaultRoot(value string) {
 		return
 	}
 	a.vaultPathOverride = value
+	if value != "" {
+		a.selectVaultCandidate(value)
+	}
 	a.setSettingsFeedback("vault", "已保存；新会话生效", false)
+	access := a.vaultAccessForSessions()
 	if a.chat != nil {
-		a.chat.SetVaultRoot(a.vaultPathOverride)
+		a.chat.SetVaultAccess(access)
 	}
 	if a.chats[1] != nil {
-		a.chats[1].SetVaultRoot(a.vaultPathOverride)
+		a.chats[1].SetVaultAccess(access)
 	}
 	a.invalidate()
 }
@@ -416,13 +420,10 @@ func (a *App) browserRow(c *ui.Context) {
 			if a.settingsAction(c, "settings-browser-open", "打开", settingsNeutral, strings.TrimSpace(browserDraft) == "").Label("打开预览网址").Clicked() {
 				a.openBrowser()
 			}
-			if a.existingBrowser() != nil && a.settingsAction(c, "settings-browser-close", "关闭", settingsNeutral, false).Label("关闭预览网页").Clicked() {
+			if a.quietBrowserHasActiveTabs() && a.settingsAction(c, "settings-browser-close", "关闭", settingsNeutral, false).Label("关闭预览网页").Clicked() {
 				a.browserCloseWindow()
 			}
 		})
-		if err := browserStateReadErr(); err != "" {
-			a.settingsNote(c, err, a.pal.Danger)
-		}
 	})
 }
 

@@ -12,7 +12,7 @@ import (
 
 	"sable/internal/chat"
 	"sable/internal/protocol"
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 	"sable/internal/team"
 )
 

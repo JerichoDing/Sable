@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 )
 
 func authorizeAutomationDelivery(ctx context.Context, tx *sql.Tx, d AutomationDelivery, accepted bool) error {

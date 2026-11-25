@@ -1,24 +1,22 @@
 package protocol
 
 import (
-	"bytes"
 	"encoding/json"
 	"testing"
 )
 
-// TestDelegationRoundtrip DelegationInfo JSON 往返与 omitempty（PP-06 Task 1）。
+// TestDelegationRoundtrip DelegationInfo 与 DelegationGrant JSON 往返与 omitempty。
 func TestDelegationRoundtrip(t *testing.T) {
 	d := DelegationInfo{
 		ID:       "dlg-1",
 		ParentID: "s-parent",
-		Status:   "running",
+		Status:   DelegationRunning,
 		Task:     "调研 X",
 	}
 	b, err := json.Marshal(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// 未设字段必须省略（零值 SessionID/Title 等不出现）。
 	var m map[string]any
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
@@ -35,23 +33,28 @@ func TestDelegationRoundtrip(t *testing.T) {
 	if back != d {
 		t.Fatalf("roundtrip 不等：%+v vs %+v", back, d)
 	}
-}
 
-// TestDelegationEventPointer 事件携带委派必须用指针（nil 与零值状态区分）。
-func TestDelegationEventPointer(t *testing.T) {
-	e := Event{Type: EventDelegationUpdate}
-	b, _ := json.Marshal(e)
-	if bytes.Contains(b, []byte(`"delegation":`)) {
-		t.Fatalf("无委派的事件不应含 delegation 字段：%s", b)
+	grant := DelegationGrant{
+		ReadOnly:     true,
+		AllowAskUser: false,
 	}
-	e.Delegation = &DelegationInfo{ID: "dlg-2", Status: "completed"}
-	b, _ = json.Marshal(e)
-	var back Event
-	if err := json.Unmarshal(b, &back); err != nil {
+	req := SessionRequest{
+		ProjectRoot:     "/tmp/demo",
+		ParentSessionID: "s-parent",
+		DelegationDepth: 1,
+		DelegationGrant: &grant,
+		TriggeredBy:     "delegation",
+	}
+	raw, err := json.Marshal(req)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if back.Delegation == nil || back.Delegation.ID != "dlg-2" {
-		t.Fatalf("委派指针 roundtrip 失败：%+v", back.Delegation)
+	var got SessionRequest
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.ParentSessionID != "s-parent" || got.DelegationDepth != 1 || got.DelegationGrant == nil || !got.DelegationGrant.ReadOnly {
+		t.Fatalf("SessionRequest delegation grant roundtrip failed: %+v", got)
 	}
 }
 

@@ -1,198 +1,370 @@
-// planning_* 工具组（PP-03 Task 4）：Agent 会话内操作清单/日程/提醒。
-// 八个工具薄封装同一 PlanningStore（进程级，与 RPC 同域）；日期字符串
-// → Unix 毫秒转换在此层。命名沿用 RPC 语义，无 delete（首版 YAGNI）。
-import { arr, bool, num, obj, oneOf, opt, str, union } from "@earendil-works/pi-schema";
+// planning_* 工具组（Plan 01）：25 个个人任务与日程工具，统一经 NativeBridge v2 ("planning")
+// 路由至 Go SQLite 权威数据层（internal/planning/host.go）。
+import { arr, bool, num, obj, oneOf, opt, str, union, type Properties } from "@earendil-works/pi-schema";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { PlanningStore } from "../planning/store";
+import type { NativeSession } from "../native/bridge";
 
-interface ToolResult {
-  content: Array<{ type: string; text?: string }>;
-  isError?: boolean;
+export interface PlanningToolsOptions {
+  readOnly?: boolean;
+  planningEnabled?: boolean;
+  calendarEnabled?: boolean;
 }
 
-const ok = (text: string): ToolResult => ({ content: [{ type: "text", text }] });
-const err = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
+const READ_ONLY_ACTIONS = new Set([
+  "list_todos",
+  "get_todo",
+  "list_calendar_events",
+  "get_calendar_event",
+  "list_groups",
+  "list_tags",
+  "list_active_reminders",
+]);
 
-/** 日期字符串 → Unix 毫秒；数字透传；非法报错文案（返回 NaN）。 */
-function toMillis(v: unknown, name: string): number {
-  if (typeof v === "number" && v > 0) return v;
-  if (typeof v === "string") {
-    const t = Date.parse(v);
-    if (!Number.isNaN(t)) return t;
+const CALENDAR_ACTIONS = new Set([
+  "list_calendar_events",
+  "get_calendar_event",
+  "create_calendar_event",
+  "update_calendar_event",
+  "delete_calendar_event",
+]);
+
+/** Convert ISO date string or Unix ms number into Unix ms; throws on invalid input. */
+function parseTimestamp(value: unknown, field: string): number {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return Math.trunc(value);
   }
-  return NaN;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed !== "") {
+      const parsed = Date.parse(trimmed);
+      if (!Number.isNaN(parsed)) return parsed;
+    }
+  }
+  throw new Error(`${field} 无法解析为有效时间（需 ISO 日期字符串或 Unix 毫秒）`);
 }
 
-function fmtDate(ms?: number): string {
-  if (!ms) return "";
-  return new Date(ms).toISOString();
+function parseOptionalTimestamp(value: unknown, field: string): number | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || value === "") return null;
+  return parseTimestamp(value, field);
 }
 
-/** 组装 planning 工具面（store 注入便于测试；生产进程单例）。 */
-export function planningToolsFor(store: PlanningStore): ToolDefinition[] {
-  const wrap = (
-    name: string,
-    description: string,
-    parameters: unknown,
-    run: (params: Record<string, unknown>) => Promise<string>,
-  ): ToolDefinition =>
-    ({
-      name,
-      label: `planning/${name.replace(/^planning_/, "")}`,
-      description,
-      parameters,
-      async execute(_id: string, params: unknown) {
-        try {
-          return ok(await run((params ?? {}) as Record<string, unknown>));
-        } catch (e) {
-          return err(e instanceof Error ? e.message : String(e));
-        }
-      },
-    }) as unknown as ToolDefinition;
+/** Build the 25 planning_* Pi Agent tools backed by Go NativeHost ("planning"). */
+export function planningToolsFor(
+  native?: NativeSession,
+  opts: PlanningToolsOptions = {},
+): ToolDefinition[] {
+  if (opts.planningEnabled === false || !native?.has("planning")) {
+    return [];
+  }
+  const readOnly = opts.readOnly === true;
+  const calendarEnabled = opts.calendarEnabled !== false;
 
-  return [
-    ...(["todo", "event", "reminder", "group", "tag"] as const).map(entity => wrap(
-      `planning_delete_${entity}`, `删除${entity}；删除任务或日程同时删除关联提醒。`,
-      obj({ id: str() }), async p => { await store.change({ entity, action: "delete", id: String(p.id) }); return "已删除"; })),
-    wrap("planning_restore_todo", "恢复已完成任务", obj({ id: str() }), async p => { await store.change({ entity: "todo", action: "restore", id: String(p.id) }); return "已恢复"; }),
-    wrap("planning_list_events", "按时间范围列出日程", obj({ startAt: opt(num()), endAt: opt(num()) }), async p => JSON.stringify(await store.listEvents(p))),
-    wrap("planning_snooze_reminder", "推迟提醒到指定时间", obj({ id: str(), triggerAt: num() }), async p => { await store.change({ entity: "reminder", action: "snooze", id: String(p.id), triggerAt: Number(p.triggerAt) }); return "已推迟"; }),
-    wrap("planning_list_groups", "列出规划分组", obj({}), async () => JSON.stringify(await store.listGroups())),
-    wrap("planning_list_tags", "列出规划标签", obj({}), async () => JSON.stringify(await store.listTags())),
-    wrap("planning_create_group", "创建规划分组", obj({ name: str(), scope: oneOf(["todo", "calendar"]) }), async p => JSON.stringify(await store.createGroup(p as any))),
-    wrap("planning_create_tag", "创建规划标签", obj({ name: str() }), async p => JSON.stringify(await store.createTag(p as any))),
-    ...(["group", "tag"] as const).map(entity => wrap(`planning_update_${entity}`, `重命名${entity}`, obj({ id: str(), name: str() }), async p => { await store.change({ entity, action: "update", id: String(p.id), name: String(p.name) }); return "已更新"; })),
-    wrap("planning_update_event", "修改日程（完整替换，保留未改字段）", obj({ id: str(), title: str(), startAt: num(), endAt: opt(num()), allDay: opt(bool()), notes: opt(str()), groupId: opt(str()), tagIds: opt(arr(str())) }), async p => JSON.stringify(await store.updateEvent(p as any))),
-    wrap(
-      "planning_create_todo",
-      "创建清单项（待办）。dueAt 接受 Unix 毫秒或 ISO 日期字符串。priority: low|medium|high。",
-      obj({
-        title: str({ description: "清单标题" }),
-        notes: opt(str()),
-        priority: opt(oneOf(["low", "medium", "high"])),
+  const tsSchema = union([str(), num()], { description: "ISO 8601 日期字符串或 Unix 毫秒时间戳" });
+
+  const specs: Array<{
+    action: string;
+    description: string;
+    fields: Properties;
+    normalize?: (p: Record<string, unknown>) => Record<string, unknown>;
+  }> = [
+    // --- Todo (6) ---
+    {
+      action: "list_todos",
+      description: "按状态、分组、标签或截止时间筛选待办清单项。",
+      fields: {
+        status: opt(oneOf(["open", "completed", "all"])),
         groupId: opt(str()),
-        dueAt: opt(union([str(), num()], { description: "截止时间（ISO 字符串或 Unix 毫秒）" })),
+        tagId: opt(str()),
+        dueBefore: opt(tsSchema),
+        dueAfter: opt(tsSchema),
+        search: opt(str()),
+        limit: opt(num({ minimum: 1, maximum: 500 })),
+      },
+      normalize: (p) => ({
+        ...p,
+        ...(p.dueBefore !== undefined ? { dueBefore: parseTimestamp(p.dueBefore, "dueBefore") } : {}),
+        ...(p.dueAfter !== undefined ? { dueAfter: parseTimestamp(p.dueAfter, "dueAfter") } : {}),
       }),
-      async (p) => {
-        const t = await store.createTodo({
-          title: String(p.title),
-          notes: p.notes ? String(p.notes) : undefined,
-          priority: p.priority as "low" | "medium" | "high" | undefined,
-          groupId: p.groupId ? String(p.groupId) : undefined,
-          dueAt: p.dueAt === undefined ? undefined : toMillis(p.dueAt, "dueAt"),
-        });
-        return `已创建清单：${t.title}（id=${t.id}${t.dueAt ? `，截止 ${fmtDate(t.dueAt)}` : ""}）`;
+    },
+    {
+      action: "get_todo",
+      description: "按 ID 读取单条待办清单详情（含 updatedAt 乐观锁版本与关联信息）。",
+      fields: { id: str({ description: "待办 ID" }) },
+    },
+    {
+      action: "create_todo",
+      description: "创建待办清单项。dueAt 接受 ISO 字符串或 Unix 毫秒；priority 为 none|low|medium|high。",
+      fields: {
+        title: str({ description: "待办标题" }),
+        notes: opt(str()),
+        priority: opt(oneOf(["none", "low", "medium", "high"])),
+        groupId: opt(str()),
+        tagIds: opt(arr(str())),
+        dueAt: opt(tsSchema),
+        hasDueTime: opt(bool()),
+        projectRoot: opt(str()),
       },
-    ),
-    wrap(
-      "planning_list_todos",
-      "列清单项。status 过滤 open|completed；dueBefore 只返回截止早于该时刻的项。",
-      obj({
-        status: opt(oneOf(["open", "completed"])),
-        dueBefore: opt(union([str(), num()])),
+      normalize: (p) => ({
+        ...p,
+        ...(p.dueAt !== undefined ? { dueAt: parseTimestamp(p.dueAt, "dueAt") } : {}),
       }),
-      async (p) => {
-        const todos = await store.listTodos({
-          status: p.status ? String(p.status) : undefined,
-          dueBefore: p.dueBefore === undefined ? undefined : toMillis(p.dueBefore, "dueBefore"),
-        });
-        if (!todos.length) return "（无匹配清单项）";
-        return todos
-          .map((t) => `- [${t.status === "completed" ? "x" : " "}] ${t.title}（id=${t.id}${t.dueAt ? `，截止 ${fmtDate(t.dueAt)}` : ""}${t.priority ? `，${t.priority}` : ""}）`)
-          .join("\n");
-      },
-    ),
-    wrap(
-      "planning_complete_todo",
-      "完成一个清单项。",
-      obj({ id: str({ description: "清单 id（todo-…）" }) }),
-      async (p) => {
-        await store.completeTodo(String(p.id));
-        return `已完成：${p.id}`;
-      },
-    ),
-    wrap(
-      "planning_update_todo",
-      "更新清单项（全量字段，零值即清除该字段；id 必填）。",
-      obj({
+    },
+    {
+      action: "update_todo",
+      description: "局部 Patch 更新待办清单项（仅修改传入字段，未传字段保持原样；可传 expectedUpdatedAt 做乐观锁校验）。",
+      fields: {
         id: str(),
-        title: str(),
+        title: opt(str()),
         notes: opt(str()),
-        priority: opt(oneOf(["low", "medium", "high"])),
-        groupId: opt(str()),
+        priority: opt(oneOf(["none", "low", "medium", "high"])),
+        groupId: opt(union([str(), oneOf([""])])),
+        tagIds: opt(arr(str())),
         dueAt: opt(union([str(), num()])),
-      }),
-      async (p) => {
-        const t = await store.updateTodo({
-          id: String(p.id),
-          title: String(p.title),
-          status: "open",
-          notes: p.notes ? String(p.notes) : undefined,
-          priority: p.priority as "low" | "medium" | "high" | undefined,
-          groupId: p.groupId ? String(p.groupId) : undefined,
-          dueAt: p.dueAt === undefined ? undefined : toMillis(p.dueAt, "dueAt"),
-        });
-        return `已更新：${t.title}（id=${t.id}）`;
+        clearDueAt: opt(bool()),
+        hasDueTime: opt(bool()),
+        projectRoot: opt(str()),
+        expectedUpdatedAt: opt(num()),
       },
-    ),
-    wrap(
-      "planning_create_event",
-      "创建日程（startAt 必填；ISO 字符串或 Unix 毫秒）。",
-      obj({
+      normalize: (p) => {
+        const out: Record<string, unknown> = { id: p.id };
+        if (p.title !== undefined) out.title = p.title;
+        if (p.notes !== undefined) out.notes = p.notes;
+        if (p.priority !== undefined) out.priority = p.priority;
+        if (p.groupId !== undefined) out.groupId = p.groupId === "" ? null : p.groupId;
+        if (p.tagIds !== undefined) out.tagIds = p.tagIds;
+        if (p.clearDueAt === true) {
+          out.dueAt = null;
+        } else if (p.dueAt !== undefined) {
+          out.dueAt = parseOptionalTimestamp(p.dueAt, "dueAt");
+        }
+        if (p.hasDueTime !== undefined) out.hasDueTime = p.hasDueTime;
+        if (p.projectRoot !== undefined) out.projectRoot = p.projectRoot;
+        if (p.expectedUpdatedAt !== undefined) out.expectedUpdatedAt = p.expectedUpdatedAt;
+        return out;
+      },
+    },
+    {
+      action: "complete_todo",
+      description: "标记待办完成或恢复未完成（completed 默认 true）。",
+      fields: {
+        id: str(),
+        completed: opt(bool()),
+        expectedUpdatedAt: opt(num()),
+      },
+    },
+    {
+      action: "delete_todo",
+      description: "删除待办清单项（关联提醒同步删除；需确认，无人值守不可删除）。",
+      fields: { id: str() },
+    },
+
+    // --- Calendar (5) ---
+    {
+      action: "list_calendar_events",
+      description: "按时间区间或分组列出日程事件。",
+      fields: {
+        startAt: opt(tsSchema),
+        endAt: opt(tsSchema),
+        groupId: opt(str()),
+        tagId: opt(str()),
+        search: opt(str()),
+        limit: opt(num({ minimum: 1, maximum: 500 })),
+      },
+      normalize: (p) => ({
+        ...p,
+        ...(p.startAt !== undefined ? { startAt: parseTimestamp(p.startAt, "startAt") } : {}),
+        ...(p.endAt !== undefined ? { endAt: parseTimestamp(p.endAt, "endAt") } : {}),
+      }),
+    },
+    {
+      action: "get_calendar_event",
+      description: "按 ID 读取单条日程事件详情。",
+      fields: { id: str() },
+    },
+    {
+      action: "create_calendar_event",
+      description: "创建日程事件（startAt 必填，接受 ISO 字符串或 Unix 毫秒）。",
+      fields: {
         title: str(),
-        startAt: union([str(), num()]),
-        endAt: opt(union([str(), num()])),
         notes: opt(str()),
-      }),
-      async (p) => {
-        const startAt = toMillis(p.startAt, "startAt");
-        if (Number.isNaN(startAt)) throw new Error("startAt 无法解析");
-        const ev = await store.createEvent({
-          title: String(p.title),
-          startAt,
-          endAt: p.endAt === undefined ? undefined : toMillis(p.endAt, "endAt"),
-          notes: p.notes ? String(p.notes) : undefined,
-        });
-        return `已创建日程：${ev.title}（id=${ev.id}，开始 ${fmtDate(ev.startAt)}）`;
+        location: opt(str()),
+        startAt: tsSchema,
+        endAt: opt(tsSchema),
+        allDay: opt(bool()),
+        groupId: opt(str()),
+        tagIds: opt(arr(str())),
       },
-    ),
-    wrap(
-      "planning_create_reminder",
-      "为清单/日程创建定点提醒（targetType: todo|calendar_event；triggerAt 后 UI 侧到点弹系统通知）。",
-      obj({
+      normalize: (p) => ({
+        ...p,
+        startAt: parseTimestamp(p.startAt, "startAt"),
+        ...(p.endAt !== undefined ? { endAt: parseTimestamp(p.endAt, "endAt") } : {}),
+      }),
+    },
+    {
+      action: "update_calendar_event",
+      description: "局部 Patch 更新日程事件（仅修改传入字段；支持 expectedUpdatedAt 乐观锁）。",
+      fields: {
+        id: str(),
+        title: opt(str()),
+        notes: opt(str()),
+        location: opt(str()),
+        startAt: opt(tsSchema),
+        endAt: opt(tsSchema),
+        allDay: opt(bool()),
+        groupId: opt(str()),
+        tagIds: opt(arr(str())),
+        expectedUpdatedAt: opt(num()),
+      },
+      normalize: (p) => ({
+        ...p,
+        ...(p.startAt !== undefined ? { startAt: parseTimestamp(p.startAt, "startAt") } : {}),
+        ...(p.endAt !== undefined ? { endAt: parseTimestamp(p.endAt, "endAt") } : {}),
+      }),
+    },
+    {
+      action: "delete_calendar_event",
+      description: "删除日程事件（关联提醒同步删除；需确认，无人值守不可删除）。",
+      fields: { id: str() },
+    },
+
+    // --- Group (4) ---
+    {
+      action: "list_groups",
+      description: "列出待办或日程分组（kind 可选：todo|calendar）。",
+      fields: { kind: opt(oneOf(["todo", "calendar"])) },
+    },
+    {
+      action: "create_group",
+      description: "创建待办或日程分组。",
+      fields: {
+        name: str(),
+        kind: oneOf(["todo", "calendar"]),
+        color: opt(str()),
+      },
+    },
+    {
+      action: "update_group",
+      description: "更新分组名称、颜色或排序。",
+      fields: {
+        id: str(),
+        kind: opt(oneOf(["todo", "calendar"])),
+        name: opt(str()),
+        color: opt(str()),
+        sortOrder: opt(num()),
+      },
+    },
+    {
+      action: "delete_group",
+      description: "删除分组（需确认，无人值守不可删除）。",
+      fields: {
+        id: str(),
+        kind: opt(oneOf(["todo", "calendar"])),
+      },
+    },
+
+    // --- Tag (4) ---
+    {
+      action: "list_tags",
+      description: "列出所有规划标签。",
+      fields: {},
+    },
+    {
+      action: "create_tag",
+      description: "创建规划标签。",
+      fields: {
+        name: str(),
+        color: opt(str()),
+      },
+    },
+    {
+      action: "update_tag",
+      description: "更新规划标签名称或颜色。",
+      fields: {
+        id: str(),
+        name: opt(str()),
+        color: opt(str()),
+      },
+    },
+    {
+      action: "delete_tag",
+      description: "删除规划标签（需确认，无人值守不可删除）。",
+      fields: { id: str() },
+    },
+
+    // --- Reminder (6) ---
+    {
+      action: "list_active_reminders",
+      description: "列出当前活跃（未确认）的提醒列表。",
+      fields: {},
+    },
+    {
+      action: "create_reminder",
+      description: "为待办或日程创建提醒（支持指定 triggerAt 或相对 offsetMinutes）。",
+      fields: {
         targetType: oneOf(["todo", "calendar_event"]),
         targetId: str(),
-        triggerAt: union([str(), num()]),
+        triggerAt: opt(tsSchema),
+        offsetMinutes: opt(num()),
+      },
+      normalize: (p) => ({
+        ...p,
+        ...(p.triggerAt !== undefined ? { triggerAt: parseTimestamp(p.triggerAt, "triggerAt") } : {}),
       }),
-      async (p) => {
-        const triggerAt = toMillis(p.triggerAt, "triggerAt");
-        if (Number.isNaN(triggerAt)) throw new Error("triggerAt 无法解析");
-        const r = await store.createReminder({
-          targetType: p.targetType as "todo" | "calendar_event",
-          targetId: String(p.targetId),
-          triggerAt,
-        });
-        return `已设提醒：${r.targetType}/${r.targetId} → ${fmtDate(triggerAt)}（id=${r.id}）`;
+    },
+    {
+      action: "update_reminder",
+      description: "更新提醒的触发时间或提前分钟数。",
+      fields: {
+        id: str(),
+        triggerAt: opt(tsSchema),
+        offsetMinutes: opt(num()),
       },
-    ),
-    wrap(
-      "planning_list_reminders",
-      "列全部提醒（含已触发未确认）。",
-      obj({}),
-      async () => {
-        const rems = await store.listReminders();
-        if (!rems.length) return "（无提醒）";
-        return rems.map((r) => `- ${r.acked ? "已确认" : "待触发"} ${fmtDate(r.triggerAt)} → ${r.targetType}/${r.targetId}（id=${r.id}）`).join("\n");
+      normalize: (p) => ({
+        ...p,
+        ...(p.triggerAt !== undefined ? { triggerAt: parseTimestamp(p.triggerAt, "triggerAt") } : {}),
+      }),
+    },
+    {
+      action: "acknowledge_reminder",
+      description: "确认并关闭一条提醒。",
+      fields: { id: str() },
+    },
+    {
+      action: "snooze_reminder",
+      description: "将提醒延后指定分钟数（默认 15 分钟）。",
+      fields: {
+        id: str(),
+        minutes: num({ minimum: 1, maximum: 10080 }),
       },
-    ),
-    wrap(
-      "planning_ack_reminder",
-      "确认（关闭）一个提醒。",
-      obj({ id: str() }),
-      async (p) => {
-        await store.ackReminder(String(p.id));
-        return `已确认提醒：${p.id}`;
-      },
-    ),
+    },
+    {
+      action: "delete_reminder",
+      description: "删除一条提醒（需确认，无人值守不可删除）。",
+      fields: { id: str() },
+    },
   ];
+
+  return specs
+    .filter((spec) => {
+      if (!calendarEnabled && CALENDAR_ACTIONS.has(spec.action)) return false;
+      if (readOnly && !READ_ONLY_ACTIONS.has(spec.action)) return false;
+      return true;
+    })
+    .map((spec) => ({
+      name: `planning_${spec.action}`,
+      label: `planning/${spec.action}`,
+      description: spec.description,
+      parameters: obj(spec.fields),
+      async execute(_id: string, params: unknown, signal?: AbortSignal) {
+        if (signal?.aborted) throw new Error("planning operation cancelled");
+        const raw = (params ?? {}) as Record<string, unknown>;
+        const args = spec.normalize ? spec.normalize(raw) : raw;
+        const result = await native.call("planning", spec.action, args, signal);
+        return {
+          content: [{ type: "text", text: JSON.stringify(result) }],
+          details: { action: spec.action },
+        };
+      },
+    } as ToolDefinition));
 }

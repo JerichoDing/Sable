@@ -13,7 +13,7 @@ import (
 
 	"sable/internal/pi"
 	"sable/internal/protocol"
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 )
 
 func TestHostRealSDKBotAutomationGrantEnforced(t *testing.T) {

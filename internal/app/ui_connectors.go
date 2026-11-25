@@ -459,6 +459,9 @@ func (a *App) deleteMCPServer(name string) {
 		}
 	}
 	a.pushMCPConfig(next, func() {
+		if a.mcpCreds != nil {
+			_ = a.mcpCreds.DeleteServer("global", name)
+		}
 		a.connectorUI.deleting = ""
 		if a.connectorUI.expanded == name {
 			a.connectorUI.expanded = ""

@@ -41,6 +41,7 @@ flows=(
   "./internal/team|TestCapabilityRealSDKAssignmentIsolationAndRevocation|Capabilities assign and revoke"
   "./internal/team|TestSideQuestionRealSDKZeroToolsAndUnchangedSource|Side questions"
   "./internal/app|TestE2EGroupLifecycleRealSidecar|Group: create, goal, dispatch, @all, paging, run record, archive, restore"
+  "./internal/app|TestE2ENativeBridgeV2PlanningVaultAutomationRealSidecar|NativeBridge v2: planning SQLite, Obsidian vault_open, and unified automation"
 )
 
 failed=()

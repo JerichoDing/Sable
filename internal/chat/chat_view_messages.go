@@ -94,6 +94,33 @@ func (ch *Chat) messageRowView(c *ui.Context, row transcriptRow) {
 						Status: st,
 					},
 					BodySlot: func() {
+						if isFirst && len(m.skillActivations) > 0 {
+							ui.Row(c.Key(fmt.Sprintf("skill-acts-%d", m.id))).FillWidth().Wrap().Gap(theme.Space1).
+								Padding(0, 0, theme.Space1, 0).Children(func() {
+								for _, act := range m.skillActivations {
+									act := act
+									prefix := "Skill"
+									variant := components.VariantSoft
+									if act.Source == "explicit" {
+										prefix = "/skill"
+										variant = components.VariantPrimary
+									}
+									components.Button(c, components.ButtonOptions{
+										Key:       fmt.Sprintf("skill-act-%d-%s-%s", m.id, act.Source, act.Slug),
+										Label:     fmt.Sprintf("%s:%s", prefix, act.Slug),
+										AriaLabel: "打开 Skill " + act.Slug,
+										Variant:   variant,
+										Size:      components.SizeCompact,
+										Sound:     ch.Sound,
+										OnClick: func() {
+											if ch.OnSkillActivationClick != nil {
+												ch.OnSkillActivationClick(act.Slug)
+											}
+										},
+									})
+								}
+							})
+						}
 						if streamingTail {
 							markdown.Stream(c, row.chunkText, &ch.md).FixedLineHeight(ch.contentLineHeight(theme.ChatAssistantLine))
 							ch.streamIndicator(c, m)

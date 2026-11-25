@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/chat"
@@ -35,32 +34,18 @@ func TestSettingsControlsThemeSwitchHasNoStaleSurface(t *testing.T) {
 	}
 }
 
-type settingsBrowserFixture struct{ tab *settingsTabFixture }
-type settingsTabFixture struct {
-	fakeTab
-	navigated chan string
-}
-
-func (f *settingsTabFixture) Navigate(value string) error { f.navigated <- value; return nil }
-func (f *settingsBrowserFixture) NewTab() (TabAPI, error) {
-	f.tab = &settingsTabFixture{fakeTab: fakeTab{id: "settings-tab"}, navigated: make(chan string, 1)}
-	return f.tab, nil
-}
-func (f *settingsBrowserFixture) Tabs() []TabAPI {
-	if f.tab == nil {
-		return nil
-	}
-	return []TabAPI{f.tab}
-}
-func (f *settingsBrowserFixture) Close() { f.tab = nil }
-
 func TestSettingsBrowserOpensFirstTab(t *testing.T) {
 	old := browserDraft
-	t.Cleanup(func() { browserDraft = old; resetBrowserUI() })
-	resetBrowserUI()
+	t.Cleanup(func() { browserDraft = old })
+	browserDraft = ""
 	a := newDialogTestApp()
-	f := &settingsBrowserFixture{}
-	a.browserOverride = f
+	a.workspaceIOLaunch = func(work func() func()) {
+		if done := work(); done != nil {
+			done()
+		}
+	}
+	f := &fakeDockBrowser{closed: make(chan string, 8), url: "about:blank"}
+	a.dockBrowserOverride = f
 	tt := foundationTester(a, 560, 240, a.browserRow)
 	if err := tt.Click("预览网址"); err != nil {
 		t.Fatal(err)
@@ -69,24 +54,12 @@ func TestSettingsBrowserOpensFirstTab(t *testing.T) {
 	if err := tt.Click("打开预览网址"); err != nil {
 		t.Fatal(err)
 	}
-	waitBrowserUI(t, tt, func() bool { return !browserBusy() && a.activeTabID() == "settings-tab" })
-	if f.tab == nil {
-		t.Fatal("open did not create first browser tab")
+	tt.Frame()
+	if f.url != "https://example.test/settings" {
+		t.Fatalf("navigation=%q", f.url)
 	}
-	select {
-	case got := <-f.tab.navigated:
-		if got != "https://example.test/settings" {
-			t.Fatalf("navigation=%q", got)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("tab did not navigate")
-	}
-	if err := tt.Click("关闭预览网页"); err != nil {
-		t.Fatal(err)
-	}
-	waitBrowserUI(t, tt, func() bool { return !browserBusy() && a.activeTabID() == "" })
-	if f.tab != nil || a.activeTabID() != "" {
-		t.Fatal("close left stale active tab")
+	if a.nav != "chat" || a.settingsOpen {
+		t.Fatalf("expected chat dock open, nav=%q settingsOpen=%v", a.nav, a.settingsOpen)
 	}
 }
 

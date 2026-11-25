@@ -121,8 +121,8 @@ func (a *App) allRouteItems() []routeItem {
 		{iconMemory, "memory", "记忆"},
 		{iconReview, "review", "回顾"},
 		{iconPlan, "planning", "规划"},
+		{iconVault, "vault", "文档库"},
 		{iconMonitor, "computer", "电脑控制"},
-		{iconGlobe, "browser", "浏览器"},
 		{iconTerminal, "terminal", "终端"},
 		{iconChannels, "channels", "渠道"},
 	}

@@ -4,18 +4,13 @@ package main
 
 import (
 	"log"
-	"os"
 
 	"github.com/egoist/mygo"
 
 	"sable/internal/app"
-	"sable/internal/computer"
 )
 
 func main() {
-	if handled, code := computer.RunNativeHelper(); handled {
-		os.Exit(code)
-	}
 	// 单实例：二次启动把命令行交给首实例后退出（唤起见 app 的
 	// OnSecondInstance 装配）。
 	if !mygo.App.RequestSingleInstanceLock() {

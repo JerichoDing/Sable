@@ -3,11 +3,15 @@ package app
 import (
 	"context"
 	"fmt"
+	"image"
+	"os/exec"
 	"runtime"
 	"time"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+
+	"sable/internal/components"
 	"sable/internal/computer"
 	"sable/internal/pi"
 	"sable/internal/theme"
@@ -20,6 +24,7 @@ func computerStopShortcut() string {
 	}
 	return "CmdOrCtrl+Shift+Escape"
 }
+
 func computerStopLabel() string {
 	if runtime.GOOS == "windows" {
 		return "Ctrl + Shift + F8"
@@ -31,9 +36,43 @@ func (a *App) computerHost() *computer.Service {
 	a.computerMu.Lock()
 	defer a.computerMu.Unlock()
 	if a.desktop == nil {
-		a.desktop = computer.New(computer.NewNative())
-		a.desktop.OnChanged = func() { a.onMain(func() { a.syncComputerHUD(); a.invalidate() }) }
-		a.desktop.OnControlStart = a.presentComputerHUD
+		a.desktop = computer.NewService(computer.ServiceOptions{
+			OnChanged: func() {
+				a.onMain(func() {
+					a.syncComputerHUD()
+					a.invalidate()
+				})
+			},
+			OnControlStart: a.presentComputerHUD,
+			OnPreviewFrame: func(frame *image.RGBA, st computer.PreviewStatus) {
+				if frame == nil {
+					return
+				}
+				// mygo adapter boundary: ui.NewBitmap wraps the ScreenCaptureKit/snapshot
+				// *image.RGBA frame for zero-copy MyGo UI painting inside the floating HUD.
+				bmp := ui.NewBitmap(frame)
+				a.computerWrite(func(v *computerPageState) {
+					v.preview = bmp
+					v.previewStatus = st
+				})
+				a.onMain(func() {
+					a.syncComputerHUD()
+					a.invalidate()
+				})
+			},
+			OnPreviewState: func(st computer.PreviewStatus) {
+				a.computerWrite(func(v *computerPageState) {
+					v.previewStatus = st
+					if !st.Visible {
+						v.preview = nil
+					}
+				})
+				a.onMain(func() {
+					a.syncComputerHUD()
+					a.invalidate()
+				})
+			},
+		})
 	}
 	return a.desktop
 }
@@ -48,15 +87,19 @@ func (a *App) computerScope() pi.NativeScope {
 	return scope
 }
 
-// The native stop panel is independent of the main window, including when the
-// latter is hidden/minimized. A failed shortcut registration disables grants.
+// The native preview + emergency-stop HUD panel is independent of the main window,
+// including when the latter is hidden/minimized. A failed shortcut registration
+// disables grants fail-closed.
 func (a *App) setupComputerStop() {
 	host := a.computerHost()
+	// mygo adapter boundary: GlobalShortcut registers the OS-level emergency stop key.
 	err := mygo.GlobalShortcut.Register(computerStopShortcut(), func() { a.stopComputer() })
 	if err != nil {
 		a.computerWrite(func(v *computerPageState) { v.err = "停止快捷键注册失败：" + err.Error() })
 	}
 	host.SetStopShortcutReady(err == nil)
+	// mygo adapter boundary: Screen.OnDisplaysChanged repositions the floating HUD
+	// when display topology changes.
 	mygo.Screen.OnDisplaysChanged(func() {
 		a.onMain(func() {
 			if a.computerHUD != nil && a.computerHUD.IsVisible() {
@@ -77,15 +120,24 @@ func (a *App) presentComputerHUD(ctx context.Context) error {
 			return
 		}
 		if a.computerHUD == nil {
+			// mygo adapter boundary: Panel floating window hosts the 2-in-1 live
+			// ScreenCaptureKit preview and emergency-stop HUD.
 			a.computerHUD = mygo.NewWindow(mygo.WindowOptions{
-				Title: "Sable · 电脑控制", Width: theme.ComputerHUDWidth, Height: theme.ComputerHUDHeight,
-				Panel: true, Hidden: true, Frameless: true, DisableResize: true, DisableMinimize: true,
-				DisableMaximize: true, Content: ui.View(a.computerHUDView),
+				Title:           "Sable · 电脑控制预览",
+				Width:           theme.ComputerHUDWidth,
+				Height:          theme.ComputerHUDHeight,
+				Panel:           true,
+				Hidden:          true,
+				Frameless:       true,
+				DisableResize:   true,
+				DisableMinimize: true,
+				DisableMaximize: true,
+				Content:         ui.View(a.computerHUDView),
 			})
 			a.computerHUD.OnClose(func(e *mygo.CloseEvent) {
 				if !quitting {
 					e.PreventDefault()
-					a.computerHost().Stop()
+					a.computerHost().EmergencyStop()
 				}
 			})
 		}
@@ -102,40 +154,71 @@ func (a *App) presentComputerHUD(ctx context.Context) error {
 		return ctx.Err()
 	}
 }
+
 func (a *App) syncComputerHUD() {
 	if a.computerHUD == nil {
 		return
 	}
 	st := a.computerHost().Status("")
-	if st.OwnerSessionID == "" && !st.Stopping && st.Error == "" {
+	show := st.OwnerSessionID != "" || st.Stopping || st.Revoked || st.Error != "" || st.Preview.Visible
+	if !show {
 		a.computerHUD.Hide()
 	} else {
 		a.computerHUD.Update(func() {})
 	}
 }
+
+// computerHUDView renders the 2-in-1 Live Preview & Emergency Stop floating HUD.
 func (a *App) computerHUDView(c *ui.Context) {
 	pal := theme.PaletteFor(c.Theme())
 	st := a.computerHost().Status("")
+	v := a.computerRead()
+
 	title := "电脑控制中"
 	if st.Stopping {
 		title = "正在停止电脑控制…"
+	} else if st.Revoked {
+		title = "已紧急停止"
+	} else if st.Error != "" {
+		title = "停止异常，请重试"
+	} else if st.Preview.Label != "" {
+		title = st.Preview.Label
 	}
-	if st.Error != "" {
-		title = "输入释放失败，请重试停止"
-	}
-	ui.Column(c).Fill().Padding(theme.Space3).Gap(theme.Space2).Background(pal.PopoverFill).Border(theme.PopoverBorderWidth, pal.PopoverEdge).Children(func() {
-		ui.Text(c, title).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(pal.Text)
-		target := "正在释放输入"
-		if st.Target != nil {
-			target = st.Target.Name
+
+	ui.Column(c).Fill().Padding(theme.Space3).Gap(theme.Space2).
+		Background(pal.PopoverFill).Border(theme.PopoverBorderWidth, pal.PopoverEdge).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+			ui.Text(c, title).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).
+				TextColor(pal.Text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			if st.Preview.Source != "" {
+				components.Badge(c, components.BadgeOptions{
+					Text:    string(st.Preview.Source),
+					Variant: components.BadgeNeutral,
+					Pill:    true,
+				})
+			}
+		})
+		if v.preview != nil {
+			ui.Box(c.Key("hud-preview-box")).FillWidth().Grow(1).MinHeight(0).
+				Radius(theme.RadiusControl).Background(pal.Inset).Clip().Children(func() {
+				ui.Image(c, v.preview).Fill().Fit(ui.Contain).Label("computer-hud-preview-image")
+			})
+		} else if st.OwnerSessionID != "" {
+			ui.Text(c, "会话："+st.OwnerSessionID).FontSize(theme.FontCaption).
+				TextColor(pal.Muted).SingleLine().Ellipsis("…").FillWidth()
 		}
-		ui.Text(c, "会话："+st.OwnerSessionID).FontSize(theme.FontCaption).TextColor(pal.Muted).SingleLine().Ellipsis("…").FillWidth()
-		ui.Text(c, target).FontSize(theme.FontCaption).TextColor(pal.Muted).SingleLine().Ellipsis("…").FillWidth()
 		ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, computerStopLabel()).FontSize(theme.FontCaption).TextColor(pal.Muted).Grow(1)
 			a.pal = pal
-			if a.settingsAction(c, "computer-global-stop", "停止控制", settingsDanger, st.Stopping).Label("computer-global-stop").Clicked() {
-				a.computerHost().Stop()
+			if st.Revoked {
+				if a.settingsAction(c, "computer-global-reset", "解除急停", settingsNeutral, false).Label("computer-global-reset").Clicked() {
+					_ = a.computerHost().ResetEmergencyStop()
+					a.syncComputerHUD()
+				}
+			} else {
+				if a.settingsAction(c, "computer-global-stop", "停止控制", settingsDanger, st.Stopping).Label("computer-global-stop").Clicked() {
+					a.computerHost().EmergencyStop()
+				}
 			}
 		})
 	})
@@ -168,16 +251,39 @@ func (a *App) computerRun(work func(context.Context) (func(*computerPageState), 
 		a.onMain(a.invalidate)
 	}()
 }
+
 func (a *App) stopComputer() {
 	a.computerMu.Lock()
 	if a.computerUI.cancel != nil {
 		a.computerUI.cancel()
 	}
 	a.computerMu.Unlock()
-	a.computerHost().Stop()
+	a.computerHost().EmergencyStop()
 }
 
 func (a *App) positionComputerHUD() {
 	r := mygo.Screen.PrimaryDisplay().WorkArea
 	a.computerHUD.SetPosition(r.X+r.Width-theme.ComputerHUDWidth-int(theme.Space4), r.Y+r.Height-theme.ComputerHUDHeight-int(theme.Space4))
+}
+
+// openMacOSPrivacyPane opens macOS System Settings to the requested TCC pane
+// ("accessibility" or "screen") for the drag-to-authorize onboarding flow.
+func openMacOSPrivacyPane(pane string) {
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	target := "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+	if pane == "screen" {
+		target = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+	}
+	_ = exec.Command("open", target).Start()
+}
+
+// revealInFinder reveals bundlePath in macOS Finder so the user can drag the
+// app icon into System Settings Privacy panes.
+func revealInFinder(bundlePath string) {
+	if runtime.GOOS != "darwin" || bundlePath == "" {
+		return
+	}
+	_ = exec.Command("open", "-R", bundlePath).Start()
 }

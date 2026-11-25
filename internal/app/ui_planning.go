@@ -1,9 +1,5 @@
-// 规划页（PP-03 Task 6/7）：清单/日程/提醒三页签 + 快速新建/编辑。
-// 数据经规划 RPC 读取；手动刷新、规划变更事件及写入成功均会更新列表。
-//
-// 状态矩阵：清单/日程/提醒是非交互信息行，完成项用 ✓ + Muted；
-// 过期用截止文字 + Danger；操作复用 ghostButton 的 hover/press/focus/
-// disabled，保存/完成期间禁止重复提交，错误保留草稿并显示。
+// 规划页：Beautiful UI 三栏任务清单、周/月日历网格、提醒列表与 macOS EventKit 双向同步面板。
+// 数据直接由本地 Go SQLite (`planning.db`) 驱动，不再经过 Sidecar Planning RPC。
 package app
 
 import (
@@ -15,9 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/business"
-	"sable/internal/chat"
-	"sable/internal/icons"
-	"sable/internal/protocol"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/planning"
 	"sable/internal/theme"
 )
 
@@ -65,26 +60,33 @@ type planTodoDraft struct{ planNewTitle, planNewDue string }
 type planningRow struct{ entity, id string }
 
 type planningPageState struct {
-	planTab            int
-	planTodos          workspaceList[[]protocol.Todo]
-	planEvents         workspaceList[[]protocol.CalendarEvent]
-	planRems           workspaceList[[]protocol.PlanningReminder]
-	planGroups         workspaceList[[]protocol.PlanningGroup]
-	planTags           workspaceList[[]protocol.PlanningTag]
-	planDraft          business.DraftForm[planTodoDraft]
-	planEdit           *planningEditor
-	planEditorSave     business.MutationGuard
-	planDeleteID       planningRow
-	planCompleting     map[planningRow]*business.MutationGuard
-	planQuery, planErr string
-	planningOverride   chat.PlanningPort
-}
-
-func (a *App) planningClient() chat.PlanningPort {
-	if a.planningOverride != nil {
-		return a.planningOverride
-	}
-	return a.piClient()
+	planTab              int // 0=清单, 1=日历, 2=提醒, 3=系统同步
+	planTodos            workspaceList[[]planning.Todo]
+	planEvents           workspaceList[[]planning.CalendarEvent]
+	planRems             workspaceList[[]planning.Reminder]
+	planGroups           workspaceList[[]planning.Group]
+	planTags             workspaceList[[]planning.Tag]
+	planSyncConns        []planning.NativeConnection
+	planSyncConflicts    []planning.SyncConflict
+	planSyncBusy         bool
+	planFilter           bizcomponents.PlanningNavSmartFilter
+	planSelectedGroupID  string
+	planSelectedTagID    string
+	planSelectedTodoID   string
+	planCalendarMode     bizcomponents.CalendarGridMode
+	planCalendarAnchor   time.Time
+	planDraft            business.DraftForm[planTodoDraft]
+	planEdit             *planningEditor
+	planEditorSave       business.MutationGuard
+	planDeleteID         planningRow
+	planCompleting       map[planningRow]*business.MutationGuard
+	planQuery, planErr   string
+	planQuickOpen        bool
+	planQuickTitle       string
+	planQuickDue         string
+	planQuickErr         string
+	planNewGroupName     string
+	planNewTagName       string
 }
 
 func (a *App) ensurePlanningContext() {
@@ -99,6 +101,10 @@ func (a *App) ensurePlanningContext() {
 	a.openPlanningEditor(nil)
 	a.planCompleting, a.planDeleteID = nil, planningRow{}
 	a.planTab, a.planQuery = 0, ""
+	a.planFilter = bizcomponents.PlanningNavFilterAll
+	a.planSelectedGroupID, a.planSelectedTagID, a.planSelectedTodoID = "", "", ""
+	a.planCalendarAnchor = time.Now()
+	a.requestPlanning(true)
 }
 
 // Called at both workspace switch entry points, even if these pages are not visible.
@@ -122,24 +128,86 @@ func (a *App) planningLoadError() string {
 	return ""
 }
 
-// planningView 画规划页。
+func (a *App) refreshPlanning() { a.requestPlanning(true) }
+
+func (a *App) requestPlanning(replace bool) {
+	a.ensurePlanningContext()
+	svc, _, syncCoord := a.planningHost()
+	if svc == nil {
+		return
+	}
+	a.planTodos.load(a, replace, func() ([]planning.Todo, error) {
+		return svc.ListTodos(context.Background(), planning.TodoFilter{IncludeCompleted: true, Limit: 200})
+	})
+	a.planEvents.load(a, replace, func() ([]planning.CalendarEvent, error) {
+		return svc.ListCalendarEvents(context.Background(), planning.CalendarEventFilter{Limit: 200})
+	})
+	a.planRems.load(a, replace, func() ([]planning.Reminder, error) {
+		return svc.ListActiveReminders(context.Background())
+	})
+	a.planGroups.load(a, replace, func() ([]planning.Group, error) {
+		return svc.ListGroups(context.Background(), "")
+	})
+	a.planTags.load(a, replace, func() ([]planning.Tag, error) {
+		return svc.ListTags(context.Background())
+	})
+	if syncCoord != nil {
+		a.launchWorkspaceIO(func() func() {
+			conns, _ := syncCoord.ListNativeConnections(context.Background())
+			conflicts, _ := syncCoord.ListConflicts(context.Background())
+			return func() {
+				a.planSyncConns = conns
+				a.planSyncConflicts = conflicts
+				a.invalidate()
+			}
+		})
+	}
+}
+
+func (a *App) planRowBusy(entity, id string) bool {
+	if a.planCompleting == nil {
+		return false
+	}
+	g := a.planCompleting[planningRow{entity, id}]
+	return g != nil && g.Busy()
+}
+
+func (a *App) planRowGuard(entity, id string) *business.MutationGuard {
+	if a.planCompleting == nil {
+		a.planCompleting = map[planningRow]*business.MutationGuard{}
+	}
+	k := planningRow{entity, id}
+	if a.planCompleting[k] == nil {
+		a.planCompleting[k] = &business.MutationGuard{}
+	}
+	return a.planCompleting[k]
+}
+
+// planningView renders the Beautiful UI 3-pane Planning workspace.
 func (a *App) planningView(c *ui.Context) {
 	a.ensurePlanningContext()
+	if a.planFilter == "" {
+		a.planFilter = bizcomponents.PlanningNavFilterAll
+	}
+	if a.planCalendarAnchor.IsZero() {
+		a.planCalendarAnchor = time.Now()
+	}
 	loading := a.planningLoading()
 	a.pal = theme.PaletteFor(c.Theme())
 	ui.Column(c).Fill().Padding(topBar(c)+theme.Space2, pagePad, theme.Space5, pagePad).
-		Gap(theme.Space4).Children(func() {
-		a.pageHeading(c, "规划", "清单、日程与提醒")
+		Gap(theme.Space3).Children(func() {
+		a.pageHeading(c, "规划", "任务清单、日历网格、提醒与系统同步")
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Wrap().Children(func() {
-			if segmented(c, &a.planTab, "清单", "日程", "提醒", "分组与标签") {
+			if segmented(c, &a.planTab, "清单", "日历", "提醒", "系统同步") {
 				a.refreshPlanning()
 			}
 			ui.Box(c).Grow(1)
+			a.namedGhostButton(c, "planning-quick-capture", "快速记录 (⌘⇧T)", false, a.openPlanningQuickCapture)
 			label := "刷新"
 			if loading {
 				label = "刷新中…"
 			}
-			a.ghostButton(c, "planning-refresh", label, loading, func() { a.refreshPlanning() })
+			a.ghostButton(c, "planning-refresh", label, loading, a.refreshPlanning)
 		})
 		errText := a.planErr
 		if errText == "" {
@@ -152,369 +220,740 @@ func (a *App) planningView(c *ui.Context) {
 			a.planningEditorView(c)
 			return
 		}
-		ui.TextInput(c, &a.planQuery).Label("planning-search").Placeholder("搜索任务或日程").FillWidth()
+		ui.TextInput(c, &a.planQuery).Label("planning-search").Placeholder("搜索任务、日程或标签…").FillWidth()
 		switch a.planTab {
-		case 3:
-			a.planningMetadataView(c)
 		case 1:
-			a.planEventsList(c)
+			a.planCalendarTab(c)
 		case 2:
 			a.planRemsList(c)
+		case 3:
+			a.planSyncTab(c)
 		default:
-			a.planTodoTab(c)
+			a.planThreePaneTodoTab(c)
 		}
 	})
 }
 
-// planTodoTab 清单页签：快速新建 + 分组列表。
-func (a *App) planTodoTab(c *ui.Context) {
-	ui.Column(c).Gap(theme.Space3).Fill().Children(func() {
-		a.planNewTodoRow(c)
-		ui.Scroll(c.Key("planning-todo-list")).Grow(1).Children(func() {
-			ui.Column(c).Gap(theme.Space1).Children(func() {
-				open, done := business.SplitTodos(a.planTodos.Current().Data)
-				if len(open)+len(done) == 0 {
-					ui.Text(c, "（暂无清单项——输入标题回车创建）").
-						FontSize(theme.FontCaption).TextColor(a.pal.Muted)
-				}
-				a.pageSection(c, "进行中")
-				for i := range open {
-					a.planTodoRow(c, open[i])
-				}
-				if len(done) > 0 {
-					a.pageSection(c, "已完成")
-					for i := range done {
-						a.planTodoRow(c, done[i])
-					}
-				}
+func (a *App) planThreePaneTodoTab(c *ui.Context) {
+	todos := a.planTodos.Current().Data
+	groups := a.planGroups.Current().Data
+	tags := a.planTags.Current().Data
+	now := time.Now()
+	endToday := time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location()).UnixMilli()
+	endWeek := endToday + 7*24*3600*1000
+
+	var counts bizcomponents.PlanningNavCounts
+	groupCounts := map[string]int{}
+	tagCounts := map[string]int{}
+	groupNames := map[string]string{}
+	for _, g := range groups {
+		groupNames[g.ID] = g.Name
+	}
+	for _, td := range todos {
+		if td.Status == planning.TodoStatusCompleted {
+			counts.Completed++
+			continue
+		}
+		counts.All++
+		if td.DueAt != nil {
+			if *td.DueAt <= endToday {
+				counts.Today++
+			}
+			if *td.DueAt <= endWeek {
+				counts.Week++
+			}
+		}
+		if td.GroupID != nil && *td.GroupID != "" {
+			groupCounts[*td.GroupID]++
+		}
+		for _, tg := range td.Tags {
+			tagCounts[tg.ID]++
+		}
+	}
+	navGroups := make([]bizcomponents.PlanningNavGroupItem, 0, len(groups))
+	for i, g := range groups {
+		if g.Kind == planning.GroupKindPlanning || g.Kind == "" {
+			navGroups = append(navGroups, bizcomponents.PlanningNavGroupItem{
+				ID:       g.ID,
+				Name:     g.Name,
+				ColorIdx: i,
+				Count:    groupCounts[g.ID],
 			})
+		}
+	}
+	navTags := make([]bizcomponents.PlanningNavTagItem, 0, len(tags))
+	for _, tg := range tags {
+		navTags = append(navTags, bizcomponents.PlanningNavTagItem{
+			ID:    tg.ID,
+			Name:  tg.Name,
+			Count: tagCounts[tg.ID],
 		})
-	})
-}
+	}
 
-// planNewTodoRow 标题单独占行，截止与添加保持窄窗可用。
-func (a *App) planNewTodoRow(c *ui.Context) {
-	ui.Column(c).Shrink(0).Gap(theme.Space2).Children(func() {
-		if ui.TextInput(c, &a.planDraft.Value.planNewTitle).Placeholder("新清单标题…").FillWidth().Label("planning-new-todo").Disabled(a.planDraft.Busy()).Submitted() {
-			a.createPlanTodo()
+	filtered := a.filteredPlanTodos(todos, endToday, endWeek)
+	var selectedTodo *planning.Todo
+	for i := range filtered {
+		if filtered[i].ID == a.planSelectedTodoID {
+			selectedTodo = &filtered[i]
+			break
 		}
-		ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-			ui.TextInput(c, &a.planDraft.Value.planNewDue).Placeholder("截止（如 2026-11-11 15:00）").Grow(1).MinWidth(0).Label("planning-new-due").Disabled(a.planDraft.Busy())
-			label := "添加"
-			if a.planDraft.Busy() {
-				label = "添加中…"
-			}
-			a.namedGhostButton(c, "planning-add", label, a.planDraft.Busy() || strings.TrimSpace(a.planDraft.Value.planNewTitle) == "", a.createPlanTodo)
-		})
-	})
-}
+	}
 
-func (a *App) createPlanTodo() {
-	a.ensurePlanningContext()
-	if a.planDraft.Busy() {
-		return
-	}
-	var req protocol.CreateTodoRequest
-	t, err := a.planDraft.Start(a.projectRoot, func(d planTodoDraft) error {
-		var err error
-		req, err = business.BuildCreateTodoRequest(d.planNewTitle, d.planNewDue)
-		return err
-	})
-	if err != nil {
-		a.planErr = err.Error()
-		a.invalidate()
-		return
-	}
-	client := a.planningClient()
-	if client == nil {
-		err = fmt.Errorf("sidecar 未连接，草稿已保留")
-		a.planDraft.Finish(t, err)
-		a.planErr = err.Error()
-		a.invalidate()
-		return
-	}
-	a.planErr = ""
-	a.launchWorkspaceIO(func() func() {
-		_, err := client.CreateTodo(context.Background(), req)
-		return func() {
-			if a.projectRoot != t.Scope || !a.planDraft.Finish(t, err) {
-				return
-			}
-			if err != nil {
-				a.planErr = err.Error()
-			} else {
-				if !a.planDraft.Dirty() {
-					a.planDraft.Open(planTodoDraft{})
-				}
-				a.requestPlanning(true)
-			}
-			a.invalidate()
-		}
-	})
-	a.invalidate()
-}
+	w, _ := c.Size()
+	narrow := w < theme.NarrowViewportWidth
 
-// planTodoRow 一行清单项。
-func (a *App) planTodoRow(c *ui.Context, t protocol.Todo) {
-	if !a.matchesPlanning(t.Title, t.Notes) {
-		return
-	}
-	row := ui.Row(c.Key("todo-item-"+t.ID)).FillWidth().
-		Padding(theme.Space2, theme.Space3).Radius(theme.RadiusCard).
-		Gap(theme.Space2).AlignItems(ui.Center).Wrap().Label("todo-item-" + t.ID)
-	if row.Hovered() {
-		row.Background(a.pal.Hover)
-	}
-	titleColor := a.pal.Text
-	if t.Status == "completed" {
-		titleColor = a.pal.Muted
-	}
-	row.Children(func() {
-		// 完成按钮（左侧圆点语义）。
-		done := t.Status == "completed"
-		overdue := !done && t.DueAt > 0 && t.DueAt < time.Now().UnixMilli()
-		dot := a.pal.Hairline
-		if done {
-			dot = a.pal.Success
-		} else if overdue {
-			dot = a.pal.Danger
-		}
-		mark := icons.Circle
-		if done {
-			mark = icons.CheckCircle
-		}
-		ui.Icon(c, mark).Size(theme.IconBody, theme.IconBody).TextColor(dot).Shrink(0)
-		ui.Text(c, t.Title).FontSize(theme.FontBody).TextColor(titleColor).
-			SingleLine().Ellipsis("…").Tooltip(t.Title).Grow(1).MinWidth(140)
-		if t.Priority != "" {
-			ui.Text(c, t.Priority).FontSize(theme.FontCaption).TextColor(a.pal.Muted)
-		}
-		if t.DueAt > 0 {
-			dueCol := a.pal.Muted
-			if overdue {
-				dueCol = a.pal.Danger
-			}
-			ui.Text(c, dueLabel(t.DueAt)).FontSize(theme.FontCaption).TextColor(dueCol)
-		}
-		a.namedGhostButton(c, "planning-edit-"+t.ID, "编辑", a.planRowBusy("todo", t.ID), func() { a.editPlanTodo(t) })
-		a.namedGhostButton(c, "planning-remind-"+t.ID, "提醒", a.planRowBusy("todo", t.ID), func() { a.openPlanningEditor(&planningEditor{entity: "reminder", title: t.Title, targetID: t.ID}) })
-		a.planDeleteButton(c, "todo", t.ID)
-		if done {
-			a.namedGhostButton(c, "todo-restore-"+t.ID, "恢复", a.planRowBusy("todo", t.ID), func() { a.mutatePlan(protocol.PlanningMutation{Entity: "todo", Action: "restore", ID: t.ID}) })
-		}
-		if !done {
-			a.namedGhostButton(c, "todo-complete-"+t.ID, "完成", a.planRowBusy("todo", t.ID), func() { a.completePlanTodo(t.ID) })
-		}
-	})
-}
-
-// planEventsList 日程页签（按日分组）。
-func (a *App) planEventsList(c *ui.Context) {
-	planEvents := a.planEvents.Current().Data
-	a.namedGhostButton(c, "planning-new-event", "新建日程", false, func() { a.openPlanningEditor(&planningEditor{entity: "event"}) })
-	ui.Scroll(c.Key("planning-event-list")).Grow(1).Children(func() {
-		ui.Column(c).Gap(theme.Space1).Children(func() {
-			if len(planEvents) == 0 {
-				ui.Text(c, "（暂无日程）").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
-			}
-			var lastDay string
-			for _, ev := range planEvents {
-				if !a.matchesPlanning(ev.Title, ev.Notes) {
-					continue
-				}
-				date := time.UnixMilli(ev.StartAt)
-				day := date.Format("2006-01-02") + " 周" + weekdayName(int(date.Weekday()))
-				if day != lastDay {
-					lastDay = day
-					a.pageSection(c, day)
-				}
-				row := ui.Row(c.Key("event-item-"+ev.ID)).FillWidth().
-					Padding(theme.Space2, theme.Space3).Radius(theme.RadiusCard).
-					Gap(theme.Space2).AlignItems(ui.Center).Wrap().Label("event-item-" + ev.ID)
-				if row.Hovered() {
-					row.Background(a.pal.Hover)
-				}
-				row.Children(func() {
-					ui.Text(c, time.UnixMilli(ev.StartAt).Format("15:04")).
-						FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).
-						TextColor(a.pal.AccentInk)
-					ui.Text(c, ev.Title).FontSize(theme.FontBody).TextColor(a.pal.Text).
-						SingleLine().Ellipsis("…").Tooltip(ev.Title).Grow(1).MinWidth(140)
-					a.namedGhostButton(c, "planning-edit-"+ev.ID, "编辑", a.planRowBusy("event", ev.ID), func() { a.editPlanEvent(ev) })
-					a.namedGhostButton(c, "planning-remind-"+ev.ID, "提醒", a.planRowBusy("event", ev.ID), func() {
-						a.openPlanningEditor(&planningEditor{entity: "reminder", title: ev.Title, targetID: ev.ID, groupScope: 1})
-					})
-					a.planDeleteButton(c, "event", ev.ID)
+	ui.Row(c.Key("planning-three-pane")).Fill().Gap(theme.Space3).AlignItems(ui.Stretch).Children(func() {
+		if !narrow {
+			ui.Box(c.Key("planning-nav-pane")).Width(210).Shrink(0).FillHeight().Children(func() {
+				bizcomponents.PlanningNav(c, bizcomponents.PlanningNavProps{
+					Model: bizcomponents.PlanningNavModel{
+						Key:             "planning-nav",
+						ActiveFilter:    a.planFilter,
+						SelectedGroupID: a.planSelectedGroupID,
+						SelectedTagID:   a.planSelectedTagID,
+						Counts:          counts,
+						Groups:          navGroups,
+						Tags:            navTags,
+					},
+					Sound: a.clickAudioService(),
+					OnSelectFilter: func(f bizcomponents.PlanningNavSmartFilter) {
+						a.planFilter = f
+						a.planSelectedGroupID = ""
+						a.planSelectedTagID = ""
+					},
+					OnSelectGroup: func(id string) {
+						a.planSelectedGroupID = id
+						a.planSelectedTagID = ""
+					},
+					OnSelectTag: func(id string) {
+						if a.planSelectedTagID == id {
+							a.planSelectedTagID = ""
+						} else {
+							a.planSelectedTagID = id
+						}
+					},
+					OnStartAddGroup: func() {
+						a.openPlanningEditor(&planningEditor{entity: "group"})
+					},
 				})
-			}
-		})
-	})
-}
+			})
+		}
 
-// planRemsList 提醒页签。
-func (a *App) planRemsList(c *ui.Context) {
-	planRems := a.planRems.Current().Data
-	ui.Scroll(c.Key("planning-reminder-list")).Grow(1).Children(func() {
-		ui.Column(c).Gap(theme.Space1).Children(func() {
-			if len(planRems) == 0 {
-				ui.Text(c, "（暂无提醒）").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
-			}
-			for _, r := range planRems {
-				row := ui.Row(c.Key("reminder-item-"+r.ID)).FillWidth().
-					Padding(theme.Space2, theme.Space3).Radius(theme.RadiusCard).
-					Gap(theme.Space2).AlignItems(ui.Center).Wrap().Label("reminder-item-" + r.ID)
-				if row.Hovered() {
-					row.Background(a.pal.Hover)
-				}
-				row.Children(func() {
-					dot := a.pal.Success
-					if !r.Acked {
-						dot = a.pal.Warning
+		// Middle pane: Quick create + TodoRow list
+		ui.Column(c.Key("planning-center-pane")).Grow(1).Basis(0).MinWidth(0).FillHeight().Gap(theme.Space2).Children(func() {
+			a.planNewTodoRow(c)
+			ui.Scroll(c.Key("planning-todo-list")).Grow(1).FillWidth().Children(func() {
+				ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+					if len(filtered) == 0 {
+						ui.Text(c, "（暂无匹配的任务——输入标题回车创建或按 ⌘⇧T 快速记录）").
+							FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+						return
 					}
-					ui.Box(c).Size(theme.Space2, theme.Space2).Shrink(0).Radius(theme.RadiusPill).Background(dot)
-					ui.Text(c, time.UnixMilli(r.TriggerAt).Format("01-02 15:04")).
-						FontSize(theme.FontCaption).TextColor(a.pal.Muted)
-					targetText := fmt.Sprintf("%s（%s）", r.TargetType, r.TargetID)
-					ui.Text(c, targetText).
-						FontSize(theme.FontBody).TextColor(a.pal.Text).SingleLine().Ellipsis("…").Tooltip(targetText).Grow(1).MinWidth(120)
-					status := "待触发"
-					if r.DeliveredAt > 0 {
-						status = "待确认"
-					}
-					if r.Acked {
-						status = "已确认"
-					}
-					ui.Text(c, status).FontSize(theme.FontCaption).TextColor(a.pal.Muted)
-					if !r.Acked {
-						a.namedGhostButton(c, "reminder-ack-"+r.ID, "确认", a.planRowBusy("reminder", r.ID), func() { a.ackPlanReminder(r.ID) })
-						a.namedGhostButton(c, "reminder-snooze-"+r.ID, "推迟10分钟", a.planRowBusy("reminder", r.ID), func() {
-							a.mutatePlan(protocol.PlanningMutation{Entity: "reminder", Action: "snooze", ID: r.ID, TriggerAt: time.Now().Add(10 * time.Minute).UnixMilli()})
+					for i := range filtered {
+						td := filtered[i]
+						var dueLabel string
+						overdue := false
+						if td.DueAt != nil {
+							dueLabel = time.UnixMilli(*td.DueAt).Format("01-02 15:04")
+							overdue = td.Status != planning.TodoStatusCompleted && *td.DueAt < now.UnixMilli()
+						}
+						gName := ""
+						if td.GroupID != nil {
+							gName = groupNames[*td.GroupID]
+						}
+						extBadge := ""
+						if td.NativeOrigin != nil {
+							extBadge = td.NativeOrigin.TargetName
+						}
+						todoCopy := td
+						bizcomponents.TodoRow(c, bizcomponents.TodoRowProps{
+							Model: bizcomponents.TodoRowModel{
+								ID:            td.ID,
+								Title:         td.Title,
+								NotePreview:   truncate(td.Notes, 60),
+								Completed:     td.Status == planning.TodoStatusCompleted,
+								Priority:      bizcomponents.TodoRowPriority(td.Priority),
+								DueLabel:      dueLabel,
+								Overdue:       overdue,
+								GroupName:     gName,
+								ExternalBadge: extBadge,
+								Selected:      td.ID == a.planSelectedTodoID,
+								Busy:          a.planRowBusy("todo", td.ID),
+							},
+							Sound: a.clickAudioService(),
+							OnToggle: func(_ string, done bool) {
+								a.togglePlanTodo(todoCopy, done)
+							},
+							OnSelect: func(_ string) {
+								a.planSelectedTodoID = todoCopy.ID
+							},
+							OnDelete: func(_ string) {
+								a.deletePlanTodo(todoCopy.ID)
+							},
 						})
 					}
-					a.planDeleteButton(c, "reminder", r.ID)
 				})
+			})
+		})
+
+		// Right detail pane (when wide enough and a todo is selected)
+		if !narrow && selectedTodo != nil {
+			td := *selectedTodo
+			ui.Column(c.Key("planning-detail-pane")).Width(280).Shrink(0).FillHeight().
+				Padding(theme.Space3).Gap(theme.Space3).Radius(theme.RadiusCard).
+				Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+					ui.Text(c, td.Title).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).
+						TextColor(a.pal.Text).Wrap().Grow(1).MinWidth(0)
+					a.namedGhostButton(c, "planning-detail-edit", "编辑", false, func() { a.editPlanTodo(td) })
+				})
+				if td.Notes != "" {
+					ui.Text(c, td.Notes).FontSize(theme.FontSecondary).TextColor(a.pal.Muted).Wrap()
+				}
+				var curDue *time.Time
+				if td.DueAt != nil {
+					t := time.UnixMilli(*td.DueAt)
+					curDue = &t
+				}
+				ui.Text(c, "截止时间").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+				bizcomponents.DateTimePicker(c, bizcomponents.DateTimePickerProps{
+					Model: bizcomponents.DateTimePickerModel{
+						Key:   "todo-due-" + td.ID,
+						Value: curDue,
+						Now:   now,
+					},
+					Sound: a.clickAudioService(),
+					OnChange: func(next *time.Time) {
+						a.updateTodoDueAt(td, next)
+					},
+				})
+				remItems := make([]bizcomponents.ReminderListItem, 0, len(td.Reminders))
+				for _, r := range td.Reminders {
+					remItems = append(remItems, bizcomponents.ReminderListItem{
+						ID:           r.ID,
+						Title:        r.Origin,
+						TimeLabel:    time.UnixMilli(r.TriggerAt).Format("01-02 15:04"),
+						Status:       r.Status,
+						Acknowledged: r.Status == planning.ReminderStatusAcknowledged,
+					})
+				}
+				bizcomponents.ReminderList(c, bizcomponents.ReminderListProps{
+					Model: bizcomponents.ReminderListModel{
+						Key:   "todo-rems-" + td.ID,
+						Title: "提醒",
+						Items: remItems,
+					},
+					Sound: a.clickAudioService(),
+					OnAddPreset: func(offsetMinutes int) {
+						offset := time.Duration(offsetMinutes) * time.Minute
+						base := now.Add(time.Hour)
+						if curDue != nil {
+							base = curDue.Add(offset)
+						} else if offset > 0 {
+							base = now.Add(offset)
+						}
+						a.createTodoReminder(td.ID, base)
+					},
+					OnDelete: func(remID string) {
+						a.deletePlanReminder(remID)
+					},
+					OnAck: func(remID string) {
+						a.acknowledgePlanReminder(remID)
+					},
+					OnSnooze: func(remID string, minutes int) {
+						a.snoozePlanReminder(remID, minutes)
+					},
+				})
+			})
+		}
+	})
+}
+
+func (a *App) filteredPlanTodos(todos []planning.Todo, endToday, endWeek int64) []planning.Todo {
+	q := strings.ToLower(strings.TrimSpace(a.planQuery))
+	out := make([]planning.Todo, 0, len(todos))
+	for _, td := range todos {
+		if a.planFilter == bizcomponents.PlanningNavFilterCompleted {
+			if td.Status != planning.TodoStatusCompleted {
+				continue
 			}
-		})
+		} else {
+			if td.Status == planning.TodoStatusCompleted {
+				continue
+			}
+			if a.planFilter == bizcomponents.PlanningNavFilterToday && (td.DueAt == nil || *td.DueAt > endToday) {
+				continue
+			}
+			if a.planFilter == bizcomponents.PlanningNavFilterWeek && (td.DueAt == nil || *td.DueAt > endWeek) {
+				continue
+			}
+		}
+		if a.planSelectedGroupID != "" && (td.GroupID == nil || *td.GroupID != a.planSelectedGroupID) {
+			continue
+		}
+		if a.planSelectedTagID != "" {
+			matched := false
+			for _, tg := range td.Tags {
+				if tg.ID == a.planSelectedTagID {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		if q != "" && !strings.Contains(strings.ToLower(td.Title+" "+td.Notes), q) {
+			continue
+		}
+		out = append(out, td)
+	}
+	return out
+}
+
+func (a *App) planNewTodoRow(c *ui.Context) {
+	draft := &a.planDraft.Value
+	busy := a.planDraft.Busy()
+	ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+		in := ui.TextInput(c, &draft.planNewTitle).Label("planning-new-title").
+			Placeholder("添加任务标题，回车创建…").Grow(1).MinWidth(0).Disabled(busy)
+		ui.TextInput(c, &draft.planNewDue).Label("planning-new-due").
+			Placeholder("YYYY-MM-DD HH:MM").Width(170).Disabled(busy)
+		create := func() {
+			req, err := business.BuildCreateTodoRequest(draft.planNewTitle, draft.planNewDue)
+			if err != nil {
+				a.planErr = err.Error()
+				return
+			}
+			svc, _, _ := a.planningHost()
+			if svc == nil {
+				a.planErr = "规划数据库未就绪"
+				return
+			}
+			t, startErr := a.planDraft.Start(a.projectRoot, nil)
+			if startErr != nil {
+				return
+			}
+			a.planErr = ""
+			var grpPtr *string
+			if a.planSelectedGroupID != "" {
+				g := a.planSelectedGroupID
+				grpPtr = &g
+			}
+			a.launchWorkspaceIO(func() func() {
+				_, err := svc.CreateTodo(context.Background(), planning.CreateTodoInput{
+					Title:       req.Title,
+					DueAt:       req.DueAt,
+					GroupID:     grpPtr,
+					WorkspaceID: a.projectRoot,
+				})
+				return func() {
+					a.planDraft.Finish(t, err)
+					if err != nil {
+						a.planErr = "创建任务失败：" + err.Error()
+					} else {
+						a.planDraft.Open(planTodoDraft{})
+						a.requestPlanning(true)
+					}
+					a.invalidate()
+				}
+			})
+		}
+		if in.Submitted() {
+			create()
+		}
+		a.namedGhostButton(c, "planning-new-submit", "添加", busy || strings.TrimSpace(draft.planNewTitle) == "", create)
 	})
 }
 
-// Lists settle independently: a failing metadata RPC cannot erase cached
-// groups/tags or hide a successful update to the task list.
-func (a *App) refreshPlanning() { a.requestPlanning(false) }
-func (a *App) requestPlanning(replace bool) {
-	a.ensurePlanningContext()
-	if !replace && a.planningLoading() {
+func (a *App) togglePlanTodo(td planning.Todo, completed bool) {
+	svc, _, _ := a.planningHost()
+	if svc == nil {
 		return
 	}
-	client := a.planningClient()
-	if client == nil {
-		a.planTodos.load(a, replace, nil)
-		return
-	}
-	ctx := context.Background()
-	a.planTodos.load(a, replace, func() ([]protocol.Todo, error) {
-		res, err := client.ListTodos(ctx, protocol.ListTodosRequest{})
-		return res.Todos, err
-	})
-	a.planEvents.load(a, replace, func() ([]protocol.CalendarEvent, error) {
-		res, err := client.ListCalendarEvents(ctx, protocol.ListCalendarEventsRequest{})
-		return res.Events, err
-	})
-	a.planRems.load(a, replace, func() ([]protocol.PlanningReminder, error) {
-		res, err := client.ListReminders(ctx)
-		return res.Reminders, err
-	})
-	if extra, ok := client.(planningEditorAPI); ok {
-		a.planGroups.load(a, replace, func() ([]protocol.PlanningGroup, error) {
-			res, err := extra.ListPlanningGroups(ctx)
-			return res.Groups, err
-		})
-		a.planTags.load(a, replace, func() ([]protocol.PlanningTag, error) {
-			res, err := extra.ListPlanningTags(ctx)
-			return res.Tags, err
-		})
-	}
-}
-
-func (a *App) planRowBusy(entity, id string) bool {
-	if d := a.planEdit; d != nil && d.entity == entity && d.id == id && a.planEditorSave.Busy() {
-		return true
-	}
-	guard := a.planCompleting[planningRow{entity, id}]
-	return guard != nil && guard.Busy()
-}
-
-func (a *App) runPlanMutation(key planningRow, write func() error) {
-	if a.planRowBusy(key.entity, key.id) {
-		return
-	}
-	if a.planCompleting == nil {
-		a.planCompleting = make(map[planningRow]*business.MutationGuard)
-	}
-	guard := a.planCompleting[key]
-	if guard == nil {
-		guard = new(business.MutationGuard)
-		a.planCompleting[key] = guard
-	}
-	t, ok := guard.Start(a.projectRoot)
+	g := a.planRowGuard("todo", td.ID)
+	t, ok := g.Start(a.projectRoot)
 	if !ok {
 		return
 	}
-	a.planErr = ""
+	exp := td.UpdatedAt
 	a.launchWorkspaceIO(func() func() {
-		err := write()
+		_, err := svc.CompleteTodo(context.Background(), td.ID, completed, &exp)
 		return func() {
-			if a.projectRoot != t.Scope || a.planCompleting[key] != guard || !guard.Finish(t) {
-				return
-			}
-			delete(a.planCompleting, key)
+			g.Finish(t)
 			if err != nil {
-				a.planErr = err.Error()
+				a.planErr = "更新任务状态失败：" + err.Error()
 			} else {
-				if a.planDeleteID == key {
-					a.planDeleteID = planningRow{}
-				}
+				a.planErr = ""
 				a.requestPlanning(true)
 			}
 			a.invalidate()
 		}
 	})
-	a.invalidate()
 }
 
-func (a *App) completePlanTodo(id string) {
-	a.ensurePlanningContext()
-	client := a.planningClient()
-	if client == nil {
-		a.planErr = "sidecar 未连接"
-		a.invalidate()
+func (a *App) updateTodoDueAt(td planning.Todo, next *time.Time) {
+	svc, _, _ := a.planningHost()
+	if svc == nil {
 		return
 	}
-	a.runPlanMutation(planningRow{"todo", id}, func() error { return client.CompleteTodo(context.Background(), id) })
+	exp := td.UpdatedAt
+	var duePatch planning.Patch[int64]
+	if next == nil {
+		duePatch = planning.PatchNull[int64]()
+	} else {
+		duePatch = planning.PatchValue(next.UnixMilli())
+	}
+	a.launchWorkspaceIO(func() func() {
+		_, err := svc.UpdateTodo(context.Background(), planning.UpdateTodoInput{
+			ID:                td.ID,
+			ExpectedUpdatedAt: &exp,
+			DueAt:             duePatch,
+		})
+		return func() {
+			if err != nil {
+				a.planErr = "更新截止时间失败：" + err.Error()
+			} else {
+				a.planErr = ""
+				a.requestPlanning(true)
+			}
+			a.invalidate()
+		}
+	})
 }
 
-// dueLabel 截止倒计时（过期标红由调用方配色）。
-func dueLabel(ms int64) string {
-	d := time.Until(time.UnixMilli(ms))
-	if d < 0 {
-		return "已过期"
-	}
-	if d < time.Hour {
-		return fmt.Sprintf("%d 分钟后", int(d.Minutes()))
-	}
-	if d < 24*time.Hour {
-		return fmt.Sprintf("%d 小时后", int(d.Hours()))
-	}
-	return time.UnixMilli(ms).Format("01-02")
-}
-
-func (a *App) ackPlanReminder(id string) {
-	a.ensurePlanningContext()
-	client := a.planningClient()
-	if client == nil {
-		a.planErr = "sidecar 未连接"
-		a.invalidate()
+func (a *App) deletePlanTodo(id string) {
+	svc, _, _ := a.planningHost()
+	if svc == nil {
 		return
 	}
-	a.runPlanMutation(planningRow{"reminder", id}, func() error { return client.AckReminder(context.Background(), id) })
+	a.launchWorkspaceIO(func() func() {
+		err := svc.DeleteTodo(context.Background(), id)
+		return func() {
+			if err != nil {
+				a.planErr = "删除任务失败：" + err.Error()
+			} else {
+				if a.planSelectedTodoID == id {
+					a.planSelectedTodoID = ""
+				}
+				a.planErr = ""
+				a.requestPlanning(true)
+			}
+			a.invalidate()
+		}
+	})
+}
+
+func (a *App) createTodoReminder(todoID string, trigger time.Time) {
+	svc, _, _ := a.planningHost()
+	if svc == nil {
+		return
+	}
+	a.launchWorkspaceIO(func() func() {
+		_, err := svc.CreateReminder(context.Background(), planning.CreateReminderInput{
+			TargetType: planning.TargetTodo,
+			TargetID:   todoID,
+			TriggerAt:  trigger.UnixMilli(),
+			Origin:     planning.ReminderOriginManual,
+		})
+		return func() {
+			if err != nil {
+				a.planErr = "添加提醒失败：" + err.Error()
+			} else {
+				a.requestPlanning(true)
+			}
+			a.invalidate()
+		}
+	})
+}
+
+func (a *App) deletePlanReminder(id string) {
+	svc, _, _ := a.planningHost()
+	if svc == nil {
+		return
+	}
+	a.launchWorkspaceIO(func() func() {
+		err := svc.DeleteReminder(context.Background(), id)
+		return func() {
+			if err != nil {
+				a.planErr = "删除提醒失败：" + err.Error()
+			} else {
+				a.requestPlanning(true)
+			}
+			a.invalidate()
+		}
+	})
+}
+
+func (a *App) acknowledgePlanReminder(id string) {
+	svc, _, _ := a.planningHost()
+	if svc == nil {
+		return
+	}
+	a.launchWorkspaceIO(func() func() {
+		_, err := svc.AcknowledgeReminder(context.Background(), id)
+		return func() {
+			if err != nil {
+				a.planErr = "确认提醒失败：" + err.Error()
+			} else {
+				a.requestPlanning(true)
+			}
+			a.invalidate()
+		}
+	})
+}
+
+func (a *App) snoozePlanReminder(id string, minutes int) {
+	svc, _, _ := a.planningHost()
+	if svc == nil {
+		return
+	}
+	a.launchWorkspaceIO(func() func() {
+		_, err := svc.SnoozeReminder(context.Background(), id, minutes)
+		return func() {
+			if err != nil {
+				a.planErr = "推迟提醒失败：" + err.Error()
+			} else {
+				a.requestPlanning(true)
+			}
+			a.invalidate()
+		}
+	})
+}
+
+func (a *App) planCalendarTab(c *ui.Context) {
+	events := a.planEvents.Current().Data
+	todos := a.planTodos.Current().Data
+	entries := make([]bizcomponents.CalendarGridEntry, 0, len(events)+len(todos))
+	for i, ev := range events {
+		end := time.UnixMilli(ev.StartAt).Add(time.Hour)
+		if ev.EndAt != nil && *ev.EndAt > ev.StartAt {
+			end = time.UnixMilli(*ev.EndAt)
+		}
+		entries = append(entries, bizcomponents.CalendarGridEntry{
+			ID:       "ev:" + ev.ID,
+			Title:    ev.Title,
+			Start:    time.UnixMilli(ev.StartAt),
+			End:      end,
+			AllDay:   ev.AllDay,
+			Kind:     bizcomponents.CalendarGridKindEvent,
+			ColorIdx: i,
+		})
+	}
+	for i, td := range todos {
+		if td.DueAt == nil || td.Status == planning.TodoStatusCompleted {
+			continue
+		}
+		t := time.UnixMilli(*td.DueAt)
+		entries = append(entries, bizcomponents.CalendarGridEntry{
+			ID:       "td:" + td.ID,
+			Title:    td.Title,
+			Start:    t,
+			End:      t.Add(30 * time.Minute),
+			Kind:     bizcomponents.CalendarGridKindTodo,
+			ColorIdx: i,
+		})
+	}
+	ui.Column(c).Fill().Gap(theme.Space2).Children(func() {
+		ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+			a.namedGhostButton(c, "planning-new-event", "新建日程", false, func() {
+				a.openPlanningEditor(&planningEditor{entity: "event", start: time.Now().Format("2006-01-02 15:04")})
+			})
+		})
+		bizcomponents.CalendarGrid(c, bizcomponents.CalendarGridProps{
+			Model: bizcomponents.CalendarGridModel{
+				Key:        "planning-cal-grid",
+				Mode:       a.planCalendarMode,
+				AnchorDate: a.planCalendarAnchor,
+				Entries:    entries,
+			},
+			Sound: a.clickAudioService(),
+			OnModeChange: func(m bizcomponents.CalendarGridMode) {
+				a.planCalendarMode = m
+			},
+			OnNavigate: func(next time.Time) {
+				a.planCalendarAnchor = next
+			},
+			OnSelectEntry: func(entry bizcomponents.CalendarGridEntry) {
+				id := entry.ID
+				if evID, ok := strings.CutPrefix(id, "ev:"); ok {
+					for _, ev := range events {
+						if ev.ID == evID {
+							a.editPlanEvent(ev)
+							return
+						}
+					}
+				} else if tdID, ok := strings.CutPrefix(id, "td:"); ok {
+					for _, td := range todos {
+						if td.ID == tdID {
+							a.editPlanTodo(td)
+							return
+						}
+					}
+				}
+			},
+			OnCreateAtSlot: func(at, _ time.Time) {
+				a.openPlanningEditor(&planningEditor{entity: "event", start: at.Format("2006-01-02 15:04")})
+			},
+		})
+	})
+}
+
+func (a *App) planRemsList(c *ui.Context) {
+	rems := a.planRems.Current().Data
+	items := make([]bizcomponents.ReminderListItem, 0, len(rems))
+	for _, r := range rems {
+		items = append(items, bizcomponents.ReminderListItem{
+			ID:           r.ID,
+			Title:        r.TargetType + " · " + r.Origin,
+			TimeLabel:    time.UnixMilli(r.TriggerAt).Format("01-02 15:04"),
+			Status:       r.Status,
+			Acknowledged: r.Status == planning.ReminderStatusAcknowledged,
+		})
+	}
+	ui.Scroll(c.Key("planning-rems-scroll")).Grow(1).FillWidth().Children(func() {
+		bizcomponents.ReminderList(c, bizcomponents.ReminderListProps{
+			Model: bizcomponents.ReminderListModel{
+				Key:   "planning-active-rems",
+				Title: "待触发提醒",
+				Items: items,
+			},
+			Sound:    a.clickAudioService(),
+			OnDelete: a.deletePlanReminder,
+			OnAck:    a.acknowledgePlanReminder,
+			OnSnooze: a.snoozePlanReminder,
+		})
+	})
+}
+
+func (a *App) planSyncTab(c *ui.Context) {
+	_, _, syncCoord := a.planningHost()
+	calStatus := bizcomponents.NativeSyncAuthUnsupported
+	remStatus := bizcomponents.NativeSyncAuthUnsupported
+	if syncCoord != nil && syncCoord.Client() != nil {
+		calStatus = bizcomponents.NativeSyncAuthStatus(syncCoord.Client().AuthorizationStatus(planning.SyncKindCalendar))
+		remStatus = bizcomponents.NativeSyncAuthStatus(syncCoord.Client().AuthorizationStatus(planning.SyncKindReminder))
+	}
+	conns := make([]bizcomponents.NativeSyncConnectionItem, 0, len(a.planSyncConns))
+	for _, cn := range a.planSyncConns {
+		last := ""
+		if cn.LastSyncedAt > 0 {
+			last = time.UnixMilli(cn.LastSyncedAt).Format("01-02 15:04")
+		}
+		conns = append(conns, bizcomponents.NativeSyncConnectionItem{
+			ID:         cn.ID,
+			Name:       cn.TargetName,
+			Kind:       cn.Kind,
+			Enabled:    cn.Enabled,
+			LastSynced: last,
+		})
+	}
+	conflicts := make([]bizcomponents.NativeSyncConflictItem, 0, len(a.planSyncConflicts))
+	for _, cf := range a.planSyncConflicts {
+		conflicts = append(conflicts, bizcomponents.NativeSyncConflictItem{
+			ID:            cf.SourceKind + ":" + cf.ID,
+			Title:         fmt.Sprintf("%s (%s)", cf.LocalType, cf.LocalID),
+			LocalSummary:  truncate(cf.LocalSnapshot, 80),
+			RemoteSummary: truncate(cf.RemoteSnapshot, 80),
+		})
+	}
+	ui.Scroll(c.Key("planning-sync-scroll")).Grow(1).FillWidth().Children(func() {
+		bizcomponents.NativeSyncPanel(c, bizcomponents.NativeSyncPanelProps{
+			Model: bizcomponents.NativeSyncPanelModel{
+				Key:             "planning-eventkit-sync",
+				CalendarAuth:    calStatus,
+				RemindersAuth:   remStatus,
+				Connections:     conns,
+				Conflicts:       conflicts,
+				Syncing:         a.planSyncBusy,
+			},
+			Sound: a.clickAudioService(),
+			OnRequestAuth: func(kind string) {
+				if syncCoord == nil || syncCoord.Client() == nil {
+					return
+				}
+				syncKind := planning.SyncKindCalendar
+				label := "日历"
+				if kind == "reminders" || kind == planning.SyncKindReminder {
+					syncKind = planning.SyncKindReminder
+					label = "提醒事项"
+				}
+				a.launchWorkspaceIO(func() func() {
+					_, err := syncCoord.Client().RequestAccess(context.Background(), syncKind)
+					return func() {
+						if err != nil {
+							a.planErr = "请求" + label + "权限失败：" + err.Error()
+						}
+						a.requestPlanning(true)
+					}
+				})
+			},
+			OnToggleConnection: func(id string, enabled bool) {
+				if syncCoord == nil {
+					return
+				}
+				for _, cn := range a.planSyncConns {
+					if cn.ID == id {
+						cn.Enabled = enabled
+						connCopy := cn
+						a.launchWorkspaceIO(func() func() {
+							_, err := syncCoord.UpsertNativeConnection(context.Background(), connCopy)
+							return func() {
+								if err != nil {
+									a.planErr = "更新同步连接失败：" + err.Error()
+								}
+								a.requestPlanning(true)
+							}
+						})
+						return
+					}
+				}
+			},
+			OnSyncNow: func() {
+				if syncCoord == nil || a.planSyncBusy {
+					return
+				}
+				a.planSyncBusy = true
+				a.launchWorkspaceIO(func() func() {
+					err := syncCoord.SyncNow(context.Background())
+					return func() {
+						a.planSyncBusy = false
+						if err != nil {
+							a.planErr = "同步失败：" + err.Error()
+						} else {
+							a.planErr = ""
+						}
+						a.requestPlanning(true)
+					}
+				})
+			},
+			OnResolveConflict: func(compoundID, choice string) {
+				res := planning.ConflictKeepSable
+				if choice == "remote" {
+					res = planning.ConflictKeepSystem
+				}
+				a.resolvePlanSyncConflict(compoundID, res)
+			},
+		})
+	})
+}
+
+func (a *App) resolvePlanSyncConflict(compoundID, resolution string) {
+	_, _, syncCoord := a.planningHost()
+	if syncCoord == nil {
+		return
+	}
+	sourceKind, id, ok := strings.Cut(compoundID, ":")
+	if !ok {
+		return
+	}
+	a.launchWorkspaceIO(func() func() {
+		err := syncCoord.ResolveConflict(context.Background(), sourceKind, id, resolution)
+		return func() {
+			if err != nil {
+				a.planErr = "解决冲突失败：" + err.Error()
+			}
+			a.requestPlanning(true)
+		}
+	})
 }

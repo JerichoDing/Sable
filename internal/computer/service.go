@@ -3,478 +3,534 @@ package computer
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"image/png"
+	"image"
 	"path/filepath"
-	"slices"
+	"strings"
 	"sync"
 
 	"sable/internal/pi"
 	"sable/internal/protocol"
 )
 
-type grant struct {
-	root, target string
-	targetInfo   Target
-	ctx          context.Context
-	cancel       context.CancelFunc
-}
-type lease struct {
-	session, run string
-	ctx          context.Context
-	cancel       context.CancelFunc
-	capture      Capture
-	captureID    string
-	busy         bool
+// ServiceOptions configures a Computer Use host Service.
+type ServiceOptions struct {
+	Driver         *Driver
+	Vision         *VisionService
+	Preview        *PreviewManager
+	OnChanged      func()
+	OnControlStart func(context.Context) error
+	OnPreviewFrame func(frame *image.RGBA, status PreviewStatus)
+	OnPreviewState func(status PreviewStatus)
 }
 
+type inflightEntry struct {
+	sessionID string
+	runID     string
+	cancel    context.CancelFunc
+}
+
+type sessionGrant struct {
+	projectRoot string
+}
+
+// Service is the Go NativeHost for the "computer" capability.
+// It coordinates Cua Driver managed execution, in-process Apple Vision OCR,
+// live preview streaming, dual-identity permissions, and fail-closed emergency stop.
 type Service struct {
-	mu                    sync.Mutex
-	backend               Backend
-	gate                  chan struct{}
-	grants                map[string]*grant
-	owner                 *lease
-	stopping              bool
-	stopped               chan struct{}
-	closed, shortcutReady bool
-	cleanupError          error
-	grantEpoch            uint64
-	previewCancel         context.CancelFunc
-	permissions           Permissions
-	// Called off the UI thread. UI callers must dispatch invalidation.
+	driver  *Driver
+	vision  *VisionService
+	preview *PreviewManager
+
+	mu            sync.Mutex
+	grants        map[string]sessionGrant
+	ownerSession  string
+	inflight      map[uint64]inflightEntry
+	nextInflight  uint64
+	stopState     StopState
+	stopDone      chan struct{}
+	stopErr       error
+	shortcutReady bool
+	closed        bool
+	lastInstall   DriverInstallation
+	installLoaded bool
+
+	// OnChanged is called off the UI thread whenever state transitions occur.
 	OnChanged func()
-	// Must present a persistent stop surface before native control begins.
+	// OnControlStart presents the persistent preview/stop HUD before active control begins.
 	OnControlStart func(context.Context) error
 }
 
-func New(backend Backend) *Service {
-	return &Service{backend: backend, gate: make(chan struct{}, 1), grants: map[string]*grant{}}
+// New creates a default Service with production macOS/cross-platform implementations.
+func New() *Service {
+	return NewService(ServiceOptions{})
 }
+
+// NewService creates a Service with customizable dependencies (for production or tests).
+func NewService(opts ServiceOptions) *Service {
+	driver := opts.Driver
+	if driver == nil {
+		driver = NewDriver(DriverOptions{})
+	}
+	vision := opts.Vision
+	if vision == nil {
+		vision = NewVisionService(VisionOptions{Driver: driver})
+	}
+	preview := opts.Preview
+	if preview == nil {
+		preview = NewPreviewManager(PreviewOptions{
+			Driver:        driver,
+			OnFrame:       opts.OnPreviewFrame,
+			OnStateChange: opts.OnPreviewState,
+		})
+	}
+	s := &Service{
+		driver:         driver,
+		vision:         vision,
+		preview:        preview,
+		grants:         map[string]sessionGrant{},
+		inflight:       map[uint64]inflightEntry{},
+		stopState:      StopStateReady,
+		OnChanged:      opts.OnChanged,
+		OnControlStart: opts.OnControlStart,
+	}
+	if opts.OnPreviewFrame != nil || opts.OnPreviewState != nil || opts.OnChanged != nil {
+		s.bindPreviewCallbacks(opts.OnPreviewFrame, opts.OnPreviewState)
+	}
+	return s
+}
+
+func (s *Service) bindPreviewCallbacks(onFrame func(*image.RGBA, PreviewStatus), onState func(PreviewStatus)) {
+	s.preview.SetCallbacks(onFrame, func(st PreviewStatus) {
+		if onState != nil {
+			onState(st)
+		}
+		s.changed()
+	})
+}
+
+// Driver returns the underlying Cua Driver manager.
+func (s *Service) Driver() *Driver { return s.driver }
+
+// Vision returns the underlying Apple Vision OCR service.
+func (s *Service) Vision() *VisionService { return s.vision }
+
+// Preview returns the underlying Live Preview state machine.
+func (s *Service) Preview() *PreviewManager { return s.preview }
+
 func (s *Service) changed() {
-	if s.OnChanged != nil {
-		s.OnChanged()
+	s.mu.Lock()
+	cb := s.OnChanged
+	s.mu.Unlock()
+	if cb != nil {
+		cb()
 	}
 }
+
+// SetStopShortcutReady records whether the global emergency stop shortcut (⌘+Shift+Esc) is armed.
+// Losing the global shortcut immediately triggers an emergency stop.
 func (s *Service) SetStopShortcutReady(ready bool) {
 	s.mu.Lock()
 	s.shortcutReady = ready
 	s.mu.Unlock()
 	if !ready {
-		s.Stop()
+		s.EmergencyStop()
+		return
 	}
 	s.changed()
 }
-func (s *Service) Refresh(ctx context.Context) (Permissions, []Target, error) {
-	p, err := s.backend.Permissions(ctx)
-	if err != nil {
-		return p, nil, err
+
+// AuthorizeSession enables Computer Use for a live writable session (native-UI-only).
+func (s *Service) AuthorizeSession(scope pi.NativeScope) error {
+	if scope.ReadOnly || scope.SessionID == "" || scope.ProjectRoot == "" {
+		return fmt.Errorf("a writable live conversation is required to authorize computer use")
 	}
 	s.mu.Lock()
-	s.permissions = p
-	s.mu.Unlock()
-	if !p.Supported || !p.ScreenCapture {
-		return p, nil, nil
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("computer service is closed")
 	}
-	targets, err := s.backend.Targets(ctx)
-	return p, targets, err
-}
-func (s *Service) RequestPermission(ctx context.Context, kind string) error {
-	if kind != "screen" && kind != "input" {
-		return fmt.Errorf("unknown desktop permission")
+	if s.stopState != StopStateReady {
+		return ErrEmergencyStopped
 	}
-	return s.backend.RequestPermission(ctx, kind)
+	if !s.shortcutReady {
+		return fmt.Errorf("computer use is unavailable until the global stop shortcut is ready")
+	}
+	s.grants[scope.SessionID] = sessionGrant{projectRoot: filepath.Clean(scope.ProjectRoot)}
+	s.vision.ResetSessionCircuit(scope.SessionID)
+	go s.changed()
+	return nil
 }
 
-// Grant is native-UI-only. No tool can grant itself authority or change target.
-func (s *Service) Grant(ctx context.Context, scope pi.NativeScope, targetID string) error {
-	if scope.ReadOnly || scope.SessionID == "" || scope.ProjectRoot == "" {
-		return fmt.Errorf("a writable live conversation is required")
+// RevokeSession removes Computer Use authorization for one session and stops its preview/calls.
+func (s *Service) RevokeSession(ctx context.Context, sessionID string) {
+	if sessionID == "" {
+		return
 	}
+	var toCancel []context.CancelFunc
 	s.mu.Lock()
-	epoch := s.grantEpoch
+	delete(s.grants, sessionID)
+	if s.ownerSession == sessionID {
+		s.ownerSession = ""
+	}
+	for id, entry := range s.inflight {
+		if entry.sessionID == sessionID {
+			toCancel = append(toCancel, entry.cancel)
+			delete(s.inflight, id)
+		}
+	}
 	s.mu.Unlock()
-	p, targets, err := s.Refresh(ctx)
-	if err != nil {
-		return err
+
+	for _, cancel := range toCancel {
+		cancel()
 	}
-	if !p.Supported || !p.ScreenCapture || !p.Input {
-		return fmt.Errorf("screen capture and input permissions are required")
-	}
-	index := slices.IndexFunc(targets, func(t Target) bool { return t.ID == targetID })
-	if index < 0 {
-		return fmt.Errorf("target no longer available; refresh targets")
-	}
-	if err = ctx.Err(); err != nil {
-		return err
-	}
+	s.preview.Stop(ctx, sessionID)
+	_ = s.driver.RevokeSession(ctx, sessionID)
+	s.changed()
+}
+
+// IsSessionAuthorized reports whether sessionID currently holds an active grant.
+func (s *Service) IsSessionAuthorized(sessionID string) bool {
 	s.mu.Lock()
-	if s.closed || s.stopping || s.cleanupError != nil || !s.shortcutReady || epoch != s.grantEpoch || ctx.Err() != nil {
+	defer s.mu.Unlock()
+	if s.closed || s.stopState != StopStateReady || !s.shortcutReady {
+		return false
+	}
+	_, ok := s.grants[sessionID]
+	return ok
+}
+
+// Stop aliases EmergencyStop for callers hooking the global stop shortcut.
+func (s *Service) Stop() <-chan struct{} {
+	return s.EmergencyStop()
+}
+
+// EmergencyStop immediately cancels all in-flight operations, revokes all session grants,
+// stops all live previews, runs `cua-driver revoke --all`, and latches the service into
+// fail-closed `stopping` -> `revoked` state until ResetEmergencyStop is called by UI.
+func (s *Service) EmergencyStop() <-chan struct{} {
+	var toCancel []context.CancelFunc
+	s.mu.Lock()
+	if s.stopState == StopStateStopping && s.stopDone != nil {
+		done := s.stopDone
 		s.mu.Unlock()
-		return fmt.Errorf("desktop control is unavailable until the global stop shortcut is ready")
+		return done
 	}
-	if s.owner != nil {
+	done := make(chan struct{})
+	s.stopState = StopStateStopping
+	s.stopDone = done
+	s.stopErr = nil
+	s.grants = map[string]sessionGrant{}
+	s.ownerSession = ""
+	for id, entry := range s.inflight {
+		toCancel = append(toCancel, entry.cancel)
+		delete(s.inflight, id)
+	}
+	s.mu.Unlock()
+
+	// Cancel every in-flight operation immediately before any subprocess I/O.
+	for _, cancel := range toCancel {
+		cancel()
+	}
+	s.changed()
+
+	go func() {
+		defer close(done)
+		bg := context.Background()
+		s.preview.StopAll(bg)
+		revokeErr := s.driver.RevokeAll(bg)
+
+		s.mu.Lock()
+		s.stopErr = revokeErr
+		s.stopState = StopStateRevoked
 		s.mu.Unlock()
-		return fmt.Errorf("stop the current desktop controller before changing grants")
+		s.changed()
+	}()
+
+	return done
+}
+
+// ResetEmergencyStop clears the fail-closed `revoked` latch (native UI action only).
+// It refuses to reset while an emergency stop is still in the `stopping` phase.
+func (s *Service) ResetEmergencyStop() error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return fmt.Errorf("computer service is closed")
 	}
-	if old := s.grants[scope.SessionID]; old != nil {
-		old.cancel()
+	if s.stopState == StopStateStopping {
+		s.mu.Unlock()
+		return fmt.Errorf("emergency stop is still in progress")
 	}
-	gc, cancel := context.WithCancel(context.Background())
-	s.grants[scope.SessionID] = &grant{root: filepath.Clean(scope.ProjectRoot), target: targetID, targetInfo: targets[index], ctx: gc, cancel: cancel}
+	s.stopState = StopStateReady
+	s.stopErr = nil
+	s.stopDone = nil
 	s.mu.Unlock()
 	s.changed()
 	return nil
 }
-func (s *Service) Status(sessionID string) protocol.ComputerStatus {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st := protocol.ComputerStatus{Granted: s.grants[sessionID] != nil, Stopping: s.stopping, StopShortcutReady: s.shortcutReady}
-	if g := s.grants[sessionID]; g != nil {
-		t := g.targetInfo
-		st.Target = &t
-	}
-	if s.cleanupError != nil {
-		st.Error = s.cleanupError.Error()
-	}
-	if s.owner != nil {
-		if sessionID != "" && sessionID != s.owner.session {
-			st.Target = nil
-		}
-		st.OwnerSessionID = s.owner.session
-		st.Busy = s.owner.busy
-		if sessionID == "" || sessionID == s.owner.session {
-			if g := s.grants[s.owner.session]; g != nil {
-				t := g.targetInfo
-				st.Target = &t
-			}
-		}
-	}
-	return st
-}
-func (s *Service) result(sessionID string) protocol.ComputerResult {
-	st := s.Status(sessionID)
-	s.mu.Lock()
-	p := s.permissions
-	s.mu.Unlock()
-	return protocol.ComputerResult{Status: st, Permissions: p}
-}
-func (s *Service) Revoke(sessionID string) {
-	s.mu.Lock()
-	s.grantEpoch++
-	if g := s.grants[sessionID]; g != nil {
-		g.cancel()
-		delete(s.grants, sessionID)
-	}
-	if s.owner != nil && s.owner.session == sessionID {
-		s.stopLocked()
-	}
-	s.mu.Unlock()
-	s.changed()
-}
 
-// EndRun releases the global controller but retains that conversation's grant.
-// A late terminal event cannot release a newer run's lease.
+// EndRun cancels any in-flight native calls associated with a finished session run.
 func (s *Service) EndRun(sessionID, runID string) {
+	var toCancel []context.CancelFunc
 	s.mu.Lock()
-	if s.owner != nil && s.owner.session == sessionID && (runID == "" || s.owner.run == runID) {
-		s.stopLocked()
+	for id, entry := range s.inflight {
+		if entry.sessionID == sessionID && (runID == "" || entry.runID == runID) {
+			toCancel = append(toCancel, entry.cancel)
+			delete(s.inflight, id)
+		}
+	}
+	if runID == "" && s.ownerSession == sessionID {
+		s.ownerSession = ""
 	}
 	s.mu.Unlock()
-	s.changed()
-}
-
-// Stop immediately revokes all grants and cancels queued/active work. Cleanup
-// holds the operation gate, so no next controller can race a late key release.
-func (s *Service) Stop() <-chan struct{} {
-	s.mu.Lock()
-	s.grantEpoch++
-	for _, g := range s.grants {
-		g.cancel()
-	}
-	clear(s.grants)
-	done := s.stopLocked()
-	s.mu.Unlock()
-	s.changed()
-	return done
-}
-func (s *Service) stopLocked() <-chan struct{} {
-	if s.previewCancel != nil {
-		s.previewCancel()
-	}
-	if s.stopping {
-		return s.stopped
-	}
-	if s.owner != nil {
-		s.owner.cancel()
-		s.owner = nil
-	}
-	s.stopping = true
-	s.stopped = make(chan struct{})
-	done := s.stopped
-	go func() {
-		s.gate <- struct{}{}
-		err := s.backend.ReleaseAll()
-		<-s.gate
-		s.mu.Lock()
-		s.stopping = false
-		s.cleanupError = err
-		close(done)
-		s.mu.Unlock()
-		s.changed()
-	}()
-	return done
-}
-func (s *Service) Close() error {
-	s.mu.Lock()
-	s.closed = true
-	s.mu.Unlock()
-	<-s.Stop()
-	s.mu.Lock()
-	err := s.cleanupError
-	s.mu.Unlock()
-	return errors.Join(err, s.backend.Close())
-}
-
-func (s *Service) Handle(parent context.Context, scope pi.NativeScope, call protocol.NativeCall) (any, error) {
-	if scope.ReadOnly || scope.SessionID == "" || scope.ProjectRoot == "" || call.Capability != "computer" || call.SessionID != scope.SessionID || filepath.Clean(call.ProjectRoot) != filepath.Clean(scope.ProjectRoot) {
-		return nil, fmt.Errorf("desktop operation scope denied")
-	}
-	if err := parent.Err(); err != nil {
-		return nil, err
-	}
-	args, err := decodeOperation(call.Args)
-	if err != nil {
-		return nil, err
-	}
-	if call.Action == "status" {
-		return s.result(scope.SessionID), nil
-	}
-	if call.Action == "stop" {
-		s.Revoke(scope.SessionID)
-		return s.result(scope.SessionID), nil
-	}
-	if !slices.Contains([]string{"observe", "focus", "click", "move", "drag", "scroll", "type", "key"}, call.Action) {
-		return nil, fmt.Errorf("unknown desktop action")
-	}
-	s.mu.Lock()
-	g := s.grants[scope.SessionID]
-	if s.closed || s.stopping || s.cleanupError != nil || !s.shortcutReady || g == nil || g.root != filepath.Clean(scope.ProjectRoot) {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("desktop control is not granted; use the native Computer Use panel")
-	}
-	if s.owner != nil && (s.owner.session != scope.SessionID || s.owner.run != call.RunID) {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("desktop is controlled by another conversation/run")
-	}
-	if s.owner == nil {
-		lc, cancel := context.WithCancel(g.ctx)
-		s.owner = &lease{session: scope.SessionID, run: call.RunID, ctx: lc, cancel: cancel}
-	}
-	owner := s.owner
-	s.mu.Unlock()
-	ctx, cancel := context.WithCancel(parent)
-	stop := context.AfterFunc(owner.ctx, cancel)
-	if owner.ctx.Err() != nil {
+	for _, cancel := range toCancel {
 		cancel()
 	}
-	defer func() { stop(); cancel() }()
-	select {
-	case s.gate <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() {
-		s.mu.Lock()
-		owner.busy = false
-		s.mu.Unlock()
-		<-s.gate
-		if ctx.Err() != nil {
-			s.EndRun(scope.SessionID, call.RunID)
-		}
-		s.changed()
-	}()
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+}
+
+// Close shuts down the service, executing emergency stop revocation and closing preview.
+func (s *Service) Close() error {
 	s.mu.Lock()
-	owner.busy = true
+	if s.closed {
+		s.mu.Unlock()
+		return nil
+	}
+	s.closed = true
+	s.mu.Unlock()
+
+	<-s.EmergencyStop()
+	return s.preview.Close()
+}
+
+// Refresh probes driver installation and dual-identity permissions (used by Settings UI).
+func (s *Service) Refresh(ctx context.Context) (DriverInstallation, DualPermissions) {
+	inst := s.driver.DetectInstallation(ctx)
+	perms := s.driver.DualPermissions(ctx)
+	s.mu.Lock()
+	s.lastInstall = inst
+	s.installLoaded = true
 	s.mu.Unlock()
 	s.changed()
-	if s.OnControlStart != nil {
-		if err := s.OnControlStart(ctx); err != nil {
-			s.EndRun(scope.SessionID, call.RunID)
-			return nil, err
-		}
-	}
-	p, err := s.backend.Permissions(ctx)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	s.permissions = p
-	s.mu.Unlock()
-	if !p.Supported || !p.ScreenCapture || !p.Input {
-		s.Revoke(scope.SessionID)
-		return nil, fmt.Errorf("desktop permissions were revoked")
-	}
-	if call.Action == "observe" {
-		capture, err := s.backend.Capture(ctx, g.target)
-		if err != nil {
-			return nil, err
-		}
-		if capture.Target.ID != g.target {
-			return nil, fmt.Errorf("capture target changed")
-		}
-		config, err := png.DecodeConfig(bytes.NewReader(capture.PNG))
-		if err != nil || config.Width != capture.Width || config.Height != capture.Height || capture.Width <= 0 || capture.Height <= 0 || len(capture.PNG) > 32*1024*1024 {
-			return nil, fmt.Errorf("invalid native desktop screenshot")
-		}
-		var random [16]byte
-		if _, err = rand.Read(random[:]); err != nil {
-			return nil, err
-		}
-		id := hex.EncodeToString(random[:])
-		s.mu.Lock()
-		if s.owner != owner || ctx.Err() != nil {
-			s.mu.Unlock()
-			return nil, context.Canceled
-		}
-		owner.capture = capture
-		owner.capture.PNG = nil
-		owner.captureID = id
-		s.mu.Unlock()
-		r := s.result(scope.SessionID)
-		r.Status.Busy = false
-		r.CaptureID = id
-		r.Width = capture.Width
-		r.Height = capture.Height
-		r.ImageBase64 = base64.StdEncoding.EncodeToString(capture.PNG)
-		r.MimeType = "image/png"
-		return r, nil
-	}
-	s.mu.Lock()
-	capture := owner.capture
-	valid := args.CaptureID != "" && args.CaptureID == owner.captureID && s.owner == owner
-	// Each input consumes its observation, even if native execution later fails.
-	if valid {
-		owner.captureID = ""
-	}
-	s.mu.Unlock()
-	if !valid {
-		return nil, fmt.Errorf("stale or missing screenshot; observe before each input")
-	}
-	input, err := makeInput(capture, call.Action, args)
-	if err != nil {
-		return nil, err
-	}
-	if err = ctx.Err(); err != nil {
-		return nil, err
-	}
-	if err = s.backend.Input(ctx, capture, input); err != nil {
-		// Finish cleanup under the same gate. A normal stale-observation error
-		// can immediately re-observe; a failed key release must latch closed.
-		cleanup := s.backend.ReleaseAll()
-		if cleanup != nil {
-			s.mu.Lock()
-			s.cleanupError = cleanup
-			if s.owner == owner {
-				owner.cancel()
-				s.owner = nil
-			}
-			if current := s.grants[scope.SessionID]; current == g {
-				g.cancel()
-				delete(s.grants, scope.SessionID)
-			}
-			s.mu.Unlock()
-		}
-		return nil, errors.Join(err, cleanup)
-	}
-	if err = ctx.Err(); err != nil {
-		return nil, err
-	}
-	r := s.result(scope.SessionID)
-	r.Status.Busy = false
-	return r, nil
+	return inst, perms
 }
 
-func decodeOperation(value any) (protocol.ComputerOperation, error) {
-	var args protocol.ComputerOperation
+// Permissions queries both Sable app (Screen Recording only) and CuaDriver.app permissions.
+func (s *Service) Permissions(ctx context.Context) DualPermissions {
+	return s.driver.DualPermissions(ctx)
+}
+
+// CheckUpdate checks for newer cua-driver releases via GitHub Releases.
+func (s *Service) CheckUpdate(ctx context.Context, noCache bool) (DriverUpdateInfo, error) {
+	return s.driver.CheckUpdate(ctx, noCache)
+}
+
+// Status returns a snapshot of the service status for sessionID (or global if sessionID == "").
+func (s *Service) Status(sessionID string) ServiceStatus {
+	s.mu.Lock()
+	_, granted := s.grants[sessionID]
+	st := ServiceStatus{
+		Supported:         NativeSupported,
+		VisionSupported:   VisionSupported,
+		SCStreamSupported: SCStreamSupported,
+		Authorized:        granted && s.stopState == StopStateReady && s.shortcutReady && !s.closed,
+		OwnerSessionID:    s.ownerSession,
+		InFlightCount:     len(s.inflight),
+		StopState:         s.stopState,
+		Stopping:          s.stopState == StopStateStopping,
+		Revoked:           s.stopState == StopStateRevoked,
+		StopShortcutReady: s.shortcutReady,
+		Driver:            s.lastInstall,
+	}
+	if s.stopErr != nil {
+		st.Error = s.stopErr.Error()
+	}
+	s.mu.Unlock()
+	st.Preview = s.preview.Status()
+	return st
+}
+
+// Handle implements pi.NativeHandler for the "computer" capability.
+func (s *Service) Handle(ctx context.Context, scope pi.NativeScope, call protocol.NativeCall) (any, error) {
+	if call.Capability != "computer" {
+		return nil, fmt.Errorf("unexpected native capability %q", call.Capability)
+	}
+	if call.SessionID != scope.SessionID || filepath.Clean(call.ProjectRoot) != filepath.Clean(scope.ProjectRoot) {
+		return nil, fmt.Errorf("computer session scope mismatch")
+	}
+
+	action := strings.ToLower(strings.TrimSpace(call.Action))
+	switch action {
+	case "status":
+		return s.Status(scope.SessionID), nil
+
+	case "permissions":
+		return s.Permissions(ctx), nil
+
+	case "detect", "driver_status":
+		inst := s.driver.DetectInstallation(ctx)
+		s.mu.Lock()
+		s.lastInstall = inst
+		s.installLoaded = true
+		s.mu.Unlock()
+		return inst, nil
+
+	case "emergency_stop", "stop":
+		done := s.EmergencyStop()
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+		return s.Status(scope.SessionID), nil
+
+	case "cua_call":
+		if err := s.requireAuthorized(scope); err != nil {
+			return nil, err
+		}
+		req, err := decodeStrict[CuaCallRequest](call.Args)
+		if err != nil {
+			return nil, &DriverError{Code: ErrCodeInvalidArgs, Tool: "cua_call", Message: err.Error(), Err: err}
+		}
+		if err := s.ensureControlSurface(ctx); err != nil {
+			return nil, err
+		}
+		callCtx, finish := s.beginInflight(ctx, scope.SessionID, call.RunID)
+		defer finish()
+
+		args := req.Args
+		if req.Session != "" {
+			copied := make(map[string]any, len(args)+1)
+			for k, v := range args {
+				copied[k] = v
+			}
+			if _, exists := copied["session"]; !exists {
+				copied["session"] = req.Session
+			}
+			args = copied
+		}
+		return s.driver.Call(callCtx, req.Tool, args)
+
+	case "read_text":
+		if err := s.requireAuthorized(scope); err != nil {
+			return nil, err
+		}
+		req, err := decodeStrict[ReadTextRequest](call.Args)
+		if err != nil {
+			return nil, &DriverError{Code: ErrCodeInvalidArgs, Tool: "read_text", Message: err.Error(), Err: err}
+		}
+		callCtx, finish := s.beginInflight(ctx, scope.SessionID, call.RunID)
+		defer finish()
+		return s.vision.ReadText(callCtx, scope.SessionID, req)
+
+	case "preview":
+		req, err := decodeStrict[PreviewRequest](call.Args)
+		if err != nil {
+			return nil, &DriverError{Code: ErrCodeInvalidArgs, Tool: "preview", Message: err.Error(), Err: err}
+		}
+		subAction := strings.ToLower(strings.TrimSpace(req.Action))
+		if subAction == "finish" || subAction == "stop" {
+			return s.preview.Handle(ctx, scope.SessionID, req)
+		}
+		if err := s.requireAuthorized(scope); err != nil {
+			return nil, err
+		}
+		if err := s.ensureControlSurface(ctx); err != nil {
+			return nil, err
+		}
+		// PreviewStatus is JSON-safe metadata and NEVER carries image bytes to LLM output.
+		return s.preview.Handle(ctx, scope.SessionID, req)
+
+	default:
+		return nil, &DriverError{
+			Code:    ErrCodeInvalidArgs,
+			Tool:    action,
+			Message: fmt.Sprintf("unsupported computer action %q", call.Action),
+		}
+	}
+}
+
+func (s *Service) requireAuthorized(scope pi.NativeScope) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return fmt.Errorf("computer service is closed")
+	}
+	if s.stopState != StopStateReady {
+		return ErrEmergencyStopped
+	}
+	if !s.shortcutReady {
+		return fmt.Errorf("computer use is unavailable until the global stop shortcut is ready")
+	}
+	if scope.ReadOnly {
+		return ErrSessionNotAuthorized
+	}
+	grant, ok := s.grants[scope.SessionID]
+	if !ok || grant.projectRoot != filepath.Clean(scope.ProjectRoot) {
+		return ErrSessionNotAuthorized
+	}
+	if s.ownerSession != "" && s.ownerSession != scope.SessionID && len(s.inflight) > 0 {
+		return fmt.Errorf("computer use is busy in another session (%s)", s.ownerSession)
+	}
+	return nil
+}
+
+func (s *Service) ensureControlSurface(ctx context.Context) error {
+	s.mu.Lock()
+	hook := s.OnControlStart
+	s.mu.Unlock()
+	if hook == nil {
+		return nil
+	}
+	return hook(ctx)
+}
+
+func (s *Service) beginInflight(ctx context.Context, sessionID, runID string) (context.Context, func()) {
+	callCtx, cancel := context.WithCancel(ctx)
+	s.mu.Lock()
+	if s.stopState != StopStateReady || s.closed {
+		s.mu.Unlock()
+		cancel()
+		return callCtx, func() {}
+	}
+	s.nextInflight++
+	id := s.nextInflight
+	s.inflight[id] = inflightEntry{sessionID: sessionID, runID: runID, cancel: cancel}
+	s.ownerSession = sessionID
+	s.mu.Unlock()
+	s.changed()
+
+	return callCtx, func() {
+		cancel()
+		s.mu.Lock()
+		delete(s.inflight, id)
+		if len(s.inflight) == 0 && s.ownerSession == sessionID {
+			s.ownerSession = ""
+		}
+		s.mu.Unlock()
+		s.changed()
+	}
+}
+
+func decodeStrict[T any](value any) (T, error) {
+	var out T
+	if value == nil {
+		return out, nil
+	}
+	if direct, ok := value.(T); ok {
+		return direct, nil
+	}
 	data, err := json.Marshal(value)
 	if err != nil {
-		return args, err
+		return out, err
 	}
-	if len(data) > 64*1024 {
-		return args, fmt.Errorf("desktop operation too large")
+	if len(data) > 256*1024 {
+		return out, fmt.Errorf("computer operation payload too large")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&args); err != nil {
-		return args, fmt.Errorf("invalid desktop operation: %w", err)
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&out); err != nil {
+		return out, fmt.Errorf("invalid computer payload: %w", err)
 	}
-	return args, nil
-}
-func makeInput(c Capture, action string, a protocol.ComputerOperation) (Input, error) {
-	in := Input{Action: action, Text: a.Text, Key: a.Key, Modifiers: slices.Clone(a.Modifiers), Button: a.Button, ClickCount: a.ClickCount, DeltaX: a.DeltaX, DeltaY: a.DeltaY}
-	if in.Button == "" {
-		in.Button = "left"
-	}
-	if in.ClickCount == 0 {
-		in.ClickCount = 1
-	}
-	if !slices.Contains([]string{"left", "right", "middle"}, in.Button) || in.ClickCount < 1 || in.ClickCount > 2 {
-		return in, fmt.Errorf("invalid mouse button or click count")
-	}
-	if len(a.Text) > 10000 || len(a.Modifiers) > 4 {
-		return in, fmt.Errorf("desktop input exceeds limit")
-	}
-	for _, m := range a.Modifiers {
-		if !slices.Contains([]string{"control", "alt", "meta", "shift"}, m) {
-			return in, fmt.Errorf("invalid keyboard modifier")
-		}
-	}
-	if !finite(a.DeltaX) || !finite(a.DeltaY) || a.DeltaX < -10000 || a.DeltaX > 10000 || a.DeltaY < -10000 || a.DeltaY > 10000 {
-		return in, fmt.Errorf("invalid scroll delta")
-	}
-	var err error
-	if action == "click" || action == "move" || action == "drag" || action == "scroll" {
-		in.Point, err = imagePoint(c, a.X, a.Y)
-		if err != nil {
-			return in, err
-		}
-	}
-	if action == "drag" {
-		in.To, err = imagePoint(c, a.ToX, a.ToY)
-		if err != nil {
-			return in, err
-		}
-	}
-	if action == "key" && a.Key == "" {
-		return in, fmt.Errorf("key is required")
-	}
-	return in, nil
-}
-
-// Preview is native-UI-only and does not create a grant, lease or model capture ID.
-func (s *Service) Preview(ctx context.Context, targetID string) (Capture, error) {
-	select {
-	case s.gate <- struct{}{}:
-	case <-ctx.Done():
-		return Capture{}, ctx.Err()
-	}
-	defer func() { <-s.gate }()
-	s.mu.Lock()
-	unavailable := s.closed || s.stopping || s.owner != nil
-	ctx, cancel := context.WithCancel(ctx)
-	s.previewCancel = cancel
-	s.mu.Unlock()
-	defer func() { cancel(); s.mu.Lock(); s.previewCancel = nil; s.mu.Unlock() }()
-	if unavailable {
-		return Capture{}, fmt.Errorf("stop desktop control before previewing")
-	}
-	return s.backend.Capture(ctx, targetID)
+	return out, nil
 }

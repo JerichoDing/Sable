@@ -127,6 +127,39 @@ func (ch *Chat) onThinking(e protocol.Event) {
 	}
 }
 
+// onSkillActivated 记录本回合实时激活的 Skill（显式或自主读取，按 slug 去重）。
+func (ch *Chat) onSkillActivated(e protocol.Event) {
+	if len(e.Activations) == 0 {
+		return
+	}
+	m := ch.streamingReply()
+	if m == nil && len(ch.messages) > 0 {
+		last := ch.messages[len(ch.messages)-1]
+		if !last.mine {
+			m = last
+		}
+	}
+	if m == nil {
+		m = ch.newReply()
+		ch.messages = append(ch.messages, m)
+	}
+	for _, act := range e.Activations {
+		if act.Slug == "" {
+			continue
+		}
+		found := false
+		for i := range m.skillActivations {
+			if m.skillActivations[i].Slug == act.Slug && m.skillActivations[i].Source == act.Source {
+				found = true
+				break
+			}
+		}
+		if !found {
+			m.skillActivations = append(m.skillActivations, act)
+		}
+	}
+}
+
 // onToolStart 记工具卡片（挂在当前 assistant 消息；无占位则补）。
 func (ch *Chat) onToolStart(e protocol.Event) {
 	m := ch.streamingReply()

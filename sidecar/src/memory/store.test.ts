@@ -119,4 +119,13 @@ describe("MemoryStore", () => {
     const rd = await store.read({ scope: "project", name: "MEMORY.md", projectRoot });
     expect(rd.content).toBe("# 旧索引，无标记\n");
   });
+
+  test("Computer Use 扁平应用经验命名 computer-use-<app>-<platform>.md", async () => {
+    const name = "computer-use-finder-darwin.md";
+    await store.write({ scope: "global", name, content: "# Finder 经验\n- ⌘F 搜索\n" });
+    const rd = await store.read({ scope: "global", name });
+    expect(rd.content).toContain("Finder 经验");
+    const list = await store.list(projectRoot);
+    expect(list.files.some((f) => f.scope === "global" && f.name === name)).toBe(true);
+  });
 });

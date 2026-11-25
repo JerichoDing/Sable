@@ -23,7 +23,6 @@ type Client interface {
 	SideQuestion(context.Context, protocol.SideQuestionRequest) (protocol.SideQuestionResponse, error)
 	CancelSideQuestion(context.Context, protocol.CancelSideQuestionRequest) error
 	AcknowledgeSideQuestion(context.Context, protocol.AcknowledgeSideQuestionRequest) error
-	MutatePlanning(ctx context.Context, req protocol.PlanningMutation) error
 	SetNativeHandler(context.Context, []string, NativeHandler) error
 	TransportPlugins(context.Context, protocol.TransportPluginsRequest) (protocol.TransportPluginsResponse, error)
 	TelemetryDiagnostics(context.Context, protocol.TelemetryDiagnosticsRequest) (protocol.TelemetryDiagnosticsResponse, error)
@@ -42,6 +41,7 @@ type Client interface {
 	DeleteSession(ctx context.Context, req protocol.DeleteSessionRequest) error
 	// Prompt 向会话发送用户消息；应答以事件流送达。
 	Prompt(ctx context.Context, req protocol.PromptRequest) error
+	SteerSession(ctx context.Context, req protocol.SteerSessionRequest) (protocol.SteerSessionResponse, error)
 	RunStatus(context.Context, protocol.RunStatusRequest) (protocol.RunStatusResponse, error)
 	// Abort 停止会话当前回合（部分输出保留）。
 	Abort(ctx context.Context, req protocol.AbortRequest) error
@@ -54,19 +54,38 @@ type Client interface {
 	ListModels(ctx context.Context) (protocol.ListModelsResponse, error)
 	// SetModelsConfig 新增或更新用户配置的真实模型。
 	SetModelsConfig(ctx context.Context, req protocol.SetModelsConfigRequest) (protocol.ListModelsResponse, error)
-	// ListSkills 列 Skills（Agent 页；global + project）。
+	// ListSkills 列 Skills（Agent 页；global + project + default）。
 	ListSkills(ctx context.Context, projectRoot string) (protocol.ListSkillsResponse, error)
 	InstallSkill(ctx context.Context, req protocol.InstallSkillRequest) (protocol.InstallSkillResponse, error)
+	DeleteSkill(ctx context.Context, req protocol.DeleteSkillRequest) error
 	SetSkillEnabled(ctx context.Context, req protocol.SetSkillEnabledRequest) (protocol.SkillInfo, error)
 	ReadSkill(ctx context.Context, req protocol.SkillDocumentRequest) (protocol.SkillDocument, error)
 	SaveSkill(ctx context.Context, req protocol.SaveSkillRequest) (protocol.SkillDocument, error)
-	// ListMCPServers 列 MCP server 状态（Agent 页）。
+	ListSkillFiles(ctx context.Context, req protocol.ListSkillFilesRequest) (protocol.ListSkillFilesResponse, error)
+	ReadSkillFile(ctx context.Context, req protocol.ReadSkillFileRequest) (protocol.ReadSkillFileResponse, error)
+	WriteSkillFile(ctx context.Context, req protocol.WriteSkillFileRequest) (protocol.WriteSkillFileResponse, error)
+	CreateSkillEntry(ctx context.Context, req protocol.CreateSkillEntryRequest) error
+	DeleteSkillEntry(ctx context.Context, req protocol.DeleteSkillEntryRequest) error
+	RenameSkillEntry(ctx context.Context, req protocol.RenameSkillEntryRequest) error
+	ListOtherWorkspaceSkills(ctx context.Context, req protocol.ListOtherWorkspaceSkillsRequest) (protocol.ListOtherWorkspaceSkillsResponse, error)
+	BatchImportSkills(ctx context.Context, req protocol.BatchImportSkillsRequest) (protocol.BatchImportSkillsResponse, error)
+	UpdateSkillFromSource(ctx context.Context, req protocol.UpdateSkillFromSourceRequest) (protocol.UpdateSkillFromSourceResponse, error)
+	GetSkillUsage(ctx context.Context, req protocol.GetSkillUsageRequest) (protocol.GetSkillUsageResponse, error)
+	// ListMCPServers 列 MCP server 状态（统一能力中心）。
 	ListMCPServers(ctx context.Context) (protocol.ListMCPServersResponse, error)
 	// SetMCPConfig 覆写 MCP 配置并热重载（R-M3.4）。
 	SetMCPConfig(ctx context.Context, servers []protocol.McpServerConfig) (protocol.ListMCPServersResponse, error)
 	// ReloadMCP 重新读配置连接（R-M3.4）。
 	ReloadMCP(ctx context.Context) (protocol.ListMCPServersResponse, error)
 	ConnectMCPServer(ctx context.Context, req protocol.ConnectMCPServerRequest) (protocol.ListMCPServersResponse, error)
+	ValidateMCPServer(ctx context.Context, req protocol.ValidateMCPServerRequest) (protocol.ValidateMCPServerResponse, error)
+	UpsertMCPServer(ctx context.Context, req protocol.UpsertMCPServerRequest) (protocol.UpsertMCPServerResponse, error)
+	SetMCPEnabled(ctx context.Context, req protocol.SetMCPEnabledRequest) (protocol.SetMCPEnabledResponse, error)
+	DeleteMCPServer(ctx context.Context, req protocol.DeleteMCPServerRequest) error
+	RefreshMCPServers(ctx context.Context, req protocol.RefreshMCPServersRequest) (protocol.RefreshMCPServersResponse, error)
+	ListCLIIntegrations(ctx context.Context, req protocol.ListCLIIntegrationsRequest) (protocol.ListCLIIntegrationsResponse, error)
+	SetCLIIntegrationEnabled(ctx context.Context, req protocol.SetCLIIntegrationEnabledRequest) error
+	ListIntegrationCatalog(ctx context.Context) (protocol.ListIntegrationCatalogResponse, error)
 	// ImportSession 迁移导入旧会话（R-M4.1）。
 	ImportSession(ctx context.Context, req protocol.ImportSessionRequest) (protocol.SessionResponse, error)
 	// ResolvePermission 裁决一条 permission-request（权限确认 UI）。
@@ -84,27 +103,6 @@ type Client interface {
 	// ResolveQuestion 提交 AskUser 用户选择（questionId 配对事件）。
 	ResolveQuestion(ctx context.Context, req protocol.ResolveQuestionRequest) error
 
-	// ListDelegations 查看父会话的委派看板（PP-06）。
-	ListDelegations(ctx context.Context, req protocol.ListDelegationsRequest) (protocol.ListDelegationsResponse, error)
-	// GetDelegationResults 精读委派结果（full 单 ID）。
-	GetDelegationResults(ctx context.Context, req protocol.GetDelegationResultsRequest) (protocol.GetDelegationResultsResponse, error)
-	// StopDelegation 停止委派（running/pending）。
-	StopDelegation(ctx context.Context, id string) (protocol.DelegationInfo, error)
-	// 规划组（PP-03，D-PP3：数据落 sidecar，Go 消费）。
-	ListTodos(ctx context.Context, req protocol.ListTodosRequest) (protocol.ListTodosResponse, error)
-	CreateTodo(ctx context.Context, req protocol.CreateTodoRequest) (protocol.Todo, error)
-	UpdateTodo(ctx context.Context, req protocol.UpdateTodoRequest) (protocol.Todo, error)
-	CompleteTodo(ctx context.Context, id string) error
-	ListCalendarEvents(ctx context.Context, req protocol.ListCalendarEventsRequest) (protocol.ListCalendarEventsResponse, error)
-	CreateCalendarEvent(ctx context.Context, req protocol.CreateCalendarEventRequest) (protocol.CalendarEvent, error)
-	UpdateCalendarEvent(ctx context.Context, req protocol.UpdateCalendarEventRequest) (protocol.CalendarEvent, error)
-	ListReminders(ctx context.Context) (protocol.ListRemindersResponse, error)
-	CreateReminder(ctx context.Context, req protocol.CreateReminderRequest) (protocol.PlanningReminder, error)
-	AckReminder(ctx context.Context, id string) error
-	ListPlanningGroups(ctx context.Context) (protocol.ListGroupsResponse, error)
-	CreatePlanningGroup(ctx context.Context, req protocol.CreateGroupRequest) (protocol.PlanningGroup, error)
-	ListPlanningTags(ctx context.Context) (protocol.ListTagsResponse, error)
-	CreatePlanningTag(ctx context.Context, name string) (protocol.PlanningTag, error)
 	// HelloInfo 返回握手缓存的版本信息（环境检测等展示用）。
 	HelloInfo() protocol.Hello
 	// Events 返回事件通道；连接关闭后通道关闭。
@@ -194,6 +192,12 @@ func (c *client) Prompt(ctx context.Context, req protocol.PromptRequest) error {
 		c.transport.endNativeRun(req.SessionID, req.RunID)
 	}
 	return err
+}
+
+func (c *client) SteerSession(ctx context.Context, req protocol.SteerSessionRequest) (protocol.SteerSessionResponse, error) {
+	var res protocol.SteerSessionResponse
+	err := c.transport.call(ctx, "steerSession", req, &res)
+	return res, err
 }
 
 // SetThinkingLevel 实现 Client.SetThinkingLevel。
@@ -390,110 +394,107 @@ func (c *client) ResolveQuestion(ctx context.Context, req protocol.ResolveQuesti
 	return c.transport.call(ctx, "resolveQuestion", req, nil)
 }
 
-// 委派组（PP-06）。
+// Plan 04: MCP, CLI Integrations, Catalog & Skill Tree RPCs.
 
-// ListDelegations 查看父会话的委派看板。
-func (c *client) ListDelegations(ctx context.Context, req protocol.ListDelegationsRequest) (protocol.ListDelegationsResponse, error) {
-	var res protocol.ListDelegationsResponse
-	err := c.transport.call(ctx, "listDelegations", req, &res)
+func (c *client) ValidateMCPServer(ctx context.Context, req protocol.ValidateMCPServerRequest) (protocol.ValidateMCPServerResponse, error) {
+	var res protocol.ValidateMCPServerResponse
+	err := c.transport.call(ctx, "validateMCPServer", req, &res)
 	return res, err
 }
 
-// GetDelegationResults 精读委派结果（full 单 ID）。
-func (c *client) GetDelegationResults(ctx context.Context, req protocol.GetDelegationResultsRequest) (protocol.GetDelegationResultsResponse, error) {
-	var res protocol.GetDelegationResultsResponse
-	err := c.transport.call(ctx, "getDelegationResults", req, &res)
+func (c *client) UpsertMCPServer(ctx context.Context, req protocol.UpsertMCPServerRequest) (protocol.UpsertMCPServerResponse, error) {
+	var res protocol.UpsertMCPServerResponse
+	err := c.transport.call(ctx, "upsertMCPServer", req, &res)
 	return res, err
 }
 
-// StopDelegation 停止委派（running/pending）。
-func (c *client) StopDelegation(ctx context.Context, id string) (protocol.DelegationInfo, error) {
-	var res struct {
-		Delegation protocol.DelegationInfo `json:"delegation"`
-	}
-	err := c.transport.call(ctx, "stopDelegation", protocol.StopDelegationRequest{ID: id}, &res)
-	return res.Delegation, err
-}
-
-// 规划组（PP-03）。
-
-func (c *client) ListTodos(ctx context.Context, req protocol.ListTodosRequest) (protocol.ListTodosResponse, error) {
-	var res protocol.ListTodosResponse
-	err := c.transport.call(ctx, "listTodos", req, &res)
+func (c *client) SetMCPEnabled(ctx context.Context, req protocol.SetMCPEnabledRequest) (protocol.SetMCPEnabledResponse, error) {
+	var res protocol.SetMCPEnabledResponse
+	err := c.transport.call(ctx, "setMCPEnabled", req, &res)
 	return res, err
 }
 
-func (c *client) CreateTodo(ctx context.Context, req protocol.CreateTodoRequest) (protocol.Todo, error) {
-	var res protocol.Todo
-	err := c.transport.call(ctx, "createTodo", req, &res)
+func (c *client) DeleteMCPServer(ctx context.Context, req protocol.DeleteMCPServerRequest) error {
+	return c.transport.call(ctx, "deleteMCPServer", req, nil)
+}
+
+func (c *client) RefreshMCPServers(ctx context.Context, req protocol.RefreshMCPServersRequest) (protocol.RefreshMCPServersResponse, error) {
+	var res protocol.RefreshMCPServersResponse
+	err := c.transport.call(ctx, "refreshMCPServers", req, &res)
 	return res, err
 }
 
-func (c *client) UpdateTodo(ctx context.Context, req protocol.UpdateTodoRequest) (protocol.Todo, error) {
-	var res protocol.Todo
-	err := c.transport.call(ctx, "updateTodo", req, &res)
+func (c *client) ListCLIIntegrations(ctx context.Context, req protocol.ListCLIIntegrationsRequest) (protocol.ListCLIIntegrationsResponse, error) {
+	var res protocol.ListCLIIntegrationsResponse
+	err := c.transport.call(ctx, "getCLIIntegrationStatuses", req, &res)
 	return res, err
 }
 
-func (c *client) CompleteTodo(ctx context.Context, id string) error {
-	return c.transport.call(ctx, "completeTodo", protocol.CompleteTodoRequest{ID: id}, nil)
+func (c *client) SetCLIIntegrationEnabled(ctx context.Context, req protocol.SetCLIIntegrationEnabledRequest) error {
+	return c.transport.call(ctx, "setCLIIntegrationEnabled", req, nil)
 }
 
-func (c *client) ListCalendarEvents(ctx context.Context, req protocol.ListCalendarEventsRequest) (protocol.ListCalendarEventsResponse, error) {
-	var res protocol.ListCalendarEventsResponse
-	err := c.transport.call(ctx, "listCalendarEvents", req, &res)
+func (c *client) ListIntegrationCatalog(ctx context.Context) (protocol.ListIntegrationCatalogResponse, error) {
+	var res protocol.ListIntegrationCatalogResponse
+	err := c.transport.call(ctx, "listIntegrationCatalog", struct{}{}, &res)
 	return res, err
 }
 
-func (c *client) CreateCalendarEvent(ctx context.Context, req protocol.CreateCalendarEventRequest) (protocol.CalendarEvent, error) {
-	var res protocol.CalendarEvent
-	err := c.transport.call(ctx, "createCalendarEvent", req, &res)
+func (c *client) DeleteSkill(ctx context.Context, req protocol.DeleteSkillRequest) error {
+	return c.transport.call(ctx, "deleteSkill", req, nil)
+}
+
+func (c *client) ListSkillFiles(ctx context.Context, req protocol.ListSkillFilesRequest) (protocol.ListSkillFilesResponse, error) {
+	var res protocol.ListSkillFilesResponse
+	err := c.transport.call(ctx, "listSkillFiles", req, &res)
 	return res, err
 }
 
-func (c *client) UpdateCalendarEvent(ctx context.Context, req protocol.UpdateCalendarEventRequest) (protocol.CalendarEvent, error) {
-	var res protocol.CalendarEvent
-	err := c.transport.call(ctx, "updateCalendarEvent", req, &res)
+func (c *client) ReadSkillFile(ctx context.Context, req protocol.ReadSkillFileRequest) (protocol.ReadSkillFileResponse, error) {
+	var res protocol.ReadSkillFileResponse
+	err := c.transport.call(ctx, "readSkillFile", req, &res)
 	return res, err
 }
 
-func (c *client) ListReminders(ctx context.Context) (protocol.ListRemindersResponse, error) {
-	var res protocol.ListRemindersResponse
-	err := c.transport.call(ctx, "listReminders", struct{}{}, &res)
+func (c *client) WriteSkillFile(ctx context.Context, req protocol.WriteSkillFileRequest) (protocol.WriteSkillFileResponse, error) {
+	var res protocol.WriteSkillFileResponse
+	err := c.transport.call(ctx, "writeSkillFile", req, &res)
 	return res, err
 }
 
-func (c *client) CreateReminder(ctx context.Context, req protocol.CreateReminderRequest) (protocol.PlanningReminder, error) {
-	var res protocol.PlanningReminder
-	err := c.transport.call(ctx, "createReminder", req, &res)
+func (c *client) CreateSkillEntry(ctx context.Context, req protocol.CreateSkillEntryRequest) error {
+	return c.transport.call(ctx, "createSkillEntry", req, nil)
+}
+
+func (c *client) DeleteSkillEntry(ctx context.Context, req protocol.DeleteSkillEntryRequest) error {
+	return c.transport.call(ctx, "deleteSkillEntry", req, nil)
+}
+
+func (c *client) RenameSkillEntry(ctx context.Context, req protocol.RenameSkillEntryRequest) error {
+	return c.transport.call(ctx, "renameSkillEntry", req, nil)
+}
+
+func (c *client) ListOtherWorkspaceSkills(ctx context.Context, req protocol.ListOtherWorkspaceSkillsRequest) (protocol.ListOtherWorkspaceSkillsResponse, error) {
+	var res protocol.ListOtherWorkspaceSkillsResponse
+	err := c.transport.call(ctx, "listOtherWorkspaceSkills", req, &res)
 	return res, err
 }
 
-func (c *client) AckReminder(ctx context.Context, id string) error {
-	return c.transport.call(ctx, "ackReminder", protocol.AckReminderRequest{ID: id}, nil)
-}
-
-func (c *client) ListPlanningGroups(ctx context.Context) (protocol.ListGroupsResponse, error) {
-	var res protocol.ListGroupsResponse
-	err := c.transport.call(ctx, "listGroups", struct{}{}, &res)
+func (c *client) BatchImportSkills(ctx context.Context, req protocol.BatchImportSkillsRequest) (protocol.BatchImportSkillsResponse, error) {
+	var res protocol.BatchImportSkillsResponse
+	err := c.transport.call(ctx, "batchImportSkills", req, &res)
 	return res, err
 }
 
-func (c *client) CreatePlanningGroup(ctx context.Context, req protocol.CreateGroupRequest) (protocol.PlanningGroup, error) {
-	var res protocol.PlanningGroup
-	err := c.transport.call(ctx, "createGroup", req, &res)
+func (c *client) UpdateSkillFromSource(ctx context.Context, req protocol.UpdateSkillFromSourceRequest) (protocol.UpdateSkillFromSourceResponse, error) {
+	var res protocol.UpdateSkillFromSourceResponse
+	err := c.transport.call(ctx, "updateSkillFromSource", req, &res)
 	return res, err
 }
 
-func (c *client) ListPlanningTags(ctx context.Context) (protocol.ListTagsResponse, error) {
-	var res protocol.ListTagsResponse
-	err := c.transport.call(ctx, "listTags", struct{}{}, &res)
-	return res, err
-}
-
-func (c *client) CreatePlanningTag(ctx context.Context, name string) (protocol.PlanningTag, error) {
-	var res protocol.PlanningTag
-	err := c.transport.call(ctx, "createTag", protocol.CreateTagRequest{Name: name}, &res)
+func (c *client) GetSkillUsage(ctx context.Context, req protocol.GetSkillUsageRequest) (protocol.GetSkillUsageResponse, error) {
+	var res protocol.GetSkillUsageResponse
+	err := c.transport.call(ctx, "getSkillUsage", req, &res)
 	return res, err
 }
 
@@ -556,10 +557,6 @@ func (c *client) SubscriptionAuth(ctx context.Context, req protocol.Subscription
 	var res protocol.SubscriptionAuthResponse
 	err := c.transport.call(ctx, "subscriptionAuth", req, &res)
 	return res, err
-}
-
-func (c *client) MutatePlanning(ctx context.Context, req protocol.PlanningMutation) error {
-	return c.transport.call(ctx, "mutatePlanning", req, nil)
 }
 
 func (c *client) ReadSkill(ctx context.Context, req protocol.SkillDocumentRequest) (protocol.SkillDocument, error) {

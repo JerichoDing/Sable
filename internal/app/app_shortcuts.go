@@ -42,6 +42,10 @@ func (a *App) appShortcuts(c *ui.Context) {
 		}
 		a.toggleSidebar()
 	})
+	// ⌘⇧T floating quick capture for Planning Todos.
+	c.OnShortcut(ui.Cmd|ui.Shift, ui.KeyT, func() {
+		a.openPlanningQuickCapture()
+	})
 	c.OnShortcut(ui.Cmd, ui.KeyEqual, func() { a.adjustReadingFontScale(1) })
 	c.OnShortcut(ui.Cmd, ui.KeyMinus, func() { a.adjustReadingFontScale(-1) })
 	c.OnShortcut(ui.Cmd, ui.Key0, a.resetReadingFontScale)

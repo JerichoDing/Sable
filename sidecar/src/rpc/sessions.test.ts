@@ -57,7 +57,7 @@ describe("hello", () => {
       sidecarVersion: "0.2.0",
       piSdkVersion: "dev", // 测试环境无 build --define 注入
       protocolVersion: 2,
-      capabilities: ["zero-tool-side-questions", "persisted-side-questions", "execution-evidence", "scoped-capabilities", "session-archive", "session-runs", "session-history", "scoped-run-receipts", "scoped-run-quiescence", "scoped-session-history", "scoped-bot-config", "scoped-memory", "scoped-run-results", "scoped-team-goals", "scoped-team-handoffs", "authenticated-transport", "native-rpc-v1"],
+      capabilities: ["zero-tool-side-questions", "persisted-side-questions", "execution-evidence", "scoped-capabilities", "session-archive", "session-runs", "session-history", "scoped-run-receipts", "scoped-run-quiescence", "scoped-session-history", "scoped-bot-config", "scoped-memory", "scoped-run-results", "scoped-team-goals", "scoped-team-handoffs", "authenticated-transport", "native-rpc-v1", "telemetry-diagnostics"],
     });
   });
 });

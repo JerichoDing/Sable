@@ -1,4 +1,5 @@
 import { capabilityManifest } from "./capabilities";
+import { hasReadOnlyNativeActions, isNativeActionReadOnlyAllowed } from "../native/bridge";
 // Connection-owned live sessions. This owns product run identity and lifecycle,
 // not the Pi agent loop. A view switch must never construct a second Agent.
 import { validRolePurpose } from "../prompt";
@@ -186,10 +187,10 @@ class SessionLifecycle {
       entry.scope = scope;
       entry.metadata = scope ? new SessionMetadataStore(scopedAgentRoot(req)) : sessionMetadata;
       const native = ctx.native ? {
-        has: (capability: string) => !req.readOnly && ctx.native!.has(capability),
+        has: (capability: string) => ctx.native!.has(capability) && (!req.readOnly || hasReadOnlyNativeActions(capability)),
         call: async (capability: string, action: string, args: unknown, signal?: AbortSignal, timeoutMs?: number) => {
           const run = entry.run;
-          if (req.readOnly || !run || run.cancelled || run.interrupted || !entry.session) throw new Error("native call requires an active authorized run");
+          if ((req.readOnly && !isNativeActionReadOnlyAllowed(capability, action)) || !run || run.cancelled || run.interrupted || !entry.session) throw new Error("native call requires an active authorized run");
           const signals = [run.abort.signal, ...(ctx.signal ? [ctx.signal] : []), ...(signal ? [signal] : [])];
           return ctx.native!.call({sessionId:entry.session.id,runId:run.id,projectRoot:project,capability,action,args,timeoutMs}, AbortSignal.any(signals));
         },

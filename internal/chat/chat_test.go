@@ -404,18 +404,6 @@ func (f *fakeClient) ResolvePermission(_ context.Context, _ protocol.ResolvePerm
 	return nil
 }
 
-func (f *fakeClient) ListDelegations(_ context.Context, _ protocol.ListDelegationsRequest) (protocol.ListDelegationsResponse, error) {
-	return protocol.ListDelegationsResponse{}, nil
-}
-
-func (f *fakeClient) GetDelegationResults(_ context.Context, _ protocol.GetDelegationResultsRequest) (protocol.GetDelegationResultsResponse, error) {
-	return protocol.GetDelegationResultsResponse{}, nil
-}
-
-func (f *fakeClient) StopDelegation(_ context.Context, _ string) (protocol.DelegationInfo, error) {
-	return protocol.DelegationInfo{}, nil
-}
-
 func (f *fakeClient) ListSkills(_ context.Context, _ string) (protocol.ListSkillsResponse, error) {
 	return protocol.ListSkillsResponse{}, nil
 }
@@ -449,45 +437,6 @@ func (f *fakeClient) WriteMemory(_ context.Context, _ protocol.WriteMemoryReques
 
 func (f *fakeClient) ArchiveMemory(_ context.Context, _ protocol.ArchiveMemoryRequest) error {
 	return nil
-}
-
-func (f *fakeClient) ListTodos(context.Context, protocol.ListTodosRequest) (protocol.ListTodosResponse, error) {
-	return protocol.ListTodosResponse{}, nil
-}
-func (f *fakeClient) CreateTodo(context.Context, protocol.CreateTodoRequest) (protocol.Todo, error) {
-	return protocol.Todo{}, nil
-}
-func (f *fakeClient) UpdateTodo(context.Context, protocol.UpdateTodoRequest) (protocol.Todo, error) {
-	return protocol.Todo{}, nil
-}
-func (f *fakeClient) CompleteTodo(context.Context, string) error { return nil }
-func (f *fakeClient) ListCalendarEvents(context.Context, protocol.ListCalendarEventsRequest) (protocol.ListCalendarEventsResponse, error) {
-	return protocol.ListCalendarEventsResponse{}, nil
-}
-func (f *fakeClient) CreateCalendarEvent(context.Context, protocol.CreateCalendarEventRequest) (protocol.CalendarEvent, error) {
-	return protocol.CalendarEvent{}, nil
-}
-func (f *fakeClient) UpdateCalendarEvent(context.Context, protocol.UpdateCalendarEventRequest) (protocol.CalendarEvent, error) {
-	return protocol.CalendarEvent{}, nil
-}
-func (f *fakeClient) ListReminders(context.Context) (protocol.ListRemindersResponse, error) {
-	return protocol.ListRemindersResponse{}, nil
-}
-func (f *fakeClient) CreateReminder(context.Context, protocol.CreateReminderRequest) (protocol.PlanningReminder, error) {
-	return protocol.PlanningReminder{}, nil
-}
-func (f *fakeClient) AckReminder(context.Context, string) error { return nil }
-func (f *fakeClient) ListPlanningGroups(context.Context) (protocol.ListGroupsResponse, error) {
-	return protocol.ListGroupsResponse{}, nil
-}
-func (f *fakeClient) CreatePlanningGroup(context.Context, protocol.CreateGroupRequest) (protocol.PlanningGroup, error) {
-	return protocol.PlanningGroup{}, nil
-}
-func (f *fakeClient) ListPlanningTags(context.Context) (protocol.ListTagsResponse, error) {
-	return protocol.ListTagsResponse{}, nil
-}
-func (f *fakeClient) CreatePlanningTag(context.Context, string) (protocol.PlanningTag, error) {
-	return protocol.PlanningTag{}, nil
 }
 
 func (f *fakeClient) ResolveQuestion(_ context.Context, req protocol.ResolveQuestionRequest) error {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { NativeBridge } from "./bridge";
+import { NativeBridge, isNativeActionReadOnlyAllowed, maxNativeTimeoutMs } from "./bridge";
 
 test("deadline, capability revocation and connection closure cancel outstanding calls",async()=>{
  for(const reason of ["timeout","revoke","close"]){
@@ -21,4 +21,17 @@ test("responses use string IDs and malformed/unknown capabilities do not dispatc
  bridge.receive({jsonrpc:"2.0",id:sent[0].id,result:{correct:true}});expect(await promise).toEqual({correct:true});
  await expect(bridge.call({sessionId:"s",runId:"r",projectRoot:"/p",capability:"computer",action:"observe"},new AbortController().signal)).rejects.toThrow("unavailable");
  expect(sent).toHaveLength(1);
+});
+
+test("NativeBridge v2 supports all 7 capabilities, collab long timeouts, and read-only allowlist",async()=>{
+ const sent:any[]=[];const bridge=new NativeBridge(m=>sent.push(m),new AbortController().signal);
+ expect(bridge.configure(["planning","browser","vault","collab","automation","computer","team"]).sort()).toEqual(["automation","browser","collab","computer","planning","team","vault"]);
+ const waitCall=bridge.call({sessionId:"s",runId:"r",projectRoot:"/p",capability:"collab",action:"wait",timeoutMs:7_200_000},new AbortController().signal);
+ bridge.receive({jsonrpc:"2.0",id:sent[0].id,result:{done:true}});
+ expect(await waitCall).toEqual({done:true});
+ await expect(bridge.call({sessionId:"s",runId:"r",projectRoot:"/p",capability:"browser",action:"observe",timeoutMs:300_000},new AbortController().signal)).rejects.toThrow("invalid native timeout");
+ expect(maxNativeTimeoutMs("collab","boundary")).toBe(7_230_000);
+ expect(isNativeActionReadOnlyAllowed("planning","list_todos")).toBe(true);
+ expect(isNativeActionReadOnlyAllowed("planning","create_todo")).toBe(false);
+ expect(isNativeActionReadOnlyAllowed("browser","observe")).toBe(false);
 });

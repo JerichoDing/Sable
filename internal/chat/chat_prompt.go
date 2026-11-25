@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"sable/internal/business"
+	"sable/internal/orchestration/queue"
 	"sable/internal/protocol"
 )
 
@@ -205,12 +207,50 @@ func (ch *Chat) send() {
 	ch.promptCurrent(text, files)
 }
 
-// promptCurrent keeps images as typed SDK content blocks, including resend.
-func (ch *Chat) promptCurrent(text string, files []attachment) {
-	if ch.history.only || (ch.manager != nil && ch.runActive) || ch.teamBlocked() || ch.isQueuedConversation() {
-		return
+// enqueueDraft pushes the user's draft into Go's Deferred Queue while a run is
+// active so pressing Enter never drops or double-queues messages.
+func (ch *Chat) enqueueDraft(text string) bool {
+	if ch.Queue == nil || ch.history.only || ch.deleting || ch.teamBlocked() {
+		return false
 	}
-	ch.messages = append(ch.messages, ch.newReply())
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" && len(ch.pending) == 0 {
+		return false
+	}
+	sid := ch.currentSessionID()
+	if sid == "" {
+		return false
+	}
+	files := ch.pending
+	full, images := buildPromptPayload(trimmed, files)
+	var planCtx string
+	if ch.PlanningContextFor != nil {
+		planCtx = ch.PlanningContextFor(full)
+	}
+	var vaultCtx *protocol.VaultUserContext
+	if ch.VaultContextFor != nil {
+		vaultCtx = ch.VaultContextFor()
+	}
+	skillMentions := business.ExtractSkillMentions(full)
+	if _, _, err := ch.Queue.Enqueue(sid, queue.QueuedMessage{
+		Text:            full,
+		Images:          images,
+		PlanningContext: planCtx,
+		VaultContext:    vaultCtx,
+		SkillMentions:   skillMentions,
+		RolePurpose:     ch.RolePurpose(),
+	}); err != nil {
+		return false
+	}
+	ch.input = ""
+	ch.pending = nil
+	ch.composer.notice = ""
+	ch.composer.plusOpen = false
+	ch.invalidate()
+	return true
+}
+
+func buildPromptPayload(text string, files []attachment) (string, []protocol.PromptImage) {
 	full := text
 	var images []protocol.PromptImage
 	for _, f := range files {
@@ -221,6 +261,25 @@ func (ch *Chat) promptCurrent(text string, files []attachment) {
 		lang := strings.TrimPrefix(filepath.Ext(f.name), ".")
 		full += fmt.Sprintf("\n\n**附件：%s**\n\n```%s\n%s\n```", f.name, lang, f.content)
 	}
+	return full, images
+}
+
+// promptCurrent keeps images as typed SDK content blocks, including resend.
+func (ch *Chat) promptCurrent(text string, files []attachment) {
+	if ch.history.only || (ch.manager != nil && ch.runActive) || ch.teamBlocked() || ch.isQueuedConversation() {
+		return
+	}
+	ch.messages = append(ch.messages, ch.newReply())
+	full, images := buildPromptPayload(text, files)
+	var planCtx string
+	if ch.PlanningContextFor != nil {
+		planCtx = ch.PlanningContextFor(full)
+	}
+	var vaultCtx *protocol.VaultUserContext
+	if ch.VaultContextFor != nil {
+		vaultCtx = ch.VaultContextFor()
+	}
+	skillMentions := business.ExtractSkillMentions(full)
 	ch.mu.RLock()
 	c := ch.client
 	sid := ch.sessionID
@@ -233,8 +292,21 @@ func (ch *Chat) promptCurrent(text string, files []attachment) {
 		ctx, cancel := context.WithCancel(context.Background())
 		ch.lastActivity = time.Now()
 		ch.runID, ch.runActive, ch.runCancel, ch.lastOutcome = newRunID(), true, cancel, ""
+		if ch.Queue != nil && sid != "" {
+			ch.Queue.OnRunStart(sid, ch.runID)
+		}
 		ch.manager.updateDirectory(ch.projectRoot)
-		ch.manager.submit(ch, protocol.PromptRequest{SessionID: sid, RunID: ch.runID, Text: full, Images: images, RolePurpose: purpose, Automation: ch.automationGrant}, ctx)
+		ch.manager.submit(ch, protocol.PromptRequest{
+			SessionID:       sid,
+			RunID:           ch.runID,
+			Text:            full,
+			Images:          images,
+			RolePurpose:     purpose,
+			Automation:      ch.automationGrant,
+			PlanningContext: planCtx,
+			VaultContext:    vaultCtx,
+			SkillMentions:   skillMentions,
+		}, ctx)
 		return
 	}
 	if c == nil {
@@ -243,7 +315,13 @@ func (ch *Chat) promptCurrent(text string, files []attachment) {
 	}
 	go func() {
 		if err := c.Prompt(context.Background(), protocol.PromptRequest{
-			SessionID: sid, Text: full, Images: images, RolePurpose: purpose,
+			SessionID:       sid,
+			Text:            full,
+			Images:          images,
+			RolePurpose:     purpose,
+			PlanningContext: planCtx,
+			VaultContext:    vaultCtx,
+			SkillMentions:   skillMentions,
 		}); err != nil {
 			ch.onMain(func() { ch.applyEnd(sid, err.Error()) })
 		}
@@ -288,6 +366,9 @@ func (ch *Chat) stop() {
 	c := ch.client
 	sid := ch.sessionID
 	ch.mu.RUnlock()
+	if ch.Queue != nil && sid != "" {
+		ch.Queue.OnUserStop(sid)
+	}
 	runID := ch.runID
 	if ch.manager != nil && ch.runCancel != nil {
 		ch.runCancel()

@@ -1,8 +1,7 @@
 // MCP 桥接：基于 @earendil-works/pi-mcp 连接 stdio / Streamable HTTP server，
-// 包装为 Pi SDK 的 customTools（使用 createMcpToolName / normalizeMcpInputSchema /
-// toLlmContent / limitMcpContent），保留 Sable 的 scoped Bot 能力清单隔离与 Keychain OAuth。
+// 包装为 Pi SDK 的 customTools（纯 PascalCase 工具命名、schema 规范化与结果转换），
+// 保留 Sable 的 scoped Bot 能力清单隔离与 Keychain OAuth。
 import {
-  createMcpToolName,
   limitMcpContent,
   McpAuthRequiredError,
   McpClient,
@@ -13,6 +12,44 @@ import {
   type AuthProvider,
   type McpTransport,
 } from "@earendil-works/pi-mcp";
+
+/** 纯 PascalCase MCP 工具名匹配：外部/托管 MCP 工具统一以大写字母开头且仅含字母数字，与全小写 snake_case 内置工具零冲突。 */
+export const MCP_TOOL_NAME_RE = /^[A-Z][A-Za-z0-9]*$/;
+
+export function isMcpToolName(name: string): boolean {
+  return MCP_TOOL_NAME_RE.test(name);
+}
+
+/** 将任意 MCP 工具名或服务名转为纯 PascalCase（无下划线/连字符前缀）。 */
+export function toPascalCase(input: string): string {
+  const spaced = input
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2");
+  const joined = spaced
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((part) => part[0]!.toUpperCase() + part.slice(1).toLowerCase())
+    .join("");
+  if (!joined || !/^[A-Z]/.test(joined)) {
+    return `Tool${joined}`;
+  }
+  return joined;
+}
+
+/** 为外部/托管 MCP 工具生成唯一纯 PascalCase 名称；重名时以服务名 PascalCase 前缀消歧。 */
+export function createPascalMcpToolName(
+  serverName: string,
+  toolName: string,
+  isTaken: (candidate: string) => boolean,
+): string {
+  const base = toPascalCase(toolName);
+  if (!isTaken(base)) return base;
+  const prefixed = `${toPascalCase(serverName)}${base}`;
+  if (!isTaken(prefixed)) return prefixed;
+  let suffix = 2;
+  while (isTaken(`${prefixed}${suffix}`)) suffix++;
+  return `${prefixed}${suffix}`;
+}
 import type { McpAuthProvider } from "@earendil-works/pi-mcp/oauth";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -75,6 +112,7 @@ export class MCPBridge {
   private closed = false;
   constructor(private readonly configured?: McpServerConfig[], private readonly namespace = "") {}
   private servers = new Map<string, ConnectedServer>();
+  private toolServerLookup: Record<string, string> = {};
   private loading?: Promise<void>;
   private updating = Promise.resolve();
 
@@ -321,23 +359,31 @@ export class MCPBridge {
     }));
   }
 
-  /** asCustomTools 把 MCP 工具包装为 Pi SDK ToolDefinition。 */
+  /** asCustomTools 把 MCP 工具包装为 Pi SDK ToolDefinition（纯 PascalCase 命名）。 */
   asCustomTools(): any[] {
     const out: any[] = [];
     const taken = new Set<string>();
+    const lookup: Record<string, string> = {};
     for (const s of this.servers.values()) {
       if (s.status !== "ok" || !s.client) continue;
       for (const t of s.tools) {
-        const fullName = createMcpToolName(s.name, t.name, (candidate) => taken.has(candidate));
+        const fullName = createPascalMcpToolName(s.name, t.name, (candidate) => taken.has(candidate));
         taken.add(fullName);
+        lookup[fullName] = s.name;
         out.push(buildTool(s, t, fullName));
       }
     }
+    this.toolServerLookup = lookup;
     return out;
+  }
+
+  /** toolServers 返回最近一次暴露的 PascalCase MCP 工具名到所属 server 名的映射。 */
+  toolServers(): Record<string, string> {
+    return { ...this.toolServerLookup };
   }
 }
 
-/** buildTool 单工具包装：使用 pi-mcp 的 mcp__<server>__<tool> 命名、schema 规范化与结果转换。 */
+/** buildTool 单工具包装：使用纯 PascalCase 命名、schema 规范化与结果转换。 */
 function buildTool(
   server: ConnectedServer,
   tool: { name: string; description: string; inputSchema: unknown },

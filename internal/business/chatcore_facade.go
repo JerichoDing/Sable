@@ -48,8 +48,17 @@ func ShouldRecreateOnModelSwitch(hasTeam, streaming, compacting bool, msgCount i
 func ParseMentionRange(text string, caret int) (int, string, bool) {
 	return chatcore.ParseMentionRange(text, caret)
 }
+func ParseTypedMentionRange(text string, caret int) (rune, int, string, bool) {
+	return chatcore.ParseTypedMentionRange(text, caret)
+}
 func BuildMentionCompletion(text string, caret int, token string) (string, int, bool) {
 	return chatcore.BuildMentionCompletion(text, caret, token)
+}
+func BuildTypedMentionCompletion(text string, caret int, trigger rune, token string) (string, int, bool) {
+	return chatcore.BuildTypedMentionCompletion(text, caret, trigger, token)
+}
+func ExtractSkillMentions(text string) []string {
+	return chatcore.ExtractSkillMentions(text)
 }
 func InsertMentionTrigger(text string, start, end int) (string, int) {
 	return chatcore.InsertMentionTrigger(text, start, end)

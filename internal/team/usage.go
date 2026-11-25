@@ -46,6 +46,19 @@ func validateUsage(u *protocol.UsageEvidence) error {
 	}
 	return nil
 }
+func isPascalCaseMcpTool(name string) bool {
+	if len(name) == 0 || name[0] < 'A' || name[0] > 'Z' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		ch := name[i]
+		if !((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+			return false
+		}
+	}
+	return true
+}
+
 func saveRunExecution(ctx context.Context, tx *sql.Tx, team, run string, e *RunExecution) error {
 	if e == nil {
 		return nil
@@ -69,10 +82,10 @@ func saveRunExecution(ctx context.Context, tx *sql.Tx, team, run string, e *RunE
 				return ErrConflict
 			}
 			if ref.Kind == "mcp" {
-				assignedMCP[strings.ReplaceAll(ref.Name, "-", "_")] = true
+				assignedMCP[ref.Name] = true
 			}
 		}
-		if len(c.AdvertisedTools) > 2048 {
+		if len(c.AdvertisedTools) > 2048 || len(c.MCPToolServers) > 2048 {
 			return ErrConflict
 		}
 		seen := map[string]bool{}
@@ -82,13 +95,24 @@ func saveRunExecution(ctx context.Context, tx *sql.Tx, team, run string, e *RunE
 			}
 			seen[name] = true
 			if c.BotRevision > 0 && strings.HasPrefix(name, "mcp_") {
-				trimmed, isDouble := strings.CutPrefix(name, "mcp__")
-				if !isDouble {
-					return ErrConflict
-				}
-				server, _, ok := strings.Cut(trimmed, "__")
-				if !ok || c.ReadOnly || !assignedMCP[server] {
-					return ErrConflict
+				return ErrConflict
+			}
+		}
+		for tool, server := range c.MCPToolServers {
+			if !isPascalCaseMcpTool(tool) || !seen[tool] || server == "" || len(server) > 64 {
+				return ErrConflict
+			}
+			if c.BotRevision > 0 && (c.ReadOnly || !assignedMCP[server]) {
+				return ErrConflict
+			}
+		}
+		if c.BotRevision > 0 {
+			for _, name := range c.AdvertisedTools {
+				if isPascalCaseMcpTool(name) {
+					server, ok := c.MCPToolServers[name]
+					if !ok || c.ReadOnly || !assignedMCP[server] {
+						return ErrConflict
+					}
 				}
 			}
 		}

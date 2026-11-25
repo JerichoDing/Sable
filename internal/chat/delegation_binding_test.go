@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
@@ -9,20 +8,16 @@ import (
 	"sable/internal/protocol"
 )
 
-type delegationBindingClient struct{ *fakeClient }
-
-func (*delegationBindingClient) ListDelegations(_ context.Context, req protocol.ListDelegationsRequest) (protocol.ListDelegationsResponse, error) {
-	return protocol.ListDelegationsResponse{Delegations: []protocol.DelegationInfo{{ID: req.SessionID}}}, nil
-}
-
-func (*delegationBindingClient) StopDelegation(_ context.Context, id string) (protocol.DelegationInfo, error) {
-	return protocol.DelegationInfo{}, errors.New(id)
-}
-
 func TestDelegationReadAndStopRejectTransportABA(t *testing.T) {
 	ch := New("")
 	queue := make(chan func(), 1)
 	ch.manager = NewManager(nil, nil, func(fn func()) { queue <- fn })
+	ch.LoadCollab = func(parentID string) ([]protocol.DelegationInfo, error) {
+		return []protocol.DelegationInfo{{ID: parentID}}, nil
+	}
+	ch.StopCollab = func(id string) error {
+		return errors.New(id)
+	}
 	next := func() func() {
 		t.Helper()
 		select {
@@ -33,8 +28,8 @@ func TestDelegationReadAndStopRejectTransportABA(t *testing.T) {
 			return nil
 		}
 	}
-	a := &delegationBindingClient{newFakeClient()}
-	b := &delegationBindingClient{newFakeClient()}
+	a := newFakeClient()
+	b := newFakeClient()
 	bind := func(c Client) {
 		ch.mu.Lock()
 		ch.bindClientLocked(c)

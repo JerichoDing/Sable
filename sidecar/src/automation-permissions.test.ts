@@ -26,10 +26,10 @@ test("unattended exact MCP allowlist and paths cannot expand authority", async (
  const root=mkdtempSync(join(tmpdir(),"pilot-auto-"));
  try {
   const gate=new PermissionGate("s",()=>{throw new Error("must not ask")},[root],root);
-  const grant:AutomationGrant={taskId:"t",roots:[root],tools:["planning_delete_todo","delegation_start","ask_user","computer_observe","computer_click"],shell:false,browserSites:[],mcpTools:["mcp_service_read"],calendarTargets:[]};
-  for (const name of ["mcp_service_write","planning_delete_todo","delegation_start","ask_user","computer_observe","computer_click","write"]) {
+  const grant:AutomationGrant={taskId:"t",roots:[root],tools:["planning_delete_todo","delegate_agent","delegate_agents","wait_for_delegations","ask_user","computer_observe","computer_click"],shell:false,browserSites:[],mcpTools:["ServiceRead"],calendarTargets:[]};
+  for (const name of ["ServiceWrite","planning_delete_todo","delegate_agent","delegate_agents","wait_for_delegations","ask_user","computer_observe","computer_click","write"]) {
    gate.setAutomation(grant);gate.beginTurn();expect((await gate.handle({toolName:name,input:{path:"../out"}})).block).toBe(true);
   }
-  gate.setAutomation(grant);gate.beginTurn();expect(await gate.handle({toolName:"mcp_service_read"})).toEqual({});
+  gate.setAutomation(grant);gate.beginTurn();expect(await gate.handle({toolName:"ServiceRead"})).toEqual({});
  } finally {rmSync(root,{recursive:true,force:true})}
 });

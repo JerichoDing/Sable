@@ -33,6 +33,7 @@ type Manager struct {
 	OnObserverError       func(error)
 	observer              EventObserver
 	OnResourceChanged     func(protocol.Event)
+	OnSessionEvent        func(protocol.Event)
 	backgroundResults     map[string]chan RunCompletion
 	OnAutomationTakenOver func(sessionID string)
 	win                   *mygo.Window
@@ -300,7 +301,8 @@ func (m *Manager) prepare(ch *Chat) {
 	ch.owner, ch.connecting, ch.connErr = false, true, ""
 	ch.mu.Unlock()
 	req := protocol.SessionRequest{ProjectRoot: ch.projectRoot, ProjectTrusted: ch.trustFor(ch.projectRoot), SessionID: ch.sessionID, ReuseLive: true,
-		Model: ch.model, ReadOnly: ch.planMode, AttachedDirs: slices.Clone(ch.attachedDirs), VaultRoot: ch.vaultRoot,
+		Model: ch.model, ReadOnly: ch.planMode, AttachedDirs: slices.Clone(ch.attachedDirs), Vault: ch.vaultAccess,
+		PlanningEnabled: ch.planningEnabled, CalendarEnabled: ch.calendarEnabled,
 		ThinkingLevel: ch.thinkingLevel, EfficiencyMode: ch.efficiencyMode}
 	var scoped *teamConversation
 	if ch.team != nil {

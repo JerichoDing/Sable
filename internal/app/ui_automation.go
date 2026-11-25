@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -10,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/components"
+	"sable/internal/orchestration/automation"
 	"sable/internal/protocol"
-	"sable/internal/services/automation"
 	"sable/internal/theme"
 )
 
@@ -161,9 +162,9 @@ func (a *App) automationSection(c *ui.Context) {
 						a.namedGhostButton(c, "auto-toggle-"+t.ID, map[bool]string{true: "暂停", false: "启用"}[t.Enabled], a.autoStore == nil || automationFinished(t), func() {
 							var err error
 							if t.Enabled {
-								err = a.autoStore.Pause(t.ID)
+								_, err = a.autoStore.Pause(context.Background(), t.ID, time.Now())
 							} else {
-								err = a.autoStore.Resume(t.ID)
+								_, err = a.autoStore.Resume(context.Background(), t.ID, time.Now())
 							}
 							if err != nil {
 								autoErr = err.Error()
@@ -182,7 +183,7 @@ func (a *App) automationSection(c *ui.Context) {
 								a.automationUI.deleteID = t.ID
 								return
 							}
-							if err := a.autoStore.Delete(t.ID); err != nil {
+							if err := a.autoStore.Delete(context.Background(), t.ID); err != nil {
 								autoErr = err.Error()
 							} else {
 								autoErr, a.automationUI.deleteID = "", ""
@@ -231,10 +232,27 @@ func (a *App) automationSection(c *ui.Context) {
 					} else if t.Prompt != "" {
 						ui.Text(c, t.Prompt).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…")
 					}
+					if t.GrantStatus == automation.GrantPending {
+						ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
+							a.settingsNote(c, "待批准权限提升（高风险工具授权）", a.pal.Warning)
+							a.namedGhostButton(c, "auto-approve-grant-"+t.ID, "批准授权", a.autoStore == nil, func() {
+								if _, err := a.autoStore.ApprovePendingGrant(context.Background(), t.ID, true, time.Now()); err != nil {
+									autoErr = err.Error()
+								}
+								a.reloadAutoTasks()
+							})
+							a.namedGhostButton(c, "auto-reject-grant-"+t.ID, "拒绝", a.autoStore == nil, func() {
+								if _, err := a.autoStore.RejectPendingGrant(context.Background(), t.ID, time.Now()); err != nil {
+									autoErr = err.Error()
+								}
+								a.reloadAutoTasks()
+							})
+						})
+					}
 					if t.MissedSince > 0 {
 						a.settingsNote(c, "周期任务有遗漏，最早遗漏："+time.UnixMilli(t.MissedSince).In(time.Local).Format("01-02 15:04")+"。可点击立即运行补跑一次。", a.pal.Muted).Wrap()
 						a.namedGhostButton(c, "skip-missed-"+t.ID, "跳过遗漏", a.autoStore == nil, func() {
-							if err := a.autoStore.DismissMissed(t.ID, t.MissedSince); err != nil {
+							if err := a.autoStore.DismissMissed(context.Background(), t.ID, t.MissedSince, time.Now()); err != nil {
 								autoErr = err.Error()
 							}
 							a.reloadAutoTasks()
@@ -302,7 +320,7 @@ func (a *App) createAutomation() {
 		autoErr = err.Error()
 		return
 	}
-	if err := a.autoStore.Upsert(t); err != nil {
+	if _, err := a.autoStore.Upsert(context.Background(), t, time.Now()); err != nil {
 		autoErr = err.Error()
 		a.invalidate()
 		return
@@ -316,7 +334,11 @@ func (a *App) createAutomation() {
 
 func automationTaskFromDraft(draft automationDraft, projectRoot string) (automation.Task, error) {
 	t := automation.Task{
-		ID: draft.id, TimeZone: strings.TrimSpace(draft.timeZone), Model: strings.TrimSpace(draft.model), SessionMode: []string{"daily", "reuse", "new"}[draft.sessionMode],
+		ID:          draft.id,
+		OwnerKind:   automation.OwnerWorkspace,
+		TimeZone:    strings.TrimSpace(draft.timeZone),
+		Model:       strings.TrimSpace(draft.model),
+		SessionMode: []automation.SessionMode{automation.SessionModeDaily, automation.SessionModeReuse, automation.SessionModeNew}[draft.sessionMode],
 		Name:        orDefault2(draft.name, "未命名任务"),
 		Prompt:      draft.prompt,
 		ProjectRoot: strings.TrimSpace(draft.projectRoot),
@@ -444,7 +466,7 @@ func (a *App) runAutoNow(id string) {
 	}
 	autoRunning[id], autoErr = true, ""
 	go func() {
-		err := a.autoSched.RunNow(id)
+		_, err := a.autoSched.RunNow(context.Background(), id)
 		a.onMain(func() {
 			delete(autoRunning, id)
 			if err != nil {
@@ -513,7 +535,7 @@ func automationDraftFromTask(t automation.Task) automationDraft {
 	draft := automationDraft{timeZone: t.TimeZone, id: t.ID, name: t.Name, prompt: t.Prompt, projectRoot: t.ProjectRoot, model: t.Model, minutes: float64(t.Minutes), at: t.At,
 		dayOfWeek: float64(t.DayOfWeek), dayOfMonth: float64(t.DayOfMonth), activeStart: t.ActiveStart, activeEnd: t.ActiveEnd, maxRuns: float64(t.MaxRuns), preserved: &t}
 	draft.sched = map[automation.Schedule]int{automation.Interval: 0, automation.Daily: 1, automation.Weekly: 2, automation.Monthly: 3, automation.Once: 4}[t.Sched]
-	draft.sessionMode = map[string]int{"daily": 0, "reuse": 1, "": 2, "new": 2}[t.SessionMode]
+	draft.sessionMode = map[automation.SessionMode]int{automation.SessionModeDaily: 0, automation.SessionModeReuse: 1, "": 2, automation.SessionModeNew: 2}[t.SessionMode]
 	for _, day := range t.Weekdays {
 		if day >= 0 && day < 7 {
 			draft.weekdays[day] = true

@@ -25,8 +25,6 @@ import { importRoutes } from "./import";
 import { permissionRoutes } from "./permissions";
 import { memoryRoutes } from "./memory";
 import { questionRoutes } from "./questions";
-import { planningRoutes } from "./planning";
-import { delegationRoutes } from "./delegation";
 import { diagnosticsRoutes } from "./diagnostics";
 
 // LocalSession 的权限能力（PiSession 有，Echo 无）。
@@ -83,8 +81,6 @@ export function buildRouteTable(): Map<string, RpcHandler> {
     ...Object.entries(permissionRoutes),
     ...Object.entries(memoryRoutes),
     ...Object.entries(questionRoutes),
-    ...Object.entries(planningRoutes),
-    ...Object.entries(delegationRoutes),
     ...Object.entries(diagnosticsRoutes),
   ]);
 }

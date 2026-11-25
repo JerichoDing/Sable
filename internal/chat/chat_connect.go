@@ -218,8 +218,6 @@ func (ch *Chat) handleEvent(e protocol.Event) {
 		ch.onPermissionRequest(e)
 	case protocol.EventQuestionRequest:
 		ch.onQuestionRequest(e)
-	case protocol.EventDelegationUpdate:
-		ch.onDelegationUpdate(e)
 	case protocol.EventAgentEnd:
 		ch.onAgentEnd(e)
 	case protocol.EventSessionEnd:
@@ -233,6 +231,8 @@ func (ch *Chat) handleEvent(e protocol.Event) {
 	case protocol.EventQueueUpdate:
 		ch.queueSteering = max(0, e.Steering)
 		ch.queueFollowUp = max(0, e.FollowUp)
+	case protocol.EventSkillActivated:
+		ch.onSkillActivated(e)
 	default:
 		return // agent-start 暂不驱动 UI
 	}

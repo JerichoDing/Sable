@@ -42,14 +42,16 @@ func (ch *Chat) NewSession() {
 		return
 	}
 	res, err := c.CreateSession(context.Background(), protocol.SessionRequest{
-		ProjectRoot:    ch.projectRoot,
-		ProjectTrusted: ch.trustFor(ch.projectRoot),
-		Model:          ch.model,
-		ReadOnly:       ch.planMode,
-		AttachedDirs:   ch.attachedDirs,
-		VaultRoot:      ch.vaultRoot,
-		ThinkingLevel:  ch.thinkingLevel,
-		EfficiencyMode: ch.efficiencyMode,
+		ProjectRoot:     ch.projectRoot,
+		ProjectTrusted:  ch.trustFor(ch.projectRoot),
+		Model:           ch.model,
+		ReadOnly:        ch.planMode,
+		AttachedDirs:    ch.attachedDirs,
+		Vault:           ch.vaultAccess,
+		PlanningEnabled: ch.planningEnabled,
+		CalendarEnabled: ch.calendarEnabled,
+		ThinkingLevel:   ch.thinkingLevel,
+		EfficiencyMode:  ch.efficiencyMode,
 	})
 	if err != nil {
 		ch.setErr(err)
@@ -153,14 +155,16 @@ func (ch *Chat) openSession(id string) {
 		return
 	}
 	res, err := c.CreateSession(context.Background(), protocol.SessionRequest{
-		ProjectRoot:    ch.projectRoot,
-		ProjectTrusted: ch.trustFor(ch.projectRoot),
-		Model:          ch.model,
-		SessionID:      id,
-		AttachedDirs:   ch.attachedDirs,
-		VaultRoot:      ch.vaultRoot,
-		ThinkingLevel:  ch.thinkingLevel,
-		EfficiencyMode: ch.efficiencyMode,
+		ProjectRoot:     ch.projectRoot,
+		ProjectTrusted:  ch.trustFor(ch.projectRoot),
+		Model:           ch.model,
+		SessionID:       id,
+		AttachedDirs:    ch.attachedDirs,
+		Vault:           ch.vaultAccess,
+		PlanningEnabled: ch.planningEnabled,
+		CalendarEnabled: ch.calendarEnabled,
+		ThinkingLevel:   ch.thinkingLevel,
+		EfficiencyMode:  ch.efficiencyMode,
 	})
 	if err != nil {
 		ch.setErr(err)

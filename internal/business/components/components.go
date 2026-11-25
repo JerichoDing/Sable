@@ -9,21 +9,33 @@ import (
 
 	"sable/internal/business/components/agentscreen"
 	"sable/internal/business/components/approval"
+	"sable/internal/business/components/browserpreview"
+	"sable/internal/business/components/calendargrid"
+	"sable/internal/business/components/capabilitycard"
 	"sable/internal/business/components/codeblock"
 	"sable/internal/business/components/contextcards"
+	"sable/internal/business/components/datetimepicker"
+	"sable/internal/business/components/doceditor"
 	"sable/internal/business/components/finetune"
 	"sable/internal/business/components/insight"
 	"sable/internal/business/components/loading"
+	"sable/internal/business/components/messagequeue"
+	"sable/internal/business/components/nativesyncpanel"
+	"sable/internal/business/components/planningnav"
 	"sable/internal/business/components/promptbar"
 	"sable/internal/business/components/recommendation"
+	"sable/internal/business/components/reminderlist"
 	"sable/internal/business/components/search"
 	"sable/internal/business/components/selection"
 	"sable/internal/business/components/sidebarnav"
+	"sable/internal/business/components/skilltreeeditor"
 	"sable/internal/business/components/streaming"
 	"sable/internal/business/components/taskrows"
 	"sable/internal/business/components/thinking"
+	"sable/internal/business/components/todorow"
 	"sable/internal/business/components/toolchips"
 	"sable/internal/business/components/turnrail"
+	"sable/internal/business/components/vaulttree"
 )
 
 // AgentScreen
@@ -310,3 +322,200 @@ type (
 func NewTurnRailState() TurnRailState { return turnrail.NewState() }
 
 func TurnRail(c *ui.Context, props TurnRailProps) ui.Element { return turnrail.View(c, props) }
+
+// BrowserPreview
+type (
+	BrowserPreviewModel = browserpreview.Model
+	BrowserPreviewProps = browserpreview.Props
+)
+
+func BrowserPreview(c *ui.Context, props BrowserPreviewProps) ui.Element {
+	return browserpreview.View(c, props)
+}
+
+// CalendarGrid
+type (
+	CalendarGridMode      = calendargrid.Mode
+	CalendarGridEntryKind = calendargrid.EntryKind
+	CalendarGridEntry     = calendargrid.Entry
+	CalendarGridModel     = calendargrid.Model
+	CalendarGridProps     = calendargrid.Props
+)
+
+const (
+	CalendarGridModeWeek       = calendargrid.ModeWeek
+	CalendarGridModeMonth      = calendargrid.ModeMonth
+	CalendarGridKindEvent      = calendargrid.KindEvent
+	CalendarGridKindTodo       = calendargrid.KindTodo
+	CalendarGridKindAutomation = calendargrid.KindAutomation
+)
+
+func CalendarGridComputeLanes(entries []CalendarGridEntry) map[string]int {
+	return calendargrid.ComputeLanes(entries)
+}
+
+func CalendarGrid(c *ui.Context, props CalendarGridProps) ui.Element {
+	return calendargrid.View(c, props)
+}
+
+// CapabilityCard
+type (
+	CapabilityCardKind   = capabilitycard.Kind
+	CapabilityCardStatus = capabilitycard.Status
+	CapabilityCardModel  = capabilitycard.Model
+	CapabilityCardProps  = capabilitycard.Props
+)
+
+const (
+	CapabilityCardKindMCP         = capabilitycard.KindMCP
+	CapabilityCardKindSkill       = capabilitycard.KindSkill
+	CapabilityCardKindCLI         = capabilitycard.KindCLI
+	CapabilityCardStatusOK        = capabilitycard.StatusOK
+	CapabilityCardStatusError     = capabilitycard.StatusError
+	CapabilityCardStatusDisabled  = capabilitycard.StatusDisabled
+	CapabilityCardStatusNeedsAuth = capabilitycard.StatusNeedsAuth
+)
+
+func CapabilityCard(c *ui.Context, props CapabilityCardProps) ui.Element {
+	return capabilitycard.View(c, props)
+}
+
+// DateTimePicker
+type (
+	DateTimePickerModel = datetimepicker.Model
+	DateTimePickerProps = datetimepicker.Props
+)
+
+func DateTimePickerNextMonday(now time.Time) time.Time { return datetimepicker.NextMonday(now) }
+
+func DateTimePicker(c *ui.Context, props DateTimePickerProps) ui.Element {
+	return datetimepicker.View(c, props)
+}
+
+// DocEditor
+type (
+	DocEditorMode      = doceditor.Mode
+	DocEditorSaveState = doceditor.SaveState
+	DocEditorModel     = doceditor.Model
+	DocEditorProps     = doceditor.Props
+)
+
+const (
+	DocEditorModeRead    = doceditor.ModeRead
+	DocEditorModeEdit    = doceditor.ModeEdit
+	DocEditorSaveSaved   = doceditor.SaveSaved
+	DocEditorSaveSaving  = doceditor.SaveSaving
+	DocEditorSaveDirty   = doceditor.SaveDirty
+	DocEditorSaveErrored = doceditor.SaveErrored
+)
+
+func DocEditorPreprocessWikiLinks(raw string) string { return doceditor.PreprocessWikiLinks(raw) }
+func DocEditorParseWikiLinkURL(raw string) (target, heading string, ok bool) {
+	return doceditor.ParseWikiLinkURL(raw)
+}
+func DocEditor(c *ui.Context, props DocEditorProps) ui.Element { return doceditor.View(c, props) }
+
+// MessageQueue
+type (
+	MessageQueueItem  = messagequeue.Item
+	MessageQueueModel = messagequeue.Model
+	MessageQueueProps = messagequeue.Props
+)
+
+func MessageQueue(c *ui.Context, props MessageQueueProps) ui.Element {
+	return messagequeue.View(c, props)
+}
+
+// NativeSyncPanel
+type (
+	NativeSyncAuthStatus     = nativesyncpanel.AuthStatus
+	NativeSyncConnectionItem = nativesyncpanel.ConnectionItem
+	NativeSyncConflictItem   = nativesyncpanel.ConflictItem
+	NativeSyncPanelModel     = nativesyncpanel.Model
+	NativeSyncPanelProps     = nativesyncpanel.Props
+)
+
+const (
+	NativeSyncAuthNotDetermined = nativesyncpanel.AuthNotDetermined
+	NativeSyncAuthAuthorized    = nativesyncpanel.AuthAuthorized
+	NativeSyncAuthDenied        = nativesyncpanel.AuthDenied
+	NativeSyncAuthUnsupported   = nativesyncpanel.AuthUnsupported
+)
+
+func NativeSyncPanel(c *ui.Context, props NativeSyncPanelProps) ui.Element {
+	return nativesyncpanel.View(c, props)
+}
+
+// PlanningNav
+type (
+	PlanningNavSmartFilter = planningnav.SmartFilter
+	PlanningNavGroupItem   = planningnav.GroupItem
+	PlanningNavTagItem     = planningnav.TagItem
+	PlanningNavCounts      = planningnav.Counts
+	PlanningNavModel       = planningnav.Model
+	PlanningNavProps       = planningnav.Props
+)
+
+const (
+	PlanningNavFilterAll       = planningnav.FilterAll
+	PlanningNavFilterToday     = planningnav.FilterToday
+	PlanningNavFilterWeek      = planningnav.FilterWeek
+	PlanningNavFilterCompleted = planningnav.FilterCompleted
+)
+
+func PlanningNav(c *ui.Context, props PlanningNavProps) ui.Element {
+	return planningnav.View(c, props)
+}
+
+// ReminderList
+type (
+	ReminderListPreset = reminderlist.Preset
+	ReminderListItem   = reminderlist.Item
+	ReminderListModel  = reminderlist.Model
+	ReminderListProps  = reminderlist.Props
+)
+
+func ReminderListDefaultPresets() []ReminderListPreset { return reminderlist.DefaultPresets() }
+func ReminderList(c *ui.Context, props ReminderListProps) ui.Element {
+	return reminderlist.View(c, props)
+}
+
+// SkillTreeEditor
+type (
+	SkillTreeEditorFileEntry = skilltreeeditor.FileEntry
+	SkillTreeEditorModel     = skilltreeeditor.Model
+	SkillTreeEditorProps     = skilltreeeditor.Props
+)
+
+func SkillTreeEditorSortFiles(in []SkillTreeEditorFileEntry) []SkillTreeEditorFileEntry {
+	return skilltreeeditor.SortFiles(in)
+}
+func SkillTreeEditor(c *ui.Context, props SkillTreeEditorProps) ui.Element {
+	return skilltreeeditor.View(c, props)
+}
+
+// TodoRow
+type (
+	TodoRowPriority = todorow.Priority
+	TodoRowModel    = todorow.Model
+	TodoRowProps    = todorow.Props
+)
+
+const (
+	TodoRowPriorityNone   = todorow.PriorityNone
+	TodoRowPriorityLow    = todorow.PriorityLow
+	TodoRowPriorityMedium = todorow.PriorityMedium
+	TodoRowPriorityHigh   = todorow.PriorityHigh
+)
+
+func TodoRow(c *ui.Context, props TodoRowProps) ui.Element { return todorow.View(c, props) }
+
+// VaultTree
+type (
+	VaultTreeOption = vaulttree.VaultOption
+	VaultTreeNode   = vaulttree.Node
+	VaultTreeModel  = vaulttree.Model
+	VaultTreeProps  = vaulttree.Props
+)
+
+func VaultTree(c *ui.Context, props VaultTreeProps) ui.Element { return vaulttree.View(c, props) }

@@ -1,66 +1,111 @@
-// planning 工具测试（PP-03 Task 4）：schema/日期转换/越权 ID。
-import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { PlanningStore } from "../planning/store";
+import { describe, expect, test } from "bun:test";
+import type { NativeSession } from "../native/bridge";
 import { planningToolsFor } from "./planning-tools";
 
-function txt(r: { content: Array<{ text?: string }>; isError?: boolean }): string {
-  return r.content.map((c) => c.text ?? "").join("\n");
+function fakeNative(supported = true): {
+  native: NativeSession;
+  calls: Array<{ capability: string; action: string; args: unknown }>;
+} {
+  const calls: Array<{ capability: string; action: string; args: unknown }> = [];
+  return {
+    calls,
+    native: {
+      has: (cap) => supported && cap === "planning",
+      async call(capability, action, args) {
+        calls.push({ capability, action, args });
+        return { ok: true, action, args };
+      },
+    },
+  };
 }
 
-describe("planning tools", () => {
-  let tools: Map<string, any>;
-
-  beforeAll(async () => {
-    const store = new PlanningStore(await mkdtemp(join(tmpdir(), "plantool-")));
-    tools = new Map(planningToolsFor(store).map((t) => [t.name, t]));
+describe("planningToolsFor (NativeBridge v2, 25 tools)", () => {
+  test("mounts all 25 planning_* tools when enabled", () => {
+    const { native } = fakeNative();
+    const tools = planningToolsFor(native);
+    expect(tools).toHaveLength(25);
+    const names = tools.map((t) => t.name).sort();
+    expect(names).toEqual([
+      "planning_acknowledge_reminder",
+      "planning_complete_todo",
+      "planning_create_calendar_event",
+      "planning_create_group",
+      "planning_create_reminder",
+      "planning_create_tag",
+      "planning_create_todo",
+      "planning_delete_calendar_event",
+      "planning_delete_group",
+      "planning_delete_reminder",
+      "planning_delete_tag",
+      "planning_delete_todo",
+      "planning_get_calendar_event",
+      "planning_get_todo",
+      "planning_list_active_reminders",
+      "planning_list_calendar_events",
+      "planning_list_groups",
+      "planning_list_tags",
+      "planning_list_todos",
+      "planning_snooze_reminder",
+      "planning_update_calendar_event",
+      "planning_update_group",
+      "planning_update_reminder",
+      "planning_update_tag",
+      "planning_update_todo",
+    ]);
   });
 
-  test("create → list → complete 闭环；ISO 日期转换", async () => {
-    const c = await tools.get("planning_create_todo")!.execute("1", {
-      title: "检查构建",
+  test("filters tools for readOnly and calendarEnabled=false", () => {
+    const { native } = fakeNative();
+    const ro = planningToolsFor(native, { readOnly: true });
+    expect(ro.map((t) => t.name).sort()).toEqual([
+      "planning_get_calendar_event",
+      "planning_get_todo",
+      "planning_list_active_reminders",
+      "planning_list_calendar_events",
+      "planning_list_groups",
+      "planning_list_tags",
+      "planning_list_todos",
+    ]);
+
+    const noCal = planningToolsFor(native, { calendarEnabled: false });
+    expect(noCal).toHaveLength(20);
+    expect(noCal.some((t) => t.name.includes("calendar"))).toBe(false);
+
+    expect(planningToolsFor(native, { planningEnabled: false })).toEqual([]);
+    expect(planningToolsFor(fakeNative(false).native)).toEqual([]);
+  });
+
+  test("normalizes ISO dates and partial patches via NativeBridge", async () => {
+    const { native, calls } = fakeNative();
+    const byName = new Map(planningToolsFor(native).map((t) => [t.name, t]));
+
+    await (byName.get("planning_create_todo")!.execute as any)("1", {
+      title: "写周报",
+      dueAt: "2026-11-26T23:59:00+08:00",
+    });
+    expect(calls[0]).toEqual({
+      capability: "planning",
+      action: "create_todo",
+      args: {
+        title: "写周报",
+        dueAt: Date.parse("2026-11-26T23:59:00+08:00"),
+      },
+    });
+
+    // Partial patch does not send omitted fields or force status=open.
+    await (byName.get("planning_update_todo")!.execute as any)("2", {
+      id: "todo-1",
       priority: "high",
-      dueAt: "2026-11-10T10:00:00+08:00",
+      expectedUpdatedAt: 1000,
     });
-    expect(txt(c)).toContain("已创建清单");
-    const id = /id=(todo-\w+)/.exec(txt(c))![1];
-
-    const l = await tools.get("planning_list_todos")!.execute("2", {});
-    expect(txt(l)).toContain("检查构建");
-
-    await tools.get("planning_complete_todo")!.execute("3", { id });
-    const after = await tools.get("planning_list_todos")!.execute("4", { status: "open" });
-    expect(txt(after)).toContain("无匹配");
-  });
-
-  test("event + reminder + ack；数字时间戳透传", async () => {
-    const e = await tools.get("planning_create_event")!.execute("5", { title: "评审", startAt: 1794300000000 });
-    expect(txt(e)).toContain("已创建日程");
-    const evId = /id=(ev-\w+)/.exec(txt(e))![1];
-
-    const r = await tools.get("planning_create_reminder")!.execute("6", {
-      targetType: "calendar_event",
-      targetId: evId,
-      triggerAt: 1794299000000,
+    expect(calls[1].args).toEqual({
+      id: "todo-1",
+      priority: "high",
+      expectedUpdatedAt: 1000,
     });
-    expect(txt(r)).toContain("已设提醒");
-    const remId = /id=(rem-\w+)/.exec(txt(r))![1];
 
-    const l = await tools.get("planning_list_reminders")!.execute("7", {});
-    expect(txt(l)).toContain("待触发");
-    await tools.get("planning_ack_reminder")!.execute("8", { id: remId });
-    const after = await tools.get("planning_list_reminders")!.execute("9", {});
-    expect(txt(after)).toContain("已确认");
-  });
-
-  test("越权/非法输入 isError", async () => {
-    const bad = await tools.get("planning_complete_todo")!.execute("a", { id: "todo-none" });
-    expect(bad.isError).toBe(true);
-    const badDate = await tools.get("planning_create_todo")!.execute("b", { title: "x", dueAt: "不是日期" });
-    expect(badDate.isError).toBe(true);
-    const badEvent = await tools.get("planning_create_event")!.execute("c", { title: "x", startAt: "啥" });
-    expect(badEvent.isError).toBe(true);
+    await expect(
+      (byName.get("planning_create_todo")!.execute as any)("3", { title: "bad", dueAt: "not-a-date" }),
+    ).rejects.toThrow(/无法解析/);
   });
 });

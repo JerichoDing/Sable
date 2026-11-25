@@ -3,9 +3,11 @@ package browser
 import (
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
@@ -17,9 +19,9 @@ import (
 	"sable/internal/pi"
 )
 
-func openAllowed(scope pi.NativeScope, raw string) (*os.File, error) {
+func openAllowed(scope pi.NativeScope, raw string) (*os.File, string, error) {
 	if raw == "" || strings.ContainsRune(raw, 0) {
-		return nil, fmt.Errorf("file path required")
+		return nil, "", fmt.Errorf("file path required")
 	}
 	path := raw
 	if !filepath.IsAbs(path) {
@@ -27,89 +29,140 @@ func openAllowed(scope pi.NativeScope, raw string) (*os.File, error) {
 	}
 	canonical, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	for _, base := range append([]string{scope.ProjectRoot}, scope.AttachedDirs...) {
-		real, err := filepath.EvalSymlinks(base)
+		if base == "" {
+			continue
+		}
+		realBase, err := filepath.EvalSymlinks(base)
 		if err != nil {
 			continue
 		}
-		rel, err := filepath.Rel(real, canonical)
+		rel, err := filepath.Rel(realBase, canonical)
 		if err != nil || !filepath.IsLocal(rel) {
 			continue
 		}
-		root, err := os.OpenRoot(real)
+		root, err := os.OpenRoot(realBase)
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
 		f, err := root.Open(rel)
 		root.Close()
-		return f, err
+		if err != nil {
+			return nil, "", err
+		}
+		return f, canonical, nil
 	}
-	return nil, fmt.Errorf("file is outside the session's authorized directories")
+	return nil, "", fmt.Errorf("file is outside the session's authorized directories")
 }
-func prepareUpload(ctx context.Context, scope pi.NativeScope, paths []string) ([]string, func(), error) {
-	if len(paths) == 0 || len(paths) > 20 {
-		return nil, nil, fmt.Errorf("upload requires 1–20 files")
+
+// ReadAuthorizedUploadFiles validates each path against the session's authorized
+// ProjectRoot and AttachedDirs via realpath + os.OpenRoot, enforces regular files
+// within maxBytes (default 32 MiB), and returns base64 payloads for WKWebView
+// DataTransfer + File injection.
+func ReadAuthorizedUploadFiles(ctx context.Context, scope pi.NativeScope, filePaths []string, maxBytes int64) ([]UploadFilePayload, error) {
+	if len(filePaths) == 0 || len(filePaths) > MaxUploadFiles {
+		return nil, fmt.Errorf("upload requires 1–%d files", MaxUploadFiles)
 	}
-	dir, err := os.MkdirTemp("", "pilot-browser-upload-")
-	if err != nil {
-		return nil, nil, err
+	if maxBytes <= 0 {
+		maxBytes = MaxUploadFileBytes
 	}
-	clean := func() { _ = os.RemoveAll(dir) }
-	var out []string
-	for i, path := range paths {
-		if err = ctx.Err(); err != nil {
-			clean()
-			return nil, nil, err
+	out := make([]UploadFilePayload, 0, len(filePaths))
+	for _, rawPath := range filePaths {
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		f, e := openAllowed(scope, path)
-		if e != nil {
-			clean()
-			return nil, nil, e
+		f, canonical, err := openAllowed(scope, rawPath)
+		if err != nil {
+			return nil, err
 		}
-		info, e := f.Stat()
-		if e != nil || !info.Mode().IsRegular() || info.Size() > 64*1024*1024 {
+		info, err := f.Stat()
+		if err != nil || !info.Mode().IsRegular() || info.Size() > maxBytes {
 			f.Close()
-			clean()
-			return nil, nil, fmt.Errorf("upload requires regular files of at most 64 MiB")
+			return nil, fmt.Errorf("upload requires regular files of at most %d MiB", maxBytes/(1024*1024))
 		}
-		sub := filepath.Join(dir, fmt.Sprint(i))
-		e = os.Mkdir(sub, 0700)
-		if e != nil {
-			f.Close()
-			clean()
-			return nil, nil, e
-		}
-		name := filepath.Join(sub, filepath.Base(path))
-		copy, e := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
-		if e != nil {
-			f.Close()
-			clean()
-			return nil, nil, e
-		}
-		n, e := io.Copy(copy, io.LimitReader(f, 64*1024*1024+1))
+		data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 		f.Close()
-		closeErr := copy.Close()
-		if e == nil {
-			e = closeErr
+		if err != nil {
+			return nil, err
 		}
-		if e != nil || n > 64*1024*1024 {
-			clean()
-			return nil, nil, fmt.Errorf("cannot stage upload within size limit")
+		if int64(len(data)) > maxBytes {
+			return nil, fmt.Errorf("upload file exceeds size limit")
 		}
-		out = append(out, name)
+		name := filepath.Base(canonical)
+		mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
+		if mimeType == "" {
+			if len(data) > 0 {
+				mimeType = http.DetectContentType(data)
+			} else {
+				mimeType = "application/octet-stream"
+			}
+		}
+		out = append(out, UploadFilePayload{
+			Name:     name,
+			MimeType: mimeType,
+			Base64:   base64.StdEncoding.EncodeToString(data),
+			Size:     int64(len(data)),
+		})
 	}
-	return out, clean, nil
+	return out, nil
 }
 
+// preview serves local HTML files/directories or inline HTML over an ephemeral
+// 127.0.0.1:0 HTTP server gated by a 24-byte random nonce path prefix.
+// SECURITY: Never replace this with a custom mygo.Protocol scheme, because MyGo
+// treats custom protocol schemes as app-trusted origins with Go binding access.
 type preview struct {
-	url      string
-	server   *http.Server
-	listener net.Listener
+	url           string
+	canonicalPath string
+	server        *http.Server
+	listener      net.Listener
 }
 
-func (p *preview) close() { _ = p.server.Close(); _ = p.listener.Close() }
+func (p *preview) close() {
+	if p == nil {
+		return
+	}
+	_ = p.server.Close()
+	_ = p.listener.Close()
+}
+
+// resolvePreviewTarget authorizes rawPath and resolves either an HTML file
+// (.html/.htm) or a directory containing index.html/index.htm.
+func resolvePreviewTarget(scope pi.NativeScope, rawPath string) (base, entry, canonicalPath string, err error) {
+	f, canonical, err := openAllowed(scope, rawPath)
+	if err != nil {
+		return "", "", "", err
+	}
+	info, err := f.Stat()
+	f.Close()
+	if err != nil {
+		return "", "", "", err
+	}
+	if info.IsDir() {
+		for _, candidate := range []string{"index.html", "index.htm"} {
+			indexPath := filepath.Join(canonical, candidate)
+			indexFile, indexCanonical, openErr := openAllowed(scope, indexPath)
+			if openErr != nil {
+				continue
+			}
+			indexInfo, statErr := indexFile.Stat()
+			indexFile.Close()
+			if statErr == nil && indexInfo.Mode().IsRegular() {
+				return canonical, candidate, indexCanonical, nil
+			}
+		}
+		return "", "", "", fmt.Errorf("preview directory must contain index.html or index.htm")
+	}
+	if !info.Mode().IsRegular() {
+		return "", "", "", fmt.Errorf("preview requires a regular HTML file or directory")
+	}
+	if ext := strings.ToLower(filepath.Ext(canonical)); ext != ".html" && ext != ".htm" {
+		return "", "", "", fmt.Errorf("preview requires an HTML file")
+	}
+	return filepath.Dir(canonical), filepath.Base(canonical), canonical, nil
+}
 
 func newPreview(scope pi.NativeScope, path, html string) (*preview, error) {
 	if (path == "") == (html == "") {
@@ -118,28 +171,13 @@ func newPreview(scope pi.NativeScope, path, html string) (*preview, error) {
 	if len(html) > 2*1024*1024 {
 		return nil, fmt.Errorf("preview HTML exceeds 2 MiB")
 	}
-	var base, entry string
+	var base, entry, canonicalPath string
 	if path != "" {
-		f, err := openAllowed(scope, path)
+		var err error
+		base, entry, canonicalPath, err = resolvePreviewTarget(scope, path)
 		if err != nil {
 			return nil, err
 		}
-		info, err := f.Stat()
-		f.Close()
-		if err != nil || !info.Mode().IsRegular() {
-			return nil, fmt.Errorf("preview requires a regular HTML file")
-		}
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(scope.ProjectRoot, path)
-		}
-		path, err = filepath.EvalSymlinks(path)
-		if err != nil {
-			return nil, err
-		}
-		if ext := strings.ToLower(filepath.Ext(path)); ext != ".html" && ext != ".htm" {
-			return nil, fmt.Errorf("preview requires an HTML file")
-		}
-		base, entry = filepath.Dir(path), filepath.Base(path)
 	} else {
 		entry = "index.html"
 	}
@@ -154,52 +192,60 @@ func newPreview(scope pi.NativeScope, path, html string) (*preview, error) {
 	}
 	prefix := "/" + hex.EncodeToString(nonce[:]) + "/"
 	host := listener.Addr().String()
-	p := &preview{listener: listener, url: "http://" + host + prefix + url.PathEscape(entry)}
-	p.server = &http.Server{ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 30 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != host || !strings.HasPrefix(r.URL.Path, prefix) || (r.Method != "GET" && r.Method != "HEAD") {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "no-store")
-		name := strings.TrimPrefix(r.URL.Path, prefix)
-		if html != "" {
-			if name != entry {
+	p := &preview{
+		listener:      listener,
+		canonicalPath: canonicalPath,
+		url:           "http://" + host + prefix + url.PathEscape(entry),
+	}
+	p.server = &http.Server{
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       30 * time.Second,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Host != host || !strings.HasPrefix(r.URL.Path, prefix) || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
 				http.NotFound(w, r)
 				return
 			}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			if r.Method != "HEAD" {
-				_, _ = io.WriteString(w, html)
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "no-store")
+			name := strings.TrimPrefix(r.URL.Path, prefix)
+			if html != "" {
+				if name != entry {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				if r.Method != http.MethodHead {
+					_, _ = io.WriteString(w, html)
+				}
+				return
 			}
-			return
-		}
-		if !filepath.IsLocal(name) {
-			http.NotFound(w, r)
-			return
-		}
-		for _, part := range strings.Split(filepath.ToSlash(name), "/") {
-			if strings.HasPrefix(part, ".") {
+			if !filepath.IsLocal(name) {
 				http.NotFound(w, r)
 				return
 			}
-		}
-		// Revalidate every resource request; no directory listing or file://.
-		candidate := filepath.Join(base, name)
-		f, err := openAllowed(scope, candidate)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > 64*1024*1024 {
-			http.NotFound(w, r)
-			return
-		}
-		http.ServeContent(w, r, info.Name(), info.ModTime(), f)
-	})}
+			for _, part := range strings.Split(filepath.ToSlash(name), "/") {
+				if strings.HasPrefix(part, ".") {
+					http.NotFound(w, r)
+					return
+				}
+			}
+			// Revalidate every resource request; no directory listing or file://.
+			candidate := filepath.Join(base, name)
+			f, _, err := openAllowed(scope, candidate)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			defer f.Close()
+			info, err := f.Stat()
+			if err != nil || !info.Mode().IsRegular() || info.Size() > 64*1024*1024 {
+				http.NotFound(w, r)
+				return
+			}
+			http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+		}),
+	}
 	go func() { _ = p.server.Serve(listener) }()
 	return p, nil
 }

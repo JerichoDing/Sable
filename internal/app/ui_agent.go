@@ -35,9 +35,10 @@ func (a *App) agentView(c *ui.Context) {
 			a.pageHeading(c, "Agent", "Skills · MCP · 自动化 · 环境")
 			ui.Row(c).Children(func() {
 				ui.Box(c).Grow(1)
-				a.namedGhostButton(c, "agent-refresh", "刷新", a.skillDraft.busy || a.mcpBusy, func() {
+				a.namedGhostButton(c, "agent-refresh", "刷新", a.skillDraft.busy || a.mcpBusy || a.cliBusy, func() {
 					a.loadSkills()
 					a.loadMCP()
+					a.loadCLIIntegrations()
 				})
 			})
 
@@ -47,6 +48,10 @@ func (a *App) agentView(c *ui.Context) {
 			// MCP。
 			a.pageSection(c, "MCP")
 			a.mcpSection(c)
+
+			// CLI 探测与能力卡片。
+			a.pageSection(c, "CLI 工具集成")
+			a.cliSection(c)
 
 			// 环境。
 			a.pageSection(c, "环境")

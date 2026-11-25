@@ -20,6 +20,7 @@ import (
 	"sable/internal/business"
 	bizcomponents "sable/internal/business/components"
 	"sable/internal/components"
+	"sable/internal/orchestration/queue"
 	"sable/internal/protocol"
 	"sable/internal/theme"
 	"sable/internal/whale"
@@ -81,9 +82,10 @@ type message struct {
 	actionError      string
 	// model/at 是 assistant 消息头的模型短名与到达时刻（pilot 对齐：
 	// 头像旁的模型名 + 时间行）。user 消息不用。
-	model    string
-	at       time.Time
-	mdChunks markdownChunkCache
+	model            string
+	at               time.Time
+	skillActivations []protocol.SkillActivation
+	mdChunks         markdownChunkCache
 }
 
 // sessionMeta 是会话列表项（协议 SessionInfo 的 UI 投影）。
@@ -119,8 +121,6 @@ type Client interface {
 	ModelPort
 	CapabilityPort
 	MemoryPort
-	PlanningPort
-	DelegationPort
 }
 
 // SessionPort owns the session, transport and event stream lifecycle.
@@ -173,23 +173,6 @@ type MemoryPort interface {
 	ArchiveMemory(ctx context.Context, req protocol.ArchiveMemoryRequest) error
 	GetMemoryPreferences(ctx context.Context) (protocol.MemoryPreferences, error)
 	SetMemoryPreferences(ctx context.Context, prefs protocol.MemoryPreferences) (protocol.MemoryPreferences, error)
-}
-
-// PlanningPort manages todos, calendar events and reminders.
-type PlanningPort interface {
-	ListTodos(ctx context.Context, req protocol.ListTodosRequest) (protocol.ListTodosResponse, error)
-	CreateTodo(ctx context.Context, req protocol.CreateTodoRequest) (protocol.Todo, error)
-	CompleteTodo(ctx context.Context, id string) error
-	ListCalendarEvents(ctx context.Context, req protocol.ListCalendarEventsRequest) (protocol.ListCalendarEventsResponse, error)
-	ListReminders(ctx context.Context) (protocol.ListRemindersResponse, error)
-	AckReminder(ctx context.Context, id string) error
-}
-
-// DelegationPort inspects and stops delegated runs.
-type DelegationPort interface {
-	ListDelegations(ctx context.Context, req protocol.ListDelegationsRequest) (protocol.ListDelegationsResponse, error)
-	GetDelegationResults(ctx context.Context, req protocol.GetDelegationResultsRequest) (protocol.GetDelegationResultsResponse, error)
-	StopDelegation(ctx context.Context, id string) (protocol.DelegationInfo, error)
 }
 
 // dial 建立到 sidecar 的连接；变量形式便于测试替换。
@@ -404,8 +387,24 @@ type Chat struct {
 	qsel business.QuestionDecision
 	// attachedDirs 是会话的附加授权目录（PP-04；App 注入）。
 	attachedDirs []string
-	// vaultRoot 是 Obsidian Vault 根目录（PP-13；App 注入）。
-	vaultRoot string
+	// vaultAccess 是当前活跃 Obsidian Vault 访问策略（App 注入，替代旧裸 VaultRoot）。
+	vaultAccess     *protocol.VaultAccess
+	planningEnabled *bool
+	calendarEnabled *bool
+	// Go-owned collab hooks（替代已删除的 sidecar delegation RPC）。
+	LoadCollab            func(parentID string) ([]protocol.DelegationInfo, error)
+	StopCollab            func(id string) error
+	ReadCollabFull        func(id string) (string, error)
+	RenderSessionChildren func(c *ui.Context, parentSessionID string)
+	// Prompt enrichment hooks（计划一 ~ 引用、计划三 Vault 上下文、计划四 Skill 激活跳转）。
+	PlanningContextFor     func(text string) string
+	PlanningMentionsFor    func(query string) []business.MentionOption
+	SkillMentionsFor       func(query string) []business.MentionOption
+	MCPMentionsFor         func(query string) []business.MentionOption
+	VaultContextFor        func() *protocol.VaultUserContext
+	OnSkillActivationClick func(slug string)
+	// Queue 是 Go 权威延迟发送队列协调器（运行中按 Enter 排队，右侧点击插队立即中断执行）。
+	Queue *queue.Coordinator
 	// thinkingLevel/efficiencyMode 是当前 Chat 的新会话模型深度配置。
 	thinkingLevel  string
 	efficiencyMode bool
@@ -509,9 +508,22 @@ func (ch *Chat) SetAttachedDirs(dirs []string) {
 	ch.attachedDirs = dirs
 }
 
-// SetVaultRoot 注入 Obsidian Vault 根目录（新会话生效；PP-13）。
-func (ch *Chat) SetVaultRoot(root string) {
-	ch.vaultRoot = root
+// SetVaultAccess 注入活跃 Obsidian Vault 访问策略（新会话生效）。
+func (ch *Chat) SetVaultAccess(access *protocol.VaultAccess) {
+	if access == nil {
+		ch.vaultAccess = nil
+		return
+	}
+	cp := *access
+	cp.AllowedRoots = append([]string(nil), access.AllowedRoots...)
+	ch.vaultAccess = &cp
+}
+
+// SetPlanningPolicy 设置会话是否挂载 planning/calendar 工具。
+func (ch *Chat) SetPlanningPolicy(planning, calendar bool) {
+	p, cal := planning, calendar
+	ch.planningEnabled = &p
+	ch.calendarEnabled = &cal
 }
 
 // SetWorkbench 注入工作台目录（头部展示；PP-04）。
@@ -526,8 +538,6 @@ func (ch *Chat) PI() interface {
 	ModelPort
 	CapabilityPort
 	MemoryPort
-	PlanningPort
-	DelegationPort
 	CompactSession(ctx context.Context, req protocol.CompactSessionRequest) (protocol.CompactionResult, error)
 	ImportSession(ctx context.Context, req protocol.ImportSessionRequest) (protocol.SessionResponse, error)
 	HelloInfo() protocol.Hello

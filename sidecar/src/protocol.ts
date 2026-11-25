@@ -52,7 +52,7 @@ export interface UsageEvidence {
 }
 export type SideQuestionUsage = UsageEvidence;
 export interface CapabilityRevision { name: string; kind: "mcp" | "skill"; revision: number }
-export interface ExecutionCapabilities { readOnly: boolean; advertisedTools: string[]; botRevision?: number; assigned?: CapabilityRevision[] }
+export interface ExecutionCapabilities { readOnly: boolean; advertisedTools: string[]; mcpToolServers?: Record<string, string>; botRevision?: number; assigned?: CapabilityRevision[] }
 export interface ToolResultEvidence { callId: string; name: string; isError: boolean }
 export interface SideQuestionResponse {
   sessionId: string;
@@ -78,16 +78,34 @@ export interface SessionRequest {
   readOnly?: boolean;
   /** 本会话授权访问的附加目录（绝对路径；PP-04）。空 = 仅 projectRoot。 */
   attachedDirs?: string[];
-  /** Obsidian Vault 根目录；只读工具仅允许访问其内 Markdown（PP-13）。 */
-  vaultRoot?: string;
+  /** 本会话授权访问的活跃 Obsidian Vault 策略（替代旧裸 vaultRoot）。 */
+  vault?: VaultAccess;
+  /** 是否挂载 planning_* / calendar 工具组（默认 true）。 */
+  planningEnabled?: boolean;
+  calendarEnabled?: boolean;
   thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
   efficiencyMode?: boolean;
   protectedPaths?: string[];
   botSecrets?: BotSecretEnv[];
   groupNotice?: string;
-  /** 内部字段（PP-06）：true = 委派 spawn 的子会话，不挂 delegation
-   *  工具（防递归）。sidecar 内部使用，不进 Go 侧协议面。 */
+  /** 会话发起来源："user" | "automation" | "delegation"。 */
+  triggeredBy?: "user" | "automation" | "delegation";
+  /** 协作子会话父 ID 与嵌套深度（Plan 05）。 */
+  parentSessionId?: string;
+  delegationDepth?: number;
+  /** 是否挂载 collab 委派工具与 agent_before_settle 收敛（Team Bot 恒禁用）。 */
+  collaborationEnabled?: boolean;
+  /** 定时任务受管上下文提示（如 notes.md 路径说明）。 */
+  automationContext?: string;
+  /** 协作子会话工具放行策略（替代旧 noDelegation）。 */
+  delegationGrant?: DelegationGrant;
+  /** 内部字段：true = 禁用委派工具。 */
   noDelegation?: boolean;
+}
+
+export interface DelegationGrant {
+  readOnly?: boolean;
+  allowAskUser?: boolean;
 }
 
 export interface BotSecretEnv {
@@ -213,17 +231,180 @@ export interface CloseSessionRequest {
 // 渠道组（R-M1.3，向后兼容扩展：新增方法不递增协议版本）
 // ---------------------------------------------------------------------------
 
-/** Skill 项（Agent 页）。 */
+/** 本会话授权访问的活跃 Obsidian Vault 策略（替代旧裸 vaultRoot）。 */
+export interface VaultAccess {
+  enabled: boolean;
+  activeRoot?: string;
+  displayName?: string;
+  allowedRoots?: string[];
+  allowWrites?: boolean;
+  inboxPath?: string;
+}
+
+/** 单轮用户当前阅读焦点与可选划词引用（≤ 2000 字符）。 */
+export interface VaultUserContext {
+  vaultName: string;
+  rootPath: string;
+  kind: "file" | "folder";
+  relativePath: string;
+  source?: "user" | "agent";
+  quote?: string;
+}
+
+/** Skill 聚合激活统计。 */
+export interface SkillUsageStats {
+  count: number;
+  lastUsedAt?: number;
+}
+
+/** Skill 项（统一能力中心）。 */
 export interface SkillInfo {
   /** 安全的安装目录名；旧 sidecar 响应可缺省。 */
   id?: string;
   name: string;
   description: string;
-  /** 来源："global"（~/.pi/agent/skills）| "project"（<cwd>/.pi/skills）。 */
-  source: "global" | "project";
+  /** 来源："global" | "project" | "default"。 */
+  source: "global" | "project" | "default";
   /** SKILL.md 路径（禁用时为 SKILL.md.disabled）。 */
   path: string;
   enabled?: boolean;
+  version?: string;
+  group?: string;
+  isDefault?: boolean;
+  isCore?: boolean;
+  importSource?: string;
+  hasUpdate?: boolean;
+  usage?: SkillUsageStats;
+}
+
+export interface DeleteSkillRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project" | "default";
+}
+
+export interface SkillFileEntry {
+  relativePath: string;
+  name: string;
+  isDir: boolean;
+  size?: number;
+  isText?: boolean;
+}
+
+export interface ListSkillFilesRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project" | "default";
+}
+
+export interface ListSkillFilesResponse {
+  files: SkillFileEntry[];
+}
+
+export interface ReadSkillFileRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project" | "default";
+  relativePath: string;
+}
+
+export interface ReadSkillFileResponse {
+  relativePath: string;
+  content: string;
+  isText: boolean;
+  size: number;
+  revision: string;
+}
+
+export interface WriteSkillFileRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project" | "default";
+  relativePath: string;
+  content: string;
+  revision?: string;
+}
+
+export interface WriteSkillFileResponse {
+  revision: string;
+}
+
+export interface CreateSkillEntryRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project" | "default";
+  relativePath: string;
+  isDir?: boolean;
+  content?: string;
+}
+
+export interface DeleteSkillEntryRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project" | "default";
+  relativePath: string;
+}
+
+export interface RenameSkillEntryRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project" | "default";
+  fromPath: string;
+  toPath: string;
+}
+
+export interface ListOtherWorkspaceSkillsRequest {
+  projectRoot: string;
+  otherRoots: string[];
+}
+
+export interface WorkspaceSkillCandidate {
+  workspaceRoot: string;
+  skill: SkillInfo;
+}
+
+export interface ListOtherWorkspaceSkillsResponse {
+  candidates: WorkspaceSkillCandidate[];
+}
+
+export interface BatchImportSkillsRequest {
+  targetProjectRoot: string;
+  targetScope: "global" | "project";
+  items: Array<{
+    sourcePath: string;
+    slug: string;
+  }>;
+}
+
+export interface BatchImportSkillsResponse {
+  imported: SkillInfo[];
+  errors?: string[];
+}
+
+export interface UpdateSkillFromSourceRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project";
+}
+
+export interface UpdateSkillFromSourceResponse {
+  skill: SkillInfo;
+  updated: boolean;
+}
+
+export interface GetSkillUsageRequest {
+  projectRoot?: string;
+}
+
+export interface GetSkillUsageResponse {
+  usage: Record<string, SkillUsageStats>;
+}
+
+export interface SkillActivation {
+  slug: string;
+  source: "explicit" | "read";
+  path?: string;
+  timestamp: number;
 }
 
 export interface InstallSkillRequest {
@@ -271,6 +452,22 @@ export interface OAuthMeta {
   clientSecretRequired?: boolean;
 }
 
+/** MCP fail-closed 最近一次校验结果。 */
+export interface McpTestResult {
+  success: boolean;
+  message?: string;
+  timestamp: number;
+}
+
+/** MCP 非敏感凭据元数据（指向 Go mygo.Secrets）。 */
+export interface McpCredentialMeta {
+  kind: "header" | "env" | "oauth";
+  headerName?: string;
+  envName?: string;
+  valuePrefix?: string;
+  hasSecret: boolean;
+}
+
 /** MCP 配置的 server 定义（R-M3.4/PP-10）。type 缺省等价 stdio。 */
 export interface McpServerConfig {
   description?: string;
@@ -284,6 +481,10 @@ export interface McpServerConfig {
   cwd?: string;
   oauth?: OAuthMeta;
   disabled?: boolean;
+  timeoutSec?: number;
+  required?: boolean;
+  lastTestResult?: McpTestResult;
+  credentialRef?: McpCredentialMeta;
 }
 
 /** 迁移导入（R-M4.1）：一条旧会话消息。 */
@@ -301,14 +502,93 @@ export interface ImportSessionRequest {
   messages: ImportMessage[];
 }
 
-/** MCP server 状态（Agent 页）。 */
+/** MCP server 状态（统一能力中心）。 */
 export interface McpServerInfo {
   name: string;
   status: "ok" | "error" | "disabled";
   error?: string;
   needsAuth?: boolean;
+  lastTestResult?: McpTestResult;
   tools: Array<{ name: string; description: string }>;
   config?: Omit<McpServerConfig, "name">;
+}
+
+export interface ValidateMCPServerRequest {
+  server: McpServerConfig;
+}
+
+export interface ValidateMCPServerResponse {
+  result: McpTestResult;
+  tools?: Array<{ name: string; description: string }>;
+  needsAuth?: boolean;
+}
+
+export interface UpsertMCPServerRequest {
+  server: McpServerConfig;
+  validate?: boolean;
+}
+
+export interface UpsertMCPServerResponse {
+  server: McpServerInfo;
+}
+
+export interface SetMCPEnabledRequest {
+  name: string;
+  enabled: boolean;
+}
+
+export interface SetMCPEnabledResponse {
+  server: McpServerInfo;
+}
+
+export interface DeleteMCPServerRequest {
+  name: string;
+}
+
+export interface RefreshMCPServersRequest {
+  names?: string[];
+}
+
+export interface RefreshMCPServersResponse {
+  servers: McpServerInfo[];
+}
+
+export interface CLIIntegrationStatus {
+  id: string;
+  name: string;
+  command: string;
+  installed: boolean;
+  authenticated: boolean;
+  enabled: boolean;
+  version?: string;
+  detail?: string;
+}
+
+export interface ListCLIIntegrationsRequest {
+  projectRoot?: string;
+}
+
+export interface ListCLIIntegrationsResponse {
+  items: CLIIntegrationStatus[];
+}
+
+export interface SetCLIIntegrationEnabledRequest {
+  projectRoot?: string;
+  id: string;
+  enabled: boolean;
+}
+
+export interface IntegrationCatalogItem {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  docsUrl?: string;
+  template: McpServerConfig;
+}
+
+export interface ListIntegrationCatalogResponse {
+  items: IntegrationCatalogItem[];
 }
 
 export interface ConnectMCPServerRequest {
@@ -323,6 +603,8 @@ export interface ModelInfo {
   name: string;
   /** 来源：用户配置的 models.json。 */
   source: "channel";
+  thinkingLevels?: string[];
+  contextWindow?: number;
 }
 
 export interface PresetModel { id: string; name: string }
@@ -422,6 +704,24 @@ export interface PromptRequest {
   sessionId: string;
   text: string;
   images?: PromptImage[];
+  planningContext?: string;
+  vaultContext?: VaultUserContext;
+  browserContext?: BrowserUserContext;
+  skillMentions?: string[];
+}
+
+export const ERR_CODE_RUN_NOT_ACTIVE = "run_not_active";
+
+export interface SteerSessionRequest {
+  sessionId: string;
+  runId?: string;
+  text: string;
+  images?: PromptImage[];
+}
+
+export interface SteerSessionResponse {
+  accepted: boolean;
+  code?: string;
 }
 
 export interface AbortRequest {
@@ -462,62 +762,67 @@ export interface Request {
     | "acknowledgeSideQuestion"
     | "cancelSideQuestion"
     | "sideQuestion"
-    | "ackReminder"
     | "archiveMemory"
+    | "batchImportSkills"
     | "closeSession"
     | "compactSession"
-    | "completeTodo"
     | "configureNative"
     | "connectMCPServer"
-    | "createCalendarEvent"
-    | "createGroup"
-    | "createReminder"
     | "createSession"
-    | "createTag"
-    | "createTodo"
+    | "createSkillEntry"
+    | "deleteMCPServer"
     | "deleteSession"
-    | "getDelegationResults"
+    | "deleteSkill"
+    | "deleteSkillEntry"
+    | "getCLIIntegrationStatuses"
     | "getMemoryPreferences"
+    | "getSkillUsage"
     | "hello"
     | "importSession"
     | "inspectProvider"
     | "installSkill"
-    | "listCalendarEvents"
-    | "listDelegations"
-    | "listGroups"
+    | "listCLIIntegrations"
+    | "listIntegrationCatalog"
     | "listMCPServers"
     | "listMemory"
     | "listModels"
-    | "listReminders"
+    | "listOtherWorkspaceSkills"
     | "listSessions"
+    | "listSkillFiles"
     | "listSkills"
-    | "listTags"
-    | "listTodos"
-    | "mutatePlanning"
     | "prompt"
     | "quiesceRun"
     | "readMemory"
     | "readRunResult"
     | "readSession"
     | "readSkill"
+    | "readSkillFile"
+    | "refreshMCPServers"
     | "reloadMCP"
+    | "renameSkillEntry"
     | "resolvePermission"
     | "resolveQuestion"
     | "runStatus"
     | "saveSkill"
     | "searchSessions"
+    | "setCLIIntegrationEnabled"
     | "setMCPConfig"
+    | "setMCPEnabled"
     | "setMemoryPreferences"
     | "setModelsConfig"
     | "setSessionArchived"
     | "setSkillEnabled"
     | "setThinkingLevel"
-    | "stopDelegation"
+    | "startMCPOAuth"
+    | "steerSession"
     | "subscriptionAuth"
+    | "telemetryDiagnostics"
     | "transportPlugins"
-    | "updateCalendarEvent"
-    | "updateTodo"
-    | "writeMemory";
+    | "updateSkillFromSource"
+    | "upsertMCPServer"
+    | "validateMCPServer"
+    | "writeMemory"
+    | "writeSkillFile";
   params?: unknown;
 }
 
@@ -625,130 +930,6 @@ export interface MemoryContext {
 }
 
 // ---------------------------------------------------------------------------
-// 规划组（PP-03，additive 扩展）：数据落 sidecar 域 <数据目录>/planning/。
-// ---------------------------------------------------------------------------
-
-export interface PlanningGroup {
-  id: string; // "g-<rand>"
-  name: string;
-  scope: "todo" | "calendar";
-}
-
-export interface PlanningTag {
-  id: string; // "tag-<rand>"
-  name: string;
-}
-
-export interface Todo {
-  id: string; // "todo-<rand>"
-  title: string;
-  notes?: string;
-  status: "open" | "completed";
-  priority?: "low" | "medium" | "high";
-  groupId?: string;
-  tagIds?: string[];
-  /** Unix 毫秒。 */
-  dueAt?: number;
-}
-
-export interface CalendarEvent {
-  id: string; // "ev-<rand>"
-  title: string;
-  notes?: string;
-  startAt: number;
-  endAt?: number;
-  allDay?: boolean;
-  groupId?: string;
-  tagIds?: string[];
-}
-
-export interface PlanningReminder {
-  deliveredAt?: number;
-  id: string; // "rem-<rand>"
-  targetType: "todo" | "calendar_event";
-  targetId: string;
-  triggerAt: number;
-  acked: boolean;
-}
-
-export interface ListTodosRequest {
-  status?: "open" | "completed";
-  dueBefore?: number;
-}
-
-export interface ListTodosResponse {
-  todos: Todo[];
-}
-
-export interface CreateTodoRequest {
-  title: string;
-  notes?: string;
-  priority?: "low" | "medium" | "high";
-  groupId?: string;
-  tagIds?: string[];
-  dueAt?: number;
-}
-
-/** 全量字段（含 id；零值即清除）。 */
-export interface UpdateTodoRequest extends Todo {}
-
-export interface CompleteTodoRequest {
-  id: string;
-}
-
-export interface ListCalendarEventsRequest {
-  startAt?: number;
-  endAt?: number;
-}
-
-export interface ListCalendarEventsResponse {
-  events: CalendarEvent[];
-}
-
-export interface CreateCalendarEventRequest {
-  title: string;
-  notes?: string;
-  startAt: number;
-  endAt?: number;
-  allDay?: boolean;
-  groupId?: string;
-  tagIds?: string[];
-}
-
-export interface UpdateCalendarEventRequest extends CalendarEvent {}
-
-export interface ListRemindersResponse {
-  reminders: PlanningReminder[];
-}
-
-export interface CreateReminderRequest {
-  targetType: "todo" | "calendar_event";
-  targetId: string;
-  triggerAt: number;
-}
-
-export interface AckReminderRequest {
-  id: string;
-}
-
-export interface ListGroupsResponse {
-  groups: PlanningGroup[];
-}
-
-export interface CreateGroupRequest {
-  name: string;
-  scope: "todo" | "calendar";
-}
-
-export interface ListTagsResponse {
-  tags: PlanningTag[];
-}
-
-export interface CreateTagRequest {
-  name: string;
-}
-
-// ---------------------------------------------------------------------------
 // AskUser 组（PP-02，additive 扩展）：ask_user 工具挂起等用户选择。
 // ---------------------------------------------------------------------------
 
@@ -803,28 +984,6 @@ export interface DelegationInfo {
   resultPreview?: string;
 }
 
-export interface ListDelegationsRequest {
-  sessionId: string;
-}
-
-export interface ListDelegationsResponse {
-  delegations: DelegationInfo[];
-}
-
-export interface GetDelegationResultsRequest {
-  id: string;
-  full?: boolean;
-}
-
-export interface GetDelegationResultsResponse {
-  delegation: DelegationInfo;
-  fullText?: string;
-}
-
-export interface StopDelegationRequest {
-  id: string;
-}
-
 // ---------------------------------------------------------------------------
 // 权限组（R-M2.1）
 // ---------------------------------------------------------------------------
@@ -860,7 +1019,8 @@ export type EventType =
   | "compaction-start"
   | "compaction-end"
   | "thinking-level-changed"
-  | "delegation-update";
+  | "collaboration-waiting"
+  | "skill-activated";
 
 export interface Event {
   /** Persisted message timestamp, distinct from event delivery time. */
@@ -870,7 +1030,10 @@ export interface Event {
   projectRoot?: string;
   resourceName?: string;
   resourceScope?: string;
+  resourceKind?: string;
+  resourceOrigin?: string;
   memoryContext?: MemoryContext;
+  activations?: SkillActivation[];
   runId?: string;
   replay?: boolean;
   outcome?: "succeeded" | "failed" | "cancelled" | "interrupted" | "needs_attention";
@@ -882,8 +1045,9 @@ export interface Event {
   questionId?: string;
   /** AskUser 组：题目列表。 */
   questions?: Question[];
-  /** 委派组（PP-06）：delegation-update 的载荷快照。 */
-  delegation?: DelegationInfo;
+  /** 协作收敛与上下文配额（Plan 05）。 */
+  pendingCount?: number;
+  contextUsageRatio?: number;
   /** sidecar 侧产生时刻（Unix 毫秒）。 */
   ts?: number;
   // 消息组
@@ -1004,6 +1168,7 @@ export interface TransportPluginsResponse {
   config: TransportPluginConfig; plugins: TransportPluginInfo[]; logs: TransportLog[];
 }
 
+/** capability: "planning" | "browser" | "vault" | "collab" | "automation" | "computer" | "team" */
 export interface NativeCall {
  sessionId: string; runId: string; projectRoot: string;
  capability: string; action: string; args?: unknown; timeoutMs?: number;
@@ -1014,46 +1179,196 @@ export interface NativeCancel { id: string }
 export interface ConfigureNativeRequest { capabilities: string[] }
 export interface ConfigureNativeResponse { capabilities: string[] }
 
+export interface BrowserUserContext {
+  activeTabId: string;
+  url: string;
+  title: string;
+}
+
 export interface BrowserOperation {
- tabId?: string; frameId?: string; url?: string; ref?: string; toRef?: string;
- query?: string; selector?: string; text?: string; key?: string;
- modifiers?: string[]; button?: string; clickCount?: number;
- deltaX?: number; deltaY?: number; values?: string[]; paths?: string[];
- script?: string; path?: string; html?: string;
+  tabId?: string;
+  frameId?: string;
+  url?: string;
+  present?: boolean;
+  ref?: string;
+  toRef?: string;
+  sourceRef?: string;
+  targetRef?: string;
+  query?: string;
+  selector?: string;
+  text?: string;
+  key?: string;
+  modifiers?: string[];
+  button?: string;
+  clickCount?: number;
+  deltaX?: number;
+  deltaY?: number;
+  position?: string;
+  maxElements?: number;
+  role?: string;
+  name?: string;
+  exact?: boolean;
+  maxResults?: number;
+  waitKind?: string;
+  waitValue?: string;
+  timeoutMs?: number;
+  domAction?: string;
+  format?: string;
+  maxChars?: number;
+  value?: string;
+  label?: string;
+  index?: number;
+  values?: string[];
+  filePaths?: string[];
+  paths?: string[];
+  script?: string;
+  path?: string;
+  html?: string;
 }
-export interface BrowserTab { id: string; title: string; url: string; generation: number; closed: boolean }
+
+export interface BrowserTab {
+  id: string;
+  title: string;
+  url: string;
+  loading?: boolean;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  generation: number;
+  closed?: boolean;
+  retained: boolean;
+  openedByAgent?: boolean;
+  openedByPopup?: boolean;
+  localPreviewPath?: string;
+}
+
 export interface BrowserElement {
- ref: string; frameId?: string; role: string; name: string; tag: string; disabled: boolean;
- x: number; y: number; width: number; height: number;
+  ref: string;
+  frameId?: string;
+  role: string;
+  name: string;
+  tag?: string;
+  editable?: boolean;
+  disabled?: boolean;
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
 }
-export interface BrowserFrame { id: string; parentId?: string; url: string; name?: string }
-export interface BrowserObservation { frameId?: string; frames?: BrowserFrame[]; title: string; url: string; text: string; elements: BrowserElement[]; truncated: boolean }
+
+export interface BrowserFrame {
+  id: string;
+  parentId?: string;
+  url: string;
+  name?: string;
+}
+
+export interface BrowserObservation {
+  frameId?: string;
+  frames?: BrowserFrame[];
+  title: string;
+  url: string;
+  generation?: number;
+  text?: string;
+  elements: BrowserElement[];
+  total?: number;
+  truncated: boolean;
+}
+
 export interface BrowserResult {
- tab?: BrowserTab; tabs?: BrowserTab[]; activeTabId?: string;
- observation?: BrowserObservation; text?: string; value?: unknown;
- artifactPath?: string; imageBase64?: string; mimeType?: string;
+  tab?: BrowserTab;
+  tabs?: BrowserTab[];
+  activeTabId?: string;
+  agentTabId?: string;
+  observation?: BrowserObservation;
+  matched?: BrowserElement[];
+  wait?: unknown;
+  domResult?: unknown;
+  scrollResult?: unknown;
+  extractResult?: unknown;
+  selectResult?: unknown;
+  executionSource?: string;
+  trace?: unknown;
+  text?: string;
+  value?: unknown;
+  artifactPath?: string;
+  imageBase64?: string;
+  mimeType?: string;
 }
 
-export interface ComputerOperation {
- captureId?: string; x?: number; y?: number; toX?: number; toY?: number;
- button?: string; clickCount?: number; text?: string; key?: string;
- modifiers?: string[]; deltaX?: number; deltaY?: number;
-}
-export interface ComputerBounds { x: number; y: number; width: number; height: number }
-export interface ComputerTarget { id: string; kind: string; name: string; app?: string; bounds: ComputerBounds }
-export interface ComputerPermissions { supported: boolean; screenCapture: boolean; input: boolean; reason?: string }
-export interface ComputerStatus { error?: string; granted: boolean; ownerSessionId?: string; target?: ComputerTarget; busy: boolean; stopping: boolean; stopShortcutReady: boolean }
-export interface ComputerResult {
- status: ComputerStatus; permissions: ComputerPermissions; captureId?: string;
- width?: number; height?: number; imageBase64?: string; mimeType?: string;
+export interface NormalizedRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
-export interface PlanningMutation {
- entity: "todo" | "event" | "reminder" | "group" | "tag";
- action: "delete" | "restore" | "update" | "snooze" | "delivered";
- id: string;
- name?: string;
- triggerAt?: number;
+export interface OCRTextLine {
+  text: string;
+  confidence: number;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  centerX: number;
+  centerY: number;
+}
+
+export interface ComputerPreviewRequest {
+  action: "show" | "update" | "finish" | "retry" | "stop";
+  target?: "window" | "desktop";
+  label?: string;
+  pid?: number;
+  windowId?: number;
+}
+
+export interface ComputerPreviewStatus {
+  sessionId?: string;
+  state: string;
+  source?: string;
+  target?: string;
+  label?: string;
+  pid?: number;
+  windowId?: number;
+  errorCode?: string;
+  error?: string;
+  visible: boolean;
+  frameCount?: number;
+  width?: number;
+  height?: number;
+  updatedAtMs?: number;
+}
+
+export interface ComputerReadTextRequest {
+  pid: number;
+  windowId: number;
+  session: string;
+  region?: NormalizedRect;
+  waitForText?: string;
+  timeoutMs?: number;
+}
+
+export interface ComputerReadTextResult {
+  captureId: string;
+  width: number;
+  height: number;
+  coordinateSpace: string;
+  matched?: boolean;
+  lines: OCRTextLine[];
+}
+
+export interface ComputerCuaCallRequest {
+  tool: string;
+  args?: Record<string, unknown>;
+  session?: string;
+}
+
+export interface ComputerCuaCallResult {
+  tool: string;
+  data?: Record<string, unknown>;
+  rawText?: string;
+  captureId?: string;
+  landedOnTarget?: boolean;
+  degradedReason?: string;
 }
 
 export interface TelemetryDiagnosticsRequest {

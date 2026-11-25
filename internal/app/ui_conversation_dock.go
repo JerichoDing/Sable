@@ -81,7 +81,7 @@ func (a *App) openConversationDock(ch *chat.Chat, kind string) {
 	} else if kind == "detail-side" {
 		kind = "side"
 	}
-	if kind != "files" && kind != "terminal" && kind != "start" && kind != "browser" && kind != "side" && kind != "usage" {
+	if kind != "files" && kind != "terminal" && kind != "start" && kind != "browser" && kind != "vault" && kind != "side" && kind != "usage" {
 		return
 	}
 	if kind == "usage" && !ch.CanUsage() {
@@ -113,7 +113,7 @@ func (a *App) openConversationDock(ch *chat.Chat, kind string) {
 	d.open = true
 	d.returnToDetails = fromDetails
 	// Reopening the file tree restores its expansion state, not a duplicate tab.
-	if kind == "files" || kind == "start" || kind == "usage" || (fromDetails && kind == "browser") {
+	if kind == "files" || kind == "vault" || kind == "start" || kind == "usage" || (fromDetails && kind == "browser") {
 		for i, tab := range d.tabs {
 			if tab.kind == kind && tab.root == root {
 				// Choosing a tool from a start tab consumes that placeholder,
@@ -152,6 +152,9 @@ func (a *App) openConversationDock(ch *chat.Chat, kind string) {
 	} else if kind == "browser" {
 		tab.title = "浏览器"
 		a.startDockBrowser(tab, a.browserScopeForChat(ch))
+	} else if kind == "vault" {
+		tab.title = "文档库"
+		a.ensureVaultLoaded()
 	} else {
 		choice := d.shells[0]
 		for _, candidate := range d.shells {
@@ -313,6 +316,9 @@ func (a *App) conversationDockView(c *ui.Context, d *conversationDock) {
 							if tab.kind == "browser" {
 								icon = icons.Globe
 							}
+							if tab.kind == "vault" {
+								icon = icons.FileText
+							}
 							if tab.kind == "usage" {
 								icon = icons.Memory
 							}
@@ -442,6 +448,8 @@ func (a *App) conversationDockContent(c *ui.Context, d *conversationDock, tab *c
 			}
 		case "browser":
 			a.conversationBrowserView(c, tab)
+		case "vault":
+			a.conversationVaultView(c)
 		case "start":
 			a.conversationDockStart(c)
 		case "files":
@@ -548,6 +556,7 @@ func (a *App) conversationDockStart(c *ui.Context) {
 				icon                  *ui.SVG
 			}{
 				{"browser", "浏览器", "浏览网页，与当前会话共享标签", icons.Globe},
+				{"vault", "文档库", "查看与编辑当前活跃 Obsidian 文档库", icons.FileText},
 				{"files", "工作区文件", "浏览会话工作区的文件", icons.Folder},
 				{"terminal", "新建终端", "在会话工作区运行命令", icons.Terminal},
 			} {

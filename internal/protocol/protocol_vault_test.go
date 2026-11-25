@@ -5,8 +5,16 @@ import (
 	"testing"
 )
 
-func TestSessionRequestVaultRootRoundTrip(t *testing.T) {
-	data, err := json.Marshal(SessionRequest{ProjectRoot: "/tmp/project", VaultRoot: "/Users/me/Notes"})
+func TestSessionRequestVaultAccessRoundTrip(t *testing.T) {
+	data, err := json.Marshal(SessionRequest{
+		ProjectRoot: "/tmp/project",
+		Vault: &VaultAccess{
+			Enabled:     true,
+			ActiveRoot:  "/Users/me/Notes",
+			DisplayName: "Notes",
+			AllowWrites: false,
+		},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -14,7 +22,7 @@ func TestSessionRequestVaultRootRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.VaultRoot != "/Users/me/Notes" {
-		t.Fatalf("vaultRoot = %q", got.VaultRoot)
+	if got.Vault == nil || got.Vault.ActiveRoot != "/Users/me/Notes" || !got.Vault.Enabled || got.Vault.AllowWrites {
+		t.Fatalf("vault = %+v", got.Vault)
 	}
 }

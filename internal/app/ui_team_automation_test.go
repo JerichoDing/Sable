@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"sable/internal/chat"
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 	"sable/internal/team"
 	"sable/internal/theme"
 )

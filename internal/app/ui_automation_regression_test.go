@@ -1,12 +1,16 @@
 package app
 
 import (
+	"context"
 	"fmt"
-	"github.com/egoist/mygo/ui"
 	"os"
 	"path/filepath"
-	"sable/internal/services/automation"
 	"testing"
+	"time"
+
+	"github.com/egoist/mygo/ui"
+
+	"sable/internal/orchestration/automation"
 )
 
 func scheduleTestApp(t *testing.T) *App {
@@ -17,11 +21,13 @@ func scheduleTestApp(t *testing.T) *App {
 	t.Setenv("HOME", t.TempDir())
 	a := newDialogTestApp()
 	a.projectRoot = t.TempDir()
-	var err error
-	a.autoStore, err = automation.Default()
+	dbPath := filepath.Join(t.TempDir(), "automation.db")
+	st, err := automation.Open(context.Background(), dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = st.Close() })
+	a.autoStore = st
 	return a
 }
 func scheduleClick(t *testing.T, tt *ui.Tester, label string) {
@@ -46,7 +52,7 @@ func TestAutomationCreateCancelAndValidation(t *testing.T) {
 	scheduleClick(t, tt, "auto-window-start")
 	tt.Type("09:00")
 	scheduleClick(t, tt, "planning-auto-create")
-	list, err := a.autoStore.Load()
+	list, err := a.autoStore.List(context.Background(), automation.ListFilter{})
 	if err != nil || len(list) != 0 || autoErr == "" || !a.automationUI.creating {
 		t.Fatalf("incomplete window saved or not reported: %v %s", err, autoErr)
 	}
@@ -64,7 +70,7 @@ func TestAutomationCreateCancelAndValidation(t *testing.T) {
 	scheduleClick(t, tt, "auto-window-end")
 	tt.Type("17:00")
 	scheduleClick(t, tt, "planning-auto-create")
-	list, err = a.autoStore.Load()
+	list, err = a.autoStore.List(context.Background(), automation.ListFilter{})
 	if err != nil || len(list) != 1 || list[0].ActiveStart != "09:00" || list[0].ActiveEnd != "17:00" {
 		t.Fatalf("valid task not saved: %+v %v", list, err)
 	}
@@ -81,9 +87,9 @@ func TestAutomationFiltersAndDeleteConfirmation(t *testing.T) {
 	for _, task := range []automation.Task{
 		{ID: "active", Name: "Active", Prompt: "morning brief", Sched: automation.Interval, Minutes: 60, Enabled: true},
 		{ID: "paused", Name: "Paused", Prompt: "report", Sched: automation.Interval, Minutes: 60},
-		{ID: "finished", Name: "Finished", Sched: automation.Once, At: "2026-11-01 09:00", RunOnce: true},
+		{ID: "finished", Name: "Finished", Prompt: "run once", Sched: automation.Once, At: "2026-11-01 09:00", RunOnce: true},
 	} {
-		if err := a.autoStore.Upsert(task); err != nil {
+		if _, err := a.autoStore.Upsert(context.Background(), task, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -117,7 +123,7 @@ func TestAutomationFiltersAndDeleteConfirmation(t *testing.T) {
 		t.Fatal("task details did not collapse")
 	}
 	scheduleClick(t, tt, "auto-delete-active")
-	list, _ := a.autoStore.Load()
+	list, _ := a.autoStore.List(context.Background(), automation.ListFilter{})
 	if len(list) != 3 {
 		t.Fatal("first click deleted task")
 	}
@@ -127,7 +133,7 @@ func TestAutomationFiltersAndDeleteConfirmation(t *testing.T) {
 	}
 	scheduleClick(t, tt, "auto-delete-active")
 	scheduleClick(t, tt, "auto-delete-active")
-	list, _ = a.autoStore.Load()
+	list, _ = a.autoStore.List(context.Background(), automation.ListFilter{})
 	if len(list) != 2 {
 		t.Fatal("confirmed deletion not persisted")
 	}
@@ -135,8 +141,8 @@ func TestAutomationFiltersAndDeleteConfirmation(t *testing.T) {
 
 func TestAutomationPauseResumeAndFailedCreate(t *testing.T) {
 	a := scheduleTestApp(t)
-	task := automation.Task{ID: "task", Name: "Task", Sched: automation.Interval, Minutes: 30, Enabled: true}
-	if err := a.autoStore.Upsert(task); err != nil {
+	task := automation.Task{ID: "task", Name: "Task", Prompt: "check status", Sched: automation.Interval, Minutes: 30, Enabled: true}
+	if _, err := a.autoStore.Upsert(context.Background(), task, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	a.reloadAutoTasks()
@@ -144,17 +150,14 @@ func TestAutomationPauseResumeAndFailedCreate(t *testing.T) {
 	scheduleClick(t, tt, "auto-toggle-task")
 	scheduleClick(t, tt, "任务筛选：已暂停")
 	scheduleClick(t, tt, "auto-toggle-task")
-	list, _ := a.autoStore.Load()
+	list, _ := a.autoStore.List(context.Background(), automation.ListFilter{})
 	if len(list) != 1 || !list[0].Enabled {
 		t.Fatal("resume did not persist")
 	}
 	scheduleClick(t, tt, "新建")
 	scheduleClick(t, tt, "auto-prompt")
 	tt.Type("Keep this draft")
-	if err := os.Remove(a.autoStore.Path()); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Mkdir(a.autoStore.Path(), 0700); err != nil {
+	if err := a.autoStore.Close(); err != nil {
 		t.Fatal(err)
 	}
 	scheduleClick(t, tt, "planning-auto-create")

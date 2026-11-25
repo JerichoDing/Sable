@@ -67,18 +67,19 @@ function startHttpServer(): { url: string } {
   return { url: `http://127.0.0.1:${server.port}/mcp` };
 }
 
-test("http 传输：真实握手、mcp__<server>__<tool> 命名与富内容透传", async () => {
+test("http 传输：真实握手、纯 PascalCase 命名与富内容透传", async () => {
   const srv = startHttpServer();
   const bridge = new MCPBridge([{ name: "test-http", type: "http", url: srv.url }]);
   try {
     await bridge.ensure();
     const list = bridge.asCustomTools();
-    const echoTool = list.find((t) => t.name === "mcp__test_http__echo_http");
+    const echoTool = list.find((t) => t.name === "EchoHttp");
     expect(echoTool).toBeDefined();
+    expect(bridge.toolServers()).toEqual({ EchoHttp: "test-http", RichResult: "test-http" });
     const res = await echoTool.execute("c1", { text: "ping" });
     expect(res.content).toEqual([{ type: "text", text: "http:ping" }]);
 
-    const richTool = list.find((t) => t.name === "mcp__test_http__rich_result");
+    const richTool = list.find((t) => t.name === "RichResult");
     expect(richTool).toBeDefined();
     const rich = await richTool.execute("c2", {});
     expect(rich.content).toEqual([

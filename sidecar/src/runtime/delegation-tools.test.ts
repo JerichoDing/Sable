@@ -1,114 +1,155 @@
-// delegation_* 工具组测试（PP-06 Task 4）：fake engine（记录调用）+
-// 真 engine 冒烟（委派链路已在 engine.test 覆盖，此处测工具封包）。
-import { beforeEach, expect, test } from "bun:test";
-import { mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { DelegationInfo } from "../protocol";
-import { DelegationRegistry } from "../delegation/registry";
-import { DelegationEngine } from "../delegation/engine";
-import { delegationToolsFor } from "./delegation-tools";
-import type { ChildSpawner } from "../delegation/engine";
-import type { Event, SessionRequest } from "../protocol";
+import { describe, expect, test } from "bun:test";
+import type { NativeSession } from "../native/bridge";
+import {
+  buildCollabBoundaryExtension,
+  canMountDelegationTools,
+  delegationToolsFor,
+} from "./delegation-tools";
 
-let root: string;
-
-beforeEach(async () => {
-  root = join(tmpdir(), `dlg-tools-${crypto.randomUUID()}`);
-  await mkdir(root, { recursive: true });
-});
-
-function newEngine(spawner?: ChildSpawner) {
-  const registry = new DelegationRegistry(root);
-  const fake: ChildSpawner =
-    spawner ??
-    (async (req: SessionRequest, emit: (e: Event) => void) => {
-      const id = `c-${Math.random().toString(36).slice(2, 6)}`;
-      return {
-        id,
-        prompt: async (text: string) => {
-          emit({ type: "message-end", sessionId: id, role: "assistant", text: `完成：${text}` });
-        },
-        abort: async () => {},
-        setThinkingLevel: (level: string) => ({ level, available: ["off"] }),
-        compact: async () => ({ summary: "", firstKeptEntryId: "", tokensBefore: 0 }),
-        close: async () => {},
-      };
-    });
-  return new DelegationEngine(registry, "p1", { projectRoot: "/tmp" }, () => {}, fake);
+function fakeNative(
+  handler?: (capability: string, action: string, args: unknown, timeoutMs?: number) => unknown,
+  supported = true,
+) {
+  const calls: Array<{ capability: string; action: string; args: unknown; timeoutMs?: number }> = [];
+  const native: NativeSession = {
+    has: (cap) => supported && cap === "collab",
+    async call(capability, action, args, _signal, timeoutMs) {
+      calls.push({ capability, action, args, timeoutMs });
+      return handler ? handler(capability, action, args, timeoutMs) : { ok: true, action };
+    },
+  };
+  return { native, calls };
 }
 
-const find = (tools: ReturnType<typeof delegationToolsFor>, name: string) => {
-  const t = tools.find((x) => x.name === name);
-  if (!t) throw new Error(`tool missing: ${name}`);
-  return t as unknown as { execute: (id: string, params: unknown) => Promise<{ content: Array<{ text?: string }>; isError?: boolean }> };
-};
-
-async function run(tool: ReturnType<typeof find>, params: unknown) {
-  const r = await tool.execute("call-1", params);
-  return r.content[0]?.text ?? "";
-}
-
-test("工具面完整：8 个工具", () => {
-  const tools = delegationToolsFor(newEngine());
-  expect(tools.map((t) => t.name).sort()).toEqual([
-    "continue_delegation", "delegate_agent", "delegate_agents",
-    "get_delegation_results", "list_delegations", "stop_delegation",
-    "stop_delegations", "wait_for_delegations",
-  ]);
-});
-
-test("delegate_agent 发起即返回，含 ID 与状态", async () => {
-  const e = newEngine();
-  const text = await run(find(delegationToolsFor(e), "delegate_agent"), { task: "调研 A" });
-  expect(text).toMatch(/^已派发 dlg-[a-f0-9]+（pending|running）/);
-});
-
-test("delegate_agents 批量 + sharedContext 拼接", async () => {
-  const e = newEngine();
-  const text = await run(find(delegationToolsFor(e), "delegate_agents"), {
-    items: [{ task: "A" }, { task: "B" }],
-    sharedContext: "背景 X",
+describe("delegationToolsFor (NativeBridge v2 collab)", () => {
+  test("mounts all 11 delegation tools for normal parent chat", () => {
+    const { native } = fakeNative();
+    const tools = delegationToolsFor(native);
+    expect(tools).toHaveLength(11);
+    expect(tools.map((t) => t.name).sort()).toEqual([
+      "answer_delegation_question",
+      "continue_delegation",
+      "delegate_agent",
+      "delegate_agents",
+      "get_delegation_results",
+      "list_available_agent_models",
+      "list_delegations",
+      "set_delegation_thinking_level",
+      "stop_delegation",
+      "stop_delegations",
+      "wait_for_delegations",
+    ]);
   });
-  expect(text).toContain("已批量派发 2 个");
-  const list = await e.listForParent();
-  expect(list.every((d) => d.task.startsWith("【共享背景】背景 X"))).toBe(true);
+
+  test("strictly forbids mounting for Team Bot, readOnly, noDelegation, or child delegation sessions", () => {
+    const { native } = fakeNative();
+    expect(canMountDelegationTools(native, { scoped: true })).toBe(false);
+    expect(delegationToolsFor(native, { scoped: true })).toEqual([]);
+    expect(delegationToolsFor(native, { readOnly: true })).toEqual([]);
+    expect(delegationToolsFor(native, { noDelegation: true })).toEqual([]);
+    expect(delegationToolsFor(native, { triggeredBy: "delegation" })).toEqual([]);
+    expect(delegationToolsFor(fakeNative(undefined, false).native)).toEqual([]);
+  });
+
+  test("routes delegate_agent and wait_for_delegations with toolCallId and extended timeout", async () => {
+    const { native, calls } = fakeNative();
+    const byName = new Map(delegationToolsFor(native).map((t) => [t.name, t]));
+
+    await (byName.get("delegate_agent")!.execute as any)("tc-1", {
+      task: "Analyze tests",
+      role: "explore",
+    });
+    expect(calls[0]).toEqual({
+      capability: "collab",
+      action: "delegate",
+      args: { toolCallId: "tc-1", task: "Analyze tests", role: "explore" },
+      timeoutMs: undefined,
+    });
+
+    await (byName.get("wait_for_delegations")!.execute as any)("tc-2", {
+      mode: "all",
+      timeoutSeconds: 7200,
+    });
+    expect(calls[1]).toEqual({
+      capability: "collab",
+      action: "wait",
+      args: { mode: "all", timeoutSeconds: 7200 },
+      timeoutMs: 7_230_000,
+    });
+  });
 });
 
-test("wait_for_delegations 等到全部收敛并带预览", async () => {
-  const e = newEngine(); // fake prompt 立即完成
-  await run(find(delegationToolsFor(e), "delegate_agent"), { task: "任务 Q" });
-  const text = await run(find(delegationToolsFor(e), "wait_for_delegations"), { mode: "all" });
-  expect(text).toMatch(/completed/);
-  expect(text).toContain("dlg-");
-});
+describe("buildCollabBoundaryExtension (agent_before_settle)", () => {
+  test("injects hidden sable-collaboration-result and forces continue until settled", async () => {
+    let round = 0;
+    const { native, calls } = fakeNative((_cap, action, args) => {
+      if (action === "boundary") {
+        round++;
+        if (round === 1) {
+          return {
+            settled: false,
+            continue: true,
+            status: "converged",
+            summary: "Child d-1 completed with report",
+            receipts: [{ id: "d-1", status: "completed", turnCount: 2 }],
+          };
+        }
+        return { settled: true, continue: false, status: "settled" };
+      }
+      return args;
+    });
 
-test("get_delegation_results full 单 ID 校验与全文", async () => {
-  const e = newEngine();
-  await run(find(delegationToolsFor(e), "delegate_agent"), { task: "任务 Z" });
-  await run(find(delegationToolsFor(e), "wait_for_delegations"), {});
-  const list = await e.listForParent();
-  const id = list[0].id;
-  const text = await run(find(delegationToolsFor(e), "get_delegation_results"), { ids: [id], full: true });
-  expect(text).toContain("完成：任务 Z");
-  // full 多 ID 拒绝。
-  const bad = await run(find(delegationToolsFor(e), "get_delegation_results"), { ids: [id, id], full: true });
-  expect(bad).toContain("只允许单个");
-});
+    let handler: ((event: any) => Promise<any>) | undefined;
+    buildCollabBoundaryExtension(native).factory({
+      on(name: string, fn: any) {
+        if (name === "agent_before_settle") handler = fn;
+        return () => {};
+      },
+    } as any);
 
-test("stop_delegation 与 list_delegations", async () => {
-  const e = newEngine();
-  const t = await run(find(delegationToolsFor(e), "delegate_agent"), { task: "s" });
-  const id = /dlg-[a-f0-9]+/.exec(t)![0];
-  await Bun.sleep(15); // 等 launch 注册句柄
-  const stopped = await run(find(delegationToolsFor(e), "stop_delegation"), { id });
-  expect(stopped).toContain("stopped");
-  const list = await run(find(delegationToolsFor(e), "list_delegations"), {});
-  expect(list).toContain(id);
-});
+    expect(handler).toBeDefined();
 
-test("错误路径：stop 不存在 ID", async () => {
-  const e = newEngine();
-  const r = await find(delegationToolsFor(e), "stop_delegation").execute("c", { id: "dlg-x" });
-  expect(r.isError).toBe(true);
+    // Aborted runs never block at boundary.
+    expect(await handler!({ type: "agent_before_settle", outcome: "aborted" })).toBeUndefined();
+    expect(calls).toHaveLength(0);
+
+    // First completed boundary returns undelivered child result & continue=true.
+    const first = await handler!({ type: "agent_before_settle", outcome: "completed" });
+    expect(first).toEqual({
+      continue: true,
+      entries: [
+        {
+          type: "custom_message",
+          customType: "sable-collaboration-result",
+          content: "Child d-1 completed with report",
+          display: false,
+          details: {
+            status: "converged",
+            receipts: [{ id: "d-1", status: "completed", turnCount: 2 }],
+            pendingIds: [],
+          },
+        },
+      ],
+    });
+    expect(calls[0].timeoutMs).toBe(7_230_000);
+
+    // Second completed boundary passes accumulated receipt and settles cleanly.
+    const second = await handler!({ type: "agent_before_settle", outcome: "completed" });
+    expect(second).toBeUndefined();
+    expect(calls[1].args).toEqual({
+      receipts: [{ id: "d-1", status: "completed", turnCount: 2 }],
+    });
+  });
+
+  test("does not register hook for Team Bot sessions", () => {
+    const { native } = fakeNative();
+    let registered = false;
+    buildCollabBoundaryExtension(native, { scoped: true }).factory({
+      on() {
+        registered = true;
+        return () => {};
+      },
+    } as any);
+    expect(registered).toBe(false);
+  });
 });

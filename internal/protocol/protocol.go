@@ -92,6 +92,7 @@ type SideQuestionUsage = UsageEvidence
 type ExecutionCapabilities struct {
 	ReadOnly        bool                 `json:"readOnly"`
 	AdvertisedTools []string             `json:"advertisedTools"`
+	MCPToolServers  map[string]string    `json:"mcpToolServers,omitempty"`
 	BotRevision     int64                `json:"botRevision,omitempty"`
 	Assigned        []CapabilityRevision `json:"assigned,omitempty"`
 }
@@ -142,8 +143,11 @@ type SessionRequest struct {
 	// AttachedDirs 是本会话授权访问的附加目录（绝对路径；PP-04）。
 	// 空 = 仅 ProjectRoot。越界路径由 sidecar 权限层拒绝。
 	AttachedDirs []string `json:"attachedDirs,omitempty"`
-	// VaultRoot 是 Obsidian Vault 根目录；只读工具仅允许访问其内 Markdown。
-	VaultRoot string `json:"vaultRoot,omitempty"`
+	// Vault 是本会话授权访问的活跃 Obsidian Vault 策略（替代旧裸 VaultRoot）。
+	Vault *VaultAccess `json:"vault,omitempty"`
+	// PlanningEnabled / CalendarEnabled 控制是否挂载 planning_* 工具组（nil 默认 true）。
+	PlanningEnabled *bool `json:"planningEnabled,omitempty"`
+	CalendarEnabled *bool `json:"calendarEnabled,omitempty"`
 	// ThinkingLevel 是本会话 thinking 档位；空=SDK/模型默认。
 	ThinkingLevel string `json:"thinkingLevel,omitempty"`
 	// EfficiencyMode 是轻量效率模式提示，默认关闭。
@@ -154,6 +158,23 @@ type SessionRequest struct {
 	BotSecrets []BotSecretEnv `json:"botSecrets,omitempty"`
 	// GroupNotice 是群聊共享说明（仅群会话由宿主注入）。
 	GroupNotice string `json:"groupNotice,omitempty"`
+	// TriggeredBy 标识会话发起来源："user" | "automation" | "delegation"。
+	TriggeredBy string `json:"triggeredBy,omitempty"`
+	// ParentSessionID / DelegationDepth 标识协作子会话与嵌套深度（Plan 05）。
+	ParentSessionID string `json:"parentSessionId,omitempty"`
+	DelegationDepth int    `json:"delegationDepth,omitempty"`
+	// CollaborationEnabled 控制是否挂载 collab 委派工具与 agent_before_settle 收敛（Team Bot 恒禁用）。
+	CollaborationEnabled *bool `json:"collaborationEnabled,omitempty"`
+	// AutomationContext 注入定时任务的受管上下文提示（如 notes.md 路径说明）。
+	AutomationContext string `json:"automationContext,omitempty"`
+	// DelegationGrant 控制协作子会话的工具放行策略（替代旧 NoDelegation）。
+	DelegationGrant *DelegationGrant `json:"delegationGrant,omitempty"`
+}
+
+// DelegationGrant defines per-child-session capabilities granted by Go collab coordinator.
+type DelegationGrant struct {
+	ReadOnly     bool `json:"readOnly,omitempty"`
+	AllowAskUser bool `json:"allowAskUser,omitempty"`
 }
 
 type BotSecretEnv struct {
@@ -431,15 +452,178 @@ type ResolvePermissionRequest struct {
 
 // 渠道组（R-M1.3，向后兼容扩展：新增方法不递增协议版本）。
 
-// SkillInfo 是 Skill 项（Agent 页）。
+// VaultAccess carries the host-resolved active Obsidian vault policy for a session.
+type VaultAccess struct {
+	Enabled      bool     `json:"enabled"`
+	ActiveRoot   string   `json:"activeRoot,omitempty"`
+	DisplayName  string   `json:"displayName,omitempty"`
+	AllowedRoots []string `json:"allowedRoots,omitempty"`
+	AllowWrites  bool     `json:"allowWrites,omitempty"`
+	InboxPath    string   `json:"inboxPath,omitempty"`
+}
+
+// VaultUserContext carries the user's current reading focus & optional selection quote for one prompt turn.
+type VaultUserContext struct {
+	VaultName    string `json:"vaultName"`
+	RootPath     string `json:"rootPath"`
+	Kind         string `json:"kind"` // "file" | "folder"
+	RelativePath string `json:"relativePath"`
+	Source       string `json:"source,omitempty"` // "user" | "agent"
+	Quote        string `json:"quote,omitempty"`  // ≤ 2000 chars selection quote
+}
+
+// SkillUsageStats aggregates skill activations across recent sessions.
+type SkillUsageStats struct {
+	Count      int   `json:"count"`
+	LastUsedAt int64 `json:"lastUsedAt,omitempty"`
+}
+
+// SkillInfo 是 Skill 项（统一能力中心）。
 type SkillInfo struct {
 	ID          string `json:"id,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	// Source："global"（~/.pi/agent/skills）| "project"（<cwd>/.pi/skills）。
-	Source  string `json:"source"`
-	Path    string `json:"path"`
-	Enabled bool   `json:"enabled,omitempty"`
+	// Source："global" | "project" | "default"。
+	Source       string           `json:"source"`
+	Path         string           `json:"path"`
+	Enabled      bool             `json:"enabled,omitempty"`
+	Version      string           `json:"version,omitempty"`
+	Group        string           `json:"group,omitempty"`
+	IsDefault    bool             `json:"isDefault,omitempty"`
+	IsCore       bool             `json:"isCore,omitempty"`
+	ImportSource string           `json:"importSource,omitempty"`
+	HasUpdate    bool             `json:"hasUpdate,omitempty"`
+	Usage        *SkillUsageStats `json:"usage,omitempty"`
+}
+
+type DeleteSkillRequest struct {
+	ProjectRoot string `json:"projectRoot"`
+	ID          string `json:"id"`
+	Scope       string `json:"scope"`
+}
+
+type SkillFileEntry struct {
+	RelativePath string `json:"relativePath"`
+	Name         string `json:"name"`
+	IsDir        bool   `json:"isDir"`
+	Size         int64  `json:"size,omitempty"`
+	IsText       bool   `json:"isText,omitempty"`
+}
+
+type ListSkillFilesRequest struct {
+	ProjectRoot string `json:"projectRoot"`
+	ID          string `json:"id"`
+	Scope       string `json:"scope"`
+}
+
+type ListSkillFilesResponse struct {
+	Files []SkillFileEntry `json:"files"`
+}
+
+type ReadSkillFileRequest struct {
+	ProjectRoot  string `json:"projectRoot"`
+	ID           string `json:"id"`
+	Scope        string `json:"scope"`
+	RelativePath string `json:"relativePath"`
+}
+
+type ReadSkillFileResponse struct {
+	RelativePath string `json:"relativePath"`
+	Content      string `json:"content"`
+	IsText       bool   `json:"isText"`
+	Size         int64  `json:"size"`
+	Revision     string `json:"revision"`
+}
+
+type WriteSkillFileRequest struct {
+	ProjectRoot  string `json:"projectRoot"`
+	ID           string `json:"id"`
+	Scope        string `json:"scope"`
+	RelativePath string `json:"relativePath"`
+	Content      string `json:"content"`
+	Revision     string `json:"revision,omitempty"`
+}
+
+type WriteSkillFileResponse struct {
+	Revision string `json:"revision"`
+}
+
+type CreateSkillEntryRequest struct {
+	ProjectRoot  string `json:"projectRoot"`
+	ID           string `json:"id"`
+	Scope        string `json:"scope"`
+	RelativePath string `json:"relativePath"`
+	IsDir        bool   `json:"isDir,omitempty"`
+	Content      string `json:"content,omitempty"`
+}
+
+type DeleteSkillEntryRequest struct {
+	ProjectRoot  string `json:"projectRoot"`
+	ID           string `json:"id"`
+	Scope        string `json:"scope"`
+	RelativePath string `json:"relativePath"`
+}
+
+type RenameSkillEntryRequest struct {
+	ProjectRoot string `json:"projectRoot"`
+	ID          string `json:"id"`
+	Scope       string `json:"scope"`
+	FromPath    string `json:"fromPath"`
+	ToPath      string `json:"toPath"`
+}
+
+type ListOtherWorkspaceSkillsRequest struct {
+	ProjectRoot  string   `json:"projectRoot"`
+	OtherRoots   []string `json:"otherRoots"`
+}
+
+type WorkspaceSkillCandidate struct {
+	WorkspaceRoot string    `json:"workspaceRoot"`
+	Skill         SkillInfo `json:"skill"`
+}
+
+type ListOtherWorkspaceSkillsResponse struct {
+	Candidates []WorkspaceSkillCandidate `json:"candidates"`
+}
+
+type BatchImportSkillsRequest struct {
+	TargetProjectRoot string `json:"targetProjectRoot"`
+	TargetScope       string `json:"targetScope"` // "global" | "project"
+	Items             []struct {
+		SourcePath string `json:"sourcePath"`
+		Slug       string `json:"slug"`
+	} `json:"items"`
+}
+
+type BatchImportSkillsResponse struct {
+	Imported []SkillInfo `json:"imported"`
+	Errors   []string    `json:"errors,omitempty"`
+}
+
+type UpdateSkillFromSourceRequest struct {
+	ProjectRoot string `json:"projectRoot"`
+	ID          string `json:"id"`
+	Scope       string `json:"scope"`
+}
+
+type UpdateSkillFromSourceResponse struct {
+	Skill   SkillInfo `json:"skill"`
+	Updated bool      `json:"updated"`
+}
+
+type GetSkillUsageRequest struct {
+	ProjectRoot string `json:"projectRoot,omitempty"`
+}
+
+type GetSkillUsageResponse struct {
+	Usage map[string]SkillUsageStats `json:"usage"`
+}
+
+type SkillActivation struct {
+	Slug      string `json:"slug"`
+	Source    string `json:"source"` // "explicit" | "read"
+	Path      string `json:"path,omitempty"`
+	Timestamp int64  `json:"timestamp"`
 }
 
 // InstallSkillRequest 请求 sidecar 安装本地目录或直接 SKILL.md URL。
@@ -520,29 +704,49 @@ type OAuthMeta struct {
 // McpOAuthMeta is kept as an alias for compatibility with PP-10 callers.
 type McpOAuthMeta = OAuthMeta
 
-// McpServerConfig 是 MCP server 定义（写侧，R-M3.4/PP-10）。
-// Type 为空等价于 stdio，保证旧 mcp.json 无需迁移。
-type McpServerConfig struct {
-	Description string            `json:"description,omitempty"`
-	Name        string            `json:"name"`
-	Type        string            `json:"type,omitempty"` // stdio | http
-	Command     string            `json:"command,omitempty"`
-	URL         string            `json:"url,omitempty"`
-	Args        []string          `json:"args,omitempty"`
-	Env         map[string]string `json:"env,omitempty"`
-	Headers     map[string]string `json:"headers,omitempty"`
-	Cwd         string            `json:"cwd,omitempty"`
-	OAuth       *OAuthMeta        `json:"oauth,omitempty"`
-	Disabled    bool              `json:"disabled,omitempty"`
+// McpTestResult records the last fail-closed validation result for an MCP server.
+type McpTestResult struct {
+	Success   bool   `json:"success"`
+	Message   string `json:"message,omitempty"`
+	Timestamp int64  `json:"timestamp"`
 }
 
-// McpServerInfo 是 MCP server 状态（Agent 页）。
+// McpCredentialMeta carries strictly non-secret metadata referencing a Go mygo.Secrets entry.
+type McpCredentialMeta struct {
+	Kind        string `json:"kind"` // "header" | "env" | "oauth"
+	HeaderName  string `json:"headerName,omitempty"`
+	EnvName     string `json:"envName,omitempty"`
+	ValuePrefix string `json:"valuePrefix,omitempty"`
+	HasSecret   bool   `json:"hasSecret"`
+}
+
+// McpServerConfig 是 MCP server 定义（写侧，R-M3.4/PP-10）。
+type McpServerConfig struct {
+	Description    string             `json:"description,omitempty"`
+	Name           string             `json:"name"`
+	Type           string             `json:"type,omitempty"` // stdio | http
+	Command        string             `json:"command,omitempty"`
+	URL            string             `json:"url,omitempty"`
+	Args           []string           `json:"args,omitempty"`
+	Env            map[string]string  `json:"env,omitempty"`
+	Headers        map[string]string  `json:"headers,omitempty"`
+	Cwd            string             `json:"cwd,omitempty"`
+	OAuth          *OAuthMeta         `json:"oauth,omitempty"`
+	Disabled       bool               `json:"disabled,omitempty"`
+	TimeoutSec     int                `json:"timeoutSec,omitempty"`
+	Required       *bool              `json:"required,omitempty"`
+	LastTestResult *McpTestResult     `json:"lastTestResult,omitempty"`
+	CredentialRef  *McpCredentialMeta `json:"credentialRef,omitempty"`
+}
+
+// McpServerInfo 是 MCP server 状态（统一能力中心）。
 type McpServerInfo struct {
-	Name      string `json:"name"`
-	Status    string `json:"status"` // ok | error | disabled
-	Error     string `json:"error,omitempty"`
-	NeedsAuth bool   `json:"needsAuth,omitempty"`
-	Tools     []struct {
+	Name           string         `json:"name"`
+	Status         string         `json:"status"` // ok | error | disabled
+	Error          string         `json:"error,omitempty"`
+	NeedsAuth      bool           `json:"needsAuth,omitempty"`
+	LastTestResult *McpTestResult `json:"lastTestResult,omitempty"`
+	Tools          []struct {
 		Name        string `json:"name"`
 		Description string `json:"description"`
 	} `json:"tools"`
@@ -552,16 +756,101 @@ type McpServerInfo struct {
 
 // McpServerConfigData 是 server 定义的数据面（McpServerConfig 去 name）。
 type McpServerConfigData struct {
-	Description string            `json:"description,omitempty"`
-	Type        string            `json:"type,omitempty"` // stdio | http
-	Command     string            `json:"command,omitempty"`
-	URL         string            `json:"url,omitempty"`
-	Args        []string          `json:"args,omitempty"`
-	Env         map[string]string `json:"env,omitempty"`
-	Headers     map[string]string `json:"headers,omitempty"`
-	Cwd         string            `json:"cwd,omitempty"`
-	OAuth       *OAuthMeta        `json:"oauth,omitempty"`
-	Disabled    bool              `json:"disabled,omitempty"`
+	Description    string             `json:"description,omitempty"`
+	Type           string             `json:"type,omitempty"` // stdio | http
+	Command        string             `json:"command,omitempty"`
+	URL            string             `json:"url,omitempty"`
+	Args           []string           `json:"args,omitempty"`
+	Env            map[string]string  `json:"env,omitempty"`
+	Headers        map[string]string  `json:"headers,omitempty"`
+	Cwd            string             `json:"cwd,omitempty"`
+	OAuth          *OAuthMeta         `json:"oauth,omitempty"`
+	Disabled       bool               `json:"disabled,omitempty"`
+	TimeoutSec     int                `json:"timeoutSec,omitempty"`
+	Required       *bool              `json:"required,omitempty"`
+	LastTestResult *McpTestResult     `json:"lastTestResult,omitempty"`
+	CredentialRef  *McpCredentialMeta `json:"credentialRef,omitempty"`
+}
+
+type ValidateMCPServerRequest struct {
+	Server McpServerConfig `json:"server"`
+}
+
+type ValidateMCPServerResponse struct {
+	Result McpTestResult `json:"result"`
+	Tools  []struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+	} `json:"tools,omitempty"`
+	NeedsAuth bool `json:"needsAuth,omitempty"`
+}
+
+type UpsertMCPServerRequest struct {
+	Server   McpServerConfig `json:"server"`
+	Validate bool            `json:"validate,omitempty"`
+}
+
+type UpsertMCPServerResponse struct {
+	Server McpServerInfo `json:"server"`
+}
+
+type SetMCPEnabledRequest struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+}
+
+type SetMCPEnabledResponse struct {
+	Server McpServerInfo `json:"server"`
+}
+
+type DeleteMCPServerRequest struct {
+	Name string `json:"name"`
+}
+
+type RefreshMCPServersRequest struct {
+	Names []string `json:"names,omitempty"`
+}
+
+type RefreshMCPServersResponse struct {
+	Servers []McpServerInfo `json:"servers"`
+}
+
+type CLIIntegrationStatus struct {
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Command       string `json:"command"`
+	Installed     bool   `json:"installed"`
+	Authenticated bool   `json:"authenticated"`
+	Enabled       bool   `json:"enabled"`
+	Version       string `json:"version,omitempty"`
+	Detail        string `json:"detail,omitempty"`
+}
+
+type ListCLIIntegrationsRequest struct {
+	ProjectRoot string `json:"projectRoot,omitempty"`
+}
+
+type ListCLIIntegrationsResponse struct {
+	Items []CLIIntegrationStatus `json:"items"`
+}
+
+type SetCLIIntegrationEnabledRequest struct {
+	ProjectRoot string `json:"projectRoot,omitempty"`
+	ID          string `json:"id"`
+	Enabled     bool   `json:"enabled"`
+}
+
+type IntegrationCatalogItem struct {
+	ID          string          `json:"id"`
+	Name        string          `json:"name"`
+	Category    string          `json:"category"`
+	Description string          `json:"description"`
+	DocsURL     string          `json:"docsUrl,omitempty"`
+	Template    McpServerConfig `json:"template"`
+}
+
+type ListIntegrationCatalogResponse struct {
+	Items []IntegrationCatalogItem `json:"items"`
 }
 
 // ListMCPServersResponse 是 MCP server 状态列表。
@@ -581,7 +870,9 @@ type ModelInfo struct {
 	Provider string `json:"provider"`
 	Name     string `json:"name"`
 	// Source 仅表示来自用户配置的 models.json。
-	Source string `json:"source"`
+	Source         string   `json:"source"`
+	ThinkingLevels []string `json:"thinkingLevels,omitempty"`
+	ContextWindow  int      `json:"contextWindow,omitempty"`
 }
 
 // ListModelsResponse 是可用模型列表。
@@ -798,171 +1089,21 @@ type ResolveQuestionRequest struct {
 	Answers    map[string]string `json:"answers"`
 }
 
-// 委派组（PP-06，additive 扩展）。Agent 侧经 delegation_* 工具操作
-// （不走方法表）；下列三方法仅供 Go UI 看板。
+// ErrCodeRunNotActive is returned by steerSession when the target run is no longer active.
+const ErrCodeRunNotActive = "run_not_active"
 
-// ListDelegationsRequest 查看委派（scope 现仅 current——父会话过滤）。
-type ListDelegationsRequest struct {
-	SessionID string `json:"sessionId"`
+// SteerSessionRequest injects a live steering message into an active run (Plan 05).
+type SteerSessionRequest struct {
+	SessionID string        `json:"sessionId"`
+	RunID     string        `json:"runId,omitempty"`
+	Text      string        `json:"text"`
+	Images    []PromptImage `json:"images,omitempty"`
 }
 
-// ListDelegationsResponse 是委派列表（新→旧）。
-type ListDelegationsResponse struct {
-	Delegations []DelegationInfo `json:"delegations"`
-}
-
-// GetDelegationResultsRequest 精读委派结果。Full=true 必须单 ID。
-type GetDelegationResultsRequest struct {
-	ID   string `json:"id"`
-	Full bool   `json:"full,omitempty"`
-}
-
-// GetDelegationResultsResponse 携带委派快照与全文。
-type GetDelegationResultsResponse struct {
-	Delegation DelegationInfo `json:"delegation"`
-	FullText   string         `json:"fullText,omitempty"`
-}
-
-// StopDelegationRequest 停止委派（running/pending 均可）。
-type StopDelegationRequest struct {
-	ID string `json:"id"`
-}
-
-// 规划组（PP-03，additive 扩展；D-PP3：数据落 sidecar 域
-// <数据目录>/planning/，Go 只做展示与提醒调度）。
-
-// PlanningGroup 是清单/日程范围的分组。
-type PlanningGroup struct {
-	ID    string `json:"id"` // "g-<rand>"
-	Name  string `json:"name"`
-	Scope string `json:"scope"` // todo | calendar
-}
-
-// PlanningTag 是跨对象标签。
-type PlanningTag struct {
-	ID   string `json:"id"` // "tag-<rand>"
-	Name string `json:"name"`
-}
-
-// Todo 是清单项。
-type Todo struct {
-	ID       string   `json:"id"` // "todo-<rand>"
-	Title    string   `json:"title"`
-	Notes    string   `json:"notes,omitempty"`
-	Status   string   `json:"status"`             // open | completed
-	Priority string   `json:"priority,omitempty"` // low|medium|high
-	GroupID  string   `json:"groupId,omitempty"`
-	TagIDs   []string `json:"tagIds,omitempty"`
-	DueAt    int64    `json:"dueAt,omitempty"` // Unix 毫秒
-}
-
-// CalendarEvent 是日程。
-type CalendarEvent struct {
-	ID      string   `json:"id"` // "ev-<rand>"
-	Title   string   `json:"title"`
-	Notes   string   `json:"notes,omitempty"`
-	StartAt int64    `json:"startAt"` // Unix 毫秒
-	EndAt   int64    `json:"endAt,omitempty"`
-	AllDay  bool     `json:"allDay,omitempty"`
-	GroupID string   `json:"groupId,omitempty"`
-	TagIDs  []string `json:"tagIds,omitempty"`
-}
-
-// PlanningReminder 是定点提醒（Go 侧调度消费）。
-type PlanningReminder struct {
-	DeliveredAt int64  `json:"deliveredAt,omitempty"`
-	ID          string `json:"id"`         // "rem-<rand>"
-	TargetType  string `json:"targetType"` // todo | calendar_event
-	TargetID    string `json:"targetId"`
-	TriggerAt   int64  `json:"triggerAt"` // Unix 毫秒
-	Acked       bool   `json:"acked"`
-}
-
-// 方法：listTodos | createTodo | updateTodo | completeTodo |
-//   listCalendarEvents | createCalendarEvent | updateCalendarEvent |
-//   listReminders | createReminder | ackReminder |
-//   listGroups | createGroup | listTags | createTag（PP-03）
-
-type ListTodosRequest struct {
-	Status    string `json:"status,omitempty"`    // open | completed
-	DueBefore int64  `json:"dueBefore,omitempty"` // 截止早于（Unix 毫秒）
-}
-
-type ListTodosResponse struct {
-	Todos []Todo `json:"todos"`
-}
-
-type CreateTodoRequest struct {
-	Title    string   `json:"title"`
-	Notes    string   `json:"notes,omitempty"`
-	Priority string   `json:"priority,omitempty"`
-	GroupID  string   `json:"groupId,omitempty"`
-	TagIDs   []string `json:"tagIds,omitempty"`
-	DueAt    int64    `json:"dueAt,omitempty"`
-}
-
-type UpdateTodoRequest struct {
-	Todo // 全量字段（含 ID；nil/零值即清除该字段）
-}
-
-type CompleteTodoRequest struct {
-	ID string `json:"id"`
-}
-
-type ListCalendarEventsRequest struct {
-	StartAt int64 `json:"startAt,omitempty"` // 范围起（Unix 毫秒）
-	EndAt   int64 `json:"endAt,omitempty"`   // 范围止
-}
-
-type ListCalendarEventsResponse struct {
-	Events []CalendarEvent `json:"events"`
-}
-
-type CreateCalendarEventRequest struct {
-	Title   string   `json:"title"`
-	Notes   string   `json:"notes,omitempty"`
-	StartAt int64    `json:"startAt"`
-	EndAt   int64    `json:"endAt,omitempty"`
-	AllDay  bool     `json:"allDay,omitempty"`
-	GroupID string   `json:"groupId,omitempty"`
-	TagIDs  []string `json:"tagIds,omitempty"`
-}
-
-type UpdateCalendarEventRequest struct {
-	CalendarEvent
-}
-
-type ListRemindersRequest struct{}
-
-type ListRemindersResponse struct {
-	Reminders []PlanningReminder `json:"reminders"`
-}
-
-type CreateReminderRequest struct {
-	TargetType string `json:"targetType"` // todo | calendar_event
-	TargetID   string `json:"targetId"`
-	TriggerAt  int64  `json:"triggerAt"` // Unix 毫秒
-}
-
-type AckReminderRequest struct {
-	ID string `json:"id"`
-}
-
-type ListGroupsResponse struct {
-	Groups []PlanningGroup `json:"groups"`
-}
-
-type CreateGroupRequest struct {
-	Name  string `json:"name"`
-	Scope string `json:"scope"` // todo | calendar
-}
-
-type ListTagsResponse struct {
-	Tags []PlanningTag `json:"tags"`
-}
-
-type CreateTagRequest struct {
-	Name string `json:"name"`
+// SteerSessionResponse reports whether steerSession was accepted by the live run.
+type SteerSessionResponse struct {
+	Accepted bool   `json:"accepted"`
+	Code     string `json:"code,omitempty"`
 }
 
 // ---------------------------------------------------------------------------
@@ -994,10 +1135,14 @@ type PromptRequest struct {
 	// RolePurpose is an explicit user choice; empty means general. Never inferred from a name.
 	RolePurpose string `json:"rolePurpose,omitempty"` // "" | coding | research | writing | planning
 	// RunID is supplied before dispatch so early events can be routed safely.
-	RunID     string        `json:"runId,omitempty"`
-	SessionID string        `json:"sessionId"`
-	Text      string        `json:"text"`
-	Images    []PromptImage `json:"images,omitempty"`
+	RunID           string            `json:"runId,omitempty"`
+	SessionID       string              `json:"sessionId"`
+	Text            string              `json:"text"`
+	Images          []PromptImage       `json:"images,omitempty"`
+	PlanningContext string              `json:"planningContext,omitempty"`
+	VaultContext    *VaultUserContext   `json:"vaultContext,omitempty"`
+	BrowserContext  *BrowserUserContext `json:"browserContext,omitempty"`
+	SkillMentions   []string            `json:"skillMentions,omitempty"`
 }
 
 // AbortRequest 停止会话当前回合（Agent 跑到一半的「停止」按钮）。
@@ -1127,10 +1272,12 @@ const (
 	EventCompactionEnd        = "compaction-end"
 	EventThinkingLevelChanged = "thinking-level-changed"
 
-	// --- 委派组（PP-06）---
-	// DelegationUpdate 报告委派状态迁移（pending/running/终态），
-	// 面向 UI 看板；SessionID 是父会话。
-	EventDelegationUpdate = "delegation-update"
+	// EventCollaborationWaiting reports that the parent run is waiting at
+	// agent_before_settle for pending child collaborations to converge.
+	EventCollaborationWaiting = "collaboration-waiting"
+
+	// EventSkillActivated reports explicit or implicit Skill activations during a turn.
+	EventSkillActivated = "skill-activated"
 )
 
 // Delegation 委派状态机（PP-06）。
@@ -1180,9 +1327,12 @@ type Event struct {
 	Messages      []RunMessageRef        `json:"messages,omitempty"`
 	Capabilities  *ExecutionCapabilities `json:"capabilities,omitempty"`
 	ProjectRoot   string                 `json:"projectRoot,omitempty"`
-	ResourceName  string                 `json:"resourceName,omitempty"`
-	ResourceScope string                 `json:"resourceScope,omitempty"`
-	MemoryContext *MemoryContext         `json:"memoryContext,omitempty"`
+	ResourceName   string `json:"resourceName,omitempty"`
+	ResourceScope  string `json:"resourceScope,omitempty"`
+	ResourceKind   string `json:"resourceKind,omitempty"`
+	ResourceOrigin string `json:"resourceOrigin,omitempty"`
+	MemoryContext  *MemoryContext `json:"memoryContext,omitempty"`
+	Activations    []SkillActivation `json:"activations,omitempty"`
 	// Type 是事件类型（见上方常量）。
 	Type string `json:"type"`
 	// SessionID 是事件所属会话。
@@ -1247,9 +1397,9 @@ type Event struct {
 	ThinkingLevel           string   `json:"thinkingLevel,omitempty"`
 	AvailableThinkingLevels []string `json:"availableThinkingLevels,omitempty"`
 
-	// --- 委派组（PP-06）---
-	// Delegation 携带委派快照（指针：nil 与零值区分）。
-	Delegation *DelegationInfo `json:"delegation,omitempty"`
+	// --- 协作收敛与上下文配额（Plan 05）---
+	PendingCount      int      `json:"pendingCount,omitempty"`
+	ContextUsageRatio *float64 `json:"contextUsageRatio,omitempty"`
 
 	// --- 终态 ---
 	// Error 非 nil 表示会话错误结束（session-end）。
@@ -1291,7 +1441,8 @@ type TransportPluginsResponse struct {
 	Logs    []TransportLog        `json:"logs"`
 }
 
-// NativeCall runs only against an explicitly advertised host capability.
+// NativeCall runs only against an explicitly advertised host capability:
+// "planning" | "browser" | "vault" | "collab" | "automation" | "computer" | "team".
 // IDs for reverse RPC are strings (native:<sequence>); forward RPC uses numbers.
 type NativeCall struct {
 	SessionID   string `json:"sessionId"`
@@ -1324,137 +1475,201 @@ type ConfigureNativeResponse struct {
 	Capabilities []string `json:"capabilities"`
 }
 
+// BrowserUserContext is the lightweight user browsing focus injected into PromptRequest.
+// It intentionally excludes page body text.
+type BrowserUserContext struct {
+	ActiveTabID string `json:"activeTabId"`
+	URL         string `json:"url"`
+	Title       string `json:"title"`
+}
+
 // BrowserOperation is native.call args for capability=browser. Action is on the
 // outer NativeCall. Ownership and filesystem roots are never accepted in args.
 type BrowserOperation struct {
-	TabID      string   `json:"tabId,omitempty"`
-	FrameID    string   `json:"frameId,omitempty"`
-	URL        string   `json:"url,omitempty"`
-	Ref        string   `json:"ref,omitempty"`
-	ToRef      string   `json:"toRef,omitempty"`
-	Query      string   `json:"query,omitempty"`
-	Selector   string   `json:"selector,omitempty"`
-	Text       string   `json:"text,omitempty"`
-	Key        string   `json:"key,omitempty"`
-	Modifiers  []string `json:"modifiers,omitempty"`
-	Button     string   `json:"button,omitempty"`
-	ClickCount int      `json:"clickCount,omitempty"`
-	DeltaX     float64  `json:"deltaX,omitempty"`
-	DeltaY     float64  `json:"deltaY,omitempty"`
-	Values     []string `json:"values,omitempty"`
-	Paths      []string `json:"paths,omitempty"`
-	Script     string   `json:"script,omitempty"`
-	Path       string   `json:"path,omitempty"`
-	HTML       string   `json:"html,omitempty"`
+	TabID       string   `json:"tabId,omitempty"`
+	FrameID     string   `json:"frameId,omitempty"`
+	URL         string   `json:"url,omitempty"`
+	Present     bool     `json:"present,omitempty"`
+	Ref         string   `json:"ref,omitempty"`
+	ToRef       string   `json:"toRef,omitempty"`
+	SourceRef   string   `json:"sourceRef,omitempty"`
+	TargetRef   string   `json:"targetRef,omitempty"`
+	Query       string   `json:"query,omitempty"`
+	Selector    string   `json:"selector,omitempty"`
+	Text        string   `json:"text,omitempty"`
+	Key         string   `json:"key,omitempty"`
+	Modifiers   []string `json:"modifiers,omitempty"`
+	Button      string   `json:"button,omitempty"`
+	ClickCount  int      `json:"clickCount,omitempty"`
+	DeltaX      float64  `json:"deltaX,omitempty"`
+	DeltaY      float64  `json:"deltaY,omitempty"`
+	Position    string   `json:"position,omitempty"`
+	MaxElements int      `json:"maxElements,omitempty"`
+	Role        string   `json:"role,omitempty"`
+	Name        string   `json:"name,omitempty"`
+	Exact       bool     `json:"exact,omitempty"`
+	MaxResults  int      `json:"maxResults,omitempty"`
+	WaitKind    string   `json:"waitKind,omitempty"`
+	WaitValue   string   `json:"waitValue,omitempty"`
+	TimeoutMS   int      `json:"timeoutMs,omitempty"`
+	DomAction   string   `json:"domAction,omitempty"`
+	Format      string   `json:"format,omitempty"`
+	MaxChars    int      `json:"maxChars,omitempty"`
+	Value       string   `json:"value,omitempty"`
+	Label       string   `json:"label,omitempty"`
+	Index       *int     `json:"index,omitempty"`
+	Values      []string `json:"values,omitempty"`
+	FilePaths   []string `json:"filePaths,omitempty"`
+	Paths       []string `json:"paths,omitempty"`
+	Script      string   `json:"script,omitempty"`
+	Path        string   `json:"path,omitempty"`
+	HTML        string   `json:"html,omitempty"`
 }
+
 type BrowserTab struct {
-	ID         string `json:"id"`
-	Title      string `json:"title"`
-	URL        string `json:"url"`
-	Generation uint64 `json:"generation"`
-	Closed     bool   `json:"closed"`
+	ID               string `json:"id"`
+	Title            string `json:"title"`
+	URL              string `json:"url"`
+	Loading          bool   `json:"loading,omitempty"`
+	CanGoBack        bool   `json:"canGoBack,omitempty"`
+	CanGoForward     bool   `json:"canGoForward,omitempty"`
+	Generation       uint64 `json:"generation"`
+	Closed           bool   `json:"closed,omitempty"`
+	Retained         bool   `json:"retained"`
+	OpenedByAgent    bool   `json:"openedByAgent,omitempty"`
+	OpenedByPopup    bool   `json:"openedByPopup,omitempty"`
+	LocalPreviewPath string `json:"localPreviewPath,omitempty"`
 }
+
 type BrowserElement struct {
 	Ref      string  `json:"ref"`
 	FrameID  string  `json:"frameId,omitempty"`
 	Role     string  `json:"role"`
 	Name     string  `json:"name"`
-	Tag      string  `json:"tag"`
-	Disabled bool    `json:"disabled"`
-	X        float64 `json:"x"`
-	Y        float64 `json:"y"`
-	Width    float64 `json:"width"`
-	Height   float64 `json:"height"`
+	Tag      string  `json:"tag,omitempty"`
+	Editable bool    `json:"editable,omitempty"`
+	Disabled bool    `json:"disabled,omitempty"`
+	X        float64 `json:"x,omitempty"`
+	Y        float64 `json:"y,omitempty"`
+	Width    float64 `json:"width,omitempty"`
+	Height   float64 `json:"height,omitempty"`
 }
+
 type BrowserFrame struct {
 	ID       string `json:"id"`
 	ParentID string `json:"parentId,omitempty"`
 	URL      string `json:"url"`
 	Name     string `json:"name,omitempty"`
 }
+
 type BrowserObservation struct {
-	FrameID   string           `json:"frameId,omitempty"`
-	Frames    []BrowserFrame   `json:"frames,omitempty"`
-	Title     string           `json:"title"`
-	URL       string           `json:"url"`
-	Text      string           `json:"text"`
-	Elements  []BrowserElement `json:"elements"`
-	Truncated bool             `json:"truncated"`
-}
-type BrowserResult struct {
-	Tab          *BrowserTab         `json:"tab,omitempty"`
-	Tabs         []BrowserTab        `json:"tabs,omitempty"`
-	ActiveTabID  string              `json:"activeTabId,omitempty"`
-	Observation  *BrowserObservation `json:"observation,omitempty"`
-	Text         string              `json:"text,omitempty"`
-	Value        any                 `json:"value,omitempty"`
-	ArtifactPath string              `json:"artifactPath,omitempty"`
-	ImageBase64  string              `json:"imageBase64,omitempty"`
-	MimeType     string              `json:"mimeType,omitempty"`
+	FrameID    string           `json:"frameId,omitempty"`
+	Frames     []BrowserFrame   `json:"frames,omitempty"`
+	Title      string           `json:"title"`
+	URL        string           `json:"url"`
+	Generation uint64           `json:"generation,omitempty"`
+	Text       string           `json:"text,omitempty"`
+	Elements   []BrowserElement `json:"elements"`
+	Total      int              `json:"total,omitempty"`
+	Truncated  bool             `json:"truncated"`
 }
 
-// Computer coordinates are pixels of the referenced screenshot, not global
-// desktop coordinates. Native host grants select the session's target; the
-// model cannot select a different window/display through operation arguments.
-type ComputerOperation struct {
-	CaptureID  string   `json:"captureId,omitempty"`
-	X          float64  `json:"x,omitempty"`
-	Y          float64  `json:"y,omitempty"`
-	ToX        float64  `json:"toX,omitempty"`
-	ToY        float64  `json:"toY,omitempty"`
-	Button     string   `json:"button,omitempty"`
-	ClickCount int      `json:"clickCount,omitempty"`
-	Text       string   `json:"text,omitempty"`
-	Key        string   `json:"key,omitempty"`
-	Modifiers  []string `json:"modifiers,omitempty"`
-	DeltaX     float64  `json:"deltaX,omitempty"`
-	DeltaY     float64  `json:"deltaY,omitempty"`
+type BrowserResult struct {
+	Tab             *BrowserTab         `json:"tab,omitempty"`
+	Tabs            []BrowserTab        `json:"tabs,omitempty"`
+	ActiveTabID     string              `json:"activeTabId,omitempty"`
+	AgentTabID      string              `json:"agentTabId,omitempty"`
+	Observation     *BrowserObservation `json:"observation,omitempty"`
+	Matched         []BrowserElement    `json:"matched,omitempty"`
+	Wait            any                 `json:"wait,omitempty"`
+	DomResult       any                 `json:"domResult,omitempty"`
+	ScrollResult    any                 `json:"scrollResult,omitempty"`
+	ExtractResult   any                 `json:"extractResult,omitempty"`
+	SelectResult    any                 `json:"selectResult,omitempty"`
+	ExecutionSource string              `json:"executionSource,omitempty"`
+	Trace           any                 `json:"trace,omitempty"`
+	Text            string              `json:"text,omitempty"`
+	Value           any                 `json:"value,omitempty"`
+	ArtifactPath    string              `json:"artifactPath,omitempty"`
+	ImageBase64     string              `json:"imageBase64,omitempty"`
+	MimeType        string              `json:"mimeType,omitempty"`
 }
-type ComputerBounds struct {
+
+// Computer Use contracts (Plan 06): managed Cua Driver + CGo Apple Vision OCR + Live Preview.
+type NormalizedRect struct {
 	X      float64 `json:"x"`
 	Y      float64 `json:"y"`
 	Width  float64 `json:"width"`
 	Height float64 `json:"height"`
 }
-type ComputerTarget struct {
-	ID     string         `json:"id"`
-	Kind   string         `json:"kind"` // display | window
-	Name   string         `json:"name"`
-	App    string         `json:"app,omitempty"`
-	Bounds ComputerBounds `json:"bounds"`
-}
-type ComputerPermissions struct {
-	Supported     bool   `json:"supported"`
-	ScreenCapture bool   `json:"screenCapture"`
-	Input         bool   `json:"input"`
-	Reason        string `json:"reason,omitempty"`
-}
-type ComputerStatus struct {
-	Error             string          `json:"error,omitempty"`
-	Granted           bool            `json:"granted"`
-	OwnerSessionID    string          `json:"ownerSessionId,omitempty"`
-	Target            *ComputerTarget `json:"target,omitempty"`
-	Busy              bool            `json:"busy"`
-	Stopping          bool            `json:"stopping"`
-	StopShortcutReady bool            `json:"stopShortcutReady"`
-}
-type ComputerResult struct {
-	Status      ComputerStatus      `json:"status"`
-	Permissions ComputerPermissions `json:"permissions"`
-	CaptureID   string              `json:"captureId,omitempty"`
-	Width       int                 `json:"width,omitempty"`
-	Height      int                 `json:"height,omitempty"`
-	ImageBase64 string              `json:"imageBase64,omitempty"`
-	MimeType    string              `json:"mimeType,omitempty"`
+
+type OCRTextLine struct {
+	Text       string  `json:"text"`
+	Confidence float64 `json:"confidence"`
+	X          int     `json:"x"`
+	Y          int     `json:"y"`
+	Width      int     `json:"width"`
+	Height     int     `json:"height"`
+	CenterX    int     `json:"centerX"`
+	CenterY    int     `json:"centerY"`
 }
 
-// PlanningMutation completes the existing CRUD routes with shared UI/Agent operations.
-type PlanningMutation struct {
-	Entity    string `json:"entity"` // todo | event | reminder | group | tag
-	Action    string `json:"action"` // delete | restore | update | snooze | delivered
-	ID        string `json:"id"`
-	Name      string `json:"name,omitempty"`
-	TriggerAt int64  `json:"triggerAt,omitempty"`
+type ComputerPreviewRequest struct {
+	Action   string `json:"action"`           // "show" | "update" | "finish" | "retry" | "stop"
+	Target   string `json:"target,omitempty"` // "window" | "desktop"
+	Label    string `json:"label,omitempty"`
+	PID      int    `json:"pid,omitempty"`
+	WindowID uint64 `json:"windowId,omitempty"`
+}
+
+type ComputerPreviewStatus struct {
+	SessionID   string `json:"sessionId,omitempty"`
+	State       string `json:"state"`
+	Source      string `json:"source,omitempty"`
+	Target      string `json:"target,omitempty"`
+	Label       string `json:"label,omitempty"`
+	PID         int    `json:"pid,omitempty"`
+	WindowID    uint64 `json:"windowId,omitempty"`
+	ErrorCode   string `json:"errorCode,omitempty"`
+	Error       string `json:"error,omitempty"`
+	Visible     bool   `json:"visible"`
+	FrameCount  uint64 `json:"frameCount,omitempty"`
+	Width       int    `json:"width,omitempty"`
+	Height      int    `json:"height,omitempty"`
+	UpdatedAtMS int64  `json:"updatedAtMs,omitempty"`
+}
+
+type ComputerReadTextRequest struct {
+	PID         int             `json:"pid"`
+	WindowID    uint64          `json:"windowId"`
+	Session     string          `json:"session"`
+	Region      *NormalizedRect `json:"region,omitempty"`
+	WaitForText string          `json:"waitForText,omitempty"`
+	TimeoutMS   int             `json:"timeoutMs,omitempty"`
+}
+
+type ComputerReadTextResult struct {
+	CaptureID       string        `json:"captureId"`
+	Width           int           `json:"width"`
+	Height          int           `json:"height"`
+	CoordinateSpace string        `json:"coordinateSpace"`
+	Matched         *bool         `json:"matched,omitempty"`
+	Lines           []OCRTextLine `json:"lines"`
+}
+
+type ComputerCuaCallRequest struct {
+	Tool    string         `json:"tool"`
+	Args    map[string]any `json:"args,omitempty"`
+	Session string         `json:"session,omitempty"`
+}
+
+type ComputerCuaCallResult struct {
+	Tool           string         `json:"tool"`
+	Data           map[string]any `json:"data,omitempty"`
+	RawText        string         `json:"rawText,omitempty"`
+	CaptureID      string         `json:"captureId,omitempty"`
+	LandedOnTarget *bool          `json:"landedOnTarget,omitempty"`
+	DegradedReason string         `json:"degradedReason,omitempty"`
 }
 
 // TelemetryDiagnosticsRequest queries bounded, privacy-redacted sidecar trace

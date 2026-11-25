@@ -3,13 +3,14 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	bizcomponents "sable/internal/business/components"
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 	"sable/internal/theme"
 )
 
@@ -106,17 +107,12 @@ func (a *App) autoHistoryList(c *ui.Context) {
 
 // loadAutoHistory 拉历史（goroutine 安全）。
 func (a *App) loadAutoHistory(taskID string) {
-	if a.autoSched == nil {
+	if a.autoStore == nil {
 		return
 	}
 	autoHistoryLoading = true
 	go func() {
-		// History 经 Scheduler 持有；此处直接读实例。
-		h := a.autoSched.History()
-		var recs []automation.RunRecord
-		if h != nil {
-			recs = h.List(taskID)
-		}
+		recs, _ := a.autoStore.ListRuns(context.Background(), taskID, 50)
 		a.onMain(func() {
 			if autoHistoryOpen == taskID {
 				autoHistoryCache, autoHistoryLoading = recs, false

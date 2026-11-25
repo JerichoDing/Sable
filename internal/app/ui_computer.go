@@ -4,19 +4,22 @@ import (
 	"context"
 	"fmt"
 	"runtime"
-	"slices"
 
 	"github.com/egoist/mygo/ui"
 
 	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
 	"sable/internal/computer"
 	"sable/internal/theme"
 )
 
 type computerPageState struct {
-	permissions   computer.Permissions
-	targets       []computer.Target
-	selected, err string
+	driver        computer.DriverInstallation
+	permissions   computer.DualPermissions
+	updateInfo    *computer.DriverUpdateInfo
+	previewStatus computer.PreviewStatus
+	onboarding    bool
+	err           string
 	loaded, busy  bool
 	cancel        context.CancelFunc
 	preview       *ui.Bitmap
@@ -27,59 +30,68 @@ func (a *App) computerRead() computerPageState {
 	defer a.computerMu.Unlock()
 	return a.computerUI
 }
+
 func (a *App) computerWrite(fn func(*computerPageState)) {
 	a.computerMu.Lock()
 	defer a.computerMu.Unlock()
 	fn(&a.computerUI)
 }
+
 func (a *App) refreshComputer() {
 	host := a.computerHost()
 	a.computerRun(func(ctx context.Context) (func(*computerPageState), error) {
-		p, targets, err := host.Refresh(ctx)
+		install, perms := host.Refresh(ctx)
 		return func(v *computerPageState) {
-			v.permissions, v.targets, v.loaded = p, targets, true
-			if !slices.ContainsFunc(targets, func(t computer.Target) bool { return t.ID == v.selected }) {
-				v.selected = ""
-				v.preview = nil
-			}
-		}, err
-	})
-}
-func (a *App) requestComputerPermission(kind string) {
-	host := a.computerHost()
-	a.computerRun(func(ctx context.Context) (func(*computerPageState), error) {
-		if err := host.RequestPermission(ctx, kind); err != nil {
-			return nil, err
-		}
-		p, targets, err := host.Refresh(ctx)
-		return func(v *computerPageState) { v.permissions, v.targets, v.loaded = p, targets, true }, err
-	})
-}
-func (a *App) previewComputer(target string) {
-	host := a.computerHost()
-	a.computerRun(func(ctx context.Context) (func(*computerPageState), error) {
-		capture, err := host.Preview(ctx, target)
-		if err != nil {
-			return nil, err
-		}
-		bitmap, err := ui.DecodeBitmap(capture.PNG)
-		return func(v *computerPageState) {
-			if v.selected == target {
-				v.preview = bitmap
-			}
-		}, err
-	})
-}
-func (a *App) grantComputer(target string) {
-	host, scope := a.computerHost(), a.computerScope()
-	a.computerRun(func(ctx context.Context) (func(*computerPageState), error) {
-		return nil, host.Grant(ctx, scope, target)
+			v.driver = install
+			v.permissions = perms
+			v.loaded = true
+		}, nil
 	})
 }
 
-// States: unchecked/missing permissions disable authorization; selected target
-// uses listRowFeedback; busy disables edits; granted idle can revoke; active
-// ownership always exposes stop. Native buttons retain hover/press/focus states.
+func (a *App) checkComputerDriverUpdate() {
+	host := a.computerHost()
+	a.computerRun(func(ctx context.Context) (func(*computerPageState), error) {
+		info, err := host.CheckUpdate(ctx, true)
+		if err != nil {
+			return nil, err
+		}
+		return func(v *computerPageState) {
+			cp := info
+			v.updateInfo = &cp
+		}, nil
+	})
+}
+
+func (a *App) authorizeComputerSession() {
+	host, scope := a.computerHost(), a.computerScope()
+	a.computerRun(func(ctx context.Context) (func(*computerPageState), error) {
+		return nil, host.AuthorizeSession(scope)
+	})
+}
+
+func (a *App) revokeComputerSession() {
+	host, scope := a.computerHost(), a.computerScope()
+	a.computerRun(func(ctx context.Context) (func(*computerPageState), error) {
+		host.RevokeSession(ctx, scope.SessionID)
+		return nil, nil
+	})
+}
+
+func permBadgeVariant(st computer.PermissionState) (string, components.BadgeVariant) {
+	switch st {
+	case computer.PermGranted:
+		return "已授权", components.BadgeSuccess
+	case computer.PermDenied:
+		return "未授权", components.BadgeDanger
+	default:
+		return "未知", components.BadgeNeutral
+	}
+}
+
+// computerView renders the Cua Driver Computer Use page:
+// dual-identity permissions (Sable Screen Recording vs CuaDriver.app Accessibility/Screen Recording),
+// pure Go/MyGo drag-to-authorize onboarding sheet, session grant/revoke, emergency stop, and live preview.
 func (a *App) computerView(c *ui.Context) {
 	a.pal = theme.PaletteFor(c.Theme())
 	v, scope := a.computerRead(), a.computerScope()
@@ -94,117 +106,148 @@ func (a *App) computerView(c *ui.Context) {
 		a.settingsReturnHeader(c, "computer")
 		ui.Scroll(c.Key("computer-page")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(a.managementPageTop(c, "computer"), padX, theme.Space5, padX).Gap(theme.Space4).Children(func() {
-				a.pageHeading(c, "电脑控制", "选择屏幕或窗口，并授权当前会话 · 随时停止")
-				ui.Text(c, "截图可能进入会话记录。授权只在本次应用运行期间有效；停止控制会撤销所有会话的电脑控制授权。").FontSize(theme.FontBody).TextColor(a.pal.Muted).Wrap()
+				a.pageHeading(c, "电脑控制", "Cua Driver 托管操控 · Apple Vision OCR · 随时急停")
+				ui.Text(c, "Agent 通过受管 cua-driver 操控其他桌面应用（严禁自操作 Sable 界面）。授权仅在本次运行有效；急停快捷键 "+computerStopLabel()+" 会立即撤销全部会话授权。").
+					FontSize(theme.FontBody).TextColor(a.pal.Muted).Wrap()
+
+				// Top action bar
 				ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-					a.namedGhostButton(c, "computer-refresh", "检查权限与刷新目标", v.busy, a.refreshComputer)
-					a.namedGhostButton(c, "computer-stop", "停止全部控制", st.Stopping, a.stopComputer)
-				})
-				if !st.StopShortcutReady {
-					ui.Text(c, "全局停止快捷键尚未就绪，暂不能授权控制。").FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
-				}
-				if v.loaded {
-					if !v.permissions.Supported {
-						ui.Text(c, v.permissions.Reason).FontSize(theme.FontBody).TextColor(a.pal.Muted).Wrap()
-					} else {
-						ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-							if !v.permissions.ScreenCapture && runtime.GOOS == "darwin" {
-								a.namedGhostButton(c, "computer-screen-permission", "允许屏幕录制", v.busy, func() { a.requestComputerPermission("screen") })
-							} else if v.permissions.ScreenCapture {
-								ui.Text(c, "屏幕捕获可用").TextColor(a.pal.Muted).FontSize(theme.FontCaption)
-							}
-							if !v.permissions.Input && runtime.GOOS == "darwin" {
-								a.namedGhostButton(c, "computer-input-permission", "允许辅助功能控制", v.busy, func() { a.requestComputerPermission("input") })
-							} else if v.permissions.Input {
-								ui.Text(c, "输入控制可用").TextColor(a.pal.Muted).FontSize(theme.FontCaption)
-							}
-						})
-					}
-				}
-				if v.loaded && v.permissions.Supported && (!v.permissions.ScreenCapture || !v.permissions.Input) {
-					message := v.permissions.Reason
-					if runtime.GOOS == "darwin" {
-						message = "请在系统设置完成授权；若系统要求，请重启应用后再检查。"
-					}
-					if message != "" {
-						ui.Text(c, message).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
-					}
-				}
-				if scope.ReadOnly {
-					ui.Text(c, "请先打开可编辑的会话，再授权电脑控制。历史记录和规划模式不能获得控制权。").FontSize(theme.FontBody).TextColor(a.pal.Muted).Wrap()
-				}
-				if st.Granted && st.Target != nil {
-					ui.Text(c, "当前会话已授权："+st.Target.Name).FontSize(theme.FontBody).TextColor(a.pal.Text).Wrap()
-				}
-				if st.OwnerSessionID != "" {
-					ui.Text(c, "占用会话："+st.OwnerSessionID).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…").Tooltip(st.OwnerSessionID)
-				}
-				a.pageSection(c, "控制目标")
-				if v.loaded && v.permissions.ScreenCapture && len(v.targets) == 0 {
-					ui.Text(c, "没有可用目标，请刷新。").FontSize(theme.FontBody).TextColor(a.pal.Muted).Wrap()
-				}
-				if len(v.targets) > 0 {
-					ui.Scroll(c.Key("computer-target-list")).Label("computer-target-list").FillWidth().Height(min(theme.ComputerTargetListHeight, float32(len(v.targets))*(theme.ControlHeightPill+theme.Space1))).Children(func() {
-						ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
-							for _, target := range v.targets {
-								selected := target.ID == v.selected
-								label := target.Name
-								if target.App != "" {
-									label = target.App + " · " + label
-								}
-								row := ui.ButtonBase(c.Key("computer-target-"+target.ID)).FillWidth().Height(theme.ControlHeightPill).Shrink(0).Padding(theme.Space2, theme.Space3).Gap(theme.Space2).Radius(theme.RadiusInput).AlignItems(ui.Center).Label("computer-target-" + target.ID).Tooltip(label).Checked(selected).Disabled(v.busy || st.OwnerSessionID != "" || st.Stopping)
-								listRowFeedback(c, row, a.pal, selected)
-								row.Children(func() {
-									titleCol := a.pal.Text
-									if selected {
-										titleCol = a.pal.AccentInk
-									}
-									ui.Text(c, label).FontSize(theme.FontBody).TextColor(titleCol).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-									ui.Text(c, fmt.Sprintf("%g × %g", target.Bounds.Width, target.Bounds.Height)).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Shrink(0)
-									if selected {
-										ui.Icon(c, iconCheck).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.AccentInk).Shrink(0)
-									}
-								})
-								if row.Clicked() {
-									a.computerWrite(func(v *computerPageState) { v.selected = target.ID; v.preview = nil })
-								}
-							}
-						})
+					a.namedGhostButton(c, "computer-refresh", "检查驱动与权限", v.busy, a.refreshComputer)
+					a.namedGhostButton(c, "computer-onboarding-toggle", map[bool]string{true: "收起授权引导", false: "拖拽授权引导"}[v.onboarding], false, func() {
+						a.computerWrite(func(s *computerPageState) { s.onboarding = !s.onboarding })
 					})
+					if st.Revoked {
+						a.namedGhostButton(c, "computer-reset-stop", "解除急停锁", v.busy, func() {
+							_ = a.computerHost().ResetEmergencyStop()
+							a.invalidate()
+						})
+					} else {
+						a.namedGhostButton(c, "computer-stop", "紧急停止全部控制", st.Stopping, a.stopComputer)
+					}
+					a.namedGhostButton(c, "computer-check-update", "检查驱动更新", v.busy, a.checkComputerDriverUpdate)
+				})
+
+				if !st.StopShortcutReady {
+					ui.Text(c, "全局急停快捷键尚未就绪，已安全锁定（无法授予会话操控权限）。").
+						FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+				}
+				if st.Revoked {
+					ui.Text(c, "电脑控制已触发急停锁，请确认安全后点击「解除急停锁」再重新授权。").
+						FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+				}
+				for _, errText := range []string{v.err, st.Error} {
+					if errText != "" {
+						ui.Text(c, errText).Label("电脑控制错误").FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+					}
 				}
 
-				ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-					a.namedGhostButton(c, "computer-preview", "预览选中目标", v.busy || v.selected == "" || st.OwnerSessionID != "" || st.Stopping, func() { a.previewComputer(v.selected) })
-					disabled := v.busy || v.selected == "" || scope.ReadOnly || !st.StopShortcutReady || !v.permissions.Input || !v.permissions.ScreenCapture || st.Stopping || st.OwnerSessionID != ""
-					a.namedGhostButton(c, "computer-grant", "授权当前会话", disabled, func() { a.grantComputer(v.selected) })
-					a.namedGhostButton(c, "computer-revoke", "撤销当前会话授权", !st.Granted, func() { a.computerHost().Revoke(scope.SessionID) })
+				// Cua Driver status card
+				a.pageSection(c, "Cua Driver 状态")
+				components.Box(c.Key("computer-driver-card"), components.SurfaceOptions{
+					Tone:    components.SurfaceToneCard,
+					Padding: theme.Space3,
+					Gap:     theme.Space2,
+				}, func() {
+					statusLabel := "未检查"
+					statusVar := components.BadgeNeutral
+					switch v.driver.Status {
+					case computer.InstallStatusInstalled:
+						statusLabel = "已安装 " + v.driver.Version
+						statusVar = components.BadgeSuccess
+					case computer.InstallStatusNotInstalled:
+						statusLabel = "未安装"
+						statusVar = components.BadgeDanger
+					case computer.InstallStatusNeedsAttention:
+						statusLabel = "需关注"
+						statusVar = components.BadgeWarning
+					case computer.InstallStatusUnsupported:
+						statusLabel = "当前平台不支持"
+						statusVar = components.BadgeNeutral
+					}
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+						ui.Text(c, "cua-driver").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+						components.Badge(c, components.BadgeOptions{Text: statusLabel, Variant: statusVar, Pill: true})
+					})
+					if v.driver.BinaryPath != "" {
+						ui.Text(c, "路径："+v.driver.BinaryPath).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…")
+					}
+					if v.driver.Error != "" {
+						ui.Text(c, v.driver.Error).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+					}
+					if v.updateInfo != nil {
+						msg := fmt.Sprintf("当前 %s · 最新 %s", v.updateInfo.CurrentVersion, v.updateInfo.LatestVersion)
+						if v.updateInfo.UpdateAvailable {
+							msg += "（有可用更新）"
+						}
+						ui.Text(c, msg).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
+					}
 				})
+
+				// Dual-identity permissions card (Sable Screen Recording vs CuaDriver Accessibility + Screen Recording)
+				a.pageSection(c, "双主体系统权限")
+				components.Box(c.Key("computer-perms-card"), components.SurfaceOptions{
+					Tone:    components.SurfaceToneCard,
+					Padding: theme.Space3,
+					Gap:     theme.Space2,
+				}, func() {
+					sableLabel, sableVar := permBadgeVariant(v.permissions.Sable.ScreenRecording)
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+						ui.Text(c, "Sable · 屏幕录制（仅用于实时预览，不需要辅助功能）").
+							FontSize(theme.FontSecondary).TextColor(a.pal.Text).Grow(1).MinWidth(0)
+						components.Badge(c, components.BadgeOptions{Text: sableLabel, Variant: sableVar, Pill: true})
+					})
+					axLabel, axVar := permBadgeVariant(v.permissions.Driver.Accessibility)
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+						ui.Text(c, "CuaDriver.app · 辅助功能（用于桌面键鼠操控）").
+							FontSize(theme.FontSecondary).TextColor(a.pal.Text).Grow(1).MinWidth(0)
+						components.Badge(c, components.BadgeOptions{Text: axLabel, Variant: axVar, Pill: true})
+					})
+					drLabel, drVar := permBadgeVariant(v.permissions.Driver.ScreenRecording)
+					ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+						ui.Text(c, "CuaDriver.app · 屏幕录制（用于抓图与 OCR）").
+							FontSize(theme.FontSecondary).TextColor(a.pal.Text).Grow(1).MinWidth(0)
+						components.Badge(c, components.BadgeOptions{Text: drLabel, Variant: drVar, Pill: true})
+					})
+				})
+
+				// Pure Go/MyGo Drag-to-Authorize Onboarding Sheet
+				if v.onboarding {
+					a.computerOnboardingCard(c, v)
+				}
+
+				// Session authorization controls
+				a.pageSection(c, "会话授权")
+				if st.Authorized {
+					ui.Text(c, "当前会话已授权使用 Cua Driver 与 Apple Vision OCR。").
+						FontSize(theme.FontBody).TextColor(a.pal.Success).Wrap()
+				}
+				if st.OwnerSessionID != "" {
+					ui.Text(c, "当前占用会话："+st.OwnerSessionID).
+						FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…").Tooltip(st.OwnerSessionID)
+				}
+				ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
+					grantDisabled := v.busy || scope.ReadOnly || !st.StopShortcutReady || st.Stopping || st.Revoked || st.Authorized
+					a.namedGhostButton(c, "computer-grant", "授权当前会话", grantDisabled, a.authorizeComputerSession)
+					a.namedGhostButton(c, "computer-revoke", "撤销当前会话授权", !st.Authorized, a.revokeComputerSession)
+				})
+
 				if v.busy {
 					ui.Text(c, "正在处理…").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 				}
-				for _, err := range []string{v.err, st.Error} {
-					if err != "" {
-						ui.Text(c, err).Label("电脑控制错误").FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
-					}
-				}
-				// 接入 Beautiful UI Agent Screen (Working / Loading)，严格按真实权限与捕获画面展示。
+
+				// Beautiful UI Agent Screen (Live Preview via ScreenCaptureKit / snapshot fallback)
 				screenMode := bizcomponents.AgentScreenModeWorking
 				screenAvail := bizcomponents.AgentScreenEmpty
-				screenStatus := "选择目标并点击“预览选中目标”捕获真实画面"
+				screenStatus := "Agent 启动桌面操控时自动开启实时预览"
 				if v.busy {
 					screenMode = bizcomponents.AgentScreenModeLoading
-					screenStatus = "正在处理…"
-				} else if v.loaded && v.permissions.Supported && !v.permissions.ScreenCapture {
+					screenStatus = "正在检查驱动与权限…"
+				} else if v.loaded && v.permissions.Sable.Supported && v.permissions.Sable.ScreenRecording == computer.PermDenied {
 					screenAvail = bizcomponents.AgentScreenUnauthorized
-					screenStatus = "需要屏幕录制权限"
+					screenStatus = "需要为 Sable 开启屏幕录制权限以展示实时预览"
 				} else if v.preview != nil {
 					screenAvail = bizcomponents.AgentScreenAvailable
-					screenStatus = v.selected
-				}
-				var onRefresh func()
-				if v.selected != "" && !v.busy && st.OwnerSessionID == "" && !st.Stopping {
-					targetID := v.selected
-					onRefresh = func() { a.previewComputer(targetID) }
+					screenStatus = fmt.Sprintf("实时流 · %s (%d×%d)", v.previewStatus.Source, v.previewStatus.Width, v.previewStatus.Height)
 				}
 				var screenSlot func()
 				if v.preview != nil {
@@ -224,7 +267,7 @@ func (a *App) computerView(c *ui.Context) {
 					},
 					ScreenSlot: screenSlot,
 					Sound:      a.clickAudioService(),
-					OnRefresh:  onRefresh,
+					OnRefresh:  a.refreshComputer,
 				})
 			})
 		})
@@ -232,4 +275,36 @@ func (a *App) computerView(c *ui.Context) {
 	if root.OverlayShortcut(0, ui.KeyEscape) {
 		a.returnToSettings("computer")
 	}
+}
+
+// computerOnboardingCard renders the pure Go/MyGo drag-to-authorize guidance card
+// for macOS TCC permissions (Accessibility & Screen Recording).
+func (a *App) computerOnboardingCard(c *ui.Context, v computerPageState) {
+	components.Box(c.Key("computer-onboarding-card"), components.SurfaceOptions{
+		Tone:    components.SurfaceToneInset,
+		Padding: theme.Space4,
+		Gap:     theme.Space3,
+	}, func() {
+		ui.Text(c, "macOS 拖拽授权引导").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+		ui.Text(c, "1. 点击下方按钮打开系统设置对应的隐私面板。\n2. 点击「在访达中显示」定位 CuaDriver.app 或 Sable.app，直接将应用图标拖入系统设置列表并勾选。\n3. 完成后点击「重新检测权限」。").
+			FontSize(theme.FontSecondary).TextColor(a.pal.Muted).Wrap()
+		if runtime.GOOS == "darwin" {
+			ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
+				a.namedGhostButton(c, "computer-open-ax", "打开辅助功能设置", false, func() { openMacOSPrivacyPane("accessibility") })
+				a.namedGhostButton(c, "computer-open-sr", "打开屏幕录制设置", false, func() { openMacOSPrivacyPane("screen") })
+				if v.driver.BundlePath != "" {
+					bp := v.driver.BundlePath
+					a.namedGhostButton(c, "computer-reveal-driver", "在访达中显示 CuaDriver.app", false, func() { revealInFinder(bp) })
+				}
+				if v.permissions.Sable.BundlePath != "" {
+					sp := v.permissions.Sable.BundlePath
+					a.namedGhostButton(c, "computer-reveal-sable", "在访达中显示 Sable.app", false, func() { revealInFinder(sp) })
+				}
+				a.namedGhostButton(c, "computer-recheck-perms", "重新检测权限", v.busy, a.refreshComputer)
+			})
+		} else {
+			ui.Text(c, "当前平台无需 macOS TCC 拖拽授权，直接安装 cua-driver 即可使用。").
+				FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
+		}
+	})
 }

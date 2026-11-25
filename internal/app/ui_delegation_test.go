@@ -2,13 +2,15 @@ package app
 
 import (
 	"context"
-	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/chat"
+	"sable/internal/orchestration/collab"
 	"sable/internal/protocol"
 	"sable/internal/theme"
 )
@@ -56,7 +58,7 @@ func TestDelegationStatusColorMap(t *testing.T) {
 	a := newDialogTestApp()
 	a.nav = "agent"
 	tt := ui.NewTester(a.view, theme.WindowWidth, theme.WindowHeight)
-	tt.Frame() // agentView 内 a.pal = PaletteFor(c.Theme()) 已完成
+	tt.Frame()
 	if a.delegationStatusColor("running") != a.pal.Accent {
 		t.Fatal("running 应 Accent")
 	}
@@ -73,28 +75,54 @@ func TestDelegationStatusColorMap(t *testing.T) {
 	}
 }
 
-// A queued job can be run after the same ID is visible under another owner.
-// No native window, sidecar, goroutine scheduling or wall clock is needed.
-type delegationResultClient struct {
+type delegationSessionClient struct {
 	sidebarFixtureClient
-	session, text string
-	err           error
-	requests      []protocol.GetDelegationResultsRequest
+	session string
 }
 
-func (c *delegationResultClient) CreateSession(context.Context, protocol.SessionRequest) (protocol.SessionResponse, error) {
+func (c *delegationSessionClient) CreateSession(context.Context, protocol.SessionRequest) (protocol.SessionResponse, error) {
 	return protocol.SessionResponse{SessionID: c.session}, nil
 }
 
-func (c *delegationResultClient) GetDelegationResults(_ context.Context, req protocol.GetDelegationResultsRequest) (protocol.GetDelegationResultsResponse, error) {
-	c.requests = append(c.requests, req)
-	return protocol.GetDelegationResultsResponse{FullText: c.text}, c.err
+func seedCollabDelegation(t *testing.T, a *App, id, fullText string) {
+	t.Helper()
+	if a.collabDBPath == "" {
+		a.collabDBPath = filepath.Join(t.TempDir(), "collab.db")
+		t.Cleanup(func() { a.closeOrchestrationServices() })
+	}
+	coord, _ := a.collabHost()
+	if coord == nil || a.collabStore == nil {
+		t.Fatal("collab host unavailable")
+	}
+	now := time.Now()
+	scope, err := a.collabStore.EnsureActiveScope(context.Background(), "parent", now, time.Hour)
+	if err != nil {
+		t.Fatalf("ensure scope failed: %v", err)
+	}
+	nowMs := now.UnixMilli()
+	rec := collab.Delegation{
+		ID:              id,
+		ParentSessionID: "parent",
+		ChildSessionID:  "child-" + id,
+		ScopeID:         scope.ScopeID,
+		Role:            "explore",
+		Task:            "task",
+		Status:          collab.StatusCompleted,
+		ResultText:      fullText,
+		ResultPreview:   fullText,
+		CreatedAt:       nowMs,
+		UpdatedAt:       nowMs,
+	}
+	if err := a.collabStore.SaveDelegation(context.Background(), rec); err != nil {
+		t.Fatalf("seed delegation failed: %v", err)
+	}
 }
 
 func TestDelegationFullBindsFetchAndPublicationToOwner(t *testing.T) {
 	const id = "same-delegation"
 	a := newDialogTestApp()
-	old := &delegationResultClient{session: "same-session", text: "old text"}
+	seedCollabDelegation(t, a, id, "old text")
+	old := &delegationSessionClient{session: "same-session"}
 	a.chat.AttachClient(nil, t.TempDir(), old)
 	first := a.currentDelegationBoard()
 	first.results.Toggle(id)
@@ -103,9 +131,8 @@ func TestDelegationFullBindsFetchAndPublicationToOwner(t *testing.T) {
 		t.Fatal("missing initial load or accepted duplicate")
 	}
 
-	// Even the same session ID in a replacement model must not inherit expansion,
-	// loading/error state, or the result fetched on a different transport.
-	fresh := &delegationResultClient{session: old.session, text: "new text"}
+	// Replacement model must not inherit expansion, loading/error state, or previous board results.
+	fresh := &delegationSessionClient{session: old.session}
 	a.chat = chat.New("")
 	a.chat.AttachClient(nil, first.owner.project, fresh)
 	second := a.currentDelegationBoard()
@@ -117,12 +144,10 @@ func TestDelegationFullBindsFetchAndPublicationToOwner(t *testing.T) {
 		t.Fatal("old in-flight request suppressed the new chat's read")
 	}
 	stale()
-	if len(old.requests) != 1 || old.requests[0].ID != id || !old.requests[0].Full || len(fresh.requests) != 0 {
-		t.Fatal("stale worker fetched from the wrong transport")
-	}
 	if s := second.results.Current(id); !s.Busy || s.Loaded || s.Err != "" {
 		t.Fatal("late success changed new chat state")
 	}
+	seedCollabDelegation(t, a, id, "new text")
 	current()
 	if got := a.delegationFullTextFor(id); got != "new text" || a.delegationFullJob(id) != nil {
 		t.Fatalf("current success not cached: %q", got)
@@ -139,6 +164,7 @@ func TestDelegationFullManagedSelectionABABetweenFrames(t *testing.T) {
 	root := t.TempDir()
 	a := &App{projectRoot: root, sessionManager: chat.NewManager(nil, nil, nil)}
 	t.Cleanup(a.sessionManager.Close)
+	seedCollabDelegation(t, a, "d", "")
 	first := a.sessionManager.Open(root, "first", nil)
 	second := a.sessionManager.Open(root, "second", nil)
 	a.showManagedSession(nil, first)
@@ -161,7 +187,9 @@ func TestDelegationFullManagedSelectionABABetweenFrames(t *testing.T) {
 
 func TestDelegationFullSessionABAAndRetry(t *testing.T) {
 	a := newDialogTestApp()
-	client := &delegationResultClient{session: "A"}
+	a.collabDBPath = filepath.Join(t.TempDir(), "collab.db")
+	t.Cleanup(func() { a.closeOrchestrationServices() })
+	client := &delegationSessionClient{session: "A"}
 	a.chat.AttachClient(nil, t.TempDir(), client)
 	old := a.delegationFullJob("d")
 	a.chat.SetDelegationsForTesting([]protocol.DelegationInfo{{ID: "d", Status: "running"}})
@@ -177,22 +205,21 @@ func TestDelegationFullSessionABAAndRetry(t *testing.T) {
 	if old == nil || current == nil {
 		t.Fatal("session ABA did not start a new generation")
 	}
-	client.err = errors.New("old failure")
+	// Missing record triggers not-found error.
 	old()
 	b := a.currentDelegationBoard()
 	if s := b.results.Current("d"); !s.Busy || s.Err != "" {
 		t.Fatal("old failure won the ABA race")
 	}
-	client.err = errors.New("current failure")
 	current()
-	if s := a.delegationFullTextFor("d"); !strings.Contains(s, "current failure") || b.results.Current("d").Busy {
+	if s := a.delegationFullTextFor("d"); !strings.Contains(s, "加载失败") || b.results.Current("d").Busy {
 		t.Fatalf("current error was hidden: %q", s)
 	}
 	retry := a.delegationFullJob("d")
 	if retry == nil || b.results.Current("d").Err != "" {
 		t.Fatal("reopen did not retry and clear the old error")
 	}
-	client.err = nil
+	seedCollabDelegation(t, a, "d", "")
 	retry()
 	if got := a.delegationFullTextFor("d"); got != "（无输出）" || a.delegationFullJob("d") != nil {
 		t.Fatalf("successful empty result not cached: %q", got)

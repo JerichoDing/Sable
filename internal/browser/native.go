@@ -7,37 +7,141 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/egoist/mygo"
-	"sable/internal/cdp"
 )
 
-// NativeEngine creates real child WebViews of the app window. It never launches
-// or attaches to a separately installed browser. The locked MyGo API uses the
-// app's WebKit data store; it does not expose per-workspace storage partitions.
+const focusProtectionWindow = 250 * time.Millisecond
+
+// NativeEngine creates real child WebViews of the app window via MyGo.
+// It never launches or attaches to an external Chrome/CDP process.
+//
+// mygo adapter boundary: All github.com/egoist/mygo WebView/Page/Download/Popup
+// callbacks are isolated inside NativeEngine and NativeTab. The locked MyGo API
+// uses WKWebsiteDataStore.defaultDataStore (no per-workspace cookie partition).
 type NativeEngine struct {
-	mu      sync.Mutex
-	create  func(mygo.WebViewOptions) (*mygo.WebView, error)
-	tabs    []*NativeTab
-	closed  bool
-	changed func()
-	popup   func(string, string)
-	present func(string)
+	mu              sync.Mutex
+	create          func(mygo.WebViewOptions) (*mygo.WebView, error)
+	tabs            []*NativeTab
+	closed          bool
+	changed         func()
+	popup           func(string, string)
+	present         func(string)
+	downloadHandler func(DownloadRecord)
+	downloadDir     string
+	appVersion      string
+	uiOwnsFocus     bool
+	focusGuardUntil time.Time
+	now             func() time.Time
 }
 
 func NewNativeEngine(create func(mygo.WebViewOptions) (*mygo.WebView, error), present func(string)) *NativeEngine {
-	return &NativeEngine{create: create, present: present}
+	return &NativeEngine{
+		create:     create,
+		present:    present,
+		appVersion: "0.1.0",
+		now:        time.Now,
+	}
 }
-func (b *NativeEngine) SetOnChanged(fn func()) { b.mu.Lock(); b.changed = fn; b.mu.Unlock() }
+
+func (b *NativeEngine) SetAppVersion(version string) {
+	b.mu.Lock()
+	if version != "" {
+		b.appVersion = version
+	}
+	b.mu.Unlock()
+}
+
+func (b *NativeEngine) SetDownloadDir(dir string) {
+	b.mu.Lock()
+	b.downloadDir = dir
+	b.mu.Unlock()
+}
+
+func (b *NativeEngine) SetDownloadHandler(fn func(DownloadRecord)) {
+	b.mu.Lock()
+	b.downloadHandler = fn
+	b.mu.Unlock()
+}
+
+func (b *NativeEngine) SetOnChanged(fn func()) {
+	b.mu.Lock()
+	b.changed = fn
+	b.mu.Unlock()
+}
+
 func (b *NativeEngine) SetPopupHandler(fn func(string, string)) {
 	b.mu.Lock()
 	b.popup = fn
 	b.mu.Unlock()
 }
+
+// SetUIOwnsFocus records whether the main application UI (e.g. chat composer)
+// currently holds keyboard focus so automated WebView calls do not steal focus.
+func (b *NativeEngine) SetUIOwnsFocus(owns bool) {
+	b.mu.Lock()
+	b.uiOwnsFocus = owns
+	b.mu.Unlock()
+}
+
+// ShouldProtectUIFocus returns true when the UI owns focus and an automated
+// WebView operation ran within the last 250ms protection window.
+func (b *NativeEngine) ShouldProtectUIFocus() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if !b.uiOwnsFocus {
+		return false
+	}
+	now := b.now
+	if now == nil {
+		now = time.Now
+	}
+	return now().Before(b.focusGuardUntil)
+}
+
+func (b *NativeEngine) armFocusGuard() {
+	b.mu.Lock()
+	if b.uiOwnsFocus {
+		now := b.now
+		if now == nil {
+			now = time.Now
+		}
+		b.focusGuardUntil = now().Add(focusProtectionWindow)
+	}
+	b.mu.Unlock()
+}
+
+func (b *NativeEngine) resolveDownloadDir() (string, error) {
+	b.mu.Lock()
+	override := b.downloadDir
+	b.mu.Unlock()
+	if override != "" {
+		return override, nil
+	}
+	// mygo adapter boundary: query platform Downloads directory from MyGo App.
+	if dir, err := mygo.App.Path(mygo.PathDownloads); err == nil && dir != "" {
+		return dir, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, "Downloads"), nil
+}
+
+func (b *NativeEngine) emitDownload(rec DownloadRecord) {
+	b.mu.Lock()
+	fn := b.downloadHandler
+	b.mu.Unlock()
+	if fn != nil {
+		fn(rec)
+	}
+}
+
 func (b *NativeEngine) notify() {
 	b.mu.Lock()
 	fn := b.changed
@@ -46,11 +150,17 @@ func (b *NativeEngine) notify() {
 		fn()
 	}
 }
-func (b *NativeEngine) Closed() bool { b.mu.Lock(); defer b.mu.Unlock(); return b.closed }
+
+func (b *NativeEngine) Closed() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.closed
+}
+
 func (b *NativeEngine) Tabs() []Tab {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	out := []Tab{}
+	out := make([]Tab, 0, len(b.tabs))
 	for _, t := range b.tabs {
 		if !t.CachedMetadata().Closed {
 			out = append(out, t)
@@ -58,6 +168,7 @@ func (b *NativeEngine) Tabs() []Tab {
 	}
 	return out
 }
+
 func (b *NativeEngine) Close() {
 	b.mu.Lock()
 	b.closed = true
@@ -67,6 +178,7 @@ func (b *NativeEngine) Close() {
 		_ = t.Close()
 	}
 }
+
 func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -74,20 +186,50 @@ func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 	if b.Closed() {
 		return nil, fmt.Errorf("browser container closed")
 	}
-	// Install handlers before loading any remote page. No trusted-origin wildcard
-	// or Go bindings are added to this page.
-	view, err := b.create(mygo.WebViewOptions{})
+
+	b.mu.Lock()
+	ver := b.appVersion
+	if ver == "" {
+		ver = "0.1.0"
+	}
+	b.mu.Unlock()
+
+	// mygo adapter boundary: create WKWebView with Safari-compatible UserAgentSuffix.
+	// Never add TrustedOrigins or Go bindings to managed browsing pages.
+	view, err := b.create(mygo.WebViewOptions{
+		Page: mygo.PageOptions{
+			UserAgentSuffix: fmt.Sprintf("Version/17.0 Safari/605.1.15 Sable/%s", ver),
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
+
 	life, cancel := context.WithCancel(context.Background())
 	var nonce [16]byte
 	_, _ = rand.Read(nonce[:])
 	id := "webview-" + hex.EncodeToString(nonce[:])
-	t := &NativeTab{b: b, view: view, closeView: view.Destroy, ctx: life, cancel: cancel, done: make(chan struct{}), op: make(chan struct{}, 1), wake: make(chan struct{}, 1), state: PageState{Tab: cdp.Metadata{ID: id, URL: "about:blank", Generation: 1}}}
+
+	t := &NativeTab{
+		b:         b,
+		view:      view,
+		closeView: view.Destroy,
+		ctx:       life,
+		cancel:    cancel,
+		done:      make(chan struct{}),
+		op:        make(chan struct{}, 1),
+		wake:      make(chan struct{}, 1),
+		meta: TabMetadata{
+			ID:         id,
+			URL:        "about:blank",
+			Generation: 1,
+		},
+	}
+
+	// mygo adapter boundary: wire native navigation, popup, and download callbacks.
 	p := view.Page()
 	p.SetWindowOpenHandler(func(req mygo.WindowOpenRequest) *mygo.WindowOptions {
-		if err := nativeURL(req.URL); err != nil {
+		if err := ValidateNavigationURL(req.URL); err != nil {
 			t.fail(err.Error())
 			return nil
 		}
@@ -98,24 +240,24 @@ func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 		if fn != nil && !closed && !t.CachedMetadata().Closed {
 			go fn(id, req.URL)
 		}
-		return nil // Never use MyGo's default external-browser fallback.
+		return nil // Never fall back to opening the system external browser.
 	})
 	p.OnWillNavigate(func(e *mygo.NavigateEvent) {
-		if err := nativeURL(e.URL); err != nil {
+		if err := ValidateNavigationURL(e.URL); err != nil {
 			e.PreventDefault()
 			t.fail(err.Error())
 			return
 		}
 		t.mu.Lock()
-		t.state.Loading = true
-		t.state.Error = ""
+		t.meta.Loading = true
+		t.errMsg = ""
 		t.mu.Unlock()
 		b.notify()
 	})
 	p.OnDidNavigate(func(raw string) {
 		t.mu.Lock()
-		t.state.Tab.URL = raw
-		t.state.Tab.Generation++
+		t.meta.URL = raw
+		t.meta.Generation++
 		t.mu.Unlock()
 		t.refreshHistory()
 		b.notify()
@@ -123,13 +265,13 @@ func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 	p.OnPageTitleUpdated(func(e *mygo.TitleEvent) {
 		e.PreventDefault()
 		t.mu.Lock()
-		t.state.Tab.Title = e.Title
+		t.meta.Title = e.Title
 		t.mu.Unlock()
 		b.notify()
 	})
 	p.OnDidFinishLoad(func() {
 		t.mu.Lock()
-		t.state.Loading = false
+		t.meta.Loading = false
 		t.mu.Unlock()
 		t.refreshHistory()
 		t.signal()
@@ -137,9 +279,15 @@ func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 	})
 	p.OnDidFailLoad(func(e *mygo.LoadError) { t.fail(e.Description) })
 	p.OnRenderProcessGone(func(reason string) { t.fail("网页进程已退出，请刷新：" + reason) })
-	// The current framework cannot cancel an in-progress native download. Do not
-	// silently save arbitrary page downloads outside the service's artifact scope.
-	p.OnWillDownload(func(e *mygo.DownloadEvent) { e.PreventDefault(); t.fail("内置容器暂不支持文件下载") })
+
+	// mygo adapter boundary: unlock downloads with URL validation and collision-free path.
+	p.OnWillDownload(func(e *mygo.DownloadEvent) {
+		b.handleWillDownload(id, e)
+	})
+	p.OnDownloadDone(func(d *mygo.Download) {
+		b.handleDownloadDone(id, d)
+	})
+
 	b.mu.Lock()
 	if b.closed || ctx.Err() != nil {
 		b.mu.Unlock()
@@ -151,8 +299,9 @@ func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 	}
 	b.tabs = append(b.tabs, t)
 	b.mu.Unlock()
+
 	t.mu.Lock()
-	t.state.Loading = true
+	t.meta.Loading = true
 	t.mu.Unlock()
 	if err = p.LoadURL("about:blank"); err == nil {
 		initial, stop := context.WithTimeout(ctx, 30*time.Second)
@@ -167,6 +316,97 @@ func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 	return t, nil
 }
 
+func (b *NativeEngine) handleWillDownload(tabID string, e *mygo.DownloadEvent) {
+	if e == nil {
+		return
+	}
+	now := time.Now()
+	if b.now != nil {
+		now = b.now()
+	}
+	if err := ValidateDownloadURL(e.URL); err != nil {
+		e.PreventDefault()
+		b.emitDownload(DownloadRecord{
+			ID:            newDownloadID(),
+			TabID:         tabID,
+			URL:           e.URL,
+			SuggestedName: e.SuggestedName,
+			Status:        "blocked",
+			Error:         err.Error(),
+			At:            now,
+		})
+		return
+	}
+	dir, err := b.resolveDownloadDir()
+	if err != nil {
+		e.PreventDefault()
+		b.emitDownload(DownloadRecord{
+			ID:            newDownloadID(),
+			TabID:         tabID,
+			URL:           e.URL,
+			SuggestedName: e.SuggestedName,
+			Status:        "failed",
+			Error:         err.Error(),
+			At:            now,
+		})
+		return
+	}
+	targetPath, err := UniqueDownloadPath(dir, e.SuggestedName)
+	if err != nil {
+		e.PreventDefault()
+		b.emitDownload(DownloadRecord{
+			ID:            newDownloadID(),
+			TabID:         tabID,
+			URL:           e.URL,
+			SuggestedName: e.SuggestedName,
+			Status:        "failed",
+			Error:         err.Error(),
+			At:            now,
+		})
+		return
+	}
+	e.Path = targetPath
+	b.emitDownload(DownloadRecord{
+		ID:            newDownloadID(),
+		TabID:         tabID,
+		URL:           e.URL,
+		SuggestedName: SanitizeDownloadFilename(e.SuggestedName),
+		Path:          targetPath,
+		Status:        "started",
+		At:            now,
+	})
+}
+
+func (b *NativeEngine) handleDownloadDone(tabID string, d *mygo.Download) {
+	if d == nil {
+		return
+	}
+	now := time.Now()
+	if b.now != nil {
+		now = b.now()
+	}
+	rec := DownloadRecord{
+		ID:     newDownloadID(),
+		TabID:  tabID,
+		URL:    d.URL,
+		Path:   d.Path,
+		Status: "completed",
+		At:     now,
+	}
+	if d.Err != nil {
+		rec.Status = "failed"
+		rec.Error = d.Err.Error()
+	}
+	b.emitDownload(rec)
+	b.notify()
+}
+
+func newDownloadID() string {
+	var raw [8]byte
+	_, _ = rand.Read(raw[:])
+	return "dl-" + hex.EncodeToString(raw[:])
+}
+
 type NativeTab struct {
 	mu        sync.Mutex
 	b         *NativeEngine
@@ -178,40 +418,101 @@ type NativeTab struct {
 	once      sync.Once
 	op        chan struct{}
 	wake      chan struct{}
-	state     PageState
+	meta      TabMetadata
+	errMsg    string
 }
 
-func (t *NativeTab) ID() string                   { t.mu.Lock(); defer t.mu.Unlock(); return t.state.Tab.ID }
-func (t *NativeTab) Done() <-chan struct{}        { return t.done }
-func (t *NativeTab) State() PageState             { t.mu.Lock(); defer t.mu.Unlock(); return t.state }
-func (t *NativeTab) CachedMetadata() cdp.Metadata { return t.State().Tab }
+func (t *NativeTab) ID() string            { t.mu.Lock(); defer t.mu.Unlock(); return t.meta.ID }
+func (t *NativeTab) Done() <-chan struct{} { return t.done }
+
+func (t *NativeTab) CachedMetadata() TabMetadata {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.meta
+}
+
+func (t *NativeTab) State() PageState {
+	t.mu.Lock()
+	meta := t.meta
+	errMsg := t.errMsg
+	t.mu.Unlock()
+	return PageState{
+		Tab:              meta.ToProtocol(),
+		CanBack:          meta.CanGoBack,
+		CanForward:       meta.CanGoForward,
+		Loading:          meta.Loading,
+		Error:            errMsg,
+		Retained:         meta.Retained,
+		OpenedByAgent:    meta.OpenedByAgent,
+		OpenedByPopup:    meta.OpenedByPopup,
+		LocalPreviewPath: meta.LocalPreviewPath,
+	}
+}
+
 func (t *NativeTab) signal() {
 	select {
 	case t.wake <- struct{}{}:
 	default:
 	}
 }
+
 func (t *NativeTab) fail(msg string) {
 	t.mu.Lock()
-	t.state.Error = msg
-	t.state.Loading = false
+	t.errMsg = msg
+	t.meta.Loading = false
 	t.mu.Unlock()
 	t.signal()
-	t.b.notify()
+	if t.b != nil {
+		t.b.notify()
+	}
 }
+
 func (t *NativeTab) refreshHistory() {
-	back, forward := t.view.Page().CanGoBack(), t.view.Page().CanGoForward()
+	if t.view == nil {
+		return
+	}
+	p := t.view.Page()
+	back, forward := p.CanGoBack(), p.CanGoForward()
 	t.mu.Lock()
-	t.state.CanBack, t.state.CanForward = back, forward
+	t.meta.CanGoBack = back
+	t.meta.CanGoForward = forward
 	t.mu.Unlock()
 }
+
+// StopLoading interrupts any active network load immediately.
+func (t *NativeTab) StopLoading() {
+	if t.view != nil {
+		t.view.Page().Stop()
+	}
+	t.mu.Lock()
+	t.meta.Loading = false
+	t.mu.Unlock()
+	t.signal()
+	if t.b != nil {
+		t.b.notify()
+	}
+}
+
+// CapturePage captures a raw PNG of the WKWebView viewport (works in Quiet Mode
+// when hosted inside the 1x1 Clip 1280x800 background dock).
+// mygo adapter boundary: delegates to mygo.WebView.CapturePage.
+func (t *NativeTab) CapturePage() ([]byte, error) {
+	if t.CachedMetadata().Closed {
+		return nil, fmt.Errorf("tab closed")
+	}
+	if t.view == nil {
+		return nil, fmt.Errorf("native view unavailable")
+	}
+	return t.view.CapturePage()
+}
+
 func (t *NativeTab) Close() error {
 	destroy := false
 	t.once.Do(func() {
 		t.cancel()
 		t.mu.Lock()
-		t.state.Tab.Closed = true
-		t.state.Loading = false
+		t.meta.Closed = true
+		t.meta.Loading = false
 		t.mu.Unlock()
 		close(t.done)
 		destroy = true
@@ -219,89 +520,101 @@ func (t *NativeTab) Close() error {
 	// Never dispatch native destruction inside Once: a worker may be waiting
 	// for the UI thread while the UI concurrently closes the whole container.
 	if destroy {
-		t.closeView()
-		t.b.notify()
+		if t.closeView != nil {
+			t.closeView()
+		}
+		if t.b != nil {
+			t.b.notify()
+		}
 	}
 	return nil
 }
 
 func (t *NativeTab) Title() (string, error) { return t.CachedMetadata().Title, nil }
 func (t *NativeTab) URL() (string, error)   { return t.CachedMetadata().URL, nil }
+
 func (t *NativeTab) Navigate(raw string) error {
-	_, err := t.Execute(context.Background(), "navigate", cdp.Operation{URL: raw})
+	_, err := t.Execute(context.Background(), "navigate", Operation{URL: raw})
 	return err
 }
+
 func (t *NativeTab) Activate() error {
 	if t.CachedMetadata().Closed {
 		return fmt.Errorf("tab closed")
 	}
-	if t.b.present != nil {
+	if t.b != nil && t.b.present != nil {
 		t.b.present(t.ID())
 	}
 	return nil
 }
+
 func (t *NativeTab) ExtractText() (string, error) {
-	r, err := t.Execute(context.Background(), "extract", cdp.Operation{})
+	r, err := t.Execute(context.Background(), "extract", Operation{Format: "text"})
 	return r.Text, err
 }
+
 func (t *NativeTab) Screenshot(path string) error {
-	r, err := t.Execute(context.Background(), "screenshot", cdp.Operation{})
+	r, err := t.Execute(context.Background(), "screenshot", Operation{})
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(path, r.PNG, 0600)
 }
-func (t *NativeTab) Download(context.Context, cdp.Operation) (cdp.Download, error) {
-	return cdp.Download{}, fmt.Errorf("native browser downloads are not supported by this container yet")
-}
-func nativeURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil || (raw != "about:blank" && (u.Scheme != "http" && u.Scheme != "https" || u.Host == "")) || u.User != nil {
-		return fmt.Errorf("只支持 HTTP(S) 网址和 about:blank；本地文件请使用预览")
-	}
-	return nil
-}
-func (t *NativeTab) Execute(parent context.Context, action string, args cdp.Operation) (cdp.Result, error) {
+
+func (t *NativeTab) Execute(parent context.Context, action string, args Operation) (Result, error) {
 	if err := parent.Err(); err != nil {
-		return cdp.Result{}, err
+		return Result{}, err
 	}
 	select {
 	case t.op <- struct{}{}:
 	case <-parent.Done():
-		return cdp.Result{}, parent.Err()
+		return Result{}, parent.Err()
 	case <-t.done:
-		return cdp.Result{}, fmt.Errorf("tab closed")
+		return Result{}, fmt.Errorf("tab closed")
 	}
-	defer func() { <-t.op }()
+	defer func() {
+		<-t.op
+		if t.b != nil {
+			t.b.armFocusGuard()
+		}
+	}()
+
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
 	stop := context.AfterFunc(t.ctx, cancel)
 	defer stop()
+
 	if t.CachedMetadata().Closed {
-		return cdp.Result{}, fmt.Errorf("tab closed")
+		return Result{}, fmt.Errorf("tab closed")
 	}
 	if args.FrameID != "" {
-		return cdp.Result{}, fmt.Errorf("native browser frame targeting is not supported; operate on the top-level page")
+		return Result{}, fmt.Errorf("native browser frame targeting is not supported; operate on the top-level page")
 	}
+
+	canonical := NormalizeAction(action)
 	p := t.view.Page()
-	r := cdp.Result{}
+	r := Result{}
 	var err error
-	switch action {
+
+	switch canonical {
 	case "navigate", "back", "forward", "reload":
-		if action == "navigate" {
-			if err = nativeURL(args.URL); err != nil {
-				return r, err
+		if canonical == "navigate" {
+			if err = ValidateNavigationURL(args.URL); err != nil {
+				return Result{}, err
 			}
 		}
-		if action == "back" && !p.CanGoBack() || action == "forward" && !p.CanGoForward() {
-			return r, fmt.Errorf("no %s entry", action)
+		if (canonical == "back" && !p.CanGoBack()) || (canonical == "forward" && !p.CanGoForward()) {
+			return Result{}, fmt.Errorf("no %s entry", canonical)
 		}
 		t.mu.Lock()
-		t.state.Loading = true
-		t.state.Error = ""
+		t.meta.Loading = true
+		t.errMsg = ""
+		t.meta.Generation++
 		t.mu.Unlock()
-		t.b.notify()
-		switch action {
+		if t.b != nil {
+			t.b.notify()
+		}
+		switch canonical {
 		case "navigate":
 			err = p.LoadURL(args.URL)
 		case "back":
@@ -317,61 +630,194 @@ func (t *NativeTab) Execute(parent context.Context, action string, args cdp.Oper
 		if ctx.Err() != nil {
 			p.Stop()
 		}
+
 	case "stop":
-		p.Stop()
-		t.mu.Lock()
-		t.state.Loading = false
-		t.mu.Unlock()
-		t.b.notify()
+		t.StopLoading()
+
 	case "present":
 		err = t.Activate()
+
 	case "screenshot":
 		r.PNG, err = t.view.CapturePage()
+
 	case "script":
-		if len(args.Script) > 100000 {
-			return r, fmt.Errorf("script too large")
+		if len(args.Script) == 0 {
+			return Result{}, fmt.Errorf("script required")
 		}
-		r.Value, err = p.EvalContext(ctx, args.Script)
-	case "observe", "find", "wait", "extract", "click", "fill", "select", "scroll":
-		for {
-			var value any
-			value, err = t.dom(ctx, action, args)
-			if err != nil {
-				break
-			}
-			if action == "extract" {
-				r.Text, _ = value.(string)
-			} else if action == "observe" || action == "find" || action == "wait" {
-				raw, _ := json.Marshal(value)
-				r.Observation = &cdp.Observation{}
-				err = json.Unmarshal(raw, r.Observation)
-			}
-			if err != nil || action != "wait" || len(r.Observation.Elements) > 0 {
-				break
-			}
-			timer := time.NewTimer(50 * time.Millisecond)
-			select {
-			case <-ctx.Done():
-				err = ctx.Err()
-			case <-timer.C:
-			}
-			timer.Stop()
-			if err != nil {
-				break
+		if len(args.Script) > MaxScriptLength {
+			return Result{}, fmt.Errorf("script exceeds %d character limit", MaxScriptLength)
+		}
+		var val any
+		val, err = p.EvalContext(ctx, args.Script)
+		if err == nil {
+			r.Value, r.Truncated = truncateScriptResult(val)
+		}
+
+	case "observe":
+		args.MaxElements = clampObserveMaxElements(args.MaxElements)
+		gen := t.bumpGeneration()
+		var val any
+		val, err = t.dom(ctx, "observe", args, gen)
+		if err == nil {
+			var obs Observation
+			if err = remarshal(val, &obs); err == nil {
+				t.syncGeneration(obs.Generation)
+				r.Observation = &obs
+				r.Truncated = obs.Truncated
 			}
 		}
+
+	case "find":
+		args.MaxResults = clampFindMaxResults(args.MaxResults)
+		gen := t.bumpGeneration()
+		var val any
+		val, err = t.dom(ctx, "find", args, gen)
+		if err == nil {
+			var obs Observation
+			if err = remarshal(val, &obs); err == nil {
+				t.syncGeneration(obs.Generation)
+				r.Observation = &obs
+				r.Matched = obs.Elements
+				r.Truncated = obs.Truncated
+			}
+		}
+
+	case "wait_for":
+		var waitRes WaitResult
+		waitRes, err = t.runWaitLoop(ctx, args)
+		if err == nil {
+			r.Wait = &waitRes
+		}
+
+	case "act":
+		_, err = t.dom(ctx, "click", args, t.CachedMetadata().Generation)
+		if err == nil {
+			if args.WaitKind != "" || args.Kind != "" || args.WaitValue != "" || args.Selector != "" {
+				var waitRes WaitResult
+				waitRes, err = t.runWaitLoop(ctx, args)
+				if err == nil {
+					r.Wait = &waitRes
+				}
+			} else if t.CachedMetadata().Loading {
+				err = t.waitLoad(ctx)
+			}
+		}
+
+	case "click", "fill", "press", "type", "hover", "drag", "upload":
+		if (canonical == "press" || canonical == "type") && len(args.Text) > MaxPressTextLength {
+			return Result{}, fmt.Errorf("text exceeds %d character limit", MaxPressTextLength)
+		}
+		var val any
+		val, err = t.dom(ctx, canonical, args, t.CachedMetadata().Generation)
+		if err == nil {
+			r.Value = val
+		}
+
+	case "scroll":
+		var val any
+		val, err = t.dom(ctx, "scroll", args, t.CachedMetadata().Generation)
+		if err == nil {
+			var sr ScrollResult
+			if err = remarshal(val, &sr); err == nil {
+				r.ScrollResult = &sr
+			}
+		}
+
+	case "extract":
+		args.MaxChars = clampExtractMaxChars(args.MaxChars)
+		var val any
+		val, err = t.dom(ctx, "extract", args, t.CachedMetadata().Generation)
+		if err == nil {
+			var er ExtractResult
+			if err = remarshal(val, &er); err == nil {
+				r.ExtractResult = &er
+				r.Text = er.Text
+				r.Truncated = er.Truncated
+			}
+		}
+
+	case "select_option":
+		var val any
+		val, err = t.dom(ctx, "select_option", args, t.CachedMetadata().Generation)
+		if err == nil {
+			var sr SelectOptionResult
+			if err = remarshal(val, &sr); err == nil {
+				r.SelectResult = &sr
+			}
+		}
+
+	case "dom_action":
+		var val any
+		val, err = t.dom(ctx, "dom_action", args, t.CachedMetadata().Generation)
+		if err == nil {
+			var dr DomActionResult
+			if err = remarshal(val, &dr); err == nil {
+				r.DomResult = &dr
+			}
+		}
+
 	default:
-		err = fmt.Errorf("内置容器暂不支持 Agent 的 %s 操作；请在网页中手动操作", action)
+		err = fmt.Errorf("内置容器不支持 %s 操作", action)
 	}
+
 	if ctx.Err() != nil {
 		err = ctx.Err()
 	}
 	if err != nil {
-		return cdp.Result{}, err
+		return Result{}, err
 	}
-	r.Tab = t.CachedMetadata()
+	meta := t.CachedMetadata()
+	r.Tab = &meta
 	return r, nil
 }
+
+func (t *NativeTab) bumpGeneration() uint64 {
+	t.mu.Lock()
+	t.meta.Generation++
+	gen := t.meta.Generation
+	t.mu.Unlock()
+	return gen
+}
+
+func (t *NativeTab) syncGeneration(gen uint64) {
+	if gen == 0 {
+		return
+	}
+	t.mu.Lock()
+	if gen > t.meta.Generation {
+		t.meta.Generation = gen
+	}
+	t.mu.Unlock()
+}
+
+func (t *NativeTab) runWaitLoop(parent context.Context, args Operation) (WaitResult, error) {
+	timeout := clampWaitTimeout(args.TimeoutMS)
+	waitCtx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	start := time.Now()
+	for {
+		val, err := t.dom(waitCtx, "wait_for", args, t.CachedMetadata().Generation)
+		if err != nil {
+			return WaitResult{}, err
+		}
+		var wr WaitResult
+		if err = remarshal(val, &wr); err != nil {
+			return WaitResult{}, err
+		}
+		wr.ElapsedMS = time.Since(start).Milliseconds()
+		if wr.Matched {
+			return wr, nil
+		}
+		timer := time.NewTimer(50 * time.Millisecond)
+		select {
+		case <-waitCtx.Done():
+			timer.Stop()
+			return WaitResult{}, waitCtx.Err()
+		case <-timer.C:
+		}
+	}
+}
+
 func (t *NativeTab) waitLoad(ctx context.Context) error {
 	for {
 		s := t.State()
@@ -392,15 +838,41 @@ func (t *NativeTab) waitLoad(ctx context.Context) error {
 //go:embed native_dom.js
 var nativeDOM string
 
-func (t *NativeTab) dom(ctx context.Context, action string, args cdp.Operation) (any, error) {
-	s := t.CachedMetadata()
-	payload, _ := json.Marshal(struct {
-		Action string        `json:"action"`
-		Args   cdp.Operation `json:"args"`
-		Key    string        `json:"key"`
-	}{action, args, fmt.Sprintf("%s:%d", s.ID, s.Generation)})
-	// DOM output is untrusted page data, never host authority. MyGo Eval does not
-	// expose an isolated-world API; unlike the legacy CDP adapter, this helper does
-	// not promise isolated JavaScript or trusted hardware events.
+func (t *NativeTab) dom(ctx context.Context, action string, args Operation, generation uint64) (any, error) {
+	payload, err := json.Marshal(struct {
+		Action     string              `json:"action"`
+		Args       Operation           `json:"args"`
+		Generation uint64              `json:"generation"`
+		Files      []UploadFilePayload `json:"files,omitempty"`
+	}{
+		Action:     action,
+		Args:       args,
+		Generation: generation,
+		Files:      args.UploadFiles,
+	})
+	if err != nil {
+		return nil, err
+	}
+	// DOM output is untrusted page data, never host authority.
+	// mygo adapter boundary: evaluates injected DOM helper in WKWebView page context.
 	return t.view.Page().EvalContext(ctx, "return ("+nativeDOM+")("+string(payload)+")")
+}
+
+func truncateScriptResult(val any) (any, bool) {
+	if val == nil {
+		return nil, false
+	}
+	raw, err := json.Marshal(val)
+	if err != nil || len(raw) <= MaxScriptResultJSON {
+		return val, false
+	}
+	return string(raw[:MaxScriptResultJSON]), true
+}
+
+func remarshal(src any, dst any) error {
+	raw, err := json.Marshal(src)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, dst)
 }

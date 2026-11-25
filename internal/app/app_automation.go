@@ -1,44 +1,53 @@
 package app
 
 import (
+	"context"
 	"fmt"
-	"path/filepath"
+	"time"
 
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 )
 
-// startAutomation 装配定时任务：存储 + 调度器（Runner=主 Chat 新会话）。
+// startAutomation initializes the unified Go SQLite Automation engine
+// (`~/.sable*/automation.db`) for both workspace and team bot automations.
 func (a *App) startAutomation() {
-	store, err := automation.Default()
+	path := a.autoDBPath
+	if path == "" {
+		var err error
+		path, err = automation.DefaultDBPath()
+		if err != nil {
+			return
+		}
+	}
+	store, err := automation.Open(context.Background(), path)
 	if err != nil {
+		autoErr = "打开自动化数据库失败：" + err.Error()
 		return
 	}
 	a.autoStore = store
-	a.autoSched = automation.NewContextScheduler(store, a.runAutomationContext)
-	a.autoSched.OnChanged = func() {
-		a.reloadAutoTasks()
-		a.onMain(func() {
-			if autoHistoryOpen != "" {
-				a.loadAutoHistory(autoHistoryOpen)
-			}
-		})
-	}
+	a.autoSched = automation.NewScheduler(store, a.runAutomationContext, automation.SchedulerOptions{
+		OnChanged: func() {
+			a.reloadAutoTasks()
+			a.onMain(func() {
+				if autoHistoryOpen != "" {
+					a.loadAutoHistory(autoHistoryOpen)
+				}
+			})
+		},
+	})
+	_ = a.autoSched.Recover(context.Background(), time.Now())
 	if a.sessionManager != nil {
 		a.sessionManager.OnAutomationTakenOver = func(id string) {
-			if err := store.ReleaseSession(id); err != nil {
+			if err := store.ReleaseSession(context.Background(), id, time.Now()); err != nil {
 				autoErr = err.Error()
 			}
 			a.reloadAutoTasks()
 		}
 	}
-
 	a.reloadAutoTasks()
-	// 运行历史（PP-05）：与 automations.json 同级 runs/ 目录。
-	a.autoSched.SetHistory(automation.NewHistory(filepath.Join(a.autoStore.Path(), "..", "runs")))
 	a.autoSched.Start()
 }
 
-// reloadAutoTasks 刷新任务列表缓存（主线程）。
 func (a *App) runAutomationTask(t automation.Task) error {
 	if a.sessionManager != nil {
 		if a.sessionManager.Client() == nil {
@@ -72,7 +81,7 @@ func (a *App) reloadAutoTasks() {
 	if a.autoStore == nil {
 		return
 	}
-	list, err := a.autoStore.Load()
+	list, err := a.autoStore.List(context.Background(), automation.ListFilter{})
 	if err != nil {
 		a.onMain(func() { autoErr = "读取自动化任务失败：" + err.Error(); a.invalidate() })
 		return

@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"sable/internal/planning"
 	"sable/internal/protocol"
 	"sable/internal/review"
 )
@@ -102,8 +103,8 @@ func SummarizeMemory(files []protocol.MemoryFile) (s MemorySummary) {
 // RFC3339 mode. Check the wire grammar as well as the calendar semantics.
 var rfc3339 = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$`)
 
-func BuildCreateTodoRequest(title, due string) (protocol.CreateTodoRequest, error) {
-	req := protocol.CreateTodoRequest{Title: strings.TrimSpace(title)}
+func BuildCreateTodoRequest(title, due string) (planning.CreateTodoInput, error) {
+	req := planning.CreateTodoInput{Title: strings.TrimSpace(title)}
 	if req.Title == "" {
 		return req, errors.New("请输入清单标题")
 	}
@@ -113,22 +114,24 @@ func BuildCreateTodoRequest(title, due string) (protocol.CreateTodoRequest, erro
 	}
 	for _, layout := range []string{"2006-01-02 15:04", time.DateOnly} {
 		if date, err := time.ParseInLocation(layout, due, time.Local); err == nil && date.Format(layout) == due {
-			req.DueAt = date.UnixMilli()
+			ms := date.UnixMilli()
+			req.DueAt = &ms
 			return req, nil
 		}
 	}
 	if rfc3339.MatchString(due) {
 		if date, err := time.Parse(time.RFC3339, due); err == nil {
-			req.DueAt = date.UnixMilli()
+			ms := date.UnixMilli()
+			req.DueAt = &ms
 			return req, nil
 		}
 	}
 	return req, errors.New("截止日期格式应为 YYYY-MM-DD、YYYY-MM-DD HH:MM 或 RFC3339")
 }
 
-func SplitTodos(todos []protocol.Todo) (open, done []protocol.Todo) {
+func SplitTodos(todos []planning.Todo) (open, done []planning.Todo) {
 	for _, t := range todos {
-		if t.Status == "completed" {
+		if t.Status == planning.TodoStatusCompleted {
 			done = append(done, t)
 		} else {
 			open = append(open, t)

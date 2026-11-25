@@ -85,11 +85,24 @@ func HumanActionLabel(name string) string {
 		return "子任务协作"
 	case strings.HasPrefix(low, "computer"), strings.HasPrefix(low, "desktop"), strings.HasPrefix(low, "screen"):
 		return "桌面操作"
-	case strings.HasPrefix(low, "mcp_"), strings.HasPrefix(low, "mcp:"):
+	case isPascalCaseMcpTool(raw):
 		return "MCP 调用"
 	default:
 		return raw
 	}
+}
+
+func isPascalCaseMcpTool(name string) bool {
+	if len(name) == 0 || name[0] < 'A' || name[0] > 'Z' {
+		return false
+	}
+	for i := 1; i < len(name); i++ {
+		ch := name[i]
+		if !((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
+			return false
+		}
+	}
+	return true
 }
 
 // Model holds pure display data for a group of tool calls.

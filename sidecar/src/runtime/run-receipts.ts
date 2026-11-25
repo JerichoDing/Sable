@@ -39,6 +39,13 @@ export class RunReceipts {
     if (record.capabilities !== undefined) {
       const c=record.capabilities;
       if (!c || typeof c.readOnly!=="boolean" || !Array.isArray(c.advertisedTools) || c.advertisedTools.length>2048 || c.advertisedTools.some(n=>typeof n!=="string"||!n||n.length>256) || new Set(c.advertisedTools).size!==c.advertisedTools.length) throw new Error("invalid receipt capabilities");
+      if (c.mcpToolServers!==undefined) {
+        if (!c.mcpToolServers || typeof c.mcpToolServers!=="object" || Array.isArray(c.mcpToolServers)) throw new Error("invalid receipt MCP tool server map");
+        const advertised=new Set(c.advertisedTools);
+        for (const [tool,server] of Object.entries(c.mcpToolServers)) {
+          if (!/^[A-Z][A-Za-z0-9]*$/.test(tool) || !advertised.has(tool) || typeof server!=="string" || !server || server.length>64) throw new Error("invalid receipt MCP tool server map");
+        }
+      }
       if (c.botRevision!==undefined && (!Number.isSafeInteger(c.botRevision) || c.botRevision<1)) throw new Error("invalid receipt Bot revision");
       if (c.assigned!==undefined && (!c.botRevision || !Array.isArray(c.assigned) || c.assigned.length>128 || new Set(c.assigned.map(r=>r?.name)).size!==c.assigned.length || c.assigned.some(r=>!r || typeof r.name!=="string" || r.name.length>32 || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(r.name) || !["mcp","skill"].includes(r.kind) || !Number.isSafeInteger(r.revision) || r.revision<1))) throw new Error("invalid receipt assigned capabilities");
     }

@@ -8,7 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/business"
-	"sable/internal/protocol"
+	"sable/internal/planning"
 	"sable/internal/theme"
 )
 
@@ -18,24 +18,9 @@ type planningEditor struct {
 	allDay                                                  bool
 	tagIDs                                                  []string
 	status                                                  string
+	updatedAt                                               int64
 }
 
-type planningEditorAPI interface {
-	UpdateTodo(context.Context, protocol.UpdateTodoRequest) (protocol.Todo, error)
-	CreateCalendarEvent(context.Context, protocol.CreateCalendarEventRequest) (protocol.CalendarEvent, error)
-	UpdateCalendarEvent(context.Context, protocol.UpdateCalendarEventRequest) (protocol.CalendarEvent, error)
-	CreateReminder(context.Context, protocol.CreateReminderRequest) (protocol.PlanningReminder, error)
-	MutatePlanning(context.Context, protocol.PlanningMutation) error
-	ListPlanningGroups(context.Context) (protocol.ListGroupsResponse, error)
-	ListPlanningTags(context.Context) (protocol.ListTagsResponse, error)
-	CreatePlanningGroup(context.Context, protocol.CreateGroupRequest) (protocol.PlanningGroup, error)
-	CreatePlanningTag(context.Context, string) (protocol.PlanningTag, error)
-}
-
-func (a *App) planningEditorClient() planningEditorAPI {
-	client, _ := a.planningClient().(planningEditorAPI)
-	return client
-}
 func planningDate(ms int64) string {
 	if ms == 0 {
 		return ""
@@ -49,11 +34,58 @@ func (a *App) openPlanningEditor(d *planningEditor) {
 	a.planEdit, a.planErr = d, ""
 }
 
-func (a *App) editPlanTodo(t protocol.Todo) {
-	a.openPlanningEditor(&planningEditor{entity: "todo", id: t.ID, title: t.Title, notes: t.Notes, start: planningDate(t.DueAt), groupID: t.GroupID, tagIDs: append([]string{}, t.TagIDs...), status: t.Status, priority: map[string]int{"": 0, "low": 1, "medium": 2, "high": 3}[t.Priority]})
+func (a *App) editPlanTodo(t planning.Todo) {
+	var due int64
+	if t.DueAt != nil {
+		due = *t.DueAt
+	}
+	gid := ""
+	if t.GroupID != nil {
+		gid = *t.GroupID
+	}
+	tagIDs := make([]string, 0, len(t.Tags))
+	for _, tg := range t.Tags {
+		tagIDs = append(tagIDs, tg.ID)
+	}
+	a.openPlanningEditor(&planningEditor{
+		entity:    "todo",
+		id:        t.ID,
+		title:     t.Title,
+		notes:     t.Notes,
+		start:     planningDate(due),
+		groupID:   gid,
+		tagIDs:    tagIDs,
+		status:    t.Status,
+		updatedAt: t.UpdatedAt,
+		priority:  map[string]int{"": 0, planning.PriorityLow: 1, planning.PriorityMedium: 2, planning.PriorityHigh: 3}[t.Priority],
+	})
 }
-func (a *App) editPlanEvent(e protocol.CalendarEvent) {
-	a.openPlanningEditor(&planningEditor{entity: "event", id: e.ID, title: e.Title, notes: e.Notes, start: planningDate(e.StartAt), end: planningDate(e.EndAt), allDay: e.AllDay, groupID: e.GroupID, tagIDs: append([]string{}, e.TagIDs...)})
+
+func (a *App) editPlanEvent(e planning.CalendarEvent) {
+	var end int64
+	if e.EndAt != nil {
+		end = *e.EndAt
+	}
+	gid := ""
+	if e.CalendarGroupID != nil {
+		gid = *e.CalendarGroupID
+	}
+	tagIDs := make([]string, 0, len(e.Tags))
+	for _, tg := range e.Tags {
+		tagIDs = append(tagIDs, tg.ID)
+	}
+	a.openPlanningEditor(&planningEditor{
+		entity:    "event",
+		id:        e.ID,
+		title:     e.Title,
+		notes:     e.Notes,
+		start:     planningDate(e.StartAt),
+		end:       planningDate(end),
+		allDay:    e.AllDay,
+		groupID:   gid,
+		tagIDs:    tagIDs,
+		updatedAt: e.UpdatedAt,
+	})
 }
 
 // Explicit editor states: editable/saving/error. Save failures retain every
@@ -75,14 +107,15 @@ func (a *App) planningEditorView(c *ui.Context) {
 				ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
 					a.namedGhostButton(c, "planning-group-none", "不分组", saving, func() { draft.groupID = "" })
 					for _, group := range a.planGroups.Current().Data {
-						if (draft.entity == "todo" && group.Scope != "todo") || (draft.entity == "event" && group.Scope != "calendar") {
+						if (draft.entity == "todo" && group.Kind != planning.GroupKindPlanning) || (draft.entity == "event" && group.Kind != planning.GroupKindCalendar) {
 							continue
 						}
 						label := group.Name
 						if draft.groupID == group.ID {
 							label = "✓ " + label
 						}
-						a.namedGhostButton(c, "planning-group-"+group.ID, label, saving, func() { draft.groupID = group.ID })
+						gID := group.ID
+						a.namedGhostButton(c, "planning-group-"+gID, label, saving, func() { draft.groupID = gID })
 					}
 				})
 				ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
@@ -119,6 +152,7 @@ func (a *App) planningEditorView(c *ui.Context) {
 		})
 	})
 }
+
 func (a *App) savePlanningEditor(draft *planningEditor) {
 	a.ensurePlanningContext()
 	if draft == nil || a.planEdit != draft || a.planRowBusy(draft.entity, draft.id) {
@@ -129,6 +163,10 @@ func (a *App) savePlanningEditor(draft *planningEditor) {
 		a.planErr = err.Error()
 		return
 	}
+	var startAt int64
+	if parsed.DueAt != nil {
+		startAt = *parsed.DueAt
+	}
 	var end int64
 	if draft.end != "" {
 		p, err := business.BuildCreateTodoRequest(draft.title, draft.end)
@@ -136,19 +174,21 @@ func (a *App) savePlanningEditor(draft *planningEditor) {
 			a.planErr = err.Error()
 			return
 		}
-		end = p.DueAt
+		if p.DueAt != nil {
+			end = *p.DueAt
+		}
 	}
-	if draft.entity == "event" && (parsed.DueAt == 0 || end > 0 && end < parsed.DueAt) {
+	if draft.entity == "event" && (startAt == 0 || (end > 0 && end < startAt)) {
 		a.planErr = "日程需要开始时间，结束不能早于开始"
 		return
 	}
-	if draft.entity == "reminder" && parsed.DueAt == 0 {
+	if draft.entity == "reminder" && startAt == 0 {
 		a.planErr = "请填写提醒时间"
 		return
 	}
-	client := a.planningEditorClient()
-	if client == nil {
-		a.planErr = "规划服务未连接"
+	svc, _, _ := a.planningHost()
+	if svc == nil {
+		a.planErr = "规划数据库未就绪"
 		return
 	}
 	t, ok := a.planEditorSave.Start(a.projectRoot)
@@ -158,106 +198,120 @@ func (a *App) savePlanningEditor(draft *planningEditor) {
 	a.planErr = ""
 	snapshot := *draft
 	snapshot.tagIDs = append([]string(nil), draft.tagIDs...)
+	priorities := []string{"", planning.PriorityLow, planning.PriorityMedium, planning.PriorityHigh}
+	prio := ""
+	if snapshot.priority >= 0 && snapshot.priority < len(priorities) {
+		prio = priorities[snapshot.priority]
+	}
 	a.launchWorkspaceIO(func() func() {
-		var err error
+		ctx := context.Background()
+		var saveErr error
 		switch snapshot.entity {
 		case "todo":
-			_, err = client.UpdateTodo(context.Background(), protocol.UpdateTodoRequest{Todo: protocol.Todo{ID: snapshot.id, Title: parsed.Title, Notes: snapshot.notes, DueAt: parsed.DueAt, Status: snapshot.status, Priority: []string{"", "low", "medium", "high"}[snapshot.priority], GroupID: snapshot.groupID, TagIDs: snapshot.tagIDs}})
+			duePatch := planning.PatchNull[int64]()
+			if startAt > 0 {
+				duePatch = planning.PatchValue(startAt)
+			}
+			grpPatch := planning.PatchNull[string]()
+			if snapshot.groupID != "" {
+				grpPatch = planning.PatchValue(snapshot.groupID)
+			}
+			var exp *int64
+			if snapshot.updatedAt > 0 {
+				v := snapshot.updatedAt
+				exp = &v
+			}
+			_, saveErr = svc.UpdateTodo(ctx, planning.UpdateTodoInput{
+				ID:                snapshot.id,
+				ExpectedUpdatedAt: exp,
+				Title:             planning.PatchValue(strings.TrimSpace(snapshot.title)),
+				Notes:             planning.PatchValue(snapshot.notes),
+				Priority:          planning.PatchValue(prio),
+				DueAt:             duePatch,
+				GroupID:           grpPatch,
+				TagIDs:            planning.PatchValue(snapshot.tagIDs),
+			})
 		case "event":
-			event := protocol.CalendarEvent{ID: snapshot.id, Title: parsed.Title, Notes: snapshot.notes, StartAt: parsed.DueAt, EndAt: end, AllDay: snapshot.allDay, GroupID: snapshot.groupID, TagIDs: snapshot.tagIDs}
 			if snapshot.id == "" {
-				_, err = client.CreateCalendarEvent(context.Background(), protocol.CreateCalendarEventRequest{Title: event.Title, Notes: event.Notes, StartAt: event.StartAt, EndAt: event.EndAt, AllDay: event.AllDay, GroupID: event.GroupID, TagIDs: event.TagIDs})
+				var endPtr *int64
+				if end > 0 {
+					v := end
+					endPtr = &v
+				}
+				var grpPtr *string
+				if snapshot.groupID != "" {
+					g := snapshot.groupID
+					grpPtr = &g
+				}
+				_, saveErr = svc.CreateCalendarEvent(ctx, planning.CreateCalendarEventInput{
+					Title:           strings.TrimSpace(snapshot.title),
+					Notes:           snapshot.notes,
+					StartAt:         startAt,
+					EndAt:           endPtr,
+					AllDay:          snapshot.allDay,
+					CalendarGroupID: grpPtr,
+					WorkspaceID:     a.projectRoot,
+					TagIDs:          snapshot.tagIDs,
+				})
 			} else {
-				_, err = client.UpdateCalendarEvent(context.Background(), protocol.UpdateCalendarEventRequest{CalendarEvent: event})
+				endPatch := planning.PatchNull[int64]()
+				if end > 0 {
+					endPatch = planning.PatchValue(end)
+				}
+				grpPatch := planning.PatchNull[string]()
+				if snapshot.groupID != "" {
+					grpPatch = planning.PatchValue(snapshot.groupID)
+				}
+				var exp *int64
+				if snapshot.updatedAt > 0 {
+					v := snapshot.updatedAt
+					exp = &v
+				}
+				_, saveErr = svc.UpdateCalendarEvent(ctx, planning.UpdateCalendarEventInput{
+					ID:                snapshot.id,
+					ExpectedUpdatedAt: exp,
+					Title:             planning.PatchValue(strings.TrimSpace(snapshot.title)),
+					Notes:             planning.PatchValue(snapshot.notes),
+					StartAt:           planning.PatchValue(startAt),
+					EndAt:             endPatch,
+					AllDay:            planning.PatchValue(snapshot.allDay),
+					CalendarGroupID:   grpPatch,
+					TagIDs:            planning.PatchValue(snapshot.tagIDs),
+				})
 			}
 		case "group":
-			if snapshot.id == "" {
-				_, err = client.CreatePlanningGroup(context.Background(), protocol.CreateGroupRequest{Name: parsed.Title, Scope: []string{"todo", "calendar"}[snapshot.groupScope]})
-			} else {
-				err = client.MutatePlanning(context.Background(), protocol.PlanningMutation{Entity: "group", Action: "update", ID: snapshot.id, Name: parsed.Title})
+			kind := planning.GroupKindPlanning
+			if snapshot.groupScope == 1 {
+				kind = planning.GroupKindCalendar
 			}
+			_, saveErr = svc.CreateGroup(ctx, planning.CreateGroupInput{
+				Kind: kind,
+				Name: strings.TrimSpace(snapshot.title),
+			})
 		case "tag":
-			if snapshot.id == "" {
-				_, err = client.CreatePlanningTag(context.Background(), parsed.Title)
-			} else {
-				err = client.MutatePlanning(context.Background(), protocol.PlanningMutation{Entity: "tag", Action: "update", ID: snapshot.id, Name: parsed.Title})
-			}
+			_, saveErr = svc.CreateTag(ctx, planning.CreateTagInput{
+				Name: strings.TrimSpace(snapshot.title),
+			})
 		case "reminder":
-			_, err = client.CreateReminder(context.Background(), protocol.CreateReminderRequest{TargetType: []string{"todo", "calendar_event"}[snapshot.groupScope], TargetID: snapshot.targetID, TriggerAt: parsed.DueAt})
+			_, saveErr = svc.CreateReminder(ctx, planning.CreateReminderInput{
+				TargetType: planning.TargetTodo,
+				TargetID:   snapshot.targetID,
+				TriggerAt:  startAt,
+				Origin:     planning.ReminderOriginManual,
+			})
 		}
 		return func() {
-			if a.projectRoot != t.Scope || a.planEdit != draft || !a.planEditorSave.Finish(t) {
+			if !a.planEditorSave.Finish(t) {
 				return
 			}
-			if err != nil {
-				a.planErr = err.Error()
+			if saveErr != nil {
+				a.planErr = "保存失败：" + saveErr.Error()
 			} else {
-				a.openPlanningEditor(nil)
+				a.planEdit = nil
+				a.planErr = ""
 				a.requestPlanning(true)
 			}
 			a.invalidate()
 		}
 	})
-	a.invalidate()
-}
-
-func (a *App) mutatePlan(req protocol.PlanningMutation) {
-	a.ensurePlanningContext()
-	if a.planRowBusy(req.Entity, req.ID) {
-		return
-	}
-	client := a.planningEditorClient()
-	if client == nil {
-		a.planErr = "规划服务未连接"
-		return
-	}
-	key := planningRow{req.Entity, req.ID}
-	if req.Action == "delete" && a.planDeleteID != key {
-		a.planDeleteID = key
-		a.invalidate()
-		return
-	}
-	a.runPlanMutation(key, func() error { return client.MutatePlanning(context.Background(), req) })
-}
-func (a *App) planDeleteButton(c *ui.Context, entity, id string) {
-	key := planningRow{entity, id}
-	label := "删除"
-	if a.planDeleteID == key {
-		label = "确认删除"
-	}
-	busy := a.planRowBusy(entity, id)
-	a.namedGhostButton(c, "planning-delete-"+id, label, busy, func() { a.mutatePlan(protocol.PlanningMutation{Entity: entity, Action: "delete", ID: id}) })
-	if a.planDeleteID == key {
-		a.namedGhostButton(c, "planning-delete-cancel-"+id, "取消", busy, func() { a.planDeleteID = planningRow{} })
-	}
-}
-func (a *App) planningMetadataView(c *ui.Context) {
-	ui.Row(c).Gap(theme.Space2).Children(func() {
-		a.namedGhostButton(c, "planning-new-group", "新建分组", false, func() { a.openPlanningEditor(&planningEditor{entity: "group"}) })
-		a.namedGhostButton(c, "planning-new-tag", "新建标签", false, func() { a.openPlanningEditor(&planningEditor{entity: "tag"}) })
-	})
-	ui.Scroll(c.Key("planning-metadata")).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
-			for _, group := range a.planGroups.Current().Data {
-				ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
-					ui.Text(c, group.Name).FontSize(theme.FontBody).TextColor(a.pal.Text).Grow(1)
-					a.namedGhostButton(c, "planning-edit-"+group.ID, "编辑", a.planRowBusy("group", group.ID), func() {
-						a.openPlanningEditor(&planningEditor{entity: "group", id: group.ID, title: group.Name, groupScope: map[string]int{"todo": 0, "calendar": 1}[group.Scope]})
-					})
-					a.planDeleteButton(c, "group", group.ID)
-				})
-			}
-			for _, tag := range a.planTags.Current().Data {
-				ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
-					ui.Text(c, tag.Name).FontSize(theme.FontBody).TextColor(a.pal.Text).Grow(1)
-					a.namedGhostButton(c, "planning-edit-"+tag.ID, "编辑", a.planRowBusy("tag", tag.ID), func() { a.openPlanningEditor(&planningEditor{entity: "tag", id: tag.ID, title: tag.Name}) })
-					a.planDeleteButton(c, "tag", tag.ID)
-				})
-			}
-		})
-	})
-}
-func (a *App) matchesPlanning(title, notes string) bool {
-	planQuery := a.planQuery
-	return planQuery == "" || strings.Contains(strings.ToLower(title+" "+notes), strings.ToLower(strings.TrimSpace(planQuery)))
 }

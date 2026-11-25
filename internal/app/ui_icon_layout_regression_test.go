@@ -42,7 +42,7 @@ func TestUIIconAndNavigationLayout(t *testing.T) {
 			tt := iconRowsTester(a)
 			tt.SetDark(dark)
 			tt.Frame()
-			labels := []string{"会话", "团队", "文件", "规划", "记忆", "回顾", "终端", "浏览器", "电脑控制", "Agent", "渠道"}
+			labels := []string{"会话", "团队", "文件", "规划", "文档库", "记忆", "回顾", "终端", "电脑控制", "Agent", "渠道"}
 			var previous ui.Rect
 			for i, label := range labels {
 				r, ok := tt.Find(label)
@@ -119,11 +119,11 @@ func TestSidebarWorkspaceMenuKeyboardCrossesGroups(t *testing.T) {
 }
 
 func TestUIIconSelectedStateKeepsRowGeometry(t *testing.T) {
-	for _, nav := range []string{"chat", "memory", "review", "planning", "browser", "terminal", "channels"} {
+	for _, nav := range []string{"chat", "memory", "review", "planning", "vault", "terminal", "channels"} {
 		a := &App{nav: nav}
 		tt := iconRowsTester(a)
 		tt.Frame()
-		row, ok := tt.Find(map[string]string{"chat": "会话", "memory": "记忆", "review": "回顾", "planning": "规划", "browser": "浏览器", "terminal": "终端", "channels": "渠道"}[nav])
+		row, ok := tt.Find(map[string]string{"chat": "会话", "memory": "记忆", "review": "回顾", "planning": "规划", "vault": "文档库", "terminal": "终端", "channels": "渠道"}[nav])
 		if !ok || row.H < theme.ControlHeightRow || row.X < 0 || row.X+row.W > 232 {
 			t.Fatalf("selected nav %s has invalid geometry: %+v", nav, row)
 		}

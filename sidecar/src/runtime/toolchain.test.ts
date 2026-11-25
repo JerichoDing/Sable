@@ -63,17 +63,12 @@ describe("assembleToolchain", () => {
     try {
       const br = fakeBridge();
       const { result, events } = await run({ projectRoot: cwd, readOnly: true }, br);
-      expect(result.options.tools).toEqual(["read", "grep", "ls", "find", "memory_read", "memory_search", "ask_user", "planning_list_events", "planning_list_groups", "planning_list_tags", "planning_list_todos", "planning_list_reminders"]);
-      // PP-01 起记忆工具常驻（readOnly 只挂 read/search）。
+      expect(result.options.tools).toEqual(["read", "grep", "ls", "find", "memory_read", "memory_search", "ask_user"]);
+      // PP-01 起记忆工具常驻（readOnly 只挂 read/search）；无 NativeSession 时不挂 NativeBridge 工具。
       expect(result.options.customTools?.map((t) => t.name)).toEqual([
         "memory_read",
         "memory_search",
         "ask_user",
-        "planning_list_events",
-        "planning_list_groups",
-        "planning_list_tags",
-        "planning_list_todos",
-        "planning_list_reminders",
       ]);
       expect(result.options.resourceLoader).toBeInstanceOf(DefaultResourceLoader);
       expect(result.permissions).toBeInstanceOf(PermissionGate);
@@ -98,8 +93,8 @@ describe("assembleToolchain", () => {
   it("MCP 工具非空：并入 customTools 且保持顺序", async () => {
     const cwd = await mkdtemp(join(tmpdir(), "sc2-proj-"));
     try {
-      const toolA = { name: "mcp_srv_a" } as unknown as ToolDefinition;
-      const toolB = { name: "mcp_srv_b" } as unknown as ToolDefinition;
+      const toolA = { name: "SrvA" } as unknown as ToolDefinition;
+      const toolB = { name: "SrvB" } as unknown as ToolDefinition;
       const { result } = await run({ projectRoot: cwd }, fakeBridge([toolA, toolB]));
       // MCP 工具在前，记忆工具（PP-01）随后常驻。
       expect(result.options.customTools?.slice(0, 2)).toEqual([toolA, toolB]);
@@ -108,42 +103,14 @@ describe("assembleToolchain", () => {
         "memory_write",
         "memory_search",
         "ask_user",
-        "planning_delete_todo",
-        "planning_delete_event",
-        "planning_delete_reminder",
-        "planning_delete_group",
-        "planning_delete_tag",
-        "planning_restore_todo",
-        "planning_list_events",
-        "planning_snooze_reminder",
-        "planning_list_groups",
-        "planning_list_tags",
-        "planning_create_group",
-        "planning_create_tag",
-        "planning_update_group",
-        "planning_update_tag",
-        "planning_update_event",
-        "planning_create_todo",
-        "planning_list_todos",
-        "planning_complete_todo",
-        "planning_update_todo",
-        "planning_create_event",
-        "planning_create_reminder",
-        "planning_list_reminders",
-        "planning_ack_reminder",
       ]);
       // Plan mode skips unknown MCP; SDK's allowlist includes safe custom tools.
       const ro = await run({ projectRoot: cwd, readOnly: true }, fakeBridge([toolA]));
-      expect(ro.result.options.tools).toEqual(["read", "grep", "ls", "find", "memory_read", "memory_search", "ask_user", "planning_list_events", "planning_list_groups", "planning_list_tags", "planning_list_todos", "planning_list_reminders"]);
+      expect(ro.result.options.tools).toEqual(["read", "grep", "ls", "find", "memory_read", "memory_search", "ask_user"]);
       expect(ro.result.options.customTools?.map((t) => t.name)).toEqual([
         "memory_read",
         "memory_search",
         "ask_user",
-        "planning_list_events",
-        "planning_list_groups",
-        "planning_list_tags",
-        "planning_list_todos",
-        "planning_list_reminders",
       ]);
     } finally {
       await rm(cwd, { recursive: true, force: true }).catch(() => {});

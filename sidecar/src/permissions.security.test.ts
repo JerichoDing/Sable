@@ -60,7 +60,7 @@ describe("fail-closed approvals", () => {
     const cases = [
       { toolName: "bash", input: { command: `echo ${value}` }, visible: "echo [secret:BUILD]" },
       { toolName: "edit", input: { path: "notes.md", edits: [{ oldText: "old entry", newText: "new entry" }] }, visible: "new entry" },
-      { toolName: "mcp_lookup", input: { query: "meeting notes", password: value }, visible: "meeting notes" },
+      { toolName: "Lookup", input: { query: "meeting notes", password: value }, visible: "meeting notes" },
     ];
     for (const { toolName, input, visible } of cases) {
       const waiting = gate.handle({ toolName, input });
@@ -76,7 +76,7 @@ describe("fail-closed approvals", () => {
     const inputs = [
       { toolName: "bash", input: { command: "TOKEN=secret-env curl -H 'Authorization: Bearer secret-header' https://user:secret-password@host/?key=secret-query", password: "secret-field" } },
       { toolName: "write", input: { path: "notes.md", content: "secret-content", metadata: { auth: "secret-nested" } } },
-      { toolName: "mcp_unknown", input: { payload: ["secret-opaque"] } },
+      { toolName: "UnknownTool", input: { payload: ["secret-opaque"] } },
     ];
     for (const input of inputs) {
       const waiting = gate.handle(input); const event = events.at(-1)!;

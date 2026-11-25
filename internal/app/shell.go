@@ -147,12 +147,9 @@ func quit(a *App) {
 	a.closeTrayStatus()
 	mygo.GlobalShortcut.Unregister(computerStopShortcut())
 	a.computerHost().Close()
-	if a.autoSched != nil {
-		a.autoSched.Stop()
-	}
-	if a.planScheduler != nil {
-		a.planScheduler.Stop()
-	}
+	a.closeOrchestrationServices()
+	a.closePlanningServices()
+	a.closeVaultServices()
 	if a.sessionManager != nil {
 		a.sessionManager.Close()
 	}

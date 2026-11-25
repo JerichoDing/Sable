@@ -41,6 +41,9 @@ func (m *Manager) drain() {
 			continue
 		}
 		e := item.event
+		if !e.Replay && m.OnSessionEvent != nil {
+			m.OnSessionEvent(e)
+		}
 		if e.Type == "memory-changed" || e.Type == "planning-changed" || e.Type == "resources-changed" {
 			if m.OnResourceChanged != nil {
 				m.OnResourceChanged(e)
@@ -122,6 +125,9 @@ func (m *Manager) finishRun(ch *Chat, e protocol.Event) {
 		}
 	}
 	ch.perm = nil
+	if ch.Queue != nil && ch.sessionID != "" {
+		ch.Queue.OnSessionEnd(ch.sessionID, e.RunID, e.Outcome)
+	}
 	m.updateDirectory(ch.projectRoot)
 	if result := m.backgroundResults[e.RunID]; result != nil {
 		delete(m.backgroundResults, e.RunID)

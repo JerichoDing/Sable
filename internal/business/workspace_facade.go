@@ -2,6 +2,7 @@ package business
 
 import (
 	"sable/internal/business/domain/workspace"
+	"sable/internal/planning"
 	"sable/internal/protocol"
 	"sable/internal/review"
 )
@@ -15,10 +16,10 @@ func MemoryChars(s string) int                { return workspace.MemoryChars(s) 
 func SummarizeMemory(files []protocol.MemoryFile) MemorySummary {
 	return workspace.SummarizeMemory(files)
 }
-func BuildCreateTodoRequest(title, due string) (protocol.CreateTodoRequest, error) {
+func BuildCreateTodoRequest(title, due string) (planning.CreateTodoInput, error) {
 	return workspace.BuildCreateTodoRequest(title, due)
 }
-func SplitTodos(todos []protocol.Todo) (open, done []protocol.Todo) {
+func SplitTodos(todos []planning.Todo) (open, done []planning.Todo) {
 	return workspace.SplitTodos(todos)
 }
 func ParseDateRangeQuery(root, start, end string) (review.Query, error) {

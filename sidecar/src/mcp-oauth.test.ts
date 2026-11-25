@@ -193,7 +193,12 @@ test("callback host rejects non-loopback addresses", async () => {
 test("explicit callback close cancels pending wait immediately", async () => {
   const callback = await OAuthCallbackServer.listen({ path: "/oauth-callback", timeoutMs: 30_000 });
   const waiting = callback.waitForCallback("pending-state", "/oauth-callback");
-  const expectation = expect(waiting).rejects.toThrow("closed");
+  const caught = waiting.then(
+    () => null,
+    (err: unknown) => err,
+  );
   await callback.close();
-  await expectation;
+  const err = await caught;
+  expect(err).toBeInstanceOf(Error);
+  expect((err as Error).message).toContain("closed");
 });

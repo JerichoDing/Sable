@@ -1,95 +1,48 @@
-// PP-13：Obsidian Vault 只读工具。Vault 原文不写回、不纳入工作台，
-// 只允许在用户显式配置的根目录内读取 Markdown。
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
-import { obj, opt, str } from "@earendil-works/pi-schema";
+// Plan 03：Obsidian Vault 工具面。
+// 移除旧只读 vault_list / vault_read（Pi Agent 直接复用原生 read/grep/ls/find/edit/write 受 PermissionGate readOnlyRoots 保护），
+// 仅保留 vault_open（经 NativeBridge v2 "vault" 能力，8s ACK 超时，在文档工作区打开并定位目标笔记）。
+import { bool, obj, opt, str } from "@earendil-works/pi-schema";
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { NativeSession } from "../native/bridge";
+import type { VaultAccess } from "../protocol";
 
-interface ToolResult {
-  content: Array<{ type: string; text?: string }>;
-  isError?: boolean;
-}
+const VAULT_OPEN_TIMEOUT_MS = 8_000;
 
-const MAX_NOTE_BYTES = 1024 * 1024;
-
-const ok = (text: string): ToolResult => ({ content: [{ type: "text", text }] });
-const err = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
-
-async function vaultRootPath(root: string): Promise<string> {
-  if (!root) throw new Error("未配置 Obsidian Vault 根目录");
-  const real = await realpath(root).catch(() => { throw new Error("Vault 根目录不存在或不可读"); });
-  const info = await stat(real);
-  if (!info.isDirectory()) throw new Error("Vault 根目录必须是目录");
-  return real;
-}
-
-async function insideVault(root: string, candidate: string): Promise<string> {
-  const realRoot = await vaultRootPath(root);
-  const requested = resolve(realRoot, candidate);
-  const real = await realpath(requested).catch(() => { throw new Error("Vault 笔记不存在"); });
-  const rel = relative(realRoot, real);
-  if (rel.startsWith("..") || rel.includes(".." + "/") || rel.includes("..\\") || resolve(realRoot, rel) !== real) {
-    throw new Error("Vault 路径越界");
+export function vaultToolsFor(native?: NativeSession, vault?: VaultAccess): ToolDefinition[] {
+  if (!vault?.enabled || !vault.activeRoot || !native?.has("vault")) {
+    return [];
   }
-  if (!/\.(md|markdown)$/i.test(real)) throw new Error("Vault 只读工具仅支持 Markdown 笔记");
-  return real;
-}
 
-async function collectNotes(root: string, dir: string, depth: number, out: string[]): Promise<void> {
-  if (depth > 5 || out.length >= 100) return;
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      await collectNotes(root, path, depth + 1, out);
-    } else if (/\.(md|markdown)$/i.test(entry.name)) {
-      out.push(relative(root, path));
-      if (out.length >= 100) return;
-    }
-  }
-}
-
-export function vaultToolsFor(vaultRoot: string): any[] {
-  const vaultList = {
-    name: "vault_list",
-    label: "vault/list",
-    description: "列出已配置 Obsidian Vault 中的 Markdown 笔记。只读，不修改 Vault。",
+  const vaultOpen: ToolDefinition = {
+    name: "vault_open",
+    label: "vault/open",
+    description:
+      "在 Sable 文档面板中打开当前活跃 Obsidian Vault 内的指定 Markdown 笔记（可选跳转到标题锚点）。" +
+      "读取或检索 Vault 文件请直接使用原生 read/grep/ls/find 工具。",
     parameters: obj({
-      query: opt(str({ description: "可选的相对路径或标题片段" })),
+      relativePath: str({ description: "相对当前活跃 Vault 根目录的 Markdown 路径（如 notes/daily.md）" }),
+      heading: opt(str({ description: "可选的标题锚点（不含 #），打开后滚动定位至该小节" })),
+      focus: opt(bool({ description: "是否展开并聚焦右侧 Vault 面板，默认 true" })),
     }),
-    async execute(_id: string, params: unknown): Promise<ToolResult> {
-      try {
-        const root = await vaultRootPath(vaultRoot);
-        const out: string[] = [];
-        await collectNotes(root, root, 0, out);
-        const query = String((params as { query?: string })?.query ?? "").toLowerCase();
-        const matched = out.filter((p) => !query || p.toLowerCase().includes(query));
-        return ok(matched.length ? matched.join("\n") : `（Vault 中没有匹配笔记：${query || "全部"}）`);
-      } catch (e) {
-        return err(e instanceof Error ? e.message : String(e));
+    async execute(_id: string, params: unknown, signal?: AbortSignal) {
+      if (signal?.aborted) throw new Error("vault_open cancelled");
+      const raw = (params ?? {}) as { relativePath?: unknown; heading?: unknown; focus?: unknown };
+      const relativePath = typeof raw.relativePath === "string" ? raw.relativePath.trim() : "";
+      if (!relativePath) throw new Error("relativePath 必填");
+      const args: Record<string, unknown> = { relativePath };
+      if (typeof raw.heading === "string" && raw.heading.trim() !== "") {
+        args.heading = raw.heading.trim();
       }
-    },
-  };
-
-  const vaultRead = {
-    name: "vault_read",
-    label: "vault/read",
-    description: "读取 Obsidian Vault 中一篇 Markdown 笔记。path 必须是相对 Vault 根目录的路径。",
-    parameters: obj({
-      path: str({ description: "相对 Vault 根目录的 Markdown 路径" }),
-    }),
-    async execute(_id: string, params: unknown): Promise<ToolResult> {
-      const path = String((params as { path?: string })?.path ?? "").trim();
-      if (!path) return err("path 必填");
-      try {
-        const full = await insideVault(vaultRoot, path);
-        const info = await stat(full);
-        if (info.size > MAX_NOTE_BYTES) return err("Vault 笔记超过 1MB，拒绝读取");
-        return ok(await readFile(full, "utf-8"));
-      } catch (e) {
-        return err(e instanceof Error ? e.message : String(e));
+      if (typeof raw.focus === "boolean") {
+        args.focus = raw.focus;
       }
+      const result = await native.call("vault", "open", args, signal, VAULT_OPEN_TIMEOUT_MS);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result) }],
+        details: { action: "open", relativePath },
+      };
     },
-  };
+  } as ToolDefinition;
 
-  return [vaultList, vaultRead];
+  return [vaultOpen];
 }

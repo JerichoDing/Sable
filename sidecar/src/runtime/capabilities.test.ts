@@ -6,6 +6,7 @@ import { join } from "node:path";
 import type { BotCapabilityManifest, SessionRequest } from "../protocol";
 import { assembleToolchain, type ToolchainResult } from "./toolchain";
 import { capabilityManifest } from "./capabilities";
+import { isMcpToolName } from "../mcp";
 import { scopedAgentRoot } from "./store";
 const scope={teamId:"fixture-team",botId:"worker",contextId:"chat"};
 const originalHome=process.env.HOME, originalAgent=process.env.PI_CODING_AGENT_DIR;
@@ -61,13 +62,14 @@ test("old scoped caller gets empty selection; readonly never starts assigned MCP
  expect(empty.options.resourceLoader.getSkills().skills).toHaveLength(0);
  const ro=await assemble({...req,readOnly:true,botCapabilities:withMCP(manifest(),f.url)});
  expect(ro.options.resourceLoader.getSkills().skills).toHaveLength(1);
- expect(ro.options.customTools!.some(t=>t.name.startsWith("mcp_"))).toBe(false);expect(f.calls).toEqual([]);
+ expect(ro.options.customTools!.some(t=>isMcpToolName(t.name))).toBe(false);expect(f.calls).toEqual([]);
 });
 test("assigned MCP connections are independent, retain server errors and close with session",async()=>{
  const f=httpFixture(), req=await request(withMCP(manifest(),f.url));
  const a=await assemble(req), b=await assemble({...req,scope:{...scope,contextId:"second"}});
  expect(f.calls.filter(c=>c==="initialize")).toHaveLength(2);
- const tool=(c:ToolchainResult)=>c.options.customTools!.find(t=>t.name==="mcp__assigned__inspect")!;
+ const tool=(c:ToolchainResult)=>c.options.customTools!.find(t=>t.name==="Inspect")!;
+ expect(a.mcpToolServers).toEqual({Inspect:"assigned"});
  await expect((tool(a).execute as any)("call",{fail:true})).rejects.toThrow("fixture result");
  await a.dispose();const before=f.calls.length;
  await expect((tool(a).execute as any)("closed",{})).rejects.toThrow("MCP call failed");expect(f.calls).toHaveLength(before);

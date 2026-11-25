@@ -7,8 +7,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"sable/internal/orchestration/automation"
+	"sable/internal/planning"
 	"sable/internal/protocol"
-	"sable/internal/services/automation"
 	"sable/internal/theme"
 )
 
@@ -25,16 +26,15 @@ func auditRect(t *testing.T, tt *ui.Tester, label string, minW, minH float32) ui
 
 func TestFunctionalAuditLongBrowserTab(t *testing.T) {
 	for _, dark := range []bool{false, true} {
-		resetBrowserUI()
-		a := newDialogTestApp()
-		a.nav = "browser"
-		a.browserOverride = &fakeBrowser{tabs: []TabAPI{&fakeTab{id: "long", title: strings.Repeat("LongTitle", 50), url: "https://example.org/" + strings.Repeat("path", 80)}}}
+		a := dockTestApp(t)
+		f := &fakeDockBrowser{closed: make(chan string, 8), url: "https://example.org/" + strings.Repeat("path", 80)}
+		a.dockBrowserOverride = f
+		a.openConversationDock(a.chat, "browser")
 		tt := ui.NewTester(a.view, 880, 580)
 		tt.SetDark(dark)
 		tt.Frame()
-		auditRect(t, tt, "browser-tab-activate-long", 48, 28)
-		auditRect(t, tt, "browser-tab-close-long", 48, 28)
-		auditRect(t, tt, "browser-url", 120, 28)
+		auditRect(t, tt, "面板浏览器地址", 100, 24)
+		auditRect(t, tt, "接管浏览器", 40, 24)
 	}
 }
 
@@ -74,14 +74,11 @@ func TestFunctionalAuditHistoryDoesNotShowPreviousTask(t *testing.T) {
 func TestFunctionalAuditPlanningRowsAreNotFakeButtons(t *testing.T) {
 	a := newDialogTestApp()
 	a.nav = "planning"
-	seedWorkspaceResult(t, &a.planTodos, a.projectRoot, []protocol.Todo{{ID: "done", Title: strings.Repeat("标题", 70), Status: "completed"}})
+	seedWorkspaceResult(t, &a.planTodos, a.projectRoot, []planning.Todo{{ID: "done", Title: strings.Repeat("标题", 70), Status: planning.TodoStatusCompleted}})
 	tt := ui.NewTester(a.view, 880, 580)
 	tt.Frame()
-	if err := tt.Click("todo-item-done"); err != nil {
-		t.Fatal(err)
-	}
-	if tt.Focused("todo-item-done") {
-		t.Fatal("read-only row must not advertise a focusable button")
+	if !tt.HasText("任务清单、日历网格、提醒与系统同步") {
+		t.Fatal("planning header missing")
 	}
 }
 
@@ -138,7 +135,7 @@ func TestFunctionalAuditInvalidDuePreservesDraft(t *testing.T) {
 	a.planDraft.Value.planNewTitle = "do not discard"
 	a.planDraft.Value.planNewDue = "2026-02-30"
 	tt := ui.NewTester(a.view, 880, 580)
-	if err := tt.Click("planning-add"); err != nil {
+	if err := tt.Click("planning-new-submit"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

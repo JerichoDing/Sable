@@ -20,6 +20,66 @@ type NativeScope struct {
 	SessionID, ProjectRoot string
 	AttachedDirs           []string
 	ReadOnly               bool
+	TriggeredBy            string
+	Scope                  *protocol.SessionScope
+}
+
+const (
+	nativeDefaultTimeoutMS = 30_000
+	nativeMaxTimeoutMS     = 120_000
+	nativeCollabWaitMaxMS  = 7_230_000 // 7200s + 30s buffer for collab.wait / collab.boundary
+)
+
+func isKnownNativeCapability(capability string) bool {
+	switch capability {
+	case "planning", "browser", "vault", "collab", "automation", "computer", "team":
+		return true
+	default:
+		return false
+	}
+}
+
+// isNativeActionReadOnlyAllowed enforces a fail-closed allowlist for plan mode.
+func isNativeActionReadOnlyAllowed(capability, action string) bool {
+	switch capability {
+	case "planning":
+		switch action {
+		case "list_todos", "get_todo", "list_calendar_events", "get_calendar_event",
+			"list_active_reminders", "list_groups", "list_tags",
+			"list_sync_profiles", "list_sync_connections":
+			return true
+		}
+	case "collab":
+		switch action {
+		case "list", "list_delegations", "get", "get_delegation_results",
+			"status", "models", "list_available_agent_models":
+			return true
+		}
+	case "automation":
+		switch action {
+		case "list", "get", "runs", "status",
+			"list_workspaces", "list_automations", "get_automation":
+			return true
+		}
+	case "vault":
+		switch action {
+		case "open", "status", "list", "read", "search":
+			return true
+		}
+	case "team":
+		switch action {
+		case "roster", "models", "list_bots", "list_bot_models", "list_secrets", "read_group_chat":
+			return true
+		}
+	}
+	return false
+}
+
+func maxNativeTimeoutMS(capability, action string) int {
+	if capability == "collab" && (action == "wait" || action == "boundary") {
+		return nativeCollabWaitMaxMS
+	}
+	return nativeMaxTimeoutMS
 }
 
 // NativeHandler must honor ctx and check cancellation before each side effect.
@@ -57,7 +117,7 @@ func (c *client) SetNativeHandler(ctx context.Context, capabilities []string, ha
 		capabilities = nil
 	}
 	for _, capability := range capabilities {
-		if capability != "browser" && capability != "computer" && capability != "team" {
+		if !isKnownNativeCapability(capability) {
 			return fmt.Errorf("unknown native capability")
 		}
 	}
@@ -88,7 +148,19 @@ func (t *transport) registerNativeSession(req protocol.SessionRequest, id string
 	if _, exists := t.native.sessions[id]; exists {
 		return
 	} // Reuse cannot expand the original grant.
-	t.native.sessions[id] = nativeSession{scope: NativeScope{SessionID: id, ProjectRoot: filepath.Clean(req.ProjectRoot), AttachedDirs: slices.Clone(req.AttachedDirs), ReadOnly: req.ReadOnly}}
+	var scopeCopy *protocol.SessionScope
+	if req.Scope != nil {
+		cp := *req.Scope
+		scopeCopy = &cp
+	}
+	t.native.sessions[id] = nativeSession{scope: NativeScope{
+		SessionID:    id,
+		ProjectRoot:  filepath.Clean(req.ProjectRoot),
+		AttachedDirs: slices.Clone(req.AttachedDirs),
+		ReadOnly:     req.ReadOnly,
+		TriggeredBy:  req.TriggeredBy,
+		Scope:        scopeCopy,
+	}}
 }
 func (t *transport) beginNativeRun(req *protocol.PromptRequest) error {
 	if req.RunID == "" {
@@ -180,8 +252,8 @@ func (t *transport) handleNative(req protocol.NativeRequest) {
 		reject(-32001, "native session or run does not own this operation")
 		return
 	}
-	// Plan mode cannot gain desktop/browser side effects via a forged tool call.
-	if session.scope.ReadOnly {
+	// Plan mode permits only explicitly allowlisted read-only native queries.
+	if session.scope.ReadOnly && !isNativeActionReadOnlyAllowed(p.Capability, p.Action) {
 		reject(-32001, "native execution is disabled in plan mode")
 		return
 	}
@@ -191,9 +263,9 @@ func (t *transport) handleNative(req protocol.NativeRequest) {
 	}
 	timeout := p.TimeoutMS
 	if timeout == 0 {
-		timeout = 30000
+		timeout = nativeDefaultTimeoutMS
 	}
-	if timeout < 1 || timeout > 120000 {
+	if timeout < 1 || timeout > maxNativeTimeoutMS(p.Capability, p.Action) {
 		reject(-32602, "invalid native timeout")
 		return
 	}

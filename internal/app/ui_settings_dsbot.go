@@ -525,25 +525,17 @@ func (a *App) computerSettingsContent(c *ui.Context) {
 	}, func() {
 		a.settingsNote(c, "选择屏幕或窗口、查看系统权限并向当前会话授权；授权状态只在本次应用运行期间有效。", a.pal.Muted).Wrap()
 		if st.loaded {
-			screenStatus := "未授权"
-			if st.permissions.ScreenCapture {
-				screenStatus = "已授权"
+			sableScreen, _ := permBadgeVariant(st.permissions.Sable.ScreenRecording)
+			driverAX, _ := permBadgeVariant(st.permissions.Driver.Accessibility)
+			driverScreen, _ := permBadgeVariant(st.permissions.Driver.ScreenRecording)
+			a.settingsRow(c, "Sable 屏幕录制（预览）", sableScreen, nil)
+			a.settingsRow(c, "CuaDriver 辅助功能（键鼠）", driverAX, nil)
+			a.settingsRow(c, "CuaDriver 屏幕录制（抓图/OCR）", driverScreen, nil)
+			driverStatus := string(st.driver.Status)
+			if driverStatus == "" {
+				driverStatus = "未检查"
 			}
-			accStatus := "未授权"
-			if st.permissions.Input {
-				accStatus = "已授权"
-			}
-			a.settingsRow(c, "屏幕录制权限", screenStatus, func() {
-				if !st.permissions.ScreenCapture && a.settingsSoftAction(c, "settings-req-screen", "请求权限", settingsNeutral, st.busy).Clicked() {
-					a.requestComputerPermission("screen")
-				}
-			})
-			a.settingsRow(c, "辅助功能控制权限", accStatus, func() {
-				if !st.permissions.Input && a.settingsSoftAction(c, "settings-req-ax", "请求权限", settingsNeutral, st.busy).Clicked() {
-					a.requestComputerPermission("input")
-				}
-			})
-			a.settingsRow(c, "可捕获目标", fmt.Sprintf("已发现 %d 个屏幕或窗口", len(st.targets)), nil)
+			a.settingsRow(c, "Cua Driver 状态", driverStatus, nil)
 		} else {
 			ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.Monitor).Size(theme.IconBody, theme.IconBody).TextColor(a.pal.Muted)

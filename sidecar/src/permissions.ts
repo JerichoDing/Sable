@@ -7,11 +7,12 @@ import { basename, dirname, isAbsolute, join, relative, resolve as pathResolve, 
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { redactSecrets } from "./runtime/secrets";
+import { isMcpToolName } from "./mcp";
 import type { AutomationGrant, BotSecretEnv, Event } from "./protocol";
 
-const CONFIRM_TOOLS = new Set(["bash", "edit", "write", "powershell", "browser_script", "browser_click", "browser_fill", "browser_select",
-  "browser_navigate", "browser_new", "browser_close", "browser_back", "browser_forward", "browser_reload", "browser_preview"]);
+const CONFIRM_TOOLS = new Set(["bash", "edit", "write", "powershell", "browser_script"]);
 const PATH_TOOLS = new Set(["read", "edit", "write", "grep", "ls", "find"]);
+const READ_PATH_TOOLS = new Set(["read", "grep", "ls", "find"]);
 const REQUIRED_PATH_TOOLS = new Set(["read", "edit", "write"]);
 type Decision = { block?: boolean; reason?: string };
 
@@ -114,6 +115,7 @@ export class PermissionGate {
   private stoppedReason?: string;
   private closed = false;
   private readonly roots: string[];
+  private readonly readOnlyRoots: string[];
   private readonly cwd: string;
   private readonly readFiles: Set<string>;
   private readonly protectedRoots: string[];
@@ -138,20 +140,29 @@ export class PermissionGate {
     const grant = this.automation!;
     const name = event.toolName;
     // No interactive questions or delegated agents with a separate permission gate.
-    // Native browser automation needs host-enforced site grants before it can
-    // run unattended. An arbitrary tool-name grant must not bypass that scope.
-    const forbidden = name === "ask_user" || name === "group_goal" || name === "group_handoff" || name === "create_bot" || name === "update_bot" || name === "stop_bot" || name === "message_bot" || name === "create_group" || name === "update_group" || name === "delete_group" || name === "post_to_group" || name === "request_secret" || name.startsWith("delegation_") || name.startsWith("browser_") || name.startsWith("computer_") || /^planning_delete_/.test(name);
-    const read = new Set(["read", "grep", "ls", "find", "memory_read", "memory_search", "planning_list_todos", "planning_list_reminders", "vault_list", "vault_read", "list_bots", "list_bot_models", "list_secrets", "read_group_chat"]);
-    const allowed = !forbidden && (read.has(name) ||
+    const isDelegation = name.startsWith("delegate_") || name === "delegations" || name === "list_delegations" || name === "wait_for_delegations" || name === "get_delegation_results" || name === "stop_delegation" || name === "stop_delegations" || name === "continue_delegation" || name === "answer_delegation_question" || name === "set_delegation_thinking_level" || name === "list_available_agent_models";
+    const isBrowser = name.startsWith("browser_");
+    const browserAllowed = isBrowser && name !== "browser_script" && grant.browserSites.length > 0;
+    const forbidden = name === "ask_user" || name === "group_goal" || name === "group_handoff" || name === "create_bot" || name === "update_bot" || name === "stop_bot" || name === "message_bot" || name === "create_group" || name === "update_group" || name === "delete_group" || name === "post_to_group" || name === "request_secret" || isDelegation || (isBrowser && !browserAllowed) || name.startsWith("computer_") || /^planning_delete_/.test(name);
+    const read = new Set([
+      "read", "grep", "ls", "find",
+      "memory_read", "memory_search",
+      "planning_list_todos", "planning_get_todo", "planning_list_calendar_events", "planning_get_calendar_event", "planning_list_groups", "planning_list_tags", "planning_list_active_reminders",
+      "vault_open",
+      "list_workspaces", "list_automations", "get_automation",
+      "list_bots", "list_bot_models", "list_secrets", "read_group_chat",
+    ]);
+    const allowed = !forbidden && (read.has(name) || browserAllowed ||
       ((name === "bash" || name === "powershell") ? grant.shell :
-        name.startsWith("mcp_") ? grant.mcpTools.includes(name) : grant.tools.includes(name)));
+        isMcpToolName(name) ? grant.mcpTools.includes(name) : grant.tools.includes(name)));
     return allowed ? {} : this.denyAutomation(`任务未授权工具：${name}`);
   }
 
-  constructor(sid: string, private readonly emit: (e: Event) => void, roots: string[] = [], cwd = roots[0] ?? process.cwd(), readFiles: string[] = [], protectedPaths: string[] = [], private readonly interactive = true, private readonly secrets: BotSecretEnv[] = []) {
+  constructor(sid: string, private readonly emit: (e: Event) => void, roots: string[] = [], cwd = roots[0] ?? process.cwd(), readFiles: string[] = [], protectedPaths: string[] = [], private readonly interactive = true, private readonly secrets: BotSecretEnv[] = [], readOnlyRoots: string[] = []) {
     this.sid = sid;
     this.cwd = cwd; // Keep actual SDK cwd spelling; a swapped cwd symlink must not escape.
     this.roots = roots.map(r => canonicalPath(r));
+    this.readOnlyRoots = readOnlyRoots.filter(Boolean).map(r => canonicalPath(r));
     this.readFiles = new Set(readFiles.map(p => canonicalPath(p)));
     // Keep both the authorized spelling and its resolved target. Refuse to
     // start if a protected root cannot be resolved safely.
@@ -179,12 +190,20 @@ export class PermissionGate {
     return "";
   }
 
-  private isAllowed(target: string): boolean {
-    const roots = this.automation ? this.automationRoots : this.roots;
-    return (!this.automation && roots.length === 0) || roots.some(root => {
+  private withinRoots(roots: string[], target: string): boolean {
+    return roots.some(root => {
       const rel = relative(root, target);
       return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
     });
+  }
+
+  private isAllowed(target: string): boolean {
+    const roots = this.automation ? this.automationRoots : this.roots;
+    return (!this.automation && roots.length === 0) || this.withinRoots(roots, target);
+  }
+
+  private isReadOnlyRoot(target: string): boolean {
+    return !this.automation && this.readOnlyRoots.length > 0 && this.withinRoots(this.readOnlyRoots, target);
   }
 
   private checkPaths(toolName: string, input: unknown): string {
@@ -215,7 +234,13 @@ export class PermissionGate {
           if (toolName === "read") continue;
           return "已分配 Skill 文件只允许读取";
         }
-        if (!this.isAllowed(target)) return `未授权目录：${previewPath(raw)}；请在授权目录内操作`;
+        if (!this.isAllowed(target)) {
+          if (this.isReadOnlyRoot(target)) {
+            if (READ_PATH_TOOLS.has(toolName)) continue;
+            return `当前本地文档库处于只读模式，禁止写入：${previewPath(raw)}；如需 Agent 写入请在文档面板开启「允许写入」`;
+          }
+          return `未授权目录：${previewPath(raw)}；请在授权目录内操作`;
+        }
       } catch {
         return `未授权目录：${previewPath(raw)}（无效或无法安全解析路径）`;
       }
@@ -232,7 +257,7 @@ export class PermissionGate {
       if (violation) return this.automation ? this.denyAutomation(violation) : { block: true, reason: violation };
     }
     if (this.automation) return this.automationDecision(event);
-    if (!CONFIRM_TOOLS.has(event.toolName) && !event.toolName.startsWith("mcp_") && !event.toolName.startsWith("planning_delete_")) return {};
+    if (!CONFIRM_TOOLS.has(event.toolName) && !isMcpToolName(event.toolName) && !event.toolName.startsWith("planning_delete_")) return {};
     if (!this.interactive) return {block: true, reason: "委派子会话无法请求交互审批"};
     const requestId = `perm-${++this.seq}-${Date.now().toString(36)}`;
     return new Promise(resolve => {

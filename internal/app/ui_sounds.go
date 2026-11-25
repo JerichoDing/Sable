@@ -86,6 +86,12 @@ func (a *App) runFinished(run chat.RunCompletion) {
 	if desktop != nil {
 		desktop.EndRun(run.SessionID, run.RunID)
 	}
+	a.browserMu.Lock()
+	bhost := a.managedBrowser
+	a.browserMu.Unlock()
+	if bhost != nil && run.SessionID != "" {
+		bhost.ReclaimDraftTabs(run.SessionID)
+	}
 	switch run.Outcome {
 	case "succeeded":
 		a.trayCompletedUnread = true

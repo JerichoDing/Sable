@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"sable/internal/planning"
 	"sable/internal/protocol"
 )
 
@@ -66,11 +67,11 @@ func TestBuildCreateTodoRequestStrictDate(t *testing.T) {
 		"2026-11-24T07:30:02Z":          time.Date(2026, 11, 24, 7, 30, 2, 0, time.UTC),
 	} {
 		r, err := BuildCreateTodoRequest("  事项  ", input)
-		if err != nil || r.Title != "事项" || r.DueAt != want.UnixMilli() {
+		if err != nil || r.Title != "事项" || r.DueAt == nil || *r.DueAt != want.UnixMilli() {
 			t.Errorf("%q: %+v, %v", input, r, err)
 		}
 	}
-	if r, err := BuildCreateTodoRequest("事项", "   "); err != nil || r.DueAt != 0 {
+	if r, err := BuildCreateTodoRequest("事项", "   "); err != nil || r.DueAt != nil {
 		t.Fatalf("empty due must stay optional: %+v %v", r, err)
 	}
 	if _, err := BuildCreateTodoRequest("  ", ""); err == nil {
@@ -84,9 +85,9 @@ func TestBuildCreateTodoRequestStrictDate(t *testing.T) {
 }
 
 func TestSplitTodosPreservesOrder(t *testing.T) {
-	ts := []protocol.Todo{{ID: "a", Status: "completed"}, {ID: "b", Status: "open"}, {ID: "c", Status: "completed"}, {ID: "d", Status: ""}}
+	ts := []planning.Todo{{ID: "a", Status: "completed"}, {ID: "b", Status: "open"}, {ID: "c", Status: "completed"}, {ID: "d", Status: ""}}
 	open, done := SplitTodos(ts)
-	ids := func(in []protocol.Todo) []string {
+	ids := func(in []planning.Todo) []string {
 		var out []string
 		for _, item := range in {
 			out = append(out, item.ID)

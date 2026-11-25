@@ -3,152 +3,117 @@ package browser
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
-	"time"
 
-	"sable/internal/cdp"
 	"sable/internal/pi"
 	"sable/internal/protocol"
 	"sable/internal/workspace"
 )
 
-func TestBrowserRealSDKTransportAndChrome(t *testing.T) {
-	if _, err := cdp.FindChrome(); err != nil {
-		t.Skip(err)
-	}
-	bun, err := exec.LookPath("bun")
-	if err != nil {
-		t.Skip("Bun required for offline SDK fixture")
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
+// TestBrowserNativeCallJSONWireTransport exercises Service.Handle using exact
+// JSON-decoded protocol.NativeCall payloads (matching internal/pi's wire path
+// to the sidecar) without relying on Chrome/CDP or unrelated sidecar modules.
+func TestBrowserNativeCallJSONWireTransport(t *testing.T) {
 	dir := t.TempDir()
-	binary := filepath.Join(dir, "browser-sdk-sidecar")
-	source, err := filepath.Abs("../../sidecar/test-fixtures/browser-sdk-sidecar.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
-	build := exec.CommandContext(ctx, bun, "build", source, "--compile", "--outfile", binary)
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("fixture build: %v\n%s", err, out)
-	}
-	t.Setenv("HOME", dir)
-	t.Setenv("USERPROFILE", dir)
-	t.Setenv("MYGO_PI_SIDECAR", binary)
-	c, err := pi.Connect(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.Close()
-	host := New(true, workspace.New(filepath.Join(dir, "workbench")))
-	defer host.Close()
-	entered := make(chan string, 32)
-	if err = c.SetNativeHandler(ctx, []string{"browser"}, func(ctx context.Context, scope pi.NativeScope, call protocol.NativeCall) (any, error) {
-		entered <- call.Action
-		return host.Handle(ctx, scope, call)
-	}); err != nil {
-		t.Fatal(err)
-	}
 	root := filepath.Join(dir, "project")
-	if err = os.Mkdir(root, 0700); err != nil {
+	if err := os.Mkdir(root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = c.CreateSession(ctx, protocol.SessionRequest{SessionID: "sdk-browser", ProjectRoot: root}); err != nil {
+	host, _ := newTestService(t, workspace.New(filepath.Join(dir, "workbench")))
+	scope := pi.NativeScope{SessionID: "wire-browser", ProjectRoot: root}
+
+	invokeWire := func(action string, rawArgsJSON string) (map[string]any, error) {
+		wire := `{"sessionId":"wire-browser","projectRoot":` + mustJSON(t, root) + `,"runId":"run-1","capability":"browser","action":` + mustJSON(t, action) + `,"args":` + rawArgsJSON + `}`
+		var call protocol.NativeCall
+		if err := json.Unmarshal([]byte(wire), &call); err != nil {
+			t.Fatalf("unmarshal NativeCall: %v", err)
+		}
+		val, err := host.Handle(context.Background(), scope, call)
+		if err != nil {
+			return nil, err
+		}
+		b, err := json.Marshal(val)
+		if err != nil {
+			t.Fatalf("marshal result: %v", err)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(b, &out); err != nil {
+			t.Fatalf("unmarshal result: %v", err)
+		}
+		return out, nil
+	}
+
+	// 1. Unknown argument field must be rejected strictly.
+	if _, err := invokeWire("new_tab", `{"unknownField":true}`); err == nil || !strings.Contains(err.Error(), "invalid browser arguments") {
+		t.Fatalf("expected unknown field error, got: %v", err)
+	}
+
+	// 2. Quiet draft tab creation returns retained=false and openedByAgent=true over JSON wire.
+	created, err := invokeWire("new_tab", `{"url":"example.com"}`)
+	if err != nil {
+		t.Fatalf("new_tab wire: %v", err)
+	}
+	tabObj := created["tab"].(map[string]any)
+	if tabObj["retained"] != false || tabObj["openedByAgent"] != true {
+		t.Fatalf("unexpected wire tab metadata: %+v", tabObj)
+	}
+
+	// 3. Observe returns generation + editable element without legacy 30KB text dump.
+	obsOut, err := invokeWire("observe", `{"maxElements":240}`)
+	if err != nil {
+		t.Fatalf("observe wire: %v", err)
+	}
+	obs := obsOut["observation"].(map[string]any)
+	elems := obs["elements"].([]any)
+	if len(elems) == 0 {
+		t.Fatalf("expected observed elements: %+v", obs)
+	}
+	firstElem := elems[0].(map[string]any)
+	if firstElem["editable"] != true {
+		t.Fatalf("expected editable=true on observed textbox: %+v", firstElem)
+	}
+	ref := firstElem["ref"].(string)
+
+	// 4. Unsupported cross-frame targeting is rejected cleanly.
+	if _, err := invokeWire("find", `{"frameId":"unsupported-frame","selector":"#inside"}`); err == nil {
+		t.Fatal("accepted unsupported frameId over wire")
+	}
+
+	// 5. Fill using observed ref succeeds.
+	if _, err := invokeWire("fill", `{"ref":`+mustJSON(t, ref)+`,"text":"原生通道"}`); err != nil {
+		t.Fatalf("fill wire: %v", err)
+	}
+
+	// 6. Script exceeding 20,000 chars is rejected.
+	if _, err := invokeWire("script", `{"script":`+mustJSON(t, strings.Repeat("a", MaxScriptLength+1))+`}`); err == nil {
+		t.Fatal("accepted oversized script over wire")
+	}
+
+	// 7. Screenshot saves artifact inside workbench and returns imageBase64 + mimeType.
+	shot, err := invokeWire("screenshot", `{}`)
+	if err != nil {
+		t.Fatalf("screenshot wire: %v", err)
+	}
+	artifactPath, _ := shot["artifactPath"].(string)
+	if artifactPath == "" {
+		t.Fatalf("missing artifactPath: %+v", shot)
+	}
+	if _, err := os.Stat(artifactPath); err != nil {
+		t.Fatalf("artifact file missing: %v", err)
+	}
+	if shot["mimeType"] != "image/png" || shot["imageBase64"] == "" {
+		t.Fatalf("missing image payload: %+v", shot)
+	}
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
 		t.Fatal(err)
 	}
-	var seq int
-	run := func(action string, args protocol.BrowserOperation, approve *bool) (protocol.Event, protocol.Event) {
-		t.Helper()
-		seq++
-		request, _ := json.Marshal(map[string]any{"action": action, "args": args})
-		runID := fmt.Sprint(seq)
-		if err := c.Prompt(ctx, protocol.PromptRequest{SessionID: "sdk-browser", RunID: runID, Text: string(request)}); err != nil {
-			t.Fatal(err)
-		}
-		var tool protocol.Event
-		for {
-			select {
-			case event := <-c.Events():
-				if event.Type == protocol.EventPermissionRequest {
-					if approve == nil {
-						t.Fatal("unexpected approval")
-					}
-					if err := c.ResolvePermission(ctx, protocol.ResolvePermissionRequest{SessionID: event.SessionID, RequestID: event.RequestID, Allow: *approve}); err != nil {
-						t.Fatal(err)
-					}
-				}
-				if event.Type == protocol.EventToolEnd {
-					tool = event
-				}
-				if event.Type == protocol.EventSessionEnd {
-					return tool, event
-				}
-			case <-ctx.Done():
-				t.Fatal("SDK browser run did not end")
-			}
-		}
-	}
-	decode := func(event protocol.Event) protocol.BrowserResult {
-		t.Helper()
-		if event.ToolIsError {
-			t.Fatalf("tool error: %s", event.ToolResult)
-		}
-		var result struct {
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-		}
-		if err := json.Unmarshal([]byte(event.ToolResult), &result); err != nil || len(result.Content) == 0 {
-			t.Fatalf("tool result: %s %v", event.ToolResult, err)
-		}
-		var browser protocol.BrowserResult
-		if err := json.Unmarshal([]byte(result.Content[0].Text), &browser); err != nil {
-			t.Fatalf("browser result: %q: %v", result.Content[0].Text, err)
-		}
-		return browser
-	}
-	allow := true
-	tool, end := run("new", protocol.BrowserOperation{}, &allow)
-	tab := decode(tool).Tab
-	if tab == nil || end.Outcome != "succeeded" {
-		t.Fatalf("new: %+v %+v", tool, end)
-	}
-	tool, _ = run("preview", protocol.BrowserOperation{HTML: `<!doctype html><title>SDK fixture</title><label>姓名<input id="name"></label><button>Submit</button><iframe name="sdk-frame" srcdoc="<label>Frame<input id='inside'></label><button onclick='this.textContent=document.querySelector(&quot;input&quot;).value'>Commit</button>"></iframe>`}, &allow)
-	decode(tool)
-	tool, _ = run("observe", protocol.BrowserOperation{Selector: "#name"}, nil)
-	observed := decode(tool)
-	if observed.Observation == nil || len(observed.Observation.Elements) != 1 {
-		t.Fatalf("observe: %+v", observed)
-	}
-	// Native WebView exposes top-level DOM tools. Cross-frame CDP coverage
-	// remains in internal/cdp; the SDK must not advertise unsupported targeting.
-	tool, _ = run("find", protocol.BrowserOperation{FrameID: "unsupported-frame", Selector: "#inside"}, nil)
-	if !tool.ToolIsError {
-		t.Fatal("SDK accepted unsupported frame targeting")
-	}
-	tool, _ = run("fill", protocol.BrowserOperation{Ref: observed.Observation.Elements[0].Ref, Text: "原生通道"}, &allow)
-	decode(tool)
-	deny := false
-	tool, _ = run("script", protocol.BrowserOperation{Script: `document.querySelector('#name').value='unauthorized'`}, &deny)
-	if !tool.ToolIsError {
-		t.Fatal("denied script executed")
-	}
-	for len(entered) > 0 {
-		if action := <-entered; action == "script" {
-			t.Fatal("denied script reached host")
-		}
-	}
-	tool, _ = run("script", protocol.BrowserOperation{Script: `document.querySelector('#name').value`}, &allow)
-	if got := decode(tool).Value; got != "原生通道" {
-		t.Fatalf("approved script: %v", got)
-	}
-	tool, _ = run("screenshot", protocol.BrowserOperation{}, nil)
-	shot := decode(tool)
-	if _, err = os.Stat(shot.ArtifactPath); err != nil {
-		t.Fatal(err)
-	}
+	return string(b)
 }

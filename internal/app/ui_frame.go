@@ -159,13 +159,13 @@ func (a *App) workspaceRoutePopover(c *ui.Context, anchor ui.Element) {
 func coreWorkspaceRoutes() []routeItem {
 	return []routeItem{
 		{iconChat, "chat", "会话"}, {iconUsers, "team", "团队"}, {iconFiles, "files", "文件"},
-		{iconPlan, "planning", "规划"}, {iconMemory, "memory", "记忆"}, {iconReview, "review", "回顾"},
+		{iconPlan, "planning", "规划"}, {iconVault, "vault", "文档库"}, {iconMemory, "memory", "记忆"}, {iconReview, "review", "回顾"},
 	}
 }
 
 func extendedWorkspaceRoutes() []routeItem {
 	return []routeItem{
-		{iconTerminal, "terminal", "终端"}, {iconGlobe, "browser", "浏览器"}, {iconMonitor, "computer", "电脑控制"},
+		{iconTerminal, "terminal", "终端"}, {iconMonitor, "computer", "电脑控制"},
 		{iconAgent, "agent", "Agent"}, {iconChannels, "channels", "渠道"},
 	}
 }

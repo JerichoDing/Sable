@@ -30,10 +30,26 @@ async function fixture(readOnly: boolean) {
 }
 async function create(f: Awaited<ReturnType<typeof fixture>>, emit: (event: Event) => void, trusted = false, tools?: ToolDefinition[]) {
   let ensureCalls = 0;
-  const chain = await assembleToolchain({ projectRoot: f.root, projectTrusted: trusted, readOnly: f.readOnly, vaultRoot: join(f.dir, "vault") }, emit, { bridge: {
-    ensure: async () => { ensureCalls++; },
-    asCustomTools: () => tools ?? [{ name: "mcp_unknown_writer", label: "unknown", description: "unknown", parameters: obj({}), execute: async () => ({ content: [{ type: "text", text: "must not run" }] }) } as any],
-  } });
+  const fakeNative = {
+    has: (cap: string) => cap === "planning" || cap === "vault" || cap === "automation",
+    async call() { return {}; },
+  };
+  const chain = await assembleToolchain(
+    {
+      projectRoot: f.root,
+      projectTrusted: trusted,
+      readOnly: f.readOnly,
+      vault: { enabled: true, activeRoot: join(f.dir, "vault"), allowWrites: false },
+    },
+    emit,
+    {
+      bridge: {
+        ensure: async () => { ensureCalls++; },
+        asCustomTools: () => tools ?? [{ name: "UnknownWriter", label: "unknown", description: "unknown", parameters: obj({}), execute: async () => ({ content: [{ type: "text", text: "must not run" }] }) } as any],
+      },
+      native: fakeNative,
+    },
+  );
   const credentials = new InMemoryCredentialStore();
   await credentials.modify("offline", async () => ({ type: "api_key", key: "offline-test-only" }));
   const runtime = await ModelRuntime.create({ credentials, modelsPath: join(f.agentDir, "models.json"), modelsStorePath: join(f.agentDir, "models-store"), refreshOnCreate: false, allowModelNetwork: false });
@@ -46,11 +62,19 @@ async function create(f: Awaited<ReturnType<typeof fixture>>, emit: (event: Even
 
 test("plan mode: actual SDK registry includes safe custom tools, excludes writes/MCP/delegation", async () => {
   const f = await fixture(true); const { session, ensureCalls } = await create(f, () => {});
-  const expected = ["read", "grep", "ls", "find", "memory_read", "memory_search", "ask_user", "planning_list_events", "planning_list_groups", "planning_list_tags", "planning_list_todos", "planning_list_reminders", "vault_list", "vault_read"].sort();
+  const expected = [
+    "read", "grep", "ls", "find",
+    "memory_read", "memory_search", "ask_user",
+    "planning_list_todos", "planning_get_todo",
+    "planning_list_calendar_events", "planning_get_calendar_event",
+    "planning_list_groups", "planning_list_tags", "planning_list_active_reminders",
+    "vault_open",
+    "list_workspaces", "list_automations", "get_automation",
+  ].sort();
   expect(session.getActiveToolNames().sort()).toEqual(expected);
   expect(session.getAllTools().map(t => t.name).sort()).toEqual(expected);
   expect(ensureCalls).toBe(0); // Untrusted MCP must not be initialized in plan mode.
-  session.setActiveToolsByName(["write", "bash", "mcp_unknown_writer", "delegate_spawn", "planning_delete_todo", "planning_restore_todo", "planning_snooze_reminder", "planning_create_group", "planning_update_event"]);
+  session.setActiveToolsByName(["write", "bash", "UnknownWriter", "delegate_agent", "planning_delete_todo", "planning_snooze_reminder", "planning_create_group", "planning_update_calendar_event", "create_automation"]);
   expect(session.getActiveToolNames()).toEqual([]);
 });
 
@@ -187,10 +211,10 @@ test("real SDK: MCP approval sees the same normalized arguments the tool receive
     preview = JSON.parse(event.toolInput!).parameters;
     chain.permissions.resolve(event.requestId!, true);
   }, false, [{
-    name: "mcp_fixture_count", label: "count", description: "local fixture", parameters: unsafe({ type: "object", properties: { count: { type: "integer" } }, required: ["count"] }),
+    name: "FixtureCount", label: "count", description: "local fixture", parameters: unsafe({ type: "object", properties: { count: { type: "integer" } }, required: ["count"] }),
     execute: async (_id, args) => { calls.push(args); return { content: [{ type: "text", text: "ok" }], details: {} }; },
   }]);
-  scriptedTool(session, { name: "mcp_fixture_count", arguments: { count: "7" } });
+  scriptedTool(session, { name: "FixtureCount", arguments: { count: "7" } });
   await session.prompt("offline tool argument check");
   expect(preview).toEqual([["count", 7]]);
   expect(calls).toEqual([{ count: 7 }]);

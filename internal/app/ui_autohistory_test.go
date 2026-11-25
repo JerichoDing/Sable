@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"sable/internal/services/automation"
+	"sable/internal/orchestration/automation"
 )
 
 func resetAutoState() {

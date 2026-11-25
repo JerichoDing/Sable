@@ -263,32 +263,24 @@ func TestNarrow540WorkbenchFilesBrowserComputerDockEmptyErrorAndFocusReturn(t *t
 		assertInsideViewport(t, tt, "文件树读取错误", 540, 760)
 	})
 
-	t.Run("browser empty error and wrapped controls at 540px", func(t *testing.T) {
-		oldDraft := browserDraft
-		oldUI := browserUI
-		t.Cleanup(func() {
-			browserDraft = oldDraft
-			browserStateWrite(func(v *browserPageState) { *v = oldUI })
-		})
-
-		a := newDialogTestApp()
-		browserDraft = "https://example.com/very/long/path/for/narrow/layout/check"
-		browserStateWrite(func(v *browserPageState) {
-			*v = browserPageState{err: strings.Repeat("浏览器导航失败：目标站点拒绝连接，", 3)}
-		})
-		tt := ui.NewTester(a.browserView, 540, 760)
+	t.Run("dock browser wrapped controls at 540px", func(t *testing.T) {
+		a := dockTestApp(t)
+		f := &fakeDockBrowser{closed: make(chan string, 8), url: "https://example.com/very/long/path/for/narrow/layout/check"}
+		a.dockBrowserOverride = f
+		a.openConversationDock(a.chat, "browser")
+		d := a.currentDock()
+		tab := d.tabs[d.active]
+		tt := ui.NewTester(func(c *ui.Context) {
+			a.pal = theme.PaletteFor(c.Theme())
+			a.conversationBrowserView(c, tab)
+		}, 540, 760)
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.SetDark(false)
 		tt.Frame()
 
-		assertInsideViewport(t, tt, "browser-url", 540, 760)
-		assertInsideViewport(t, tt, "browser-open", 540, 760)
-		assertInsideViewport(t, tt, "browser-newtab", 540, 760)
-		assertInsideViewport(t, tt, "browser-stop", 540, 760)
-		assertInsideViewport(t, tt, "浏览器错误", 540, 760)
-		if !tt.HasText("尚未启动浏览器") {
-			t.Fatal("browserView missing empty unstarted state")
-		}
+		assertInsideViewport(t, tt, "面板浏览器地址", 540, 760)
+		assertInsideViewport(t, tt, "接管浏览器", 540, 760)
+		assertInsideViewport(t, tt, "停止浏览器操作", 540, 760)
 		saveNarrowPNG(t, "narrow-540-workbench-browser-light.png", tt)
 	})
 
@@ -298,7 +290,10 @@ func TestNarrow540WorkbenchFilesBrowserComputerDockEmptyErrorAndFocusReturn(t *t
 		a.openSettingsDestination("computer", "computer-open-page")
 		a.computerWrite(func(v *computerPageState) {
 			v.loaded = true
-			v.permissions = computer.Permissions{Supported: true, ScreenCapture: false, Input: false}
+			v.permissions = computer.DualPermissions{
+				Sable:  computer.SablePermissions{Supported: true, ScreenRecording: computer.PermDenied},
+				Driver: computer.DriverPermissions{Accessibility: computer.PermDenied, ScreenRecording: computer.PermDenied},
+			}
 			v.err = strings.Repeat("屏幕录制与辅助功能权限尚未授予，无法捕获桌面画面；", 2)
 		})
 		tt := ui.NewTester(a.computerView, 540, 760)

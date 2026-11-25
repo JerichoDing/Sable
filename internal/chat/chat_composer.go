@@ -56,16 +56,42 @@ func mentionRange(text string, caret int) (int, string, bool) {
 	return business.ParseMentionRange(text, caret)
 }
 
+func typedMentionRange(text string, caret int) (rune, int, string, bool) {
+	return business.ParseTypedMentionRange(text, caret)
+}
+
 func (ch *Chat) mentionOptions(query string) []business.MentionOption {
-	var sources business.MentionEngine
-	if ch.MentionMembers != nil {
-		sources.Members = ch.MentionMembers()
+	return ch.typedMentionOptions('@', query)
+}
+
+func (ch *Chat) typedMentionOptions(trigger rune, query string) []business.MentionOption {
+	switch trigger {
+	case '~':
+		if ch.PlanningMentionsFor != nil {
+			return ch.PlanningMentionsFor(query)
+		}
+		return nil
+	case '/':
+		if ch.SkillMentionsFor != nil {
+			return ch.SkillMentionsFor(query)
+		}
+		return nil
+	case '#':
+		if ch.MCPMentionsFor != nil {
+			return ch.MCPMentionsFor(query)
+		}
+		return nil
+	default:
+		var sources business.MentionEngine
+		if ch.MentionMembers != nil {
+			sources.Members = ch.MentionMembers()
+		}
+		ch.ensureFileIndex()
+		if ch.files != nil {
+			sources.Files = ch.files.paths
+		}
+		return sources.Options(query)
 	}
-	ch.ensureFileIndex()
-	if ch.files != nil {
-		sources.Files = ch.files.paths
-	}
-	return sources.Options(query)
 }
 
 func (ch *Chat) insertMentionTrigger() {
@@ -80,7 +106,20 @@ func (ch *Chat) insertMentionTrigger() {
 }
 
 func (ch *Chat) completeMention(token string, caret int) {
-	text, next, ok := business.BuildMentionCompletion(ch.input, caret, token)
+	ch.completeTypedMention('@', token, caret)
+}
+
+func (ch *Chat) completeTypedMention(trigger rune, token string, caret int) {
+	var (
+		text string
+		next int
+		ok   bool
+	)
+	if trigger == '@' {
+		text, next, ok = business.BuildMentionCompletion(ch.input, caret, token)
+	} else {
+		text, next, ok = business.BuildTypedMentionCompletion(ch.input, caret, trigger, token)
+	}
 	if ok {
 		ch.input, ch.composer.caret = text, next
 		ch.composer.setCaret, ch.composer.refocus, ch.composer.dismissed = true, true, ""
@@ -199,7 +238,19 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 		area.Focus()
 		s.refocus = false
 	}
-	_, q, active := mentionRange(ch.input, b)
+	trigger, _, q, active := typedMentionRange(ch.input, b)
+	// Non-@ triggers only open when a corresponding provider is wired so plain
+	// paths or URLs never show an empty popover.
+	if active && trigger != '@' {
+		switch trigger {
+		case '~':
+			active = ch.PlanningMentionsFor != nil
+		case '/':
+			active = ch.SkillMentionsFor != nil
+		case '#':
+			active = ch.MCPMentionsFor != nil
+		}
+	}
 	key := fmt.Sprintf("%s:%d", ch.input, b)
 	if key != s.queryKey {
 		s.highlight = 0
@@ -208,7 +259,7 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 	open := active && a == b && s.dismissed != key && !s.plusOpen
 	var options []business.MentionOption
 	if open {
-		options = ch.mentionOptions(q)
+		options = ch.typedMentionOptions(trigger, q)
 	}
 	ui.PopoverBase(c.Key("composer-mentions"), area, &open, func(panel ui.Element) {
 		components.StylePopoverPanel(c, panel, theme.Space1).AttachTo(area, ui.AnchorTopStart, ui.AnchorBottomStart).
@@ -224,7 +275,7 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 					row.ScrollIntoView()
 				}
 				if row.Clicked() {
-					ch.completeMention(opt.Token, b)
+					ch.completeTypedMention(trigger, opt.Token, b)
 				}
 			}
 		})
@@ -244,10 +295,20 @@ func (ch *Chat) composerKey(k ui.TextKey) bool {
 		return false
 	}
 	text := k.Text()
-	_, q, active := mentionRange(text, s.end)
+	trigger, _, q, active := typedMentionRange(text, s.end)
+	if active && trigger != '@' {
+		switch trigger {
+		case '~':
+			active = ch.PlanningMentionsFor != nil
+		case '/':
+			active = ch.SkillMentionsFor != nil
+		case '#':
+			active = ch.MCPMentionsFor != nil
+		}
+	}
 	key := fmt.Sprintf("%s:%d", text, s.end)
 	if active && s.start == s.end && s.dismissed != key && !s.plusOpen {
-		options := ch.mentionOptions(q)
+		options := ch.typedMentionOptions(trigger, q)
 		switch k.Key {
 		case ui.KeyEscape:
 			s.dismissed = key
@@ -265,7 +326,7 @@ func (ch *Chat) composerKey(k ui.TextKey) bool {
 		case ui.KeyEnter, ui.KeyTab:
 			if len(options) > 0 {
 				ch.input = text
-				ch.completeMention(options[min(s.highlight, len(options)-1)].Token, s.end)
+				ch.completeTypedMention(trigger, options[min(s.highlight, len(options)-1)].Token, s.end)
 				k.SetText(ch.input)
 			}
 			return true
@@ -273,6 +334,12 @@ func (ch *Chat) composerKey(k ui.TextKey) bool {
 	}
 	if k.Key == ui.KeyEnter && !ch.displayPrefs.EnterInsertsNewline {
 		ch.input = text
+		if ch.streaming() && ch.Queue != nil {
+			if ch.enqueueDraft(text) {
+				k.SetText(ch.input)
+			}
+			return true
+		}
 		if ch.canSend() {
 			ch.send()
 			k.SetText(ch.input)

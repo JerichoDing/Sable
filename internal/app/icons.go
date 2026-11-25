@@ -14,6 +14,7 @@ var (
 	iconAgent       = icons.Agent
 	iconTerminal    = icons.Terminal
 	iconPlan        = icons.Calendar
+	iconVault       = icons.FileText
 	iconGlobe       = icons.Globe
 	iconMemory      = icons.Memory
 	iconReview      = icons.Clock

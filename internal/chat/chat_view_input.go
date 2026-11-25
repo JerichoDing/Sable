@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -9,6 +10,7 @@ import (
 	bizcomponents "sable/internal/business/components"
 	"sable/internal/components"
 	"sable/internal/icons"
+	"sable/internal/orchestration/queue"
 	"sable/internal/theme"
 )
 
@@ -26,6 +28,46 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 	wrap.Children(func() {
 		if ch.SecretPrompts != nil {
 			ch.SecretPrompts(c)
+		}
+		if ch.Queue != nil {
+			if sid := ch.currentSessionID(); sid != "" {
+				snap := ch.Queue.Snapshot(sid)
+				if len(snap) > 0 {
+					items := make([]bizcomponents.MessageQueueItem, 0, len(snap))
+					for _, qm := range snap {
+						items = append(items, bizcomponents.MessageQueueItem{
+							ID:         qm.ID,
+							Preview:    business.TruncateChatText(strings.TrimSpace(qm.Text), 80),
+							HasImages:  len(qm.Images) > 0,
+							ImageCount: len(qm.Images),
+						})
+					}
+					ui.Box(c.Key("composer-queue-box")).FillWidth().MaxWidth(theme.ComposerMaxWidth).Children(func() {
+						bizcomponents.MessageQueue(c, bizcomponents.MessageQueueProps{
+							Model: bizcomponents.MessageQueueModel{Key: "chat-queue", Items: items},
+							Sound: ch.Sound,
+							OnInterruptPromote: func(id string) {
+								ch.launchUIWork(func() {
+									_ = ch.Queue.PromoteNow(context.Background(), sid, id, queue.PromoteInterrupt)
+									ch.onMain(ch.invalidate)
+								})
+							},
+							OnMove: func(from, to int) {
+								_ = ch.Queue.Move(sid, from, to)
+								ch.invalidate()
+							},
+							OnCancel: func(id string) {
+								_ = ch.Queue.Cancel(sid, id)
+								ch.invalidate()
+							},
+							OnClearAll: func() {
+								ch.Queue.Clear(sid)
+								ch.invalidate()
+							},
+						})
+					})
+				}
+			}
 		}
 		// Native opaque Card powered by Beautiful UI Prompt Bar (Pill) shell.
 		// One line by default; attachments and multiline input grow the same card.

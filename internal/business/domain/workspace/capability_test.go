@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"reflect"
 	"slices"
 	"testing"
 
@@ -22,10 +23,10 @@ func TestCapabilityModelAvailabilityAndSearch(t *testing.T) {
 		Providers: []protocol.ModelProviderInfo{{ID: "api", Models: []protocol.ConfiguredModel{{ID: "on", Enabled: true}, {ID: "off"}}}},
 	}
 	available := AvailableModels(catalog)
-	if !slices.Equal(available, catalog.Models[3:]) {
+	if !reflect.DeepEqual(available, catalog.Models[3:]) {
 		t.Fatalf("directory metadata enabled or added a model: %+v", available)
 	}
-	if got := NewModelQuery("  cHAt  ").Filter(available); !slices.Equal(got, available[:2]) {
+	if got := NewModelQuery("  cHAt  ").Filter(available); !reflect.DeepEqual(got, available[:2]) {
 		t.Fatalf("display-name / ID search changed order: %+v", got)
 	}
 	if !NewModelQuery("示例").Matches("one", "vendor", "示例厂商") || len(NewModelQuery("missing").Filter(available)) != 0 {

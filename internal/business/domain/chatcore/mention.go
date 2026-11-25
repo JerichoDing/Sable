@@ -2,9 +2,73 @@ package chatcore
 
 import (
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 )
+
+var reSkillMention = regexp.MustCompile(`(?m)(?:^|\s)/skill:([a-zA-Z0-9._-]+)`)
+
+// ExtractSkillMentions parses explicit `/skill:<slug>` tokens from prompt text,
+// returning deduplicated slugs in encounter order.
+func ExtractSkillMentions(text string) []string {
+	matches := reSkillMention.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(matches))
+	out := make([]string, 0, len(matches))
+	for _, m := range matches {
+		slug := m[1]
+		if _, ok := seen[slug]; ok {
+			continue
+		}
+		seen[slug] = struct{}{}
+		out = append(out, slug)
+	}
+	return out
+}
+
+// ParseTypedMentionRange detects active mention triggers `@` (member/file),
+// `~` or `～` (planning todo/event), `/` (skill), and `#` (MCP server/tool).
+func ParseTypedMentionRange(text string, caret int) (trigger rune, start int, query string, ok bool) {
+	r := []rune(text)
+	caret = min(max(caret, 0), len(r))
+	for i := caret - 1; i >= 0 && !unicode.IsSpace(r[i]); i-- {
+		ch := r[i]
+		if ch == '@' || ch == '~' || ch == '～' || ch == '/' || ch == '#' {
+			if i == 0 || unicode.IsSpace(r[i-1]) || strings.ContainsRune("（([", r[i-1]) {
+				norm := ch
+				if norm == '～' {
+					norm = '~'
+				}
+				return norm, i, string(r[i+1 : caret]), true
+			}
+			break
+		}
+	}
+	return 0, 0, "", false
+}
+
+// BuildTypedMentionCompletion replaces the active typed mention span at caret.
+func BuildTypedMentionCompletion(text string, caret int, trigger rune, token string) (string, int, bool) {
+	r := []rune(text)
+	caret = min(max(caret, 0), len(r))
+	got, start, _, ok := ParseTypedMentionRange(text, caret)
+	if !ok || got != trigger {
+		return text, caret, false
+	}
+	end := caret
+	if end < len(r) && r[end] == ' ' {
+		end++
+	}
+	prefix := string(trigger)
+	if trigger == '/' && !strings.HasPrefix(token, "skill:") {
+		prefix = "/skill:"
+	}
+	value := prefix + token + " "
+	return string(r[:start]) + value + string(r[end:]), start + len([]rune(value)), true
+}
 
 // ParseMentionRange uses editor (rune, not byte) offsets. A mention starts at
 // the beginning, after whitespace, or after an opening bracket, never in email.

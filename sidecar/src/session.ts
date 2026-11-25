@@ -35,8 +35,6 @@ import { redactSecretsDeep } from "./runtime/secrets";
 import type { QuestionsGate } from "./runtime/questions";
 import { createEventMapper } from "./runtime/events";
 import { delegationToolsFor } from "./runtime/delegation-tools";
-import { DelegationEngine } from "./delegation/engine";
-import { sharedRegistry } from "./delegation/registry";
 import { pluginStream } from "./plugins/runtime";
 import { usageEvidence } from "./runtime/usage";
 import { buildReplay } from "./runtime/replay";
@@ -93,6 +91,7 @@ export class PiSession implements LocalSession {
   private readonly disposePlugins: () => void;
   private disposeToolchain?: () => Promise<void>;
   private assignment: Pick<ExecutionCapabilities,"botRevision"|"assigned"> = {};
+  private mcpToolServers: Record<string, string> = {};
   private closed = false;
   private closing?: Promise<void>;
   private turn?: PromptTurn;
@@ -170,7 +169,18 @@ export class PiSession implements LocalSession {
   }
 
   executionCapabilities(): ExecutionCapabilities {
-    return { readOnly: !!this.promptOptions.readOnly, advertisedTools: [...this.session.getActiveToolNames()].sort(), ...structuredClone(this.assignment) };
+    const advertisedTools = [...this.session.getActiveToolNames()].sort();
+    const activeSet = new Set(advertisedTools);
+    const mcpToolServers: Record<string, string> = {};
+    for (const [toolName, server] of Object.entries(this.mcpToolServers)) {
+      if (activeSet.has(toolName)) mcpToolServers[toolName] = server;
+    }
+    return {
+      readOnly: !!this.promptOptions.readOnly,
+      advertisedTools,
+      ...(Object.keys(mcpToolServers).length > 0 ? { mcpToolServers } : {}),
+      ...structuredClone(this.assignment),
+    };
   }
 
   async messageEntries(): Promise<RunMessageRef[]> {
@@ -210,29 +220,25 @@ export class PiSession implements LocalSession {
       (e.type === "model_change" && e.provider && e.modelId) ||
       (e.type === "message" && e.message.role === "assistant" && e.message.provider && e.message.model));
     const model = await resolveSessionModel(req, restoreSelection);
-    const toolchain = await assembleToolchain(req, emit);
+    const toolchain = await assembleToolchain(req, emit, { native: services?.native });
     let created: AgentSession | undefined;
     let disposePlugins: (() => void) | undefined;
     try {
-      // 委派工具（PP-06）：父会话 Agent 面挂 delegate_*；spawnChild 由
-      // session.ts 提供（sessionFactory 闭包——engine 依赖注入点）。
-      // 子会话不再挂（防递归委派，D-PP6c）——spawnChild 内部经
-      // childSessionFactory 构造的会话走同一 create，但 req 带
-      // noDelegation 标记时跳过本块。
-      const delegationEngine = req.noDelegation || req.readOnly
-        ? null
-        : new DelegationEngine(
-            sharedRegistry(),
-            "pending", // 占位；sid 确定后 bind
-            req,
-            emit,
-            async (childReq, childEmit) => {
-              const { session } = await piSessionFactory({ ...childReq, noDelegation: true }, childEmit);
-              return session;
-            },
-          );
-      const delegationTools = delegationEngine ? delegationToolsFor(delegationEngine) : [];
-      toolchain.options.customTools = [...(toolchain.options.customTools ?? []), ...delegationTools, ...browserToolsFor(services?.native, req.readOnly), ...computerToolsFor(services?.native, req.readOnly), ...teamToolsFor(services?.native, req.groupConversation, req.readOnly, !!req.scope)];
+      // 委派工具（Plan 05）：统一走 Go NativeBridge ("collab")；
+      // Team Bot 会话（req.scope 存在）、计划模式与协作子会话（noDelegation / triggeredBy === "delegation"）严禁挂载 delegate_*。
+      const delegationTools = delegationToolsFor(services?.native, {
+        noDelegation: req.noDelegation,
+        readOnly: req.readOnly,
+        scoped: !!req.scope,
+        triggeredBy: req.triggeredBy,
+      });
+      toolchain.options.customTools = [
+        ...(toolchain.options.customTools ?? []),
+        ...delegationTools,
+        ...browserToolsFor(services?.native, req.readOnly),
+        ...computerToolsFor(services?.native, req.readOnly),
+        ...teamToolsFor(services?.native, req.groupConversation, req.readOnly, !!req.scope),
+      ];
       // options 片段只带命中键（不带 undefined），展开合并不会互相覆盖。
       const options: CreateAgentSessionOptions = {
         cwd: req.projectRoot,
@@ -254,10 +260,10 @@ export class PiSession implements LocalSession {
       const sid = sessionManager.getSessionId();
       toolchain.permissions.bind(sid);
       toolchain.questions.bind(sid);
-      delegationEngine?.bind(sid);
       const pi = new PiSession(sid, session, emit, toolchain.permissions, toolchain.questions, toolchain.promptOptions);
       disposePlugins = pi.disposePlugins;
       pi.disposeToolchain = toolchain.dispose;
+      pi.mcpToolServers = toolchain.mcpToolServers;
       if (req.botCapabilities) pi.assignment = {botRevision:req.botCapabilities.botRevision,assigned:req.botCapabilities.items.map(({name,kind,revision})=>({name,kind,revision}))};
       if (restored) {
         pi.replayFn = buildReplay(pi.id, sessionManager, emit);

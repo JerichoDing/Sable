@@ -1,41 +1,71 @@
-import { beforeEach, expect, test } from "bun:test";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
+import { describe, expect, test } from "bun:test";
+import type { NativeSession } from "../native/bridge";
 import { vaultToolsFor } from "./vault-tools";
 
-let root = "";
-let list: any;
-let read: any;
+describe("vaultToolsFor (Plan 03)", () => {
+  test("exposes only vault_open (old vault_list/vault_read removed) with 8s timeout", async () => {
+    const calls: Array<{ cap: string; action: string; args: unknown; timeoutMs?: number }> = [];
+    const native: NativeSession = {
+      has: (cap) => cap === "vault",
+      async call(cap, action, args, _signal, timeoutMs) {
+        calls.push({ cap, action, args, timeoutMs });
+        return { status: "opened", relativePath: "notes/spec.md" };
+      },
+    };
 
-beforeEach(async () => {
-  root = join(tmpdir(), `pp13-vault-${crypto.randomUUID()}`);
-  await mkdir(join(root, "notes"), { recursive: true });
-  await writeFile(join(root, "notes", "welcome.md"), "# Welcome\n\nVault note");
-  await writeFile(join(root, "secret.txt"), "not markdown");
-  list = vaultToolsFor(root).find((t) => t.name === "vault_list");
-  read = vaultToolsFor(root).find((t) => t.name === "vault_read");
-});
+    const tools = vaultToolsFor(native, {
+      enabled: true,
+      activeRoot: "/tmp/my-vault",
+      displayName: "My Vault",
+      allowWrites: false,
+    });
+    expect(tools.map((t) => t.name)).toEqual(["vault_open"]);
 
-test("vault_list and vault_read stay inside configured root", async () => {
-  const listed = await list.execute("1", { query: "welcome" });
-  expect(listed.isError).toBeUndefined();
-  expect(listed.content[0].text).toContain("notes/welcome.md");
+    const res = await (tools[0].execute as any)("1", {
+      relativePath: "notes/spec.md",
+      heading: "Architecture",
+      focus: true,
+    });
+    expect(calls).toEqual([
+      {
+        cap: "vault",
+        action: "open",
+        args: { relativePath: "notes/spec.md", heading: "Architecture", focus: true },
+        timeoutMs: 8_000,
+      },
+    ]);
+    expect((res as any).content[0].text).toContain("opened");
+  });
 
-  const note = await read.execute("2", { path: "notes/welcome.md" });
-  expect(note.isError).toBeUndefined();
-  expect(note.content[0].text).toContain("Vault note");
+  test("returns empty when vault is disabled or native vault capability is absent", () => {
+    const native: NativeSession = {
+      has: (cap) => cap === "vault",
+      async call() {
+        return {};
+      },
+    };
+    expect(vaultToolsFor(native, { enabled: false })).toEqual([]);
+    expect(vaultToolsFor(native, { enabled: true, activeRoot: "" })).toEqual([]);
+    expect(
+      vaultToolsFor(
+        { has: () => false, async call() { return {}; } },
+        { enabled: true, activeRoot: "/tmp/v" },
+      ),
+    ).toEqual([]);
+  });
 
-  const outside = await read.execute("3", { path: "../secret.txt" });
-  expect(outside.isError).toBe(true);
-  const badExt = await read.execute("4", { path: "secret.txt" });
-  expect(badExt.isError).toBe(true);
-});
+  test("rejects empty relativePath and cancelled signal", async () => {
+    const native: NativeSession = {
+      has: () => true,
+      async call() {
+        return { status: "opened" };
+      },
+    };
+    const [tool] = vaultToolsFor(native, { enabled: true, activeRoot: "/tmp/v" });
+    await expect((tool.execute as any)("1", { relativePath: "   " })).rejects.toThrow(/relativePath/);
 
-test("symlink escape is rejected", async () => {
-  const outside = join(tmpdir(), `pp13-outside-${crypto.randomUUID()}.md`);
-  await writeFile(outside, "outside");
-  await symlink(outside, join(root, "notes", "escape.md"));
-  const result = await read.execute("5", { path: "notes/escape.md" });
-  expect(result.isError).toBe(true);
+    const ac = new AbortController();
+    ac.abort();
+    await expect((tool.execute as any)("2", { relativePath: "a.md" }, ac.signal)).rejects.toThrow(/cancelled/);
+  });
 });
