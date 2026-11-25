@@ -30,6 +30,7 @@ import { buildMemoryExtension } from "../memory/recall";
 import { vaultToolsFor } from "./vault-tools";
 import { memoryStoreFor } from "./memory-store";
 import { buildSecretsExtension, normalizeSecretName, secretEnvMap, validSecretName } from "./secrets";
+import { buildCodemodeExtension, buildToolSearchExtension } from "./codemode";
 import { scopedAgentRoot, scopeKey } from "./store";
 import { join } from "node:path";
 
@@ -56,6 +57,7 @@ export interface BridgeLike {
   ensure(): Promise<void>;
   asCustomTools(): ToolDefinition[];
   toolServers?(): Record<string, string>;
+  deferredDirectory?(): string | undefined;
 }
 
 /** Loader-only, read-only snapshot of both settings scopes. Pi
@@ -136,10 +138,17 @@ export async function assembleToolchain(
     // Unknown MCP tools are not read-only. Do not even initialize their servers
     // in plan mode: startup itself can have side effects.
     let mcpToolServers: Record<string, string> = {};
+    let hasDeferredMcp = false;
+    let mcpDirectory: string | undefined;
     if (!req.readOnly) {
       const activeBridge = ownedBridge ?? deps.bridge ?? bridge;
       await activeBridge.ensure();
-      fragment.customTools = activeBridge.asCustomTools();
+      const mcpTools = activeBridge.asCustomTools();
+      hasDeferredMcp = mcpTools.some((t) => (t as { exposure?: string }).exposure === "deferred");
+      if (hasDeferredMcp) {
+        mcpDirectory = activeBridge.deferredDirectory?.();
+      }
+      fragment.customTools = mcpTools;
       mcpToolServers = activeBridge.toolServers?.() ?? {};
     }
     // 记忆工具（PP-01）：会话级 projectRoot 闭包绑定；readOnly
@@ -230,6 +239,7 @@ export async function assembleToolchain(
       readOnly: req.readOnly,
       efficiencyMode: req.efficiencyMode,
       contextBlock: await readProjectContext(req.projectRoot),
+      mcpDirectory,
     };
     const settingsManager = scoped ? SettingsManager.inMemory()
       : req.readOnly ? planLoaderSettings(req.projectRoot, agentDir)
@@ -249,6 +259,12 @@ export async function assembleToolchain(
         buildPermissionExtension(permissions).factory,
         buildMemoryExtension(req.projectRoot, memoryStore).factory,
         buildSecretsExtension(botSecrets).factory,
+        ...(!req.readOnly && hasDeferredMcp
+          ? [
+              buildToolSearchExtension({ defaultActive: true }).factory,
+              buildCodemodeExtension({ defaultActive: true }).factory,
+            ]
+          : []),
         buildPromptExtension(promptOptions).factory,
         buildCollabBoundaryExtension(deps.native, {
           noDelegation: req.noDelegation,

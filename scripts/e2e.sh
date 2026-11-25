@@ -31,6 +31,7 @@ flows=(
   "./internal/pi|TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork|Run receipts across sidecar restarts"
   "./internal/pi|TestNativeCrossLanguageRoundTripAndAbort|Native tools (browser/computer/team bridge)"
   "./internal/pi|TestTransportPluginRealSessionRoundTrip|Plugins in a real session"
+  "./internal/pi|TestCompiledSidecarDeferredMCPCodemodeAndToolSearch|Deferred MCP with codemode and tool_search"
   "./internal/chat|TestPiSDKChatUI|Single chat UI through the Pi SDK"
   "./internal/team|TestHostRealSDKBotConfigurationChangesBeforeNextRun|Bot instructions and memory reach the model"
   "./internal/team|TestHostRealSDKCancellationAndDisconnect|Cancel and disconnect"

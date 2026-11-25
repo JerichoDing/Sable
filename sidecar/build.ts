@@ -13,7 +13,7 @@ const sdk = await Bun.file(
 const sdkVersion = sdk.version ?? "unknown";
 
 await publishBinary("dist/pi-sidecar", async (candidate) => {
-  await $`bun build src/main.ts --compile --outfile ${candidate} --define PI_SDK_VERSION=${JSON.stringify(sdkVersion)}`;
+  await $`bun build src/main.ts src/runtime/codemode-worker.ts --compile --outfile ${candidate} --define PI_SDK_VERSION=${JSON.stringify(sdkVersion)}`;
   if (process.platform === "darwin") {
     await $`codesign -f -s - ${candidate}`.quiet();
     await $`codesign --verify --strict ${candidate}`.quiet();

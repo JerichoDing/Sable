@@ -5,6 +5,8 @@ import {
   limitMcpContent,
   McpAuthRequiredError,
   McpClient,
+  mcpNamespace,
+  mcpServerSummary,
   normalizeMcpInputSchema,
   StdioTransport,
   StreamableHttpTransport,
@@ -90,6 +92,12 @@ export function makeTransport(sc: MCPServerConfig, authProvider?: AuthProvider):
   });
 }
 
+/** Total MCP tool count above which MCP tools switch to deferred exposure (tool_search + codemode). */
+export const MCP_DEFER_THRESHOLD = 8;
+
+const MAX_DIRECTORY_CHARS = 4096;
+const MAX_SERVER_SUMMARY_CHARS = 200;
+
 /** 一个已连接的 MCP server。 */
 interface ConnectedServer {
   name: string;
@@ -98,9 +106,46 @@ interface ConnectedServer {
   status: McpServerInfo["status"];
   error?: string;
   needsAuth?: boolean;
-  tools: Array<{ name: string; description: string; inputSchema: unknown }>;
+  instructions?: string;
+  tools: Array<{ name: string; description: string; inputSchema: unknown; outputSchema?: Record<string, unknown> }>;
   // config 保留原始定义（disabled/error 项的读回）。
   config?: MCPServerConfig;
+}
+
+function truncateDirectoryText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return max <= 1 ? "" : `${text.slice(0, max - 1).trimEnd()}…`;
+}
+
+/** Render a bounded directory of connected MCP servers whose tools are deferred. */
+export function renderDeferredMcpDirectory(
+  servers: ReadonlyArray<{ name: string; toolCount: number; description?: string; instructions?: string }>,
+): string | undefined {
+  const listed = servers
+    .filter((s) => s.toolCount > 0)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  if (listed.length === 0) return undefined;
+
+  const intro =
+    "以下 MCP 连接器的工具未预加载以节省上下文 token。" +
+    "单次或少量调用请先使用 `tool_search` 按关键词加载所需工具；" +
+    "需要批量并发、多步串联或过滤大结果时，请使用 `codemode`（沙箱内可通过 `searchTools()` / `describeNamespace()` / `describeTool()` 发现并调用 `tools.<name>(args)`）。";
+  const heads = listed.map((s) => `- ${mcpNamespace(s.name)}（${s.toolCount} 个工具）`);
+  const omitted = (count: number) =>
+    count > 0 ? [`- … 另有 ${count} 个连接器，可通过 tool_search 或 codemode 的 searchTools() 发现`] : [];
+  const size = (kept: number) => [intro, ...heads.slice(0, kept), ...omitted(listed.length - kept)].join("\n").length;
+
+  let kept = listed.length;
+  while (kept > 0 && size(kept) > MAX_DIRECTORY_CHARS) kept--;
+  const perServer =
+    kept === 0 ? 0 : Math.min(MAX_SERVER_SUMMARY_CHARS, Math.floor((MAX_DIRECTORY_CHARS - size(kept)) / kept) - 2);
+
+  const lines = listed.slice(0, kept).map((s, idx) => {
+    const rawSummary = mcpServerSummary(s.description, s.instructions);
+    const summary = perServer > 0 && rawSummary ? truncateDirectoryText(rawSummary, perServer) : "";
+    return summary ? `${heads[idx]}：${summary}` : heads[idx]!;
+  });
+  return [intro, ...lines, ...omitted(listed.length - kept)].join("\n");
 }
 
 function isAuthRequiredError(error: unknown): boolean {
@@ -241,11 +286,15 @@ export class MCPBridge {
             authProvider: authHandle?.authProvider,
             status: "ok",
             needsAuth: false,
+            instructions: result.nextClient.instructions,
             config: sc,
             tools: result.tools.map((t) => ({
               name: t.name,
               description: t.description ?? "",
               inputSchema: t.inputSchema,
+              ...(t.outputSchema && typeof t.outputSchema === "object" && !Array.isArray(t.outputSchema)
+                ? { outputSchema: t.outputSchema as Record<string, unknown> }
+                : {}),
             })),
           };
           this.servers.set(name, connectedServer);
@@ -359,18 +408,49 @@ export class MCPBridge {
     }));
   }
 
+  private connectedServers(): ConnectedServer[] {
+    return [...this.servers.values()].filter((s) => s.status === "ok" && Boolean(s.client));
+  }
+
+  private isDeferred(deferThreshold = MCP_DEFER_THRESHOLD): boolean {
+    const totalTools = this.connectedServers().reduce((sum, s) => sum + s.tools.length, 0);
+    return totalTools > deferThreshold;
+  }
+
+  /** deferredDirectory 返回延迟加载 MCP 连接器的紧凑目录（仅当工具数超过阈值时非空）。 */
+  deferredDirectory(options?: { deferThreshold?: number }): string | undefined {
+    const threshold = options?.deferThreshold ?? MCP_DEFER_THRESHOLD;
+    if (!this.isDeferred(threshold)) return undefined;
+    return renderDeferredMcpDirectory(
+      this.connectedServers().map((s) => ({
+        name: s.name,
+        toolCount: s.tools.length,
+        description: s.config?.description,
+        instructions: s.instructions,
+      })),
+    );
+  }
+
   /** asCustomTools 把 MCP 工具包装为 Pi SDK ToolDefinition（纯 PascalCase 命名）。 */
-  asCustomTools(): any[] {
+  asCustomTools(options?: { deferThreshold?: number }): any[] {
     const out: any[] = [];
     const taken = new Set<string>();
     const lookup: Record<string, string> = {};
-    for (const s of this.servers.values()) {
-      if (s.status !== "ok" || !s.client) continue;
+    const deferred = this.isDeferred(options?.deferThreshold ?? MCP_DEFER_THRESHOLD);
+    for (const s of this.connectedServers()) {
+      const nsName = mcpNamespace(s.name);
+      const summary = mcpServerSummary(s.config?.description, s.instructions);
+      const namespace = {
+        name: nsName,
+        ...(nsName !== s.name ? { aliases: [s.name] } : {}),
+        ...(summary ? { description: summary } : {}),
+        ...(s.instructions ? { instructions: s.instructions } : {}),
+      };
       for (const t of s.tools) {
         const fullName = createPascalMcpToolName(s.name, t.name, (candidate) => taken.has(candidate));
         taken.add(fullName);
         lookup[fullName] = s.name;
-        out.push(buildTool(s, t, fullName));
+        out.push(buildTool(s, t, fullName, deferred ? "deferred" : "direct", namespace));
       }
     }
     this.toolServerLookup = lookup;
@@ -386,8 +466,10 @@ export class MCPBridge {
 /** buildTool 单工具包装：使用纯 PascalCase 命名、schema 规范化与结果转换。 */
 function buildTool(
   server: ConnectedServer,
-  tool: { name: string; description: string; inputSchema: unknown },
+  tool: { name: string; description: string; inputSchema: unknown; outputSchema?: Record<string, unknown> },
   fullName: string,
+  exposure: "direct" | "deferred",
+  namespace: { name: string; aliases?: string[]; description?: string; instructions?: string },
 ): any {
   const rawSchema: Record<string, unknown> =
     tool.inputSchema && typeof tool.inputSchema === "object" && !Array.isArray(tool.inputSchema)
@@ -399,6 +481,9 @@ function buildTool(
     label: `${server.name}/${tool.name}`,
     description: `[MCP:${server.name}] ${tool.description || tool.name}`,
     parameters,
+    ...(tool.outputSchema ? { outputSchema: tool.outputSchema } : {}),
+    exposure,
+    namespace,
     async execute(_toolCallId: string, params: unknown, signal?: AbortSignal) {
       return startSableSpan()(
         "sable.mcp.tool_call",
@@ -420,6 +505,7 @@ function buildTool(
             return {
               content: limited.content,
               details: res.structuredContent !== undefined ? { structuredContent: res.structuredContent } : {},
+              ...(res.structuredContent !== undefined ? { structuredContent: res.structuredContent } : {}),
             };
           } catch (err) {
             if (isAuthRequiredError(err)) {

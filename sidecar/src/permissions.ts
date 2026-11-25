@@ -145,7 +145,7 @@ export class PermissionGate {
     const browserAllowed = isBrowser && name !== "browser_script" && grant.browserSites.length > 0;
     const forbidden = name === "ask_user" || name === "group_goal" || name === "group_handoff" || name === "create_bot" || name === "update_bot" || name === "stop_bot" || name === "message_bot" || name === "create_group" || name === "update_group" || name === "delete_group" || name === "post_to_group" || name === "request_secret" || isDelegation || (isBrowser && !browserAllowed) || name.startsWith("computer_") || /^planning_delete_/.test(name);
     const read = new Set([
-      "read", "grep", "ls", "find",
+      "read", "grep", "ls", "find", "tool_search",
       "memory_read", "memory_search",
       "planning_list_todos", "planning_get_todo", "planning_list_calendar_events", "planning_get_calendar_event", "planning_list_groups", "planning_list_tags", "planning_list_active_reminders",
       "vault_open",
@@ -153,8 +153,9 @@ export class PermissionGate {
       "list_bots", "list_bot_models", "list_secrets", "read_group_chat",
     ]);
     const allowed = !forbidden && (read.has(name) || browserAllowed ||
-      ((name === "bash" || name === "powershell") ? grant.shell :
-        isMcpToolName(name) ? grant.mcpTools.includes(name) : grant.tools.includes(name)));
+      (name === "codemode" ? (grant.mcpTools.length > 0 || grant.tools.includes(name)) :
+        (name === "bash" || name === "powershell") ? grant.shell :
+          isMcpToolName(name) ? grant.mcpTools.includes(name) : grant.tools.includes(name)));
     return allowed ? {} : this.denyAutomation(`任务未授权工具：${name}`);
   }
 

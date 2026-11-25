@@ -93,17 +93,15 @@ export const SABLE_TELEMETRY_SCHEMA = defineTelemetrySchema({
       },
       status: { default: "ok", errorWhen: "Tool invocation failed or returned isError." },
     },
-    "sable.model.stream": {
-      description: "Standalone model stream executed outside an active prompt or side-question span.",
+    "sable.codemode.execute": {
+      description: "One QuickJS codemode script execution (script source and outputs are never recorded).",
       parents: { kind: "any" },
-      startAttributes: {
-        provider: { type: "string", description: "Provider identifier.", required: true },
-        model: { type: "string", description: "Model identifier.", required: true },
-      },
+      startAttributes: {},
       endAttributes: {
-        stop: { type: "string", description: "Terminal stream status." },
+        call_count: { type: "number", description: "Nested tool calls issued by the script." },
+        error_kind: { type: "string", description: "Failure kind if execution failed." },
       },
-      status: { default: "ok", errorWhen: "Stream failed." },
+      status: { default: "ok", errorWhen: "Script or sandbox execution failed." },
     },
   },
 } as const);

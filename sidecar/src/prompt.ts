@@ -29,6 +29,8 @@ export interface PromptOptions {
   /** 项目 .context/ 摘要块（PP-04；assembleToolchain 异步预取注入，
    * 保持 convergeSystemPrompt 纯函数）。空串 = 不注入。 */
   contextBlock?: string;
+  /** 延迟加载的 MCP 连接器紧凑目录（工具总数超过阈值时由 assembleToolchain 注入）。 */
+  mcpDirectory?: string;
 }
 
 /** .context/ 注入预算（字符）：超限截断并标注。 */
@@ -199,9 +201,13 @@ export function convergeSystemPrompt(systemPrompt: string, opts?: PromptOptions)
     clean
       .replace(/\n*<!-- sable:bot -->[\s\S]*?<!-- \/sable:bot -->\n*/g, "\n\n")
       .replace(/\n*<!-- sable:group-notice -->[\s\S]*?<!-- \/sable:group-notice -->\n*/g, "\n\n")
-      .replace(/\n*<!-- sable:secrets -->[\s\S]*?<!-- \/sable:secrets -->\n*/g, "\n\n"),
+      .replace(/\n*<!-- sable:secrets -->[\s\S]*?<!-- \/sable:secrets -->\n*/g, "\n\n")
+      .replace(/\n*<!-- sable:mcp-directory -->[\s\S]*?<!-- \/sable:mcp-directory -->\n*/g, "\n\n"),
     opts,
   );
+  if (opts?.mcpDirectory?.trim()) {
+    base = insertBeforeCwdLine(base, [`<!-- sable:mcp-directory -->\n## 已连接的 MCP 连接器（按需加载）\n${opts.mcpDirectory.trim()}\n<!-- /sable:mcp-directory -->`]);
+  }
   if (opts?.botConfig) {
     // JSON quotes delimit user-authored configuration, including marker-like
     // text. These instructions never grant Main or native tool permissions.
