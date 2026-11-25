@@ -6,8 +6,8 @@
 ## 会话存储
 
 ```
-~/.mygo-pilot/agent-sessions.json        会话索引（{ version, sessions: AgentSessionMeta[] }）
-~/.mygo-pilot/agent-sessions/<id>.jsonl   单会话消息，JSONL（一行一条 JSON）
+~/.sable/agent-sessions.json        会话索引（{ version, sessions: AgentSessionMeta[] }）
+~/.sable/agent-sessions/<id>.jsonl   单会话消息，JSONL（一行一条 JSON）
 ```
 
 开发模式（`PROMA_DEV=1` 或 Pilot 未打包）数据在 `~/.proma-dev/`。CLI 用 `--dev` 或 `--config-dir` 切换。

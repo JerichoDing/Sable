@@ -30,7 +30,6 @@ mygo-update.key
 !.env.example
 
 # Local app state (may contain credentials)
-**/.mygo-pilot/
 **/.sable/
 **/.sable-dev/
 **/.sable-test/

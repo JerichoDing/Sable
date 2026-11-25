@@ -4,7 +4,7 @@
 // 返回结构、副作用顺序逐字段等价）。
 //
 // 磁盘夹具说明：Bun 的 os.homedir() 启动时快照，运行中改 HOME 无效
-// → sessionDirFor 落在真实 ~/.mygo-pilot/agent/sessions/ 下；用 mkdtemp
+// → sessionDirFor 落在真实 ~/.sable/agent/sessions/ 下；用 mkdtemp
 // 的唯一 projectRoot 保证编码目录唯一（不碰既有数据），afterAll
 // 统一清理。
 // 另：SDK SessionManager 的 _persist 在会话出现首条 assistant 消息前
@@ -28,7 +28,7 @@ beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), "sc3-sess-"));
 });
 afterAll(async () => {
-  // 清理本文件在真实 ~/.mygo-pilot/agent/sessions/ 下的唯一编码目录。
+  // 清理本文件在真实 ~/.sable/agent/sessions/ 下的唯一编码目录。
   await rm(sessionDirFor(root), { recursive: true, force: true }).catch(() => {});
 });
 

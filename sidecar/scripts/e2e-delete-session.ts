@@ -7,7 +7,7 @@ import { join } from "node:path";
 import WebSocket from "ws";
 
 const home = mkdtempSync(join(tmpdir(), "mygo-del-home-"));
-mkdirSync(join(home, ".mygo-pilot", "agent", "sessions"), { recursive: true });
+mkdirSync(join(home, ".sable", "agent", "sessions"), { recursive: true });
 const proj = mkdtempSync(join(tmpdir(), "mygo-del-proj-"));
 const proc = spawn("./dist/pi-sidecar", [], {
   stdio: ["ignore", "pipe", "inherit"],

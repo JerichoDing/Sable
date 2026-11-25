@@ -1,4 +1,4 @@
-// toolchain 模块测试：经 deps.bridge 注入 fake（隔离真实 ~/.mygo-pilot 的
+// toolchain 模块测试：经 deps.bridge 注入 fake（隔离真实 ~/.sable 的
 // mcp.json 与 stdio 连接），验证 readOnly 白名单、MCP 工具并入、
 // 权限 gate 与资源加载器产物。agentDir 经 PI_CODING_AGENT_DIR 环境变量
 // 指向临时目录（SDK getAgentDir 尊重该变量），loader 不触碰真实 home。

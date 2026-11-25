@@ -105,7 +105,7 @@ export function redactSecretsDeep<T>(value: T, secrets: BotSecretEnv[] = []): T 
 
 export function buildSecretsExtension(secrets: BotSecretEnv[] = []): { name: string; factory: (api: ExtensionAPI) => void } {
   return {
-    name: "mygo-pilot-secrets",
+    name: "sable-secrets",
     factory: api => {
       if (!secrets.length) return;
       api.on("message_end", event => ({ message: redactSecretsDeep(event.message, secrets) }));

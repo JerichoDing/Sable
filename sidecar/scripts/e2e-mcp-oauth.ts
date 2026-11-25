@@ -211,7 +211,7 @@ async function startSidecar(binary: string): Promise<{ port: number }> {
       USERPROFILE: home,
       TMPDIR: home,
       SABLE_ENV: "test",
-      MYGO_PILOT_ROOT: root,
+      SABLE_ROOT: root,
       PI_CODING_AGENT_DIR: agentDir,
       MYGO_PI_AUTH_TOKEN: sidecarToken,
       PILOT_MCP_SECRET_DIR: secretDir,

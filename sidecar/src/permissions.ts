@@ -278,7 +278,7 @@ export class PermissionGate {
 }
 
 export function buildPermissionExtension(gate: PermissionGate): { name: string; factory: (api: ExtensionAPI) => void } {
-  return { name: "mygo-pilot-permissions", factory: api => {
+  return { name: "sable-permissions", factory: api => {
     api.on("tool_call", async (event: { toolName: string; input?: unknown }) => gate.handle(event));
   } };
 }

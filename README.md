@@ -71,7 +71,7 @@ Sable **本地优先，不等于所有数据都只在本机流动**。会话记�
 | Sable Test | `~/.sable-test` | 测试安装包与常规 Go 测试 |
 | Sable | `~/.sable` | 生产构建使用的本机目录 |
 
-- 普通项目的记忆默认在 `<项目>/.sable/memory/`；只有旧 `.mygo-pilot` 目录的项目继续沿用旧位置。**开发、测试、生产打开同一项目时，项目级数据是共享的。** 做迁移、删除、回退或端到端测试时，要同时隔离用户目录和项目副本。
+- 普通项目的记忆默认在 `<项目>/.sable/memory/`。**开发、测试、生产打开同一项目时，项目级数据是共享的。** 做迁移、删除、回退或端到端测试时，要同时隔离用户目录和项目副本。
 - 为不熟悉的项目先用只读模式，不要为了让模型工作就勾选「信任此项目的 Pi 扩展」。系统屏幕录制、辅助功能及外部账号授权也不是日常聊天的前提。
 - 备份不要只复制程序：保留对应环境的数据根、相关项目记忆和一致的团队 SQLite 快照。不要用旧 SDK 在新版历史的唯一副本上继续写入，见[回退说明](docs/plans/pi-sdk-1.6.0.md)。
 
@@ -104,4 +104,4 @@ go test ./internal/...
 
 - [下一阶段开发计划](docs/plans/2026-11-25-sable-next-phase.md)：哪些流程还缺功能、哪些只差真实环境验收，以及如何判定完成。
 - [团队运行设计](docs/team-runtime-design.md) · [连接器目录与限制](docs/connector-catalog.md) · [模型订阅说明](docs/official-subscriptions.md) · [内容脱敏与调用日志](docs/transport-plugins.md)。旧设计文档中的历史路径不替代上面的 Sable 数据目录。
-- [界面与功能对齐记录](docs/ds-bot-alignment.md) · [设计规范](docs/design-tokens.md)。Sable 原名 **MyGo Pilot**；为兼容旧数据，`~/.mygo-pilot` 迁移路径与少量持久化标识（如 `mygo-pilot-memory-context`、提示词标记）仍保留旧名，历史资料未改。第三方素材来源见 [Pilot NOTICE](third_party/pilot/NOTICE) 与 [DS-Bot NOTICE](third_party/ds-bot/NOTICE)。
+- [界面与功能对齐记录](docs/ds-bot-alignment.md) · [设计规范](docs/design-tokens.md)。第三方素材来源见 [Pilot NOTICE](third_party/pilot/NOTICE) 与 [DS-Bot NOTICE](third_party/ds-bot/NOTICE)。

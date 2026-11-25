@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { MemoryNotFoundError, MemoryStore } from "./store";
 
-export const MEMORY_CONTEXT_TYPE = "mygo-pilot-memory-context";
+export const MEMORY_CONTEXT_TYPE = "sable-memory-context";
 const RECALL_QUERY_LIMIT = 2000;
 const RECALL_TEXT_LIMIT = 3000;
 const RECALL_ENTRY_LIMIT = 5;

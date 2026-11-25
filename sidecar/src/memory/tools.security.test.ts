@@ -11,7 +11,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "memory-tool-boundary-")); dirs.push(dir);
   const projectRoot = join(dir, "project"), globalRoot = join(dir, "global"), outside = join(dir, "outside");
-  const memory = join(projectRoot, ".mygo-pilot", "memory");
+  const memory = join(projectRoot, ".sable", "memory");
   for (const p of [memory, globalRoot, outside]) mkdirSync(p, { recursive: true });
   writeFileSync(join(outside, "MEMORY.md"), MARKER);
   const store = new MemoryStore({ globalRoot });
@@ -25,7 +25,7 @@ for (const location of ["leaf", "root", "parent"] as const) {
     if (location === "root") { rmSync(f.memory, { recursive: true }); symlinkSync(f.outside, f.memory); }
     if (location === "parent") {
       mkdirSync(join(f.outside, "memory")); writeFileSync(join(f.outside, "memory", "MEMORY.md"), MARKER);
-      rmSync(join(f.projectRoot, ".mygo-pilot"), { recursive: true }); symlinkSync(f.outside, join(f.projectRoot, ".mygo-pilot"));
+      rmSync(join(f.projectRoot, ".sable"), { recursive: true }); symlinkSync(f.outside, join(f.projectRoot, ".sable"));
     }
     for (const params of [{ scope: "project", name: "MEMORY.md" }, { scope: "project" }]) {
       const result = await f.tools.memory_read.execute("read", params);

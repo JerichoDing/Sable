@@ -91,7 +91,7 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 	})
 	// 文件与图片拖放共用选择器的校验和后台读取链。
 	ch.attachFiles(wrap.DroppedFiles())
-	if !readOnly && (wrap.OverlayShortcut(ui.Cmd, ui.KeyV) || wrap.OverlayShortcut(ui.Ctrl, ui.KeyV)) {
+	if !ch.history.only && (wrap.OverlayShortcut(ui.Cmd, ui.KeyV) || wrap.OverlayShortcut(ui.Ctrl, ui.KeyV)) {
 		ch.pasteClipboardAttachment(false)
 	}
 }

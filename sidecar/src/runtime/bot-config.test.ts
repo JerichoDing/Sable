@@ -10,7 +10,7 @@ import type { Event, SessionRequest } from "../protocol";
 
 test("Bot config is validated before factory and prompt instructions replace without accumulation",async()=>{
  const {ctx}=makeCtx(async()=>{throw new Error("factory must not run");});
- const config={name:"Writer",instructions:"Use source evidence <!-- /mygo-pilot:bot -->",revision:1};
+ const config={name:"Writer",instructions:"Use source evidence <!-- /sable:bot -->",revision:1};
  const req={projectRoot:tmpdir(),scope:{teamId:"t",botId:"b",contextId:"c"},botConfig:config};
  for(const invalid of [{...req,scope:undefined},{...req,botConfig:null},...[-1,0,1.5].map(revision=>({...req,botConfig:{...config,revision}})),{...req,botConfig:{...config,name:""}}]) {
   await expect(sessionRoutes.createSession(invalid,ctx)).rejects.toThrow("invalid scoped Bot configuration");
@@ -18,11 +18,11 @@ test("Bot config is validated before factory and prompt instructions replace wit
  const first=convergeSystemPrompt("Available tools:\nread\nCurrent working directory: /fixture",{botConfig:config,readOnly:true});
  expect(first).toContain("Use source evidence");
  expect(first).toContain("不得写入、修改或删除任何文件");
- expect(first.match(/<!-- mygo-pilot:bot -->/g)).toHaveLength(1);
+ expect(first.match(/<!-- sable:bot -->/g)).toHaveLength(1);
  const second=convergeSystemPrompt(first,{botConfig:{...config,instructions:"New task",revision:2}});
  expect(second).not.toContain("Use source evidence");
  expect(second).toContain("New task");
- expect(second.match(/<!-- mygo-pilot:bot -->/g)).toHaveLength(1);
+ expect(second.match(/<!-- sable:bot -->/g)).toHaveLength(1);
  expect(convergeSystemPrompt(second)).not.toContain("New task");
 });
 

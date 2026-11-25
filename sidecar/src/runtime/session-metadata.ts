@@ -34,7 +34,7 @@ export class SessionMetadataStore {
     // separate by the exact normalized root, and check the stored root too.
     const key = createHash("sha256").update(project).digest("hex");
     const dir = sessionDirFor(project, this.root);
-    return { project, dir, file: join(dir, `.pilot-metadata-${key}.json`) };
+    return { project, dir, file: join(dir, `.sable-metadata-${key}.json`) };
   }
 
   private async checkPath(dir: string, file: string): Promise<void> {
@@ -83,7 +83,7 @@ export class SessionMetadataStore {
       await this.checkPath(dir, file);
       await mkdir(dir, { recursive: true });
       await this.checkPath(dir, file);
-      const temporary = join(dir, `.pilot-metadata-${randomUUID()}.tmp`);
+      const temporary = join(dir, `.sable-metadata-${randomUUID()}.tmp`);
       try {
         await writeFile(temporary, JSON.stringify(data), { flag: "wx", mode: 0o600 });
         await this.checkPath(dir, file);

@@ -18,12 +18,12 @@ if (process.argv[3] !== "--fixture") {
   console.error(`Synthetic fixture: ${home}`);
   const proc = Bun.spawn([process.execPath, "--no-install", import.meta.filename, source, "--fixture"], {
     cwd: project, stdout: "inherit", stderr: "inherit", env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home,
-      SABLE_ENV: "test", MYGO_PILOT_ROOT: data, PI_CODING_AGENT_DIR: agent, PILOT_MCP_SECRET_DIR: join(home, "secrets") },
+      SABLE_ENV: "test", SABLE_ROOT: data, PI_CODING_AGENT_DIR: agent, PILOT_MCP_SECRET_DIR: join(home, "secrets") },
   });
   assert.equal(await proc.exited, 0, "retention fixture failed");
 } else {
   const home = process.env.HOME!;
-  assert(home && home.includes("sable-pi-retention-") && process.env.MYGO_PILOT_ROOT === join(home,".sable-test") && process.cwd() === join(home,"project"), "isolated launcher required");
+  assert(home && home.includes("sable-pi-retention-") && process.env.SABLE_ROOT === join(home,".sable-test") && process.cwd() === join(home,"project"), "isolated launcher required");
   const pkg = join(source, "node_modules/@earendil-works/pi-coding-agent");
   const { version } = JSON.parse(await readFile(join(pkg, "package.json"), "utf8"));
   const { AgentSession, SessionManager } = await import(join(pkg, "dist/index.js"));

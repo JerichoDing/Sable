@@ -2,7 +2,7 @@
 // Pilot 桌面环境会向子进程注入 ANTHROPIC_* 兼容环境变量（智谱等
 // Anthropic 兼容网关）。Pi SDK 的内置 anthropic provider 不支持
 // baseUrl 重定向，故生成一个自定义 provider 定义到
-// ~/.mygo-pilot/agent/models.json；apiKey 用 "${ENV}" 模板，运行时从
+// ~/.sable/agent/models.json；apiKey 用 "${ENV}" 模板，运行时从
 // 环境变量解析，凭据不落盘。
 import { existsSync } from "node:fs";
 import { pilotDataContainer, pilotHome } from "./home";

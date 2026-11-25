@@ -66,7 +66,7 @@ export class MemoryBoundary {
       directory(root);
       for (const container of this.containers) {
         const next = join(root, container);
-        // Do not authorize a malicious .mygo-pilot/memory symlink merely by
+        // Do not authorize a malicious .sable/memory symlink merely by
         // realpath-ing it. Case-only filesystem spellings remain supported.
         try { if (lstatSync(next).isSymbolicLink()) throw new MemoryPathError(); }
         catch (error) { if (!isMissing(error)) throw error; }

@@ -161,11 +161,11 @@
       }
     },
     {
-      "id": "pilot-coach",
+      "id": "sable-coach",
       "version": "1.0.0",
       "sourceId": "proma-coach",
       "files": {
-        "SKILL.md": "0e0db2db224180cf0b859e361ce75ffb5541fba58e30ad8a22e367b60c8225f8"
+        "SKILL.md": "69282c55e47e2bfad976a402bfb3d69ecfebc939d789086da7145dcad4bbd318"
       }
     },
     {
@@ -239,7 +239,7 @@
       "version": "1.0.0",
       "sourceId": "prompt-clarifier",
       "files": {
-        "SKILL.md": "bf8e359e3816ee948f9eb739df4dadc5a8ab3987a54f7592788859d06bf5b7be",
+        "SKILL.md": "21abb56464fb63192e5836c5199c8eba4973048606b9b82ee66999d3c28020d3",
         "evals/evals.json": "09174c20827ed20b57a56736274f810a8319f551c5bfa9ed7d935567c5754d3b"
       }
     },
@@ -249,7 +249,7 @@
       "sourceId": "session-cleaner",
       "files": {
         "SKILL.md": "f812a40af2d2d0eb02b4f98fff878585d088c5067f8e3e25e661b3a270c79e4f",
-        "references/cli-usage.md": "030fa2685d806795b5d349e6c3fe5b23531b5361e2d31c018bdf945d2dec9b39"
+        "references/cli-usage.md": "1d6cf4b8aa610213cc043c6de584f00153b28e6dd12c6f8fa3e72efd085e1ce9"
       }
     },
     {

@@ -38,7 +38,7 @@ export const CONTEXT_BUDGET = 8192;
  * 幂等标记：收敛动作专用的 sentinel（HTML 注释对模型惰性、对程序可检）。
  * 不复用小节标题做标记——标题可能撞上用户 project_context 里的同名文字。
  */
-const SENTINEL = "<!-- mygo-pilot:converged -->";
+const SENTINEL = "<!-- sable:converged -->";
 
 /** 规范段小节标题（给模型看的分节锚，不是幂等标记）。 */
 export const SECTION_TITLE = "## Sable 行为规范";
@@ -183,8 +183,8 @@ const ROLE_RULES: Record<Exclude<RolePurpose, "">, string> = {
   writing: "优先关注受众、结构、措辞与语气，保留用户意图，交付可直接使用的文本。",
   planning: "优先明确目标、约束、步骤、依赖与验收条件，形成可执行的计划。",
 };
-const ROLE_START = "<!-- mygo-pilot:role-purpose -->";
-const ROLE_END = "<!-- /mygo-pilot:role-purpose -->";
+const ROLE_START = "<!-- sable:role-purpose -->";
+const ROLE_END = "<!-- /sable:role-purpose -->";
 
 export function validRolePurpose(value: unknown): value is RolePurpose | undefined {
   return value === undefined || value === "" ||
@@ -194,27 +194,27 @@ export function validRolePurpose(value: unknown): value is RolePurpose | undefin
 export function convergeSystemPrompt(systemPrompt: string, opts?: PromptOptions): string {
   // Replacing a previously injected preference also supports switching back to
   // general without accumulating contradictory instructions between turns.
-  const clean = systemPrompt.replace(/\n*<!-- mygo-pilot:role-purpose -->[\s\S]*?<!-- \/mygo-pilot:role-purpose -->\n*/g, "\n\n");
+  const clean = systemPrompt.replace(/\n*<!-- sable:role-purpose -->[\s\S]*?<!-- \/sable:role-purpose -->\n*/g, "\n\n");
   let base = convergeBasePrompt(
     clean
-      .replace(/\n*<!-- mygo-pilot:bot -->[\s\S]*?<!-- \/mygo-pilot:bot -->\n*/g, "\n\n")
-      .replace(/\n*<!-- mygo-pilot:group-notice -->[\s\S]*?<!-- \/mygo-pilot:group-notice -->\n*/g, "\n\n")
-      .replace(/\n*<!-- mygo-pilot:secrets -->[\s\S]*?<!-- \/mygo-pilot:secrets -->\n*/g, "\n\n"),
+      .replace(/\n*<!-- sable:bot -->[\s\S]*?<!-- \/sable:bot -->\n*/g, "\n\n")
+      .replace(/\n*<!-- sable:group-notice -->[\s\S]*?<!-- \/sable:group-notice -->\n*/g, "\n\n")
+      .replace(/\n*<!-- sable:secrets -->[\s\S]*?<!-- \/sable:secrets -->\n*/g, "\n\n"),
     opts,
   );
   if (opts?.botConfig) {
     // JSON quotes delimit user-authored configuration, including marker-like
     // text. These instructions never grant Main or native tool permissions.
     const config = JSON.stringify({name:opts.botConfig.name,instructions:opts.botConfig.instructions}).replaceAll("<", "\\u003c");
-    base = insertBeforeCwdLine(base, [`<!-- mygo-pilot:bot -->\n## 用户配置的 Bot\n${config}\n以上名称和说明指定工作身份与职责，不授予团队管理或额外工具权限。\n<!-- /mygo-pilot:bot -->`]);
+    base = insertBeforeCwdLine(base, [`<!-- sable:bot -->\n## 用户配置的 Bot\n${config}\n以上名称和说明指定工作身份与职责，不授予团队管理或额外工具权限。\n<!-- /sable:bot -->`]);
   }
   if (opts?.groupNotice?.trim()) {
     const notice = JSON.stringify({ notice: opts.groupNotice.trim() }).replaceAll("<", "\\u003c");
-    base = insertBeforeCwdLine(base, [`<!-- mygo-pilot:group-notice -->\n## 群聊共享说明\n${notice}\n以上为本群协作约定，不授予额外系统权限。\n<!-- /mygo-pilot:group-notice -->`]);
+    base = insertBeforeCwdLine(base, [`<!-- sable:group-notice -->\n## 群聊共享说明\n${notice}\n以上为本群协作约定，不授予额外系统权限。\n<!-- /sable:group-notice -->`]);
   }
   if (opts?.secretNames?.length) {
     const vars = opts.secretNames.map(n => `$PILOT_SECRET_${n}（兼容 $DSH_SECRET_${n}）`).join("、");
-    base = insertBeforeCwdLine(base, [`<!-- mygo-pilot:secrets -->\n## 已授权团队密钥环境变量\n当前会话在命令与 MCP 环境中已注入：${vars}。请直接通过环境变量名引用，切勿读取或打印明文值；如需新的密钥请调用 request_secret。\n<!-- /mygo-pilot:secrets -->`]);
+    base = insertBeforeCwdLine(base, [`<!-- sable:secrets -->\n## 已授权团队密钥环境变量\n当前会话在命令与 MCP 环境中已注入：${vars}。请直接通过环境变量名引用，切勿读取或打印明文值；如需新的密钥请调用 request_secret。\n<!-- /sable:secrets -->`]);
   }
   const purpose = opts?.rolePurpose;
   if (!purpose || !validRolePurpose(purpose)) return base;
@@ -230,7 +230,7 @@ export function buildPromptExtension(opts?: PromptOptions): {
   factory: (api: ExtensionAPI) => void;
 } {
   return {
-    name: "mygo-pilot-prompt",
+    name: "sable-prompt",
     factory: (api: ExtensionAPI) => {
       api.on("before_agent_start", (event: BeforeAgentStartEvent) => ({
         systemPrompt: convergeSystemPrompt(event.systemPrompt, opts),

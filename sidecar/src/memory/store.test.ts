@@ -119,16 +119,4 @@ describe("MemoryStore", () => {
     const rd = await store.read({ scope: "project", name: "MEMORY.md", projectRoot });
     expect(rd.content).toBe("# 旧索引，无标记\n");
   });
-
-  test("更名前的项目记忆（<project>/.mygo-pilot）仍可读写，不会新建 .sable", async () => {
-    const legacyProject = await mkdtemp(join(tmpdir(), "pilot-memory-legacy-"));
-    await mkdir(join(legacyProject, ".mygo-pilot", "memory"), { recursive: true });
-    await writeFile(join(legacyProject, ".mygo-pilot", "memory", "MEMORY.md"), "# 更名前\n", "utf8");
-    const fresh = new MemoryStore({ globalRoot });
-    const rd = await fresh.read({ scope: "project", name: "MEMORY.md", projectRoot: legacyProject });
-    expect(rd.content).toBe("# 更名前\n");
-    await fresh.write({ scope: "project", name: "notes.md", projectRoot: legacyProject, content: "x" });
-    expect(await readFile(join(legacyProject, ".mygo-pilot", "memory", "notes.md"), "utf8")).toBe("x");
-    expect(existsSync(join(legacyProject, ".sable"))).toBe(false);
-  });
 });

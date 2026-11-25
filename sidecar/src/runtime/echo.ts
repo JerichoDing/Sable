@@ -76,7 +76,7 @@ export class EchoSession implements LocalSession {
     const reply =
       `echo: ${text}` +
       `\n\n> Echo session (mock)。真实 Agent 会话走 piSessionFactory。` +
-      `\n\n\`\`\`go\nfunc main() { println("mygo-pilot sidecar") }\n\`\`\``;
+      `\n\n\`\`\`go\nfunc main() { println("sable sidecar") }\n\`\`\``;
     for (let i = 0; i < reply.length; i += 48) {
       if (this.aborted) break;
       const delta = reply.slice(i, i + 48);

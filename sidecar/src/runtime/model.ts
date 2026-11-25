@@ -50,7 +50,7 @@ export function invalidateModelRuntimeCache(): void {
   cache = undefined;
 }
 
-/** 本次应采用的 modelsPath：~/.mygo-pilot/agent/models.json 存在才作为
+/** 本次应采用的 modelsPath：~/.sable/agent/models.json 存在才作为
  *  自定义渠道层加载（与旧实现的 existsSync 分支一致）。 */
 function resolveModelsPath(): string | null {
   const pilotModelsJson = ensurePilotModelsJson();

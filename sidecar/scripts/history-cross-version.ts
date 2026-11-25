@@ -63,7 +63,7 @@ function run(phase: string, sidecar: string, source?: string) {
     cwd: project, stdio: "inherit", env: {
       PATH: process.env.PATH, HOME: home, USERPROFILE: home, LC_ALL: "C",
       TMPDIR: join(home, "tmp"), TMP: join(home, "tmp"), TEMP: join(home, "tmp"),
-      SABLE_ENV: "test", MYGO_PILOT_ROOT: data, PILOT_MCP_SECRET_DIR: join(home, "secrets"),
+      SABLE_ENV: "test", SABLE_ROOT: data, PILOT_MCP_SECRET_DIR: join(home, "secrets"),
       PI_CODING_AGENT_DIR: join(data, "agent"), SABLE_HISTORY_FIXTURE: root,
     },
   });

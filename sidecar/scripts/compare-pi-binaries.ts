@@ -49,7 +49,7 @@ async function trial(build: typeof manifests[number], soak: boolean) {
   const home = join(root, build.dir), data = join(home, ".sable-test"), agent = join(data, "agent"), token = randomBytes(32).toString("hex");
   const began = performance.now();
   const proc = Bun.spawn([build.bin], { cwd: project, stdout: "pipe", stderr: "pipe", env: {
-    PATH: process.env.PATH, HOME: home, USERPROFILE: home, SABLE_ENV: "test", MYGO_PILOT_ROOT: data,
+    PATH: process.env.PATH, HOME: home, USERPROFILE: home, SABLE_ENV: "test", SABLE_ROOT: data,
     PI_CODING_AGENT_DIR: agent, MYGO_PI_AUTH_TOKEN: token, PILOT_MCP_SECRET_DIR: join(data, "secrets"),
   }});
   const stderr = new Response(proc.stderr).text();

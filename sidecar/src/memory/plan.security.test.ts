@@ -43,13 +43,13 @@ for (const escape of ["leaf", "parent"] as const) {
     process.env.HOME = home; process.env.PI_CODING_AGENT_DIR = agentDir;
     process.env.PILOT_MEMORY_ROOT = globalRoot; process.env.PILOT_PLANNING_ROOT = join(dir, "planning");
     await writeFile(join(globalRoot, "user_profile.md"), "inside global fixture");
-    const memory = join(root, ".mygo-pilot", "memory");
+    const memory = join(root, ".sable", "memory");
     if (escape === "leaf") {
       await mkdir(memory, { recursive: true }); await writeFile(join(outside, "alias.md"), MARKER);
       await symlink(join(outside, "alias.md"), join(memory, "alias.md"));
     } else {
       await mkdir(join(outside, "memory")); await writeFile(join(outside, "memory", "alias.md"), MARKER);
-      await symlink(outside, join(root, ".mygo-pilot"));
+      await symlink(outside, join(root, ".sable"));
     }
     const chain = await assembleToolchain({ projectRoot: root, readOnly: true }, () => {}, { bridge: {
       ensure: async () => { throw new Error("MCP must not initialize"); }, asCustomTools: () => [],

@@ -95,7 +95,7 @@ export const resourceRoutes: Record<string, RpcHandler> = {
   },
 
   async setMCPConfig(params) {
-    // 写 ~/.mygo-pilot/agent/mcp.json（R-M3.4）：servers 数组整体覆盖。
+    // 写 ~/.sable/agent/mcp.json（R-M3.4）：servers 数组整体覆盖。
     // 注意：bun 编译单二进制里动态 import(node:) 会挂起——静态导入。
     const p = (params ?? {}) as { servers: McpServerConfig[] };
     const path = bridge.configPath();

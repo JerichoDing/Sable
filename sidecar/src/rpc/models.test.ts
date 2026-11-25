@@ -2,7 +2,7 @@
 // 夹具策略：Bun 的 os.homedir() 在进程启动时快照 $HOME（运行中改无效），
 // 且 channel.ts 的 PILOT_AGENT_ROOT 在模块加载时固化——故经 child-runner
 // 子进程执行（spawn 时注入 HOME + 预置 models.json 夹具），与
-// scripts/e2e-*.ts 的「不动真实 ~/.mygo-pilot」惯例一致。
+// scripts/e2e-*.ts 的「不动真实 ~/.sable」惯例一致。
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -43,7 +43,7 @@ function runInChild(method: string, params: unknown, env: ChildEnv): ChildReply 
 /** 造一个隔离 HOME 并预置自定义渠道夹具（合法 schema，照 channel.ts 格式）。 */
 async function homeWithChannel(): Promise<string> {
   const home = await mkdtemp(join(tmpdir(), "sc3-models-home-"));
-  const modelsJson = join(home, ".mygo-pilot", "agent", "models.json");
+  const modelsJson = join(home, ".sable", "agent", "models.json");
   await mkdir(dirname(modelsJson), { recursive: true });
   await writeFile(
     modelsJson,
@@ -107,14 +107,14 @@ describe("listModels", () => {
     expect(result!.models).toEqual([
       { id: "newprov/model-1", provider: "newprov", name: "Model One", source: "channel" },
     ]);
-    const raw = JSON.parse(await readFile(join(home, ".mygo-pilot", "agent", "models.json"), "utf-8"));
+    const raw = JSON.parse(await readFile(join(home, ".sable", "agent", "models.json"), "utf-8"));
     expect(raw.providers.newprov.apiKey).toBe("${NEW_PROVIDER_KEY}");
   });
 
   test("渠道文件内容与夹具一致（handler 只读不写）", async () => {
     fixtureHome = await homeWithChannel();
     runInChild("listModels", undefined, { HOME: fixtureHome });
-    const raw = JSON.parse(await readFile(join(fixtureHome, ".mygo-pilot", "agent", "models.json"), "utf-8"));
+    const raw = JSON.parse(await readFile(join(fixtureHome, ".sable", "agent", "models.json"), "utf-8"));
     expect(raw.providers.testprov.models[0].id).toBe("m1");
   });
 });
@@ -130,7 +130,7 @@ describe('provider presets', () => {
     expect(saved.error).toBeUndefined();
     expect(saved.result!.models.map(m => m.id)).toContain('deepseek/deepseek-v4-pro');
     expect(JSON.stringify(saved)).not.toContain(params.apiKey);
-    const path = join(home, '.mygo-pilot', 'agent', 'models.json');
+    const path = join(home, '.sable', 'agent', 'models.json');
     const { stat } = await import('node:fs/promises');
     expect((await stat(path)).mode & 0o777).toBe(0o600);
     const before = JSON.parse(await readFile(path, 'utf8'));
@@ -146,7 +146,7 @@ describe('provider presets', () => {
 
   test('corrupt files, unsafe URLs and missing credentials preserve the file', async () => {
     const home = await homeWithChannel();
-    const path = join(home, '.mygo-pilot', 'agent', 'models.json');
+    const path = join(home, '.sable', 'agent', 'models.json');
     const broken = '{ "apiKey": "must-not-appear-in-errors"';
     await writeFile(path, broken);
     const params = { providerId: 'deepseek', presetId: 'deepseek', baseUrl: 'https://example.test', apiKey: 'dummy' };
@@ -210,7 +210,7 @@ describe('configured model selection', () => {
   const providers=(changed.result as any).providers;
   expect(providers[0].models.find((m:any)=>m.id==='deepseek-v4-pro').enabled).toBe(false);
   expect(edited.result!.models.map(m=>m.id)).toEqual(['deepseek/deepseek-v4-flash']);
-  const path=join(home,'.mygo-pilot','agent','models.json');
+  const path=join(home,'.sable','agent','models.json');
   const before=await readFile(path,'utf8');
   expect(runInChild('setModelsConfig',{providerId:'deepseek',action:'select-models',enabledModelIds:['not-in-catalog']},{HOME:home}).error).toContain('不在');
   expect(await readFile(path,'utf8')).toBe(before);
@@ -250,7 +250,7 @@ describe('configured model selection', () => {
 
 test('fetched catalog saves only selected models, preserves metadata, and stays authoritative on later edits',async()=>{
  const home=await homeWithChannel();
- const path=join(home,'.mygo-pilot','agent','models.json');
+ const path=join(home,'.sable','agent','models.json');
  const cfg=JSON.parse(await readFile(path,'utf8'));cfg.providers.testprov.models[0].contextWindow=77777;
  await writeFile(path,JSON.stringify(cfg));
  const params={providerId:'testprov',presetId:'deepseek',baseUrl:'https://fixture.test',apiKey:'private-key',models:[
@@ -269,7 +269,7 @@ test('fetched catalog saves only selected models, preserves metadata, and stays 
 
 test('inspect route uses stored environment key, returns only remote models, and never writes config',async()=>{
  const home=await homeWithChannel();
- const path=join(home,'.mygo-pilot','agent','models.json');const before=await readFile(path,'utf8');
+ const path=join(home,'.sable','agent','models.json');const before=await readFile(path,'utf8');
  const child=spawnSync(process.execPath,['-e',`
   import {modelRoutes} from './models';
   globalThis.fetch=async (url,init)=>{
@@ -306,7 +306,7 @@ test('official subscriptions use SDK catalogs, preserve selection and reject dis
     const { createSubscriptionRuntime } = await import('./src/runtime/subscriptions');
     const { mkdir, writeFile, readFile } = await import('node:fs/promises');
     const { pilotHome } = await import('./src/home');
-    const root = pilotHome() + '/.mygo-pilot/agent';
+    const root = pilotHome() + '/.sable/agent';
     await mkdir(root, {recursive:true});
     const auth = {'openai-codex':{type:'oauth',access:'fixture-access',refresh:'fixture-refresh',expires:4102444800000}};
     await writeFile(root+'/auth.json', JSON.stringify(auth));
@@ -371,7 +371,7 @@ test("restored chats do not send history to another configured provider without 
       const legacy = await PiSession.create({...req, sessionId:imported.sessionId},()=>{});
       assert.equal(legacy.resolvedModel,'local-alternative/available');
       await legacy.session.close();
-    `, project], {cwd:join(import.meta.dir, "../.."), env:{ PATH:process.env.PATH, HOME:home, USERPROFILE:home, MYGO_PILOT_ROOT:data, PI_CODING_AGENT_DIR:agent }, encoding:"utf8", timeout:20000});
+    `, project], {cwd:join(import.meta.dir, "../.."), env:{ PATH:process.env.PATH, HOME:home, USERPROFILE:home, SABLE_ROOT:data, PI_CODING_AGENT_DIR:agent }, encoding:"utf8", timeout:20000});
     if (child.status !== 0) throw new Error(child.stderr || String(child.error));
     expect(JSON.parse(await readFile(join(agent, "models.json"), "utf8"))).toEqual(fixture);
     expect(await readFile(join(agent, "auth.json"), "utf8")).toBe("{}");

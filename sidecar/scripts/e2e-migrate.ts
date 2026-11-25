@@ -8,9 +8,9 @@ import WebSocket from "ws";
 
 const home = mkdtempSync(join(tmpdir(), "mygo-mig-home-"));
 const proj = mkdtempSync(join(tmpdir(), "mygo-mig-proj-"));
-mkdirSync(join(home, ".mygo-pilot", "agent-sessions"), { recursive: true });
+mkdirSync(join(home, ".sable", "agent-sessions"), { recursive: true });
 writeFileSync(
-  join(home, ".mygo-pilot", "agent-sessions", "old1.jsonl"),
+  join(home, ".sable", "agent-sessions", "old1.jsonl"),
   `{"type":"user","message":{"content":[{"type":"text","text":"旧会话的问题：架构是什么"}]}}
 {"type":"assistant","message":{"content":[{"type":"text","text":"架构是 Go 原生 UI + Pi sidecar"}]}}
 `,

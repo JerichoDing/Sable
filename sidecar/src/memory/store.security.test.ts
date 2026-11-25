@@ -19,7 +19,7 @@ async function withHome(home: string, script: string): Promise<any> {
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "memory-boundary-")); dirs.push(dir);
   const projectRoot = join(dir, "project"), globalRoot = join(dir, "global");
-  const memoryRoot = join(projectRoot, ".mygo-pilot", "memory"), outside = join(dir, "outside");
+  const memoryRoot = join(projectRoot, ".sable", "memory"), outside = join(dir, "outside");
   for (const p of [memoryRoot, globalRoot, outside]) mkdirSync(p, { recursive: true });
   writeFileSync(join(outside, "fixture.md"), MARKER);
   return { dir, projectRoot, globalRoot, memoryRoot, outside, store: new MemoryStore({ globalRoot }) };
@@ -41,21 +41,21 @@ describe("memory canonical boundary", () => {
     }
   }
 
-  test("project .mygo-pilot parent is not promoted to an authorized root", async () => {
+  test("project .sable parent is not promoted to an authorized root", async () => {
     const f = fixture();
     mkdirSync(join(f.outside, "memory")); writeFileSync(join(f.outside, "memory", "fixture.md"), MARKER);
-    rmSync(join(f.projectRoot, ".mygo-pilot"), { recursive: true });
-    symlinkSync(f.outside, join(f.projectRoot, ".mygo-pilot"));
+    rmSync(join(f.projectRoot, ".sable"), { recursive: true });
+    symlinkSync(f.outside, join(f.projectRoot, ".sable"));
     // Also reject a static escape that already exists before first use/new store.
     const store = new MemoryStore({ globalRoot: f.globalRoot });
     await expect(store.read({ scope: "project", projectRoot: f.projectRoot, name: "fixture.md" })).rejects.toThrow(/路径/);
     await expect(store.list(f.projectRoot)).rejects.toThrow(/路径/);
   });
 
-  test("default global .mygo-pilot parent outside HOME is denied without creating directories", async () => {
+  test("default global .sable parent outside HOME is denied without creating directories", async () => {
     const f = fixture(), home = join(f.dir, "home"); mkdirSync(home);
     mkdirSync(join(f.outside, "memory")); writeFileSync(join(f.outside, "memory", "fixture.md"), MARKER);
-    symlinkSync(f.outside, join(home, ".mygo-pilot"));
+    symlinkSync(f.outside, join(home, ".sable"));
     const results = await withHome(home, `
       const store = new MemoryStore(); const errors = [];
       for (const action of [() => store.read({scope:'global',name:'fixture.md'}), () => store.list(${JSON.stringify(f.projectRoot)})]) {
@@ -121,14 +121,14 @@ describe("memory canonical boundary", () => {
       import { existsSync } from 'node:fs';
       const store = new MemoryStore(); const files = (await store.list(${JSON.stringify(projectRoot)})).files;
       let missing = ''; try { await store.read({scope:'global',name:'user_profile.md'}); } catch(e) { missing = e.message; }
-      const beforeWrite = existsSync(${JSON.stringify(join(home, ".mygo-pilot"))});
+      const beforeWrite = existsSync(${JSON.stringify(join(home, ".sable"))});
       await store.write({scope:'global',name:'user_profile.md',content:'legitimate'});
       console.log(JSON.stringify({files,missing,beforeWrite,content:(await store.read({scope:'global',name:'user_profile.md'})).content}));
     `);
     expect(result.files).toEqual([]); expect(result.missing).toMatch(/不存在/);
     expect(result.beforeWrite).toBe(false); expect(result.content).toBe("legitimate");
-    expect(existsSync(join(projectRoot, ".mygo-pilot"))).toBe(false);
-    expect(readFileSync(join(home, ".mygo-pilot", "memory", "user_profile.md"), "utf8")).toBe("legitimate");
+    expect(existsSync(join(projectRoot, ".sable"))).toBe(false);
+    expect(readFileSync(join(home, ".sable", "memory", "user_profile.md"), "utf8")).toBe("legitimate");
   });
 
   test("in-root symlinks and a project-root alias retain normal read/write/history behavior", async () => {

@@ -3,7 +3,7 @@
 // 本文件只保留：公共类型（LocalSession/SessionFactory*）、PiSession
 // 薄封装与 create 编排、工厂导出。原先混杂在 PiSession.create 的六种
 // 职责已拆到 runtime/ 单一职责模块（见 docs/handoff/SC-2-runtime.md）：
-//   runtime/store.ts     会话恢复（openSessionManager，~/.mygo-pilot 布局）
+//   runtime/store.ts     会话恢复（openSessionManager，~/.sable 布局）
 //   runtime/model.ts     模型解析（ModelRuntime 缓存 + resolveCliModel）
 //   runtime/toolchain.ts 工具面组装（白名单/MCP/权限/资源加载器）
 //   runtime/events.ts    事件映射（AgentSessionEvent → 协议 v1）
@@ -12,7 +12,7 @@
 //
 // 两种工厂：
 //   - piSessionFactory（默认）：Pi SDK 的 createAgentSession 真实接入
-//     （R-M0.2），会话持久化于 ~/.mygo-pilot/agent/sessions/ 兼容目录。
+//     （R-M0.2），会话持久化于 ~/.sable/agent/sessions/ 目录。
 //   - echoSessionFactory：mock，切块流式回发；吞吐基准（R-M0.3）与
 //     无凭据环境用它，经 PI_SIDECAR_SESSION_MODE=echo 启用。
 import {

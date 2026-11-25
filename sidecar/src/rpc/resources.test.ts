@@ -1,6 +1,6 @@
 // 资源域 handler 测试：listSkills（进程内：getAgentDir 动态读
 // PI_CODING_AGENT_DIR，可安全重定向）与 MCP 三方法（子进程：bridge
-// 的 mcp.json 路径经 homedir() 触达真实 ~/.mygo-pilot，Bun 下运行中改
+// 的 mcp.json 路径经 homedir() 触达真实 ~/.sable，Bun 下运行中改
 // HOME 无效，须经 child-runner 启动时注入，不动真实数据）。
 import { describe, expect, test, beforeAll, afterAll } from "bun:test";
 import { spawnSync } from "node:child_process";
@@ -171,7 +171,7 @@ describe("MCP 面（listMCPServers / setMCPConfig / reloadMCP）", () => {
     );
     expect(error).toBeUndefined();
     // 文件内容：args/env 保留，空 args/env/disabled 省略，结尾带换行。
-    const raw = await readFile(join(home, ".mygo-pilot", "agent", "mcp.json"), "utf-8");
+    const raw = await readFile(join(home, ".sable", "agent", "mcp.json"), "utf-8");
     expect(raw.endsWith("\n")).toBe(true);
     const cfg = JSON.parse(raw);
     expect(cfg.servers.gone).toEqual({ command: "nonexistent-cmd-sc3" });
@@ -187,7 +187,7 @@ describe("MCP 面（listMCPServers / setMCPConfig / reloadMCP）", () => {
     const home = await mkdtemp(join(tmpdir(), "sc3-mcp-reload-"));
     // Seed the persisted config. The previous test already covers the setter;
     // cold-start just the reader here, without starting an extra Pi runtime.
-    const agent = join(home, ".mygo-pilot", "agent");
+    const agent = join(home, ".sable", "agent");
     await mkdir(agent, { recursive: true });
     await writeFile(join(agent, "mcp.json"), JSON.stringify({ servers: { off: { command: "anything", disabled: true } } }));
     const { result, error } = runMcp("reloadMCP", undefined, home);

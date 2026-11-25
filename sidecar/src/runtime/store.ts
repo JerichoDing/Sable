@@ -1,5 +1,5 @@
 // 会话存储（SC-2 拆分自 session.ts 的 PiSession.create 职责一）：
-// 本模块是 sidecar 内唯一知道 ~/.mygo-pilot 目录布局与 cwd 编码的地方。
+// 本模块是 sidecar 内唯一知道 ~/.sable 目录布局与 cwd 编码的地方。
 //
 // Why 独立成模块：目录布局曾被 session.ts 与 main.ts 各写一份（双份
 // 编码规则是漂移隐患）；收拢为单一权威出处后，main.ts 的
@@ -12,7 +12,7 @@ import { lstat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import type { SessionRequest, SessionScope } from "../protocol";
 
-/** 数据根下的 sidecar 会话根（~/.sable/agent 或兼容 ~/.mygo-pilot/agent）。 */
+/** 数据根下的 sidecar 会话根（~/.sable/agent 等，见 pilotDataContainer）。 */
 export const PILOT_AGENT_ROOT = join(pilotHome(), pilotDataContainer(), "agent");
 
 export function scopeKey(scope: SessionScope | undefined): string {
@@ -38,7 +38,7 @@ export function encodeCwd(cwd: string): string {
   return `--${cwd.replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
 }
 
-/** cwd → 会话目录（~/.mygo-pilot/agent/sessions/--<encoded-cwd>--）。
+/** cwd → 会话目录（~/.sable/agent/sessions/--<encoded-cwd>--）。
  *  root 可注入：测试用临时目录隔离真实 home；生产路径缺省
  *  PILOT_AGENT_ROOT，调用方（main.ts）只需传 cwd。 */
 export function sessionDirFor(cwd: string, root: string = PILOT_AGENT_ROOT): string {

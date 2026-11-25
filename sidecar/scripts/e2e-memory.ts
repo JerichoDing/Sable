@@ -1,7 +1,7 @@
 // PP-01 跨会话记忆 e2e：会话 A 让 Agent 把一条偏好写进全局画像
 // （memory_write），会话 B 冷启动问及该偏好，Agent 必须用记忆工具
 // （memory_read/memory_search）取回并作答。PILOT_MEMORY_ROOT 指向
-// 临时目录，不污染真实 ~/.mygo-pilot/memory。
+// 临时目录，不污染真实 ~/.sable/memory。
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";

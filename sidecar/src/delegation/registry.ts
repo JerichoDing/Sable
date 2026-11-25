@@ -1,5 +1,5 @@
 // 委派注册表（PP-06）：进程级 DelegationInfo 存储，写穿
-// ~/.mygo-pilot/delegations.json（PILOT_DELEGATION_ROOT 可覆盖，测试隔离用）。
+// ~/.sable/delegations.json（PILOT_DELEGATION_ROOT 可覆盖，测试隔离用）。
 // 状态机：pending → running → completed|failed|stopped；interrupted 仅由
 // 启动对账标记（sidecar 重启时 running 无会话）。非法迁移抛错（防引擎
 // 与 UI 并发改坏状态）。结果文本存全文（fullText 字段，不出协议——

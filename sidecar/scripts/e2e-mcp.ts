@@ -9,7 +9,7 @@ import WebSocket from "ws";
 
 // 1. 临时 HOME + MCP 配置（echo server 是一个 bun 脚本）。
 const home = mkdtempSync(join(tmpdir(), "mygo-mcp-home-"));
-mkdirSync(join(home, ".mygo-pilot", "agent"), { recursive: true });
+mkdirSync(join(home, ".sable", "agent"), { recursive: true });
 const serverPath = join(home, "echo-server.mjs");
 writeFileSync(
   serverPath,
@@ -24,7 +24,7 @@ await server.connect(new StdioServerTransport());
 `,
 );
 writeFileSync(
-  join(home, ".mygo-pilot", "agent", "mcp.json"),
+  join(home, ".sable", "agent", "mcp.json"),
   JSON.stringify({
     servers: {
       echo: { command: process.execPath, args: [serverPath] },

@@ -51,11 +51,11 @@ var providerLogos = map[string]string{
 	"minimax": "minimax", "ark-coding-plan": "doubao", "doubao": "doubao",
 	"qwen": "qwen", "qwen-anthropic": "qwen", "qwen-token-plan": "qwen",
 	"xiaomi": "xiaomi", "xiaomi-token-plan": "xiaomi", "xai": "grok", "x-ai": "grok",
-	"mistral": "mixtral", "cohere": "cohere", "pilot": "pilot",
+	"mistral": "mixtral", "cohere": "cohere", "sable": "sable",
 }
 
 var hostLogos = map[string]string{
-	"pilot.cool": "pilot", "anthropic.com": "claude", "openai.com": "openai",
+	"anthropic.com": "claude", "openai.com": "openai",
 	"moonshot.cn": "moonshot", "moonshot.ai": "moonshot", "kimi.com": "moonshot",
 	"bigmodel.cn": "zhipu", "zhipuai.cn": "zhipu", "minimax.io": "minimax", "minimaxi.com": "minimax",
 	"xiaomimimo.com": "xiaomi", "volces.com": "doubao", "volcengine.com": "doubao",

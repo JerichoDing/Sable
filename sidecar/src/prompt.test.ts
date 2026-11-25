@@ -8,7 +8,7 @@ import { describe, expect, test } from "bun:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { buildPromptExtension, convergeSystemPrompt } from "./prompt";
 
-const SENTINEL = "<!-- mygo-pilot:converged -->";
+const SENTINEL = "<!-- sable:converged -->";
 const SECTION_TITLE = "## Sable 行为规范";
 const CWD_LINE = "Current working directory: /Users/demo/mygo";
 
@@ -60,7 +60,7 @@ const FIXTURE = [
   "  <skill>",
   "    <name>demo-skill</name>",
   "    <description>Skill-keep-me-456</description>",
-  "    <location>/Users/demo/.mygo-pilot/skills/demo/SKILL.md</location>",
+  "    <location>/Users/demo/.sable/skills/demo/SKILL.md</location>",
   "  </skill>",
   "</available_skills>",
   CWD_LINE, // SDK：cwd 行紧跟 </available_skills>，无空行
@@ -73,7 +73,7 @@ const MIDDLE = FIXTURE.slice(
 );
 
 describe("convergeSystemPrompt：锚点手术", () => {
-  test("身份头被替换为 mygo-pilot 身份，pi harness 身份消失", () => {
+  test("身份头被替换为 Sable 身份，pi harness 身份消失", () => {
     const out = convergeSystemPrompt(FIXTURE);
     expect(out.startsWith("You are Sable Agent")).toBe(true);
     expect(out).not.toContain("coding agent harness");
@@ -189,7 +189,7 @@ describe("buildPromptExtension：before_agent_start 接线", () => {
 
   test("形状：name 与 factory 符合 InlineExtension 约定", () => {
     const ext = buildPromptExtension();
-    expect(ext.name).toBe("mygo-pilot-prompt");
+    expect(ext.name).toBe("sable-prompt");
     expect(typeof ext.factory).toBe("function");
   });
 
