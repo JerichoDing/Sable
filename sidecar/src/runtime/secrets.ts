@@ -114,6 +114,9 @@ export function buildSecretsExtension(secrets: BotSecretEnv[] = []): { name: str
           part.type === "text" ? { ...part, text: redactSecrets(part.text, secrets) } : part,
         ),
         details: redactSecretsDeep(event.details, secrets),
+        ...(event.structuredContent !== undefined
+          ? { structuredContent: redactSecretsDeep(event.structuredContent, secrets) }
+          : {}),
       }));
       api.on("context", event => ({
         messages: redactSecretsDeep(event.messages, secrets),

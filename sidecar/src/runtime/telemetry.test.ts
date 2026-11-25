@@ -123,12 +123,9 @@ describe("BoundedTelemetryContext eviction and diagnostics export", () => {
       };
       const secretPrompt = "TOP_SECRET_USER_PROMPT_BODY";
       const secretReply = "TOP_SECRET_ASSISTANT_REPLY";
-      let seenSpan = false;
 
       const pipeline = pluginStream(
-        (_m, _ctx, opts) => {
-          seenSpan = Boolean(opts?.telemetry && "addEvent" in opts.telemetry);
-          void opts?.telemetry?.startSpan({ name: "pi.ai.request", attributes: { provider: "test", model: "echo" } }, () => {});
+        () => {
           const stream = createAssistantMessageEventStream();
           const msg: AssistantMessage = {
             role: "assistant",
@@ -138,8 +135,9 @@ describe("BoundedTelemetryContext eviction and diagnostics export", () => {
             provider: model.provider,
             timestamp: 1,
             stopReason: "stop",
-            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0, totalTokens: 2, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+            usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
           };
+          stream.push({ type: "text_end", contentIndex: 0, content: secretReply, partial: msg });
           stream.push({ type: "done", reason: "stop", message: msg });
           return stream;
         },
@@ -163,11 +161,13 @@ describe("BoundedTelemetryContext eviction and diagnostics export", () => {
       });
       pipeline.dispose();
 
-      expect(seenSpan).toBe(true);
       const diag = await buildTelemetryDiagnostics(telemetry);
       expect(diag.traceCount).toBe(1);
+      expect(diag.requestDuration?.count).toBe(1);
+      expect(diag.firstChunkDuration?.count).toBe(1);
       expect(diag.renderedTraces).toContain("sable.session.prompt");
       expect(diag.renderedTraces).toContain("pi.ai.request");
+      expect(diag.renderedTraces).toContain("pi.ai.first_chunk");
       expect(diag.renderedTraces).not.toContain(secretPrompt);
       expect(diag.renderedTraces).not.toContain(secretReply);
     } finally {

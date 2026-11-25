@@ -141,10 +141,11 @@ export class PermissionGate {
     // Native browser automation needs host-enforced site grants before it can
     // run unattended. An arbitrary tool-name grant must not bypass that scope.
     const forbidden = name === "ask_user" || name === "group_goal" || name === "group_handoff" || name === "create_bot" || name === "update_bot" || name === "stop_bot" || name === "message_bot" || name === "create_group" || name === "update_group" || name === "delete_group" || name === "post_to_group" || name === "request_secret" || name.startsWith("delegation_") || name.startsWith("browser_") || name.startsWith("computer_") || /^planning_delete_/.test(name);
-    const read = new Set(["read", "grep", "ls", "find", "memory_read", "memory_search", "planning_list_todos", "planning_list_reminders", "vault_list", "vault_read", "list_bots", "list_bot_models", "list_secrets", "read_group_chat"]);
+    const read = new Set(["read", "grep", "ls", "find", "tool_search", "memory_read", "memory_search", "planning_list_todos", "planning_list_reminders", "vault_list", "vault_read", "list_bots", "list_bot_models", "list_secrets", "read_group_chat"]);
     const allowed = !forbidden && (read.has(name) ||
-      ((name === "bash" || name === "powershell") ? grant.shell :
-        name.startsWith("mcp_") ? grant.mcpTools.includes(name) : grant.tools.includes(name)));
+      (name === "codemode" ? (grant.mcpTools.length > 0 || grant.tools.includes(name)) :
+        (name === "bash" || name === "powershell") ? grant.shell :
+          name.startsWith("mcp_") ? grant.mcpTools.includes(name) : grant.tools.includes(name)));
     return allowed ? {} : this.denyAutomation(`任务未授权工具：${name}`);
   }
 
