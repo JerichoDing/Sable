@@ -7,10 +7,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // One discriminant owns the right surface, so details and Changes cannot

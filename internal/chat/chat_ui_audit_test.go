@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 func auditInside(t *testing.T, tt *ui.Tester, label string, w, h float32) ui.Rect {

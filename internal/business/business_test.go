@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"mygo-pilot/internal/business"
+	"sable/internal/business"
 )
 
 // Check transitive dependencies too: importing a UI-backed avatar or theme
@@ -20,7 +20,7 @@ func TestBusinessFacadeIsHeadless(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range strings.Fields(string(out)) {
-		if p == "github.com/egoist/mygo/ui" || strings.HasPrefix(p, "github.com/egoist/mygo/ui/") || p == "mygo-pilot/internal/chat" || p == "mygo-pilot/internal/app" || strings.HasPrefix(p, "mygo-pilot/internal/components") || strings.HasPrefix(p, "mygo-pilot/internal/business/components") {
+		if p == "github.com/egoist/mygo/ui" || strings.HasPrefix(p, "github.com/egoist/mygo/ui/") || p == "sable/internal/chat" || p == "sable/internal/app" || strings.HasPrefix(p, "sable/internal/components") || strings.HasPrefix(p, "sable/internal/business/components") {
 			t.Errorf("core business depends on presentation: %s", p)
 		}
 	}
@@ -49,10 +49,10 @@ func TestPagesUseFacades(t *testing.T) {
 			}
 			for _, s := range parsed.Imports {
 				p := strings.Trim(s.Path.Value, `"`)
-				if p == "mygo-pilot/internal/uimotion" {
+				if p == "sable/internal/uimotion" {
 					t.Errorf("%s uses the legacy motion adapter instead of the components facade", f)
 				}
-				for _, prefix := range []string{"mygo-pilot/internal/components/", "mygo-pilot/internal/business/components/", "mygo-pilot/internal/business/domain/", "mygo-pilot/internal/business/state"} {
+				for _, prefix := range []string{"sable/internal/components/", "sable/internal/business/components/", "sable/internal/business/domain/", "sable/internal/business/state"} {
 					if strings.HasPrefix(p, prefix) {
 						t.Errorf("%s bypasses facade: %s", f, p)
 					}

@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 type botAutomationPage struct {

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/services/settings"
 )
 
 func TestSidebarSearchWritesLatestHistoryAfterClear(t *testing.T) {

@@ -6,10 +6,10 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/whale"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/whale"
 )
 
 type attentionFixtureClient struct {

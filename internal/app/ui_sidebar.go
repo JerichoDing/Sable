@@ -13,15 +13,15 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/assets"
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/assets"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/chat"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/services/settings"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 const sidebarWidth = theme.SidebarWidth

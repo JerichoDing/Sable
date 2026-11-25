@@ -19,8 +19,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/theme"
 )
 
 // Turn summarizes one user-initiated conversation turn for navigation.

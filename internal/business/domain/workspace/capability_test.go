@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestCapabilityModelAvailabilityAndSearch(t *testing.T) {

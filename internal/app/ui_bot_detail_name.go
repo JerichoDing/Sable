@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 // Name states: transparent button, hover/press feedback and native focus;

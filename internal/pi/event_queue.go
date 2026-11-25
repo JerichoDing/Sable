@@ -3,7 +3,7 @@ package pi
 import (
 	"sync"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // eventQueue decouples the socket reader from UI rendering. RPC responses must

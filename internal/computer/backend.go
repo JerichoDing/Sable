@@ -6,7 +6,7 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 type Target = protocol.ComputerTarget

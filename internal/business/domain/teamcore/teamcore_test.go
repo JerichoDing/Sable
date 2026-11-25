@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/team"
+	"sable/internal/team"
 )
 
 func TestTranslateTeamErrorUsesSentinelIdentity(t *testing.T) {

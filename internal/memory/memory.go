@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"mygo-pilot/internal/pi"
+	"sable/internal/pi"
 )
 
 // 与 sidecar/src/rpc/memory.ts 的错误码约定一致（双侧同 PR 变更）。

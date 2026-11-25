@@ -6,10 +6,10 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/icons"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 // A draft belongs to one Chat, not the shared team management form. Navigating

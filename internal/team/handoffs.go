@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"slices"
 	"strings"
 )

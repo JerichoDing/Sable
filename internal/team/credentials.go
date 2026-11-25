@@ -13,7 +13,7 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // CredentialStore addresses individual values by a random, immutable account ID.

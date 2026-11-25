@@ -3,8 +3,8 @@ package chat
 import (
 	"github.com/egoist/mygo/ui"
 	"math"
-	"mygo-pilot/internal/paneresize"
-	"mygo-pilot/internal/theme"
+	"sable/internal/paneresize"
+	"sable/internal/theme"
 )
 
 type detailDrag = paneresize.Drag

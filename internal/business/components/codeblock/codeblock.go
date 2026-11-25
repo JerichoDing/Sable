@@ -6,8 +6,8 @@ package codeblock
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/theme"
 )
 
 // Mode selects Code or Diff display.

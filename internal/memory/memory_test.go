@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"mygo-pilot/internal/pi"
+	"sable/internal/pi"
 )
 
 func TestClassify(t *testing.T) {

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/pi"
+	"sable/internal/protocol"
 )
 
 type lostAckRuntime struct{ pi.Client }

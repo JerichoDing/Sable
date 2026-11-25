@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 var (

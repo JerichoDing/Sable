@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // Options contains presentation only. State never starts agent work. Live enables

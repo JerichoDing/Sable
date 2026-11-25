@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // NativeScope is copied from the host's successful CreateSession request.

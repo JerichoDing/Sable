@@ -1,6 +1,6 @@
 package chat
 
-import "mygo-pilot/internal/theme"
+import "sable/internal/theme"
 
 // DisplayPreferences changes presentation/input only, never model reasoning or
 // session configuration. Zero values match DS: Bubble 80%, Flat 100%, thinking

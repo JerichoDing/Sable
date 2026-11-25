@@ -6,8 +6,8 @@ import (
 	"context"
 	"fmt"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/sessions"
+	"sable/internal/protocol"
+	"sable/internal/sessions"
 )
 
 // Importer 是迁移依赖的 sidecar 能力（pi.Client 满足）。

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func (c *client) SideQuestion(ctx context.Context, req protocol.SideQuestionRequest) (protocol.SideQuestionResponse, error) {

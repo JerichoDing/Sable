@@ -5,19 +5,19 @@ package components
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/button"
-	"mygo-pilot/internal/components/code"
-	"mygo-pilot/internal/components/feedback"
-	"mygo-pilot/internal/components/form"
-	"mygo-pilot/internal/components/input"
-	"mygo-pilot/internal/components/list"
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/components/overlay"
-	"mygo-pilot/internal/components/selection"
-	"mygo-pilot/internal/components/surface"
-	"mygo-pilot/internal/components/typography"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/button"
+	"sable/internal/components/code"
+	"sable/internal/components/feedback"
+	"sable/internal/components/form"
+	"sable/internal/components/input"
+	"sable/internal/components/list"
+	"sable/internal/components/motion"
+	"sable/internal/components/overlay"
+	"sable/internal/components/selection"
+	"sable/internal/components/surface"
+	"sable/internal/components/typography"
+	"sable/internal/theme"
 )
 
 // Audio

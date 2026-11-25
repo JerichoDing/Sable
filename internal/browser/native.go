@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"mygo-pilot/internal/cdp"
+	"sable/internal/cdp"
 )
 
 // NativeEngine creates real child WebViews of the app window. It never launches

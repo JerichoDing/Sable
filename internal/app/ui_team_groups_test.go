@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/team"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/team"
 )
 
 func groupTestApp(t *testing.T) *App {
@@ -176,4 +178,48 @@ func TestTeamGroupUINarrowMemberScrollAndSaveReachable(t *testing.T) {
 		t.Fatal("narrow save inaccessible", u.err)
 	}
 	tt.Key(0, ui.KeyEscape)
+}
+
+// A3: the group form archives explicitly; pending work keeps the form open
+// with the reason, and an archived group keeps its history.
+func TestTeamGroupArchiveBlockedThenArchived(t *testing.T) {
+	a := groupConversationTestApp(t)
+	u := &a.teamUI
+	g := u.groups[0]
+	s, err := a.teamRuntime.Repository(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &historyResultRuntime{}
+	host, err := a.teamRuntime.Attach(context.Background(), rt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.PostGroup(context.Background(), g.Team, u.actor, g.ID, "keep", "keep this history"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := host.DrainDeliveries(context.Background()); err != nil || len(rt.prompts) == 0 {
+		t.Fatal("delivery did not start a run", err)
+	}
+	a.refreshTeam()
+	tt := foundationTester(a, 1000, 1100, a.teamView)
+	tt.Frame()
+	scheduleClick(t, tt, "team-group-edit-"+g.ID)
+	scheduleClick(t, tt, "team-group-archive")
+	if u.err == "" || u.groupMode != "edit" || u.groups[0].Hidden {
+		t.Fatalf("running member did not block archive: err=%q mode=%q", u.err, u.groupMode)
+	}
+	for _, pr := range rt.prompts {
+		if err := host.HandleEvent(protocol.Event{Type: protocol.EventSessionEnd, SessionID: pr.SessionID, RunID: pr.RunID, Outcome: "succeeded"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	scheduleClick(t, tt, "team-group-archive")
+	if u.err != "" || u.groupMode != "" || !u.groups[0].Hidden || !strings.Contains(u.groupNotice, "已归档") {
+		t.Fatalf("archive failed: err=%q notice=%q", u.err, u.groupNotice)
+	}
+	posts, err := s.GroupPosts(context.Background(), g.Team, u.actor, g.ID, 10)
+	if err != nil || len(posts) != 1 {
+		t.Fatal("archived group lost history", posts, err)
+	}
 }

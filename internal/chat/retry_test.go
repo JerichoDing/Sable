@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // eventsClient 给 fakeClient 补真实事件通道：close 即事件流终结，

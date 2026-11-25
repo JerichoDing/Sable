@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/services/settings"
 )
 
 func TestStartupWorkspaceRestoresDesktopButPreservesTerminalDirectory(t *testing.T) {

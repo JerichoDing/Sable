@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 const teamRecordPageSize = 20
@@ -31,10 +31,14 @@ type teamRunPage struct {
 	run                           team.Run
 	actor, returnFocus, backLabel string
 	result                        protocol.ReadRunResultResponse
-	offset                        int
-	previous                      []int
-	loading, loaded               bool
-	err                           string
+	cursor                        team.RunResultCursor
+	previous                      []team.RunResultCursor
+	// retry is the request that last failed. It is kept apart from the
+	// visible page so 重新读取 continues where the reader was going, not
+	// back to the last page that succeeded.
+	retry           *teamRunRequest
+	loading, loaded bool
+	err             string
 }
 
 // Detail reads own their busy state. Leaving a page remains possible, and a
@@ -60,16 +64,21 @@ func (a *App) openTeamRunRecord(b team.Context, r team.Run, focus string) {
 	if !a.teamDetailVisible() {
 		a.nav = "team"
 	}
-	a.loadTeamRunRecord(p, 0, nil)
+	a.loadTeamRunRecord(p, team.RunResultCursor{}, nil)
 }
 
-func (a *App) loadTeamRunRecord(p *teamRunPage, offset int, previous []int) {
+type teamRunRequest struct {
+	cursor   team.RunResultCursor
+	previous []team.RunResultCursor
+}
+
+func (a *App) loadTeamRunRecord(p *teamRunPage, cursor team.RunResultCursor, previous []team.RunResultCursor) {
 	if p.loading {
 		return
 	}
 	p.loading, p.loaded, p.err = true, false, ""
 	p.result = protocol.ReadRunResultResponse{}
-	previous = append([]int(nil), previous...)
+	previous = append([]team.RunResultCursor(nil), previous...)
 	scroll := a.teamPageScroll("run-record-" + p.run.ID)
 	a.teamDetailRead(func(ctx context.Context) func() {
 		var result protocol.ReadRunResultResponse
@@ -81,7 +90,7 @@ func (a *App) loadTeamRunRecord(p *teamRunPage, offset int, previous []int) {
 			err = fmt.Errorf("团队运行服务未连接，请连接后重新读取。")
 		}
 		if err == nil {
-			result, err = host.ReadRunResult(ctx, p.binding.Team, p.actor, p.run.ID, offset, teamRecordPageSize)
+			result, err = host.ReadRunResultPage(ctx, p.binding.Team, p.actor, p.run.ID, cursor, teamRecordPageSize, true)
 		}
 		_, current, currentErr := a.teamRuntime.Snapshot()
 		if err == nil && (currentErr != nil || current != host) {
@@ -90,13 +99,14 @@ func (a *App) loadTeamRunRecord(p *teamRunPage, offset int, previous []int) {
 		return func() {
 			p.loading = false
 			if err != nil {
+				p.retry = &teamRunRequest{cursor, previous}
 				p.err = teamMessage(err)
 				if errors.Is(err, team.ErrConflict) {
 					p.err = "运行记录未通过一致性核验，请重新读取。"
 				}
 				return
 			}
-			p.result, p.offset, p.previous, p.loaded = result, offset, previous, true
+			p.result, p.cursor, p.previous, p.loaded, p.retry = result, cursor, previous, true, nil
 			scroll.Y = 0
 		}
 	})
@@ -113,7 +123,11 @@ func (a *App) teamRunView(c *ui.Context, p *teamRunPage) {
 				back()
 			}
 			if a.settingsAction(c, "run-record-refresh", "重新读取", settingsNeutral, p.loading).Clicked() {
-				a.loadTeamRunRecord(p, p.offset, p.previous)
+				if r := p.retry; r != nil {
+					a.loadTeamRunRecord(p, r.cursor, r.previous)
+				} else {
+					a.loadTeamRunRecord(p, p.cursor, p.previous)
+				}
 			}
 			button := a.settingsAction(c, "run-record-current", "打开当前会话", settingsNeutral, a.teamUI.busy || a.sessionManager == nil)
 			a.teamRecordRefocus("run-record-current", button)
@@ -127,7 +141,8 @@ func (a *App) teamRunView(c *ui.Context, p *teamRunPage) {
 				a.loadTeamRunRecord(p, p.previous[n], p.previous[:n])
 			}
 			if a.settingsAction(c, "run-record-next", "下一页", settingsNeutral, p.loading || !p.loaded || p.result.NextOffset < 0).Clicked() {
-				a.loadTeamRunRecord(p, p.result.NextOffset, append(append([]int(nil), p.previous...), p.offset))
+				next := team.RunResultCursor{Offset: p.result.NextOffset, Text: p.result.NextTextOffset}
+				a.loadTeamRunRecord(p, next, append(append([]team.RunResultCursor(nil), p.previous...), p.cursor))
 			}
 		})
 	}, func() {
@@ -144,7 +159,7 @@ func (a *App) teamRunView(c *ui.Context, p *teamRunPage) {
 		case p.loaded && len(p.result.Messages) == 0:
 			a.settingsNote(c, "本次运行没有已保存的回复。", a.pal.Muted)
 		case p.loaded:
-			a.settingsNote(c, fmt.Sprintf("第 %d–%d 条，共 %d 条回复", p.offset+1, p.offset+len(p.result.Messages), p.result.Total), a.pal.Muted)
+			a.settingsNote(c, teamRunPageSummary(p.cursor.Offset, p.result), a.pal.Muted)
 			for _, message := range p.result.Messages {
 				ui.Column(c.Key(message.EntryID)).FillWidth().Padding(theme.Space3).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
 					if strings.TrimSpace(message.Text) == "" {
@@ -152,8 +167,25 @@ func (a *App) teamRunView(c *ui.Context, p *teamRunPage) {
 					} else {
 						ui.Text(c, message.Text).FontSize(theme.FontBody).TextColor(a.pal.Text).Wrap().Selectable()
 					}
+					if message.Partial {
+						a.settingsNote(c, "这条回复较长，剩余内容见下一页。", a.pal.Muted)
+					}
 				})
 			}
 		}
 	}, back)
+}
+
+// teamRunPageSummary names the visible range; a long reply split across
+// pages says which part of it is shown.
+func teamRunPageSummary(offset int, r protocol.ReadRunResultResponse) string {
+	n := len(r.Messages)
+	text := fmt.Sprintf("第 %d–%d 条，共 %d 条回复", offset+1, offset+n, r.Total)
+	if n == 1 {
+		text = fmt.Sprintf("第 %d 条，共 %d 条回复", offset+1, r.Total)
+	}
+	if r.Messages[0].TextOffset > 0 {
+		text += fmt.Sprintf("（第 %d 条接上页）", offset+1)
+	}
+	return text
 }

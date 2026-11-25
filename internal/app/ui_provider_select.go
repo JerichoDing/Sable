@@ -3,10 +3,10 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/assets"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/assets"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 const customProviderChoice = "custom-model-entry"

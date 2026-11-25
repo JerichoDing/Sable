@@ -3,10 +3,10 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/assets"
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/theme"
+	"sable/internal/assets"
+	"sable/internal/business"
+	"sable/internal/components"
+	"sable/internal/theme"
 )
 
 type frameState struct {

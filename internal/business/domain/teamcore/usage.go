@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"mygo-pilot/internal/team"
+	"sable/internal/team"
 )
 
 var usageWindows = [...]struct {

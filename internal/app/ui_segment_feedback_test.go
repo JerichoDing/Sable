@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // The visible choice must agree with radio state on the click frame in both

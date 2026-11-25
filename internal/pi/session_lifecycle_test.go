@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestSessionArchiveAndRunIdentityRoundTrip(t *testing.T) {

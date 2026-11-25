@@ -4,8 +4,8 @@ package teamcore
 import (
 	"errors"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
+	"sable/internal/protocol"
+	"sable/internal/team"
 )
 
 // TranslateTeamError matches the store's actual sentinels (including wrapped
@@ -43,7 +43,7 @@ func TranslateTeamError(err error) string {
 	case errors.Is(err, team.ErrGroupConfig):
 		return "请填写 1–80 字的群名称，选择一个群内 Admin 和至少一个其他成员（最多 64 人）。"
 	case errors.Is(err, team.ErrGroupBusy):
-		return "群内仍有运行中或结果待确认的任务，请先处理任务后修改群配置。"
+		return "群内仍有运行中、待投递或结果待确认的任务，请先处理任务后再修改、归档或删除群聊。"
 	case errors.Is(err, team.ErrGroupMember):
 		return "此 Bot 仍属于群聊，请先在群配置中移除；Admin 需先转交职责。"
 	case errors.Is(err, team.ErrGroupPost):

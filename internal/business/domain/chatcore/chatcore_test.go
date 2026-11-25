@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestQuestionDecisionRequiresAnOfferedAnswerPerQuestion(t *testing.T) {

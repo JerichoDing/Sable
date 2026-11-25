@@ -4,10 +4,10 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/chat"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // Selection is explicit and independent of names, shape, color and transcript.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"time"
 )
 

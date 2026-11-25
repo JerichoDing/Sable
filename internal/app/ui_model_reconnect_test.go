@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
 )
 
 type reconnectModelClient struct {

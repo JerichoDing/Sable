@@ -1,4 +1,4 @@
-module mygo-pilot
+module sable
 
 go 1.27.3
 

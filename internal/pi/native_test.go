@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func nativeSocketFixture(t *testing.T) (*transport, *websocket.Conn) {

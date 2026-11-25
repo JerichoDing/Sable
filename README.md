@@ -104,4 +104,4 @@ go test ./internal/...
 
 - [下一阶段开发计划](docs/plans/2026-11-25-sable-next-phase.md)：哪些流程还缺功能、哪些只差真实环境验收，以及如何判定完成。
 - [团队运行设计](docs/team-runtime-design.md) · [连接器目录与限制](docs/connector-catalog.md) · [模型订阅说明](docs/official-subscriptions.md) · [内容脱敏与调用日志](docs/transport-plugins.md)。旧设计文档中的历史路径不替代上面的 Sable 数据目录。
-- [界面与功能对齐记录](docs/ds-bot-alignment.md) · [设计规范](docs/design-tokens.md)。Sable 原名 **MyGo Pilot**，Go 模块名和部分历史资料仍保留旧名。第三方素材来源见 [Pilot NOTICE](third_party/pilot/NOTICE) 与 [DS-Bot NOTICE](third_party/ds-bot/NOTICE)。
+- [界面与功能对齐记录](docs/ds-bot-alignment.md) · [设计规范](docs/design-tokens.md)。Sable 原名 **MyGo Pilot**；为兼容旧数据，`~/.mygo-pilot` 迁移路径与少量持久化标识（如 `mygo-pilot-memory-context`、提示词标记）仍保留旧名，历史资料未改。第三方素材来源见 [Pilot NOTICE](third_party/pilot/NOTICE) 与 [DS-Bot NOTICE](third_party/ds-bot/NOTICE)。

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"mygo-pilot/internal/pi"
+	"sable/internal/pi"
 )
 
 func openAllowed(scope pi.NativeScope, raw string) (*os.File, error) {

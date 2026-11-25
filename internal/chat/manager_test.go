@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 type configuredManagerClient struct{ *managerClient }

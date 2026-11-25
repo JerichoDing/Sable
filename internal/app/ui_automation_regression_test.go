@@ -3,9 +3,9 @@ package app
 import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/services/automation"
 	"os"
 	"path/filepath"
+	"sable/internal/services/automation"
 	"testing"
 )
 

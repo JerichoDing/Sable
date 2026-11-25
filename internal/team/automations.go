@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/automation"
+	"sable/internal/protocol"
+	"sable/internal/services/automation"
 )
 
 var ErrAutomation = errors.New("invalid Bot automation")

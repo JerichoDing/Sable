@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"mygo-pilot/internal/cdp"
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/workspace"
+	"sable/internal/cdp"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/workspace"
 )
 
 func browserCall(s *Service, scope pi.NativeScope, action string, args protocol.BrowserOperation) (protocol.BrowserResult, error) {

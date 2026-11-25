@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 type settingsRouteOrigin struct {

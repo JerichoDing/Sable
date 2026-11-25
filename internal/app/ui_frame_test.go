@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 func TestFrameBudget(t *testing.T) {

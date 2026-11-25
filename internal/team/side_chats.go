@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 type SideChat struct {

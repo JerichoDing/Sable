@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 type sideRuntime struct {

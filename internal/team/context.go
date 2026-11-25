@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // DirectContext provisions one stable primary conversation per Bot. Reopening

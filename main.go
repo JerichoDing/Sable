@@ -1,4 +1,4 @@
-// MyGo Pilot：Pilot Agent 的 MyGo 原生桌面客户端。
+// Sable：基于 Pi Agent 的 MyGo 原生桌面客户端。
 // 架构见 docs/执行计划.md——Go 原生 UI（本仓库）+ Pi Agent sidecar（sidecar/）。
 package main
 
@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"mygo-pilot/internal/app"
-	"mygo-pilot/internal/computer"
+	"sable/internal/app"
+	"sable/internal/computer"
 )
 
 func main() {

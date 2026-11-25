@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	bizcomponents "mygo-pilot/internal/business/components"
+	bizcomponents "sable/internal/business/components"
 )
 
 func TestFacadeApprovalNeverConfirmsOnDisabledOrReject(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 type delayedHistoryClient struct {

@@ -6,10 +6,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 func TestTeamUIAppearanceAndModelDraftSaveCancel(t *testing.T) {

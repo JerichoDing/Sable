@@ -9,11 +9,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/review"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/review"
+	"sable/internal/theme"
 )
 
 type reviewAPI interface {

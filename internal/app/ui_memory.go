@@ -16,12 +16,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/memory"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/memory"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // All fields are owned by this App's UI thread. A worker receives only its

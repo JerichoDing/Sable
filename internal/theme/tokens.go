@@ -1,4 +1,4 @@
-// Package theme holds MyGo Pilot's design tokens. Beautiful UI is the visual
+// Package theme holds Sable's design tokens. Beautiful UI is the visual
 // and component reference (primary #e4464e, secondary #c74579);
 // docs/design-tokens.md defines the semantic contract.
 // Colors come only from PaletteFor; metrics and motion use the tokens below.

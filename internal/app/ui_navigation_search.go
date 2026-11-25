@@ -5,9 +5,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/icons"
+	"sable/internal/business"
+	"sable/internal/chat"
+	"sable/internal/icons"
 )
 
 // Search uses only the loaded team roster and existing routes. The callbacks

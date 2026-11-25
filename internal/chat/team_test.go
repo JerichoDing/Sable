@@ -11,11 +11,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/memory"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/memory"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 func TestTeamAppearanceUpdatePreservesDraftAndOtherIdentity(t *testing.T) {

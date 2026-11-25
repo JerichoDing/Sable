@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
 )
 
 const (

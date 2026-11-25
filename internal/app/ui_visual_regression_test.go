@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/theme"
 )
 
 func rgbAt(img interface{ At(int, int) color.Color }, x, y int) color.RGBA {

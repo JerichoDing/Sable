@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
+	"sable/internal/protocol"
+	"sable/internal/team"
 )
 
 type scopedHistoryClient struct {

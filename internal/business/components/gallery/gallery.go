@@ -9,26 +9,26 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business/components/agentscreen"
-	"mygo-pilot/internal/business/components/approval"
-	"mygo-pilot/internal/business/components/codeblock"
-	"mygo-pilot/internal/business/components/contextcards"
-	"mygo-pilot/internal/business/components/finetune"
-	"mygo-pilot/internal/business/components/insight"
-	"mygo-pilot/internal/business/components/loading"
-	"mygo-pilot/internal/business/components/promptbar"
-	"mygo-pilot/internal/business/components/recommendation"
-	"mygo-pilot/internal/business/components/search"
-	bizsel "mygo-pilot/internal/business/components/selection"
-	"mygo-pilot/internal/business/components/sidebarnav"
-	"mygo-pilot/internal/business/components/streaming"
-	"mygo-pilot/internal/business/components/taskrows"
-	"mygo-pilot/internal/business/components/thinking"
-	"mygo-pilot/internal/business/components/toolchips"
-	"mygo-pilot/internal/business/components/turnrail"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business/components/agentscreen"
+	"sable/internal/business/components/approval"
+	"sable/internal/business/components/codeblock"
+	"sable/internal/business/components/contextcards"
+	"sable/internal/business/components/finetune"
+	"sable/internal/business/components/insight"
+	"sable/internal/business/components/loading"
+	"sable/internal/business/components/promptbar"
+	"sable/internal/business/components/recommendation"
+	"sable/internal/business/components/search"
+	bizsel "sable/internal/business/components/selection"
+	"sable/internal/business/components/sidebarnav"
+	"sable/internal/business/components/streaming"
+	"sable/internal/business/components/taskrows"
+	"sable/internal/business/components/thinking"
+	"sable/internal/business/components/toolchips"
+	"sable/internal/business/components/turnrail"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // State holds deterministic fixture values for all 16 business components.
@@ -279,7 +279,7 @@ func (s *State) View(c *ui.Context) {
 						Key: "gal-approval", Kind: s.ApprovalKind,
 						Title:       "确认迁移目标范围",
 						Summary:     "请选择希望优先验证的界面模块：",
-						Details:     []approval.DetailLine{{Label: "工作目录", Value: "/Users/pilot/mygo-pilot", Mono: true}},
+						Details:     []approval.DetailLine{{Label: "工作目录", Value: "/Users/demo/sable", Mono: true}},
 						StepIndex:   s.ApprovalStep,
 						StepTotal:   2,
 						SelectedIDs: s.ApprovalSelected,

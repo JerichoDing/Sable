@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 // newDialogTestApp 构造可直接渲染主 view 的最小 App（会话页 + 空状态）。

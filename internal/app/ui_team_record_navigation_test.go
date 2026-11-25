@@ -10,10 +10,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/automation"
-	"mygo-pilot/internal/team"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/services/automation"
+	"sable/internal/team"
 )
 
 // Persist real delivery/run relationships without a sidecar or model request.

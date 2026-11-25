@@ -12,7 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 var (

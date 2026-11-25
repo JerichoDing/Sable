@@ -16,11 +16,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/chat"
+	"sable/internal/components"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // An ID alone is not an identity: a new project/session (or reconnected

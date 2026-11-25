@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // Runtime is implemented by pi.Client. The application retains the single

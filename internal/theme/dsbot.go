@@ -2,7 +2,7 @@ package theme
 
 import "github.com/egoist/mygo/ui"
 
-// beautifulPalette builds MyGo Pilot's Beautiful UI neutral hierarchy paired
+// beautifulPalette builds Sable's Beautiful UI neutral hierarchy paired
 // with brand primary (#e4464e) and secondary (#c74579) sources.
 // Dark mode is tuned independently (never naive inversion). Every readable
 // ink/feedback color satisfies WCAG AA (≥4.5:1) across normal, hovered and

@@ -13,7 +13,7 @@ import (
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // frameTree only attaches iframe targets reached from this owned page. Target

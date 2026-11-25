@@ -5,10 +5,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/icons"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // State matrix: closed list / new / import / loading / edit / failed. Native

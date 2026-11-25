@@ -23,13 +23,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"mygo-pilot/internal/business"
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/sessions"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/business"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/protocol"
+	"sable/internal/sessions"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // ---------------------------------------------------------------------------
@@ -926,7 +926,7 @@ func (ch *Chat) refreshSessions() {
 			metas = append(metas, meta)
 		}
 		ch.setDirectory(metas)
-		// 只展示 ~/.mygo-pilot 下由当前 sidecar 管理的会话；不读取
+		// 只展示当前数据目录（~/.sable 等）下由当前 sidecar 管理的会话；不读取
 		// 其他 Pilot/历史仓库。
 		ch.pilotList = nil
 	})

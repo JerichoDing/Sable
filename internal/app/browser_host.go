@@ -8,10 +8,10 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"mygo-pilot/internal/browser"
-	"mygo-pilot/internal/cdp"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/pi"
+	"sable/internal/browser"
+	"sable/internal/cdp"
+	"sable/internal/chat"
+	"sable/internal/pi"
 )
 
 func (a *App) browserHost() *browser.Service {

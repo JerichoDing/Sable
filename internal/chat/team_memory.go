@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/memory"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/icons"
+	"sable/internal/memory"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // Each Chat owns its editor. Detail Back suspends a draft in its memory list;

@@ -1,4 +1,4 @@
-module mygo-pilot-sqlite-poc
+module sable-sqlite-poc
 
 go 1.27.3
 

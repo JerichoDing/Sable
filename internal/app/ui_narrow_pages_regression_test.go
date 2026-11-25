@@ -10,9 +10,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/computer"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/computer"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 func assertInsideViewport(t *testing.T, tt *ui.Tester, label string, w, h float32) ui.Rect {

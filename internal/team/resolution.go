@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"strings"
 	"time"
 	"unicode/utf8"

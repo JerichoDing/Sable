@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func decodeStrictCommand[T any](args any, dst *T) error {
@@ -742,10 +742,18 @@ func (h *Host) handleGroupManageCommand(ctx context.Context, caller Context, run
 		if caller.Role != "main" {
 			return nil, ErrForbidden
 		}
-		if err := h.store.DeleteGroup(ctx, caller.Team, caller.Bot, cmd.GroupID); err != nil {
+		outcome, err := h.store.DeleteGroup(ctx, caller.Team, caller.Bot, cmd.GroupID)
+		if errors.Is(err, ErrGroupBusy) {
+			return nil, fmt.Errorf("群内仍有运行中、待投递或结果待确认的任务，群聊未改动: %w", err)
+		}
+		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"id": cmd.GroupID, "deleted": true}, nil
+		receipt := map[string]any{"id": cmd.GroupID, "outcome": string(outcome), "deleted": outcome == GroupDeleted, "archived": outcome == GroupArchived}
+		if outcome == GroupArchived {
+			receipt["note"] = "群聊有历史消息或成员会话，已归档并保留记录，可在已归档列表恢复。"
+		}
+		return receipt, nil
 
 	case "post":
 		groups, err := h.store.Groups(ctx, caller.Team, caller.Bot)

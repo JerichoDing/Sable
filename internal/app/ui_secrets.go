@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/icons"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 type secretAnswerDraft struct {

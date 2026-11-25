@@ -13,9 +13,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 // attachedDirDraft 是添加输入框的草稿（设置弹窗生命周期内保留）。

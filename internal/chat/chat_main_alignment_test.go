@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // Short conversations must not sink to the composer; widening the pane must

@@ -2,7 +2,7 @@
 // decisions and projections. It owns neither storage nor Pi Agent execution.
 package business
 
-import "mygo-pilot/internal/business/state"
+import "sable/internal/business/state"
 
 type AsyncResource[T any] = state.AsyncResource[T]
 type AsyncSnapshot[T any] = state.AsyncSnapshot[T]

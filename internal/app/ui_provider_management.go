@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 func (a *App) toggleProviderExpanded(id string) bool {

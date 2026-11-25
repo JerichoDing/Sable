@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/chat"
+	"sable/internal/services/settings"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 func TestBusyRosterKeepsRunningAvatarAndDisablesAction(t *testing.T) {

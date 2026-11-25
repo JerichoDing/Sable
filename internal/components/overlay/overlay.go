@@ -8,13 +8,13 @@ package overlay
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/button"
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/components/surface"
-	"mygo-pilot/internal/components/typography"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/button"
+	"sable/internal/components/motion"
+	"sable/internal/components/surface"
+	"sable/internal/components/typography"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // PopoverOptions configures Popover.

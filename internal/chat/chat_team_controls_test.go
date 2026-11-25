@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 func TestTeamControlsWrapAndKeepTheirActions(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func takeHubEvent(t *testing.T, events <-chan protocol.Event) protocol.Event {

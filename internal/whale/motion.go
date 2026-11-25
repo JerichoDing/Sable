@@ -4,7 +4,7 @@ import (
 	"math"
 	"time"
 
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 type State string

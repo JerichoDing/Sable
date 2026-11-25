@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"mygo-pilot/internal/services/automation"
+	"sable/internal/services/automation"
 )
 
 func resetAutoState() {

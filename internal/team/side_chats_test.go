@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func sideChatFixture(t *testing.T) (*Store, *Host, *sideRuntime, SideChat) {

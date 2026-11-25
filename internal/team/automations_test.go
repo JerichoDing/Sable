@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/automation"
+	"sable/internal/protocol"
+	"sable/internal/services/automation"
 )
 
 var automationNow = time.Date(2026, 11, 13, 9, 0, 0, 0, time.Local)

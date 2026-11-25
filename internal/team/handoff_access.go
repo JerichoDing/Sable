@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func authorizeHandoffRead(ctx context.Context, tx *sql.Tx, team, actor, id string) (Handoff, error) {

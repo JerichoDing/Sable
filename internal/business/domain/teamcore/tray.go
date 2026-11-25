@@ -1,6 +1,6 @@
 package teamcore
 
-import "mygo-pilot/internal/team"
+import "sable/internal/team"
 
 type SidecarState uint8
 

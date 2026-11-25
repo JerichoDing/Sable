@@ -3,8 +3,8 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/theme"
 )
 
 // UI kit：共享基础控件（internal/theme 是全部 token 的唯一出处）。

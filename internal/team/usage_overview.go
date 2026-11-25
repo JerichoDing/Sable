@@ -8,7 +8,7 @@ import (
 	"math"
 	"sort"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // UsageTotals counts evidence items, not invoices or inferred model calls.

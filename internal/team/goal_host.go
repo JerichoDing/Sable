@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // HandleTeamCall is reached only through the authenticated reverse RPC. It

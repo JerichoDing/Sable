@@ -3,17 +3,30 @@ package team
 import (
 	"context"
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"time"
+	"unicode/utf16"
 )
 
 // ReadRunResult authorizes a product Run and resolves its exact SDK entries.
 // It never substitutes a newer answer from the same conversation.
 func (h *Host) ReadRunResult(ctx context.Context, team, actor, runID string, offset, limit int) (protocol.ReadRunResultResponse, error) {
+	return h.ReadRunResultPage(ctx, team, actor, runID, RunResultCursor{Offset: offset}, limit, false)
+}
+
+// RunResultCursor addresses a page start: an assistant entry index and, for
+// a chunked read, the UTF-16 position inside that entry.
+type RunResultCursor struct{ Offset, Text int }
+
+// ReadRunResultPage reads one bounded page. Pages may be shorter than limit
+// when the byte budget ends early; with chunked, an entry larger than the
+// whole budget arrives in parts so the reader still reaches the last entry.
+func (h *Host) ReadRunResultPage(ctx context.Context, team, actor, runID string, cur RunResultCursor, limit int, chunked bool) (protocol.ReadRunResultResponse, error) {
+	offset := cur.Offset
 	if limit == 0 {
 		limit = 50
 	}
-	if offset < 0 || limit < 1 || limit > 100 {
+	if offset < 0 || cur.Text < 0 || (cur.Text > 0 && !chunked) || limit < 1 || limit > 100 {
 		return protocol.ReadRunResultResponse{}, ErrConflict
 	}
 	h.mu.Lock()
@@ -41,7 +54,7 @@ func (h *Host) ReadRunResult(ctx context.Context, team, actor, runID string, off
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	result, err := runtime.ReadRunResult(ctx, protocol.ReadRunResultRequest{ProjectRoot: b.ProjectRoot, Scope: *b.scope(), SessionID: b.SessionID, RunID: r.ID, Offset: offset, Limit: limit})
+	result, err := runtime.ReadRunResult(ctx, protocol.ReadRunResultRequest{ProjectRoot: b.ProjectRoot, Scope: *b.scope(), SessionID: b.SessionID, RunID: r.ID, Offset: offset, Limit: limit, TextOffset: cur.Text, Chunked: chunked})
 	if err != nil {
 		return result, err
 	}
@@ -62,12 +75,7 @@ func (h *Host) ReadRunResult(ctx context.Context, team, actor, runID string, off
 	if err := h.store.db.QueryRowContext(ctx, "SELECT count(*) FROM message_ledger WHERE team_id=? AND context_id=? AND run_id=? AND role='assistant'", team, r.Context, r.ID).Scan(&total); err != nil {
 		return protocol.ReadRunResultResponse{}, err
 	}
-	want := min(limit, max(0, total-offset))
-	next := -1
-	if offset+want < total {
-		next = offset + want
-	}
-	if result.Total != total || len(result.Messages) != want || result.NextOffset != next {
+	if !validRunResultPage(result, total, offset, cur.Text, limit, chunked) {
 		return protocol.ReadRunResultResponse{}, ErrConflict
 	}
 	seen := map[string]bool{}
@@ -92,4 +100,35 @@ func (h *Host) ReadRunResult(ctx context.Context, team, actor, runID string, off
 		result.Messages[i].Text = redact(result.Messages[i].Text)
 	}
 	return result, nil
+}
+
+// validRunResultPage checks the page shape against the ledger count: at least
+// one entry while any remain, no more than limit, only the last entry partial
+// (and only when chunked), and a cursor that resumes exactly after the page.
+func validRunResultPage(r protocol.ReadRunResultResponse, total, offset, text, limit int, chunked bool) bool {
+	n, want := len(r.Messages), min(limit, max(0, total-offset))
+	if r.Total != total || n > want || (want > 0) != (n > 0) {
+		return false
+	}
+	if n == 0 {
+		return r.NextOffset == -1 && r.NextTextOffset == 0
+	}
+	for i, m := range r.Messages {
+		start := 0
+		if i == 0 {
+			start = text
+		}
+		if m.TextOffset != start || (m.Partial && (i != n-1 || !chunked || m.Text == "")) {
+			return false
+		}
+	}
+	last := r.Messages[n-1]
+	if last.Partial {
+		return r.NextOffset == offset+n-1 && r.NextTextOffset == last.TextOffset+len(utf16.Encode([]rune(last.Text)))
+	}
+	next := -1
+	if offset+n < total {
+		next = offset + n
+	}
+	return r.NextOffset == next && r.NextTextOffset == 0
 }

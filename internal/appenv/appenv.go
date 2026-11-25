@@ -4,7 +4,7 @@
 // 判定优先级（高 → 低）：
 //  1. 环境变量 SABLE_ENV=dev|test|production（脚本/CI 显式指定）；
 //  2. `go test` 进程（testing.Testing）→ 测试；
-//  3. 构建期注入：MYGO_LDFLAGS="-X mygo-pilot/internal/appenv.buildEnv=test"
+//  3. 构建期注入：MYGO_LDFLAGS="-X sable/internal/appenv.buildEnv=test"
 //     （scripts/build.sh --env test 会设置）；
 //  4. MyGo：`mygo build` 产物为生产，其余（`mygo dev`、go run）为开发。
 //

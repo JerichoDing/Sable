@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"sync"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // eventHub is the one consumer of a shared Client event stream. A Chat gets a

@@ -17,9 +17,9 @@ import (
 	"sync"
 	"time"
 
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/workspace"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/workspace"
 )
 
 type session struct {

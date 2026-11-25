@@ -7,8 +7,8 @@ import (
 	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/motion"
+	"sable/internal/theme"
 )
 
 // Tone selects a semantic background surface from theme.Palette.

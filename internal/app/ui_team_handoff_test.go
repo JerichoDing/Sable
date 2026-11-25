@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"encoding/json"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/team"
 	"testing"
 )
 

@@ -185,7 +185,7 @@ export class PilotOAuthProvider implements OAuthClientProvider {
   get clientMetadata(): OAuthClientMetadata {
     const clientMetadata: OAuthClientMetadata = {
       redirect_uris: [this.redirectUrl],
-      client_name: `mygo-pilot-${this.serverName}`,
+      client_name: `sable-${this.serverName}`,
       response_types: ["code"],
       grant_types: ["authorization_code"],
       token_endpoint_auth_method: this.metadataInput.clientSecretRequired ? "client_secret_post" : "none",

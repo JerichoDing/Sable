@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
+	"sable/internal/components"
 )
 
 // Shared text select delegates directly to foundation components.Select

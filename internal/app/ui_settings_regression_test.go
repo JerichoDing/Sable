@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 func TestSettingsControlsThemeSwitchHasNoStaleSurface(t *testing.T) {

@@ -10,43 +10,50 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/business"
+	"sable/internal/chat"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 type teamUIState struct {
-	wakeAlerts                                                            []team.WakeAlert
-	runPage                                                               *teamRunPage
-	goalArchive                                                           *teamGoalArchive
-	recordReturn                                                          *teamRecordReturn
-	recordFocus                                                           string
-	pageScrolls                                                           map[string]*ui.ScrollState
-	formDrafts                                                            map[string]*teamFormDraft
-	formActionFocus                                                       string
-	asyncFocus                                                            *teamAsyncFocus
-	copySource                                                            *teamFormDraft
-	detailChat                                                            *chat.Chat
-	routes                                                                business.RouteHistory[teamRouteFrame]
-	groupRouteFocus                                                       string
-	capabilityBot                                                         string
-	capabilityReturnChat                                                  *chat.Chat
-	capabilitySaved                                                       func(int64, team.Bot)
-	capabilityReturnFocus                                                 func()
-	capabilityTarget                                                      team.Bot
-	capabilityPages                                                       map[string]*capabilityPage
-	automationBot                                                         string
-	automationReturnChat                                                  *chat.Chat
-	automationReturnFocus                                                 func()
-	automationPages                                                       map[string]*botAutomationPage
-	deliveryErr                                                           string
-	groupOpen                                                             string
-	groupActivityOpen                                                     bool
-	groupActivityHadFocus, groupComposerRefocus                           bool
-	groupActivityOwner                                                    string
-	groupPosts                                                            []team.GroupPost
+	wakeAlerts                                  []team.WakeAlert
+	runPage                                     *teamRunPage
+	goalArchive                                 *teamGoalArchive
+	recordReturn                                *teamRecordReturn
+	recordFocus                                 string
+	groupNotice                                 string // last archive result, shown above the group list
+	pageScrolls                                 map[string]*ui.ScrollState
+	formDrafts                                  map[string]*teamFormDraft
+	formActionFocus                             string
+	asyncFocus                                  *teamAsyncFocus
+	copySource                                  *teamFormDraft
+	detailChat                                  *chat.Chat
+	routes                                      business.RouteHistory[teamRouteFrame]
+	groupRouteFocus                             string
+	capabilityBot                               string
+	capabilityReturnChat                        *chat.Chat
+	capabilitySaved                             func(int64, team.Bot)
+	capabilityReturnFocus                       func()
+	capabilityTarget                            team.Bot
+	capabilityPages                             map[string]*capabilityPage
+	automationBot                               string
+	automationReturnChat                        *chat.Chat
+	automationReturnFocus                       func()
+	automationPages                             map[string]*botAutomationPage
+	deliveryErr                                 string
+	groupOpen                                   string
+	groupActivityOpen                           bool
+	groupActivityHadFocus, groupComposerRefocus bool
+	groupActivityOwner                          string
+	groupPosts                                  []team.GroupPost
+	// groupFloor is the oldest loaded sequence once the user pages back; 0
+	// means only the newest page is shown. Refresh reloads from the floor so
+	// new posts never push already loaded ones out of the window.
+	groupFloor                                                            int64
+	groupHasOlder                                                         bool
+	groupOlderErr, groupAnchor                                            string
 	groupUnresolved                                                       []team.GroupDelivery
 	groupUnresolvedOwner                                                  string
 	goal                                                                  team.Goal
@@ -116,6 +123,11 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 	}
 	autoPage := a.botAutomationPage()
 	historyID := autoPage.historyID
+	floor := u.groupFloor
+	if groupID != u.groupOpen {
+		floor = 0
+	}
+	hasOlder := false
 	job := func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -187,7 +199,7 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 								}
 							}
 							if err == nil && groupID != "" {
-								posts, err = s.GroupPosts(ctx, teamID, b.ID, groupID, 50)
+								posts, hasOlder, err = s.GroupPostsPage(ctx, teamID, b.ID, groupID, team.GroupPostQuery{Since: floor, Limit: groupPostPageSize})
 								if err == nil {
 									unresolved, err = s.GroupUnresolvedRuns(ctx, teamID, b.ID, groupID)
 								}
@@ -254,7 +266,7 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 				}
 			}
 			if u.groupOpen == groupID {
-				u.groupPosts = posts
+				u.groupPosts, u.groupHasOlder = posts, hasOlder
 				u.groupUnresolved = unresolved
 				u.groupUnresolvedOwner = teamID + "\x00" + groupID
 				u.goal = goal

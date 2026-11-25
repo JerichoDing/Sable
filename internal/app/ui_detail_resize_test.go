@@ -2,9 +2,9 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
 	"path/filepath"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 	"testing"
 )
 

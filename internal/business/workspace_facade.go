@@ -1,9 +1,9 @@
 package business
 
 import (
-	"mygo-pilot/internal/business/domain/workspace"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/review"
+	"sable/internal/business/domain/workspace"
+	"sable/internal/protocol"
+	"sable/internal/review"
 )
 
 type MemoryPolicy = workspace.MemoryPolicy

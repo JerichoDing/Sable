@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/services/automation"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/services/automation"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 func managementStateApp(t *testing.T) (*App, team.Bot) {

@@ -4,7 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"time"
 )
 

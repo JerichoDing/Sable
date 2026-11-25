@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/sessions"
+	"sable/internal/protocol"
+	"sable/internal/sessions"
 )
 
 // feedEvent 直接向状态机注入事件（不经 sidecar；连接层已有 pi 包

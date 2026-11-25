@@ -2,8 +2,8 @@ package app
 
 import (
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/whale"
+	"sable/internal/services/settings"
+	"sable/internal/whale"
 )
 
 // The native segmented control owns focus, selected and disabled behavior;

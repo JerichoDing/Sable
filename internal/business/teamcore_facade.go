@@ -3,8 +3,8 @@ package business
 import (
 	"time"
 
-	"mygo-pilot/internal/business/domain/teamcore"
-	"mygo-pilot/internal/team"
+	"sable/internal/business/domain/teamcore"
+	"sable/internal/team"
 )
 
 func TranslateTeamError(err error) string { return teamcore.TranslateTeamError(err) }

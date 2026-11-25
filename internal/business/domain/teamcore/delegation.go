@@ -1,6 +1,6 @@
 package teamcore
 
-import "mygo-pilot/internal/business/state"
+import "sable/internal/business/state"
 
 // DelegationResults belongs to one session binding. The host replaces it when
 // that binding changes. Workers carry only a ticket, never this cache or its texts.

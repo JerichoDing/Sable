@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"mygo-pilot/internal/appenv"
-	"mygo-pilot/internal/notification"
+	"sable/internal/appenv"
+	"sable/internal/notification"
 )
 
 // SessionCharacter stores explicit choices, keyed by project root and session ID.

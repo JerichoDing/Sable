@@ -15,9 +15,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // fileNode 是项目树节点（目录懒加载：children 为 nil 表示未展开）。

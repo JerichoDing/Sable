@@ -26,6 +26,18 @@ describe("readProjectContext", () => {
     expect(await readProjectContext(root)).toBe("");
   });
 
+  // SEC-02: README.md linking outside the project (or to a device) is never read.
+  test("README.md symlink to an outside file or device is omitted", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "ctx-outside-"));
+    await writeFile(join(outside, "secret.txt"), "SECRET-915");
+    for (const target of [join(outside, "secret.txt"), "/dev/zero"]) {
+      const root = await mkdtemp(join(tmpdir(), "ctx-"));
+      await mkdir(join(root, ".context"));
+      await symlink(target, join(root, ".context", "README.md"));
+      expect(await readProjectContext(root)).toBe("");
+    }
+  });
+
   test("README 缺失 → 一层目录清单摘要", async () => {
     const root = await mkdtemp(join(tmpdir(), "ctx-"));
     await mkdir(join(root, ".context", "sub1"), { recursive: true });

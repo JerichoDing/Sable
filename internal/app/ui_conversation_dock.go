@@ -10,12 +10,12 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/paneresize"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/term"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/icons"
+	"sable/internal/paneresize"
+	"sable/internal/services/settings"
+	"sable/internal/term"
+	"sable/internal/theme"
 )
 
 // A workspace belongs to its originating Chat, not the currently selected

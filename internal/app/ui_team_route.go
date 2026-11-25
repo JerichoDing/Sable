@@ -3,9 +3,9 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 // teamRouteFrame is the UI-only counterpart to a browser history entry. Team
@@ -116,6 +116,7 @@ func (a *App) popTeamRoute() bool {
 		// A route frame owns identity, not the response from a different group.
 		// Reload the restored scope before displaying any of its records.
 		u.groupPosts, u.groupUnresolved, u.handoffs, u.goalDeliveries = nil, nil, nil, nil
+		u.groupFloor, u.groupHasOlder, u.groupOlderErr, u.groupAnchor = 0, false, "", ""
 		u.groupUnresolvedOwner, u.groupRouteFocus = "", ""
 		u.goal = team.Goal{}
 		if priorTeam != u.teamID {

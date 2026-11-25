@@ -7,11 +7,11 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/term"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/chat"
+	"sable/internal/services/settings"
+	"sable/internal/term"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 func TestAvatarPickerPersistsOnlySelectedSession(t *testing.T) {

@@ -11,11 +11,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/components/overlay"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/motion"
+	"sable/internal/components/overlay"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // ProtectIMEEscape reserves Escape for the focused editor during IME

@@ -35,3 +35,31 @@ test("run results resolve exact durable SDK entries and reject foreign scopes/mi
   await expect(historyRoutes.readRunResult!({...request,runId:"wrong-role"})).rejects.toThrow("role");
  } finally {await rm(agent,{recursive:true,force:true});await rm(root,{recursive:true,force:true});}
 });
+
+test("run results split an oversized entry and shorten pages without skipping entries",async()=>{
+ const root=await mkdtemp(join(tmpdir(),"pilot-run-chunk-"));
+ const scope={teamId:"chunk-"+crypto.randomUUID(),botId:"bot",contextId:"group-context"};
+ const agent=scopedAgentRoot({projectRoot:root,scope});
+ try {
+  const sm=SessionManager.create(root,sessionDirFor(root,agent));
+  sm.appendMessage({role:"user",content:"go",timestamp:1} as never);
+  const huge="é".repeat(700*1024)+"😀".repeat(100*1024); // > 1 MiB of UTF-8
+  const ids=[huge,"a".repeat(600*1024),"b".repeat(600*1024),"tail"].map((text,i)=>sm.appendMessage({role:"assistant",content:[{type:"text",text}],timestamp:2+i} as never));
+  const request={projectRoot:root,scope,sessionId:sm.getSessionId(),runId:"big"};
+  const receipts=new RunReceipts(request);
+  await receipts.accept("big");await receipts.settle({...request,state:"succeeded",messages:ids.map(entryId=>({entryId,role:"assistant"}))});
+  await expect(historyRoutes.readRunResult!(request)).rejects.toThrow("1 MiB");
+  await expect(historyRoutes.readRunResult!({...request,textOffset:4})).rejects.toThrow("cursor");
+  const texts=new Map<string,string>();let cursor={offset:0,textOffset:0};let pages=0;
+  for(;;){
+   const r=await historyRoutes.readRunResult!({...request,chunked:true,limit:20,...cursor}) as ReadRunResultResponse;
+   pages++;expect(r.messages.length).toBeGreaterThan(0);
+   expect(Buffer.byteLength(r.messages.map(m=>m.text).join(""))).toBeLessThanOrEqual(1024*1024);
+   for(const m of r.messages){expect(m.textOffset??0).toBe((texts.get(m.entryId)??"").length);texts.set(m.entryId,(texts.get(m.entryId)??"")+m.text);}
+   if(r.nextOffset<0)break;
+   cursor={offset:r.nextOffset,textOffset:r.nextTextOffset??0};
+  }
+  expect(pages).toBeGreaterThan(2);
+  expect(texts.get(ids[0]!)).toBe(huge);expect(texts.get(ids[3]!)).toBe("tail");expect(texts.size).toBe(4);
+ } finally {await rm(agent,{recursive:true,force:true});await rm(root,{recursive:true,force:true});}
+});

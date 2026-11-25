@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // TestDelegationBoard 看板渲染：空态 → 三态行（PP-06 Task 6）。

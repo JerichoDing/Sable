@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"mygo-pilot/internal/protocol"
 	"path/filepath"
+	"sable/internal/protocol"
 	"testing"
 )
 

@@ -2,8 +2,8 @@ package pi
 
 import (
 	"context"
-	"mygo-pilot/internal/protocol"
 	"os"
+	"sable/internal/protocol"
 	"strings"
 	"testing"
 	"time"

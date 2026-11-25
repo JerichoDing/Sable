@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestScopedHistoryRefusesLegacySidecarBeforeTransportEffects(t *testing.T) {

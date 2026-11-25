@@ -13,7 +13,7 @@ import (
 	"strings"
 	"unicode"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // ModelQuery preserves catalog order and the identity of editable model rows.

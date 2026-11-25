@@ -60,7 +60,7 @@ with open("mygo.json", "w") as f:
     json.dump(cfg, f, ensure_ascii=False, indent=2)
     f.write("\n")
 PY
-  export MYGO_LDFLAGS="${MYGO_LDFLAGS:-} -X mygo-pilot/internal/appenv.buildEnv=test"
+  export MYGO_LDFLAGS="${MYGO_LDFLAGS:-} -X sable/internal/appenv.buildEnv=test"
   echo "构建 Sable Test（数据目录 ~/.sable-test）..."
   go tool mygo build ${ARGS[@]+"${ARGS[@]}"}
 else

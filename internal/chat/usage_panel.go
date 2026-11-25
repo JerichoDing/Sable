@@ -8,12 +8,12 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/icons"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // UsagePanel reads evidence from its originating Context. It does not make

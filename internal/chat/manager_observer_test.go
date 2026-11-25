@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
+	"sable/internal/protocol"
+	"sable/internal/team"
 )
 
 type testObserver struct {

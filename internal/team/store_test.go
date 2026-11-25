@@ -4,10 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"mygo-pilot/internal/testutil"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sable/internal/testutil"
 	"sync"
 	"testing"
 )

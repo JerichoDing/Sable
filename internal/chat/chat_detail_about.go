@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // The reference folds descriptions over five explicit lines or 240 characters.

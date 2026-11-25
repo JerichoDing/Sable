@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/pi"
+	"sable/internal/protocol"
 )
 
 func TestSideQuestionRealSDKZeroToolsAndUnchangedSource(t *testing.T) {

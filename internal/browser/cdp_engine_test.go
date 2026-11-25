@@ -2,8 +2,8 @@ package browser
 
 import (
 	"context"
-	"mygo-pilot/internal/cdp"
-	"mygo-pilot/internal/workspace"
+	"sable/internal/cdp"
+	"sable/internal/workspace"
 )
 
 // New is the legacy CDP test harness. The application must use NewWithFactory

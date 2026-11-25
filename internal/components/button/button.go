@@ -5,9 +5,9 @@ package button
 
 import (
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/motion"
+	"sable/internal/theme"
 )
 
 // Variant defines the semantic visual weight of a button.

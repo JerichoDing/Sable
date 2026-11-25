@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"mygo-pilot/internal/business"
+	"sable/internal/business"
 )
 
 // fileIndex 是项目文件的补全索引（懒构建一次）。

@@ -10,7 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/team"
+	"sable/internal/team"
 )
 
 func TestGroupSiblingNavigationReturnsToMessages(t *testing.T) {

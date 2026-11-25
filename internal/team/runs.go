@@ -8,7 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"time"
 )
 

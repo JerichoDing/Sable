@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestServiceOwnershipAndConnectionReplacement(t *testing.T) {

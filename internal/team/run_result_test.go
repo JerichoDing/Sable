@@ -3,7 +3,7 @@ package team
 import (
 	"context"
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"testing"
 )
 
@@ -69,5 +69,33 @@ func TestRunResultExactReferencePaginationAndRevokedReader(t *testing.T) {
 	}
 	if _, err := h.ReadRunResult(ctx, "t", "admin", p.RunID, 0, 1); !errors.Is(err, ErrForbidden) {
 		t.Fatal("revoked reader received text", err)
+	}
+}
+
+func TestValidRunResultPageShortAndChunked(t *testing.T) {
+	m := func(id string) protocol.RunResultMessage { return protocol.RunResultMessage{EntryID: id, Text: "x"} }
+	part := protocol.RunResultMessage{EntryID: "a", Text: "é😀", Partial: true}
+	cases := []struct {
+		name    string
+		r       protocol.ReadRunResultResponse
+		offset  int
+		text    int
+		chunked bool
+		ok      bool
+	}{
+		{"full page", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{m("a"), m("b")}, NextOffset: 2}, 0, 0, false, true},
+		{"short page resumes after it", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{m("a")}, NextOffset: 1}, 0, 0, false, true},
+		{"short page skips an entry", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{m("a")}, NextOffset: 2}, 0, 0, false, false},
+		{"empty while entries remain", protocol.ReadRunResultResponse{Total: 3, NextOffset: 0}, 0, 0, false, false},
+		{"partial needs chunked", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{part}, NextOffset: 0, NextTextOffset: 3}, 0, 0, false, false},
+		{"partial counts UTF-16", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{part}, NextOffset: 0, NextTextOffset: 3}, 0, 0, true, true},
+		{"partial wrong cursor", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{part}, NextOffset: 1, NextTextOffset: 3}, 0, 0, true, false},
+		{"continuation must echo start", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{m("a")}, NextOffset: 1}, 0, 5, true, false},
+		{"partial not last", protocol.ReadRunResultResponse{Total: 3, Messages: []protocol.RunResultMessage{part, m("b")}, NextOffset: 2}, 0, 0, true, false},
+	}
+	for _, c := range cases {
+		if got := validRunResultPage(c.r, 3, c.offset, c.text, 2, c.chunked); got != c.ok {
+			t.Errorf("%s: got %v", c.name, got)
+		}
 	}
 }

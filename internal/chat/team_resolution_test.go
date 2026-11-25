@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/team"
+	"sable/internal/team"
 )
 
 func TestTeamUIUnknownResolutionRequiresReasonAndKeepsFailedDraft(t *testing.T) {

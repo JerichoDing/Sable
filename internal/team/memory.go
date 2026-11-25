@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 type memoryRuntime interface {

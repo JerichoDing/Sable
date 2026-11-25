@@ -1,8 +1,8 @@
 package business
 
 import (
-	"mygo-pilot/internal/business/domain/workspace"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/business/domain/workspace"
+	"sable/internal/protocol"
 )
 
 type ModelQuery = workspace.ModelQuery

@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/theme"
 )
 
 func folderTestApp(t *testing.T) (*App, *chat.Chat) {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"golang.org/x/image/vector"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // The texture has a stable identity. A changing SVG per paint would accumulate

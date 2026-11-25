@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func (h *Host) handleHandoffCall(ctx context.Context, b Context, source string, args any) (any, error) {

@@ -2,7 +2,7 @@ package pi
 
 import (
 	"context"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func (c *client) TransportPlugins(ctx context.Context, req protocol.TransportPluginsRequest) (protocol.TransportPluginsResponse, error) {

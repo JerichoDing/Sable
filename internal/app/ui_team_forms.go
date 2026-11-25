@@ -7,8 +7,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 // Drafts belong to a team, independently of the currently mounted form. Back

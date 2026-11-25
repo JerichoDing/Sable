@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
+	"sable/internal/chat"
 )
 
 func (a *App) teamDetailVisible() bool {

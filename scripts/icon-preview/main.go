@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 type entry struct {

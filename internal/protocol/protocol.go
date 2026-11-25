@@ -294,10 +294,19 @@ type ReadRunResultRequest struct {
 	RunID       string       `json:"runId"`
 	Offset      int          `json:"offset,omitempty"`
 	Limit       int          `json:"limit,omitempty"`
+	// TextOffset continues the entry at Offset from this UTF-16 position.
+	// Only valid with Chunked, which lets one entry larger than the page
+	// budget arrive in bounded parts instead of failing the whole page.
+	TextOffset int  `json:"textOffset,omitempty"`
+	Chunked    bool `json:"chunked,omitempty"`
 }
 type RunResultMessage struct {
 	EntryID string `json:"entryId"`
 	Text    string `json:"text"`
+	// TextOffset is where Text starts inside the entry (UTF-16 units);
+	// Partial means more of this entry follows at NextTextOffset.
+	TextOffset int  `json:"textOffset,omitempty"`
+	Partial    bool `json:"partial,omitempty"`
 }
 type ReadRunResultResponse struct {
 	SessionID  string             `json:"sessionId"`
@@ -306,6 +315,8 @@ type ReadRunResultResponse struct {
 	Messages   []RunResultMessage `json:"messages"`
 	Total      int                `json:"total"`
 	NextOffset int                `json:"nextOffset"`
+	// NextTextOffset is non-zero only when the last message is Partial.
+	NextTextOffset int `json:"nextTextOffset,omitempty"`
 }
 
 // Team tools carry commands only. The host derives team/group/actor from the
@@ -818,7 +829,7 @@ type StopDelegationRequest struct {
 }
 
 // 规划组（PP-03，additive 扩展；D-PP3：数据落 sidecar 域
-// ~/.mygo-pilot/planning/，Go 只做展示与提醒调度）。
+// <数据目录>/planning/，Go 只做展示与提醒调度）。
 
 // PlanningGroup 是清单/日程范围的分组。
 type PlanningGroup struct {

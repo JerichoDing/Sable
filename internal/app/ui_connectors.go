@@ -9,11 +9,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/connectors"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/icons"
+	"sable/internal/protocol"
+	"sable/internal/services/connectors"
+	"sable/internal/theme"
 )
 
 type connectorController struct {

@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"github.com/egoist/mygo/ui"
 	"image/png"
-	"mygo-pilot/internal/theme"
 	"os"
 	"path/filepath"
+	"sable/internal/theme"
 	"testing"
 )
 

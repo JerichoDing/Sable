@@ -9,10 +9,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/automation"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/protocol"
+	"sable/internal/services/automation"
+	"sable/internal/theme"
 )
 
 // autoDraft 是新建表单草稿（包级，单窗口期可接受）。

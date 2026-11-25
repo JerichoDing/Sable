@@ -201,7 +201,7 @@ async function main() {
   }
   const token = process.env.MYGO_PI_AUTH_TOKEN;
   delete process.env.MYGO_PI_AUTH_TOKEN; // Do not pass host authentication to SDK tools or MCP subprocesses.
-  if (!token) throw new Error("sidecar must be launched by MyGo Pilot (authentication missing)");
+  if (!token) throw new Error("sidecar must be launched by Sable (authentication missing)");
   const { port, shutdown: stopServer } = await startSidecar(defaultSessionFactory, token);
   // READY 行：Go 主进程从 sidecar 的 stdout 读取。此后 stdout 保持干净。
   console.log(

@@ -3,12 +3,12 @@ package app
 import (
 	"errors"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/notification"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
 	"path/filepath"
+	"sable/internal/chat"
+	"sable/internal/components/audio"
+	"sable/internal/notification"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 	"testing"
 	"time"
 )

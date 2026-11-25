@@ -11,9 +11,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // Mode selects the Prompt Bar container shape. ModePill is the required default.

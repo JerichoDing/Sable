@@ -3,11 +3,11 @@ package chat
 import (
 	"github.com/egoist/mygo/ui"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // NavigationSearchItem is supplied by the shell from real application state.

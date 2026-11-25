@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"golang.org/x/image/vector"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // TrayBadge represents the status indicator dot drawn on the macOS menu bar icon.

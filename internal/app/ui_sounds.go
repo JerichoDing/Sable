@@ -5,11 +5,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/notification"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/components"
+	"sable/internal/notification"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 func (a *App) clickAudioService() *components.AudioService {

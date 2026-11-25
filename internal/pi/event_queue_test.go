@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestTransportReplayDoesNotLoseEventsOrBlockRPC(t *testing.T) {

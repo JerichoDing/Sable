@@ -1,8 +1,8 @@
 package chat
 
 import (
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
+	"sable/internal/protocol"
+	"sable/internal/team"
 	"testing"
 )
 

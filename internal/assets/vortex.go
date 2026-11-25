@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // VortexState controls the continuous motion mode of the 3-blade Vortex brand icon.

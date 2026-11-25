@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"mygo-pilot/internal/appenv"
+	"sable/internal/appenv"
 )
 
 func TestEnsureDataRootMigratesLegacyToSable(t *testing.T) {

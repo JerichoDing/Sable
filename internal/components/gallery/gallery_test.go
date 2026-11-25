@@ -13,13 +13,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/code"
-	"mygo-pilot/internal/components/feedback"
-	"mygo-pilot/internal/components/input"
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/components/overlay"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/code"
+	"sable/internal/components/feedback"
+	"sable/internal/components/input"
+	"sable/internal/components/motion"
+	"sable/internal/components/overlay"
+	"sable/internal/theme"
 )
 
 type spyAudioPlayer struct {
@@ -463,13 +463,13 @@ func TestParseUnifiedDiffTracksLineNumbersAndCounts(t *testing.T) {
 func TestFoundationImportBoundary(t *testing.T) {
 	root := filepath.Join("..")
 	forbidden := []string{
-		"mygo-pilot/internal/app",
-		"mygo-pilot/internal/chat",
-		"mygo-pilot/internal/team",
-		"mygo-pilot/internal/services",
-		"mygo-pilot/internal/protocol",
-		"mygo-pilot/internal/business",
-		"mygo-pilot/internal/uimotion", // compatibility only: the foundation owns motion
+		"sable/internal/app",
+		"sable/internal/chat",
+		"sable/internal/team",
+		"sable/internal/services",
+		"sable/internal/protocol",
+		"sable/internal/business",
+		"sable/internal/uimotion", // compatibility only: the foundation owns motion
 	}
 	fset := token.NewFileSet()
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {

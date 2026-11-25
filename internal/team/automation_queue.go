@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"mygo-pilot/internal/services/automation"
+	"sable/internal/services/automation"
 )
 
 func authorizeAutomationDelivery(ctx context.Context, tx *sql.Tx, d AutomationDelivery, accepted bool) error {

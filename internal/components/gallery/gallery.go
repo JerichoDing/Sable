@@ -4,19 +4,19 @@ package gallery
 
 import (
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/button"
-	"mygo-pilot/internal/components/code"
-	"mygo-pilot/internal/components/feedback"
-	"mygo-pilot/internal/components/form"
-	"mygo-pilot/internal/components/input"
-	"mygo-pilot/internal/components/list"
-	"mygo-pilot/internal/components/overlay"
-	"mygo-pilot/internal/components/selection"
-	"mygo-pilot/internal/components/surface"
-	"mygo-pilot/internal/components/typography"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/button"
+	"sable/internal/components/code"
+	"sable/internal/components/feedback"
+	"sable/internal/components/form"
+	"sable/internal/components/input"
+	"sable/internal/components/list"
+	"sable/internal/components/overlay"
+	"sable/internal/components/selection"
+	"sable/internal/components/surface"
+	"sable/internal/components/typography"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // State holds controlled fixture values for the foundation gallery.
@@ -314,7 +314,7 @@ func (s *State) View(c *ui.Context) {
 			// 5. ListRow, Disclosure, Feedback, Popover & Modal Overlays
 			surface.Card(c, "card-list-feedback", func() {
 				typography.SectionHeader(c, "05", "ListRow / Disclosure / Popover / Modal / ConfirmDialog / Feedback", "锚定过滤菜单、结构化弹窗与加载反馈")
-				list.ListRow(c, list.RowOptions{Key: "lr-1", Title: "当前选中工作区", Subtitle: "/Users/pilot/mygo-pilot", Icon: icons.Folder, Selected: true, Sound: s.Sound})
+				list.ListRow(c, list.RowOptions{Key: "lr-1", Title: "当前选中工作区", Subtitle: "/Users/demo/sable", Icon: icons.Folder, Selected: true, Sound: s.Sound})
 				list.Disclosure(c, &s.Expanded, list.DisclosureOptions{Key: "disc-1", Title: "可折叠详情区", Meta: "2 项", Sound: s.Sound}, func() {
 					typography.Text(c, "展开后的嵌套内容行", typography.RoleCaption, typography.ToneMuted)
 				})

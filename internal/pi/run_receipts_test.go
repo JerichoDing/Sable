@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestScopedReceiptSurvivesSidecarKillWithoutRepeatingSDKWork(t *testing.T) {

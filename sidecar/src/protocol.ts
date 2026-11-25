@@ -625,7 +625,7 @@ export interface MemoryContext {
 }
 
 // ---------------------------------------------------------------------------
-// 规划组（PP-03，additive 扩展）：数据落 sidecar 域 ~/.mygo-pilot/planning/。
+// 规划组（PP-03，additive 扩展）：数据落 sidecar 域 <数据目录>/planning/。
 // ---------------------------------------------------------------------------
 
 export interface PlanningGroup {
@@ -936,8 +936,19 @@ export interface ReadRunResultRequest {
   runId: string;
   offset?: number;
   limit?: number;
+  /** Continue the entry at `offset` from this UTF-16 position (needs `chunked`). */
+  textOffset?: number;
+  /** Allow one entry larger than the page budget to arrive in bounded parts. */
+  chunked?: boolean;
 }
-export interface RunResultMessage { entryId: string; text: string }
+export interface RunResultMessage {
+  entryId: string;
+  text: string;
+  /** Where `text` starts inside the entry (UTF-16 units). */
+  textOffset?: number;
+  /** More of this entry follows at `nextTextOffset`. */
+  partial?: boolean;
+}
 export interface ReadRunResultResponse {
   sessionId: string;
   runId: string;
@@ -945,6 +956,8 @@ export interface ReadRunResultResponse {
   messages: RunResultMessage[];
   total: number;
   nextOffset: number;
+  /** Non-zero only when the last message is partial. */
+  nextTextOffset?: number;
 }
 export interface GroupHandoffCommand {
   action: string;

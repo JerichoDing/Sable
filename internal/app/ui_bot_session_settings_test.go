@@ -9,10 +9,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 func TestBotSessionSettingsDraftAndRevision(t *testing.T) {

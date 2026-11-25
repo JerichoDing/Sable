@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/cdp"
-	"mygo-pilot/internal/theme"
+	"sable/internal/cdp"
+	"sable/internal/theme"
 )
 
 type blockingBrowserTab struct {

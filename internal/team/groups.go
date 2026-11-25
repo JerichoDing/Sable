@@ -324,8 +324,33 @@ func (s *Store) UpdateGroup(ctx context.Context, actor string, g Group) error {
 	})
 }
 
-func (s *Store) DeleteGroup(ctx context.Context, team, actor, id string) error {
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+// GroupDisposal is what the Store actually did with a group. Callers report
+// it verbatim: a group that keeps history is archived, never "deleted".
+type GroupDisposal string
+
+const (
+	GroupArchived GroupDisposal = "archived"
+	GroupDeleted  GroupDisposal = "deleted"
+)
+
+// DeleteGroup removes an empty group. A group with posts or member contexts
+// is archived instead (hidden, restorable, history intact) and the result
+// says so. Unresolved runs or queued deliveries block both and leave the
+// group untouched.
+func (s *Store) DeleteGroup(ctx context.Context, team, actor, id string) (GroupDisposal, error) {
+	return s.disposeGroup(ctx, team, actor, id, false)
+}
+
+// ArchiveGroup hides a group while keeping its posts and contexts; the
+// archived list restores it. Unresolved work blocks archiving.
+func (s *Store) ArchiveGroup(ctx context.Context, team, actor, id string) error {
+	_, err := s.disposeGroup(ctx, team, actor, id, true)
+	return err
+}
+
+func (s *Store) disposeGroup(ctx context.Context, team, actor, id string, archive bool) (GroupDisposal, error) {
+	var out GroupDisposal
+	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		if err := mainActor(ctx, tx, team, actor); err != nil {
 			return err
 		}
@@ -336,25 +361,30 @@ func (s *Store) DeleteGroup(ctx context.Context, team, actor, id string) error {
 		if exists != 1 {
 			return sql.ErrNoRows
 		}
-		var history int
+		var busy int
+		if err := tx.QueryRowContext(ctx, `SELECT
+ (SELECT count(*) FROM runs r JOIN contexts c ON c.team_id=r.team_id AND c.id=r.context_id
+   WHERE c.team_id=? AND c.conversation_id=? AND r.state IN ('accepted','running','cancelling','interrupted','needs_attention'))
+ + (SELECT count(*) FROM group_deliveries d JOIN group_posts p ON p.team_id=d.team_id AND p.id=d.post_id
+   WHERE d.team_id=? AND p.group_id=? AND d.state='pending')`, team, id, team, id).Scan(&busy); err != nil {
+			return err
+		}
+		if busy > 0 {
+			return ErrGroupBusy
+		}
+		var history, ctxCount int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM group_posts WHERE team_id=? AND group_id=?", team, id).Scan(&history); err != nil {
 			return err
 		}
-		if history > 0 {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM contexts WHERE team_id=? AND conversation_id=?", team, id).Scan(&ctxCount); err != nil {
+			return err
+		}
+		if archive || history > 0 || ctxCount > 0 {
 			// Preserve immutable group post/ledger history by hiding the group cleanly.
 			if _, err := tx.ExecContext(ctx, "UPDATE groups SET hidden=1,pinned=0,revision=revision+1,delivery_revision=delivery_revision+1 WHERE team_id=? AND id=?", team, id); err != nil {
 				return err
 			}
-			return audit(ctx, tx, team, actor, "archive_group", id, "")
-		}
-		var ctxCount int
-		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM contexts WHERE team_id=? AND conversation_id=?", team, id).Scan(&ctxCount); err != nil {
-			return err
-		}
-		if ctxCount > 0 {
-			if _, err := tx.ExecContext(ctx, "UPDATE groups SET hidden=1,pinned=0,revision=revision+1,delivery_revision=delivery_revision+1 WHERE team_id=? AND id=?", team, id); err != nil {
-				return err
-			}
+			out = GroupArchived
 			return audit(ctx, tx, team, actor, "archive_group", id, "")
 		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM group_members WHERE team_id=? AND group_id=?", team, id); err != nil {
@@ -366,8 +396,13 @@ func (s *Store) DeleteGroup(ctx context.Context, team, actor, id string) error {
 		if _, err := tx.ExecContext(ctx, "DELETE FROM conversations WHERE team_id=? AND id=? AND kind='group'", team, id); err != nil {
 			return err
 		}
+		out = GroupDeleted
 		return audit(ctx, tx, team, actor, "delete_group", id, "")
 	})
+	if err != nil {
+		return "", err
+	}
+	return out, nil
 }
 
 // authorizeContext is also called inside AcceptRun's transaction. Group Admin

@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 const maxConfigBytes = 4 << 20

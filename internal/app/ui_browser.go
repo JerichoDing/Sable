@@ -20,14 +20,14 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/browser"
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/cdp"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/browser"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/cdp"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 // TabAPI 是 tab 操作面（cdp.Tab 满足；测试 fake 用 wrapper）。

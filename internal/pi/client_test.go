@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
 )
 
 const expectedSDKVersionEnv = "MYGO_PI_EXPECT_SDK_VERSION"

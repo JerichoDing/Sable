@@ -14,10 +14,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 type skillImportDraft struct {

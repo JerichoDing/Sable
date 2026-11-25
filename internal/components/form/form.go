@@ -11,13 +11,13 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/button"
-	"mygo-pilot/internal/components/input"
-	"mygo-pilot/internal/components/surface"
-	"mygo-pilot/internal/components/typography"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/button"
+	"sable/internal/components/input"
+	"sable/internal/components/surface"
+	"sable/internal/components/typography"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // CardOptions configures form.Card.

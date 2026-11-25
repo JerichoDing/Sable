@@ -8,8 +8,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/theme"
 )
 
 func iconRowsTester(a *App) *ui.Tester {

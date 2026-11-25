@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // Notifier 弹系统通知（真实实现走 mygo 通知；测试用 fake）。

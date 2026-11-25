@@ -4,7 +4,7 @@ package uimotion
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/motion"
+	"sable/internal/components/motion"
 )
 
 func ColorFade(c *ui.Context, el ui.Element, key string, target ui.Color) ui.Color {

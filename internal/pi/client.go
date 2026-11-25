@@ -14,7 +14,7 @@ import (
 	"sync"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // Client 是对 Pi sidecar 的连接（协议 v2，带启动鉴权与原生反向 RPC）。实现可从任意 goroutine

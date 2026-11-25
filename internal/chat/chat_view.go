@@ -11,13 +11,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	"mygo-pilot/internal/assets"
-	"mygo-pilot/internal/business"
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/assets"
+	"sable/internal/business"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 const sessColWidth = 220

@@ -3,7 +3,7 @@ package team
 import (
 	"context"
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"testing"
 )
 

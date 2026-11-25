@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestGroupUnresolvedRunsIgnoreMessagePageAndEnforceScope(t *testing.T) {
@@ -343,5 +343,90 @@ func TestGroupV3MigrationBackupAndRestart(t *testing.T) {
 	backup.db.QueryRow("PRAGMA user_version").Scan(&version)
 	if version != 3 {
 		t.Fatal(version)
+	}
+}
+
+// A3: disposal reports what the Store did. Empty groups are deleted; groups
+// with history are archived and restorable with their posts; pending work
+// blocks both and leaves the group as it was.
+func TestGroupDisposalReportsActualOutcome(t *testing.T) {
+	s, g := groupFixture(t)
+	ctx := context.Background()
+	empty := Group{Team: "t", ID: "empty", Name: "Empty", Admin: "admin", Members: []string{"admin", "other"}}
+	if err := s.CreateGroup(ctx, "main", empty); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.DeleteGroup(ctx, "t", "main", "empty"); err != nil || out != GroupDeleted {
+		t.Fatal("empty group", out, err)
+	}
+	if _, err := s.Group(ctx, "t", "main", "empty"); err == nil {
+		t.Fatal("deleted group still readable")
+	}
+
+	p := post(t, s, "busy", "@all work") // queues pending deliveries
+	before, err := s.Group(ctx, "t", "main", g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DeleteGroup(ctx, "t", "main", g.ID); !errors.Is(err, ErrGroupBusy) {
+		t.Fatal("pending delivery did not block delete", err)
+	}
+	if err := s.ArchiveGroup(ctx, "t", "main", g.ID); !errors.Is(err, ErrGroupBusy) {
+		t.Fatal("pending delivery did not block archive", err)
+	}
+	if after, _ := s.Group(ctx, "t", "main", g.ID); after.Hidden || after.Revision != before.Revision {
+		t.Fatal("blocked disposal changed the group")
+	}
+	for _, d := range p.Deliveries {
+		if _, err := s.db.ExecContext(ctx, "UPDATE group_deliveries SET state='cancelled' WHERE team_id='t' AND id=?", d.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.ArchiveGroup(ctx, "t", "admin", g.ID); !errors.Is(err, ErrForbidden) {
+		t.Fatal("non-main archived a group", err)
+	}
+	if out, err := s.DeleteGroup(ctx, "t", "main", g.ID); err != nil || out != GroupArchived {
+		t.Fatal("group with history must be archived, not deleted", out, err)
+	}
+	archived, err := s.Group(ctx, "t", "main", g.ID)
+	if err != nil || !archived.Hidden {
+		t.Fatal("archived group not kept hidden", err)
+	}
+	if err := s.SetGroupFlags(ctx, "t", g.ID, false, false, ""); err != nil {
+		t.Fatal(err)
+	}
+	posts, err := s.GroupPosts(ctx, "t", "main", g.ID, 10)
+	if err != nil || len(posts) != 1 || posts[0].Text != "@all work" {
+		t.Fatal("restored group lost its history", posts, err)
+	}
+}
+
+// A3: the delete_group tool receipt mirrors the Store outcome.
+func TestDeleteGroupToolReceiptMatchesStore(t *testing.T) {
+	s, g := groupFixture(t)
+	ctx := context.Background()
+	h := NewHost(s, &testRuntime{})
+	defer h.Disconnect()
+	main := Context{Team: "t", Bot: "main", Role: "main"}
+	empty := Group{Team: "t", ID: "empty", Name: "Empty", Admin: "admin", Members: []string{"admin", "other"}}
+	if err := s.CreateGroup(ctx, "main", empty); err != nil {
+		t.Fatal(err)
+	}
+	got, err := h.handleGroupManageCommand(ctx, main, "", protocol.TeamGroupCommand{Action: "delete", GroupID: "empty"})
+	if r, _ := got.(map[string]any); err != nil || r["outcome"] != "deleted" || r["deleted"] != true || r["archived"] != false {
+		t.Fatal("empty group receipt", got, err)
+	}
+	p := post(t, s, "x", "@all hi")
+	if _, err := h.handleGroupManageCommand(ctx, main, "", protocol.TeamGroupCommand{Action: "delete", GroupID: g.ID}); !errors.Is(err, ErrGroupBusy) {
+		t.Fatal("busy group receipt", err)
+	}
+	for _, d := range p.Deliveries {
+		if _, err := s.db.ExecContext(ctx, "UPDATE group_deliveries SET state='cancelled' WHERE team_id='t' AND id=?", d.ID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err = h.handleGroupManageCommand(ctx, main, "", protocol.TeamGroupCommand{Action: "delete", GroupID: g.ID})
+	if r, _ := got.(map[string]any); err != nil || r["outcome"] != "archived" || r["deleted"] != false {
+		t.Fatal("group with history reported as deleted", got, err)
 	}
 }

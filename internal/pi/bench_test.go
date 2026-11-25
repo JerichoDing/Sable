@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 const burstEvents, burstSize = 1000, 64

@@ -5,7 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components"
+	"sable/internal/components"
 )
 
 // The facade passes through native interaction, not just the rendered label.

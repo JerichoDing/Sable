@@ -9,7 +9,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { buildPromptExtension, convergeSystemPrompt } from "./prompt";
 
 const SENTINEL = "<!-- mygo-pilot:converged -->";
-const SECTION_TITLE = "## mygo-pilot 行为规范";
+const SECTION_TITLE = "## Sable 行为规范";
 const CWD_LINE = "Current working directory: /Users/demo/mygo";
 
 /** 还原 SDK 默认 system prompt 的完整结构（含全部可选段）。 */
@@ -75,7 +75,7 @@ const MIDDLE = FIXTURE.slice(
 describe("convergeSystemPrompt：锚点手术", () => {
   test("身份头被替换为 mygo-pilot 身份，pi harness 身份消失", () => {
     const out = convergeSystemPrompt(FIXTURE);
-    expect(out.startsWith("You are Pilot Agent")).toBe(true);
+    expect(out.startsWith("You are Sable Agent")).toBe(true);
     expect(out).not.toContain("coding agent harness");
     expect(out).not.toContain("operating inside pi,");
     // 接缝结构与原版一致：身份段后空行接工具清单
@@ -135,7 +135,7 @@ describe("convergeSystemPrompt：无锚点兜底", () => {
     const out = convergeSystemPrompt(custom);
     // 头部不替换（保守前向兼容），身份以 Note 形式补在尾部
     expect(out.startsWith("You are a finance report helper.")).toBe(true);
-    expect(out).toContain("Note: you are Pilot Agent");
+    expect(out).toContain("Note: you are Sable Agent");
     expect(out).toContain(SENTINEL);
     // cwd 行仍是最后一行
     expect(out.trimEnd().endsWith("Current working directory: /tmp")).toBe(true);
@@ -153,7 +153,7 @@ describe("convergeSystemPrompt：无锚点兜底", () => {
     const trap = "Tools list below\nAvailable tools: all of them\nCurrent working directory: /a";
     const out = convergeSystemPrompt(trap);
     expect(out.startsWith("Tools list below")).toBe(true);
-    expect(out).toContain("Note: you are Pilot Agent");
+    expect(out).toContain("Note: you are Sable Agent");
   });
 
   test("乱码/无结构字符串：不抛异常、原文不丢", () => {
@@ -165,7 +165,7 @@ describe("convergeSystemPrompt：无锚点兜底", () => {
 
   test("空串：不抛异常，返回可用的身份说明 + 规范段", () => {
     const out = convergeSystemPrompt("");
-    expect(out.startsWith("Note: you are Pilot Agent")).toBe(true);
+    expect(out.startsWith("Note: you are Sable Agent")).toBe(true);
     expect(out).toContain(SENTINEL);
     expect(out.startsWith("\n")).toBe(false); // 无前导空行
   });

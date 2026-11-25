@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/egoist/mygo"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"time"
 )
 

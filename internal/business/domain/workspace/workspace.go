@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/review"
+	"sable/internal/protocol"
+	"sable/internal/review"
 )
 
 // MemoryPolicy identifies the selected file, including the workspace even for a

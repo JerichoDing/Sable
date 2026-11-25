@@ -1,4 +1,4 @@
-// Package review reads mygo-pilot Pi JSONL evidence without creating an Agent,
+// Package review reads Sable Pi JSONL evidence without creating an Agent,
 // changing its context, or loading the entire session archive into memory.
 package review
 
@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/services/settings"
 )
 
 const (

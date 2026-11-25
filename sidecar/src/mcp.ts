@@ -114,7 +114,7 @@ export class MCPBridge {
     let oauthProvider: PilotOAuthProvider | undefined;
     let needsAuth = false;
     let allowAuthorization = interactive && this.configured === undefined;
-    let client = new Client({ name: `mygo-pilot-${name}`, version: "0.1.0" }, {});
+    let client = new Client({ name: `sable-${name}`, version: "0.1.0" }, {});
     let transport: Transport | undefined;
     // The Host allows 30s for creation. Bound the complete assigned handshake
     // (initialize + listTools) so consecutive per-operation waits cannot exceed it.
@@ -154,7 +154,7 @@ export class MCPBridge {
         const code = await oauthProvider.waitForCallback();
         await authTransport.finishAuth(code);
         await client.close().catch(() => undefined);
-        client = new Client({ name: `mygo-pilot-${name}`, version: "0.1.0" }, {});
+        client = new Client({ name: `sable-${name}`, version: "0.1.0" }, {});
         transport = makeTransport(sc, oauthProvider);
         await runWithTimeout(client.connect(transport));
       };

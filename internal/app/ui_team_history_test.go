@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/team"
 )
 
 type historyResultRuntime struct {
@@ -122,7 +122,7 @@ func TestHistoricalRunReadsExactResultAndPreservesLiveConversation(t *testing.T)
 				t.Fatal("missing selected run answer")
 			}
 			scheduleClick(t, tt, "run-record-next")
-			if p.offset != 20 || len(p.result.Messages) != 3 {
+			if p.cursor.Offset != 20 || len(p.result.Messages) != 3 {
 				t.Fatal("wrong next page", p)
 			}
 			if _, ok := tt.Find("Original answer 20"); !ok {
@@ -148,7 +148,7 @@ func TestHistoricalRunReadsExactResultAndPreservesLiveConversation(t *testing.T)
 			}
 			rt.read = good
 			scheduleClick(t, tt, "重新读取")
-			if p.offset != 20 || !p.loaded {
+			if p.cursor.Offset != 20 || !p.loaded {
 				t.Fatal("retry lost committed page")
 			}
 			scheduleClick(t, tt, "run-record-current")
@@ -156,7 +156,7 @@ func TestHistoricalRunReadsExactResultAndPreservesLiveConversation(t *testing.T)
 				t.Fatal("explicit current conversation did not preserve current run")
 			}
 			scheduleClick(t, tt, "返回运行记录")
-			if a.teamUI.runPage != p || p.offset != 20 {
+			if a.teamUI.runPage != p || p.cursor.Offset != 20 {
 				t.Fatal("current conversation lost historical page")
 			}
 			scheduleClick(t, tt, "run-record-back")
@@ -393,5 +393,89 @@ func testGoalReplacementReturn(t *testing.T, duringRead bool) {
 	tt.Frame()
 	if a.teamUI.goalArchive != nil || a.teamUI.goalOpen || !tt.Focused("group-goal") {
 		t.Fatal("old goal back did not return to group messages")
+	}
+}
+
+// A2: when the first read of the next page fails, 重新读取 retries that page
+// rather than the last one that succeeded.
+func TestRunRecordRetryContinuesFailedNextPage(t *testing.T) {
+	a, rt, d, _ := historyRunTestApp(t)
+	tt := foundationTester(a, 320, 580, a.teamView)
+	scheduleClick(t, tt, "group-result-"+d.ID)
+	p := a.teamUI.runPage
+	good := rt.read
+	rt.read = func(protocol.ReadRunResultRequest) (protocol.ReadRunResultResponse, error) {
+		return protocol.ReadRunResultResponse{}, errors.New("result offline")
+	}
+	scheduleClick(t, tt, "run-record-next")
+	if p.err == "" || p.loaded {
+		t.Fatal("failed next page looked loaded")
+	}
+	rt.read = good
+	scheduleClick(t, tt, "run-record-refresh")
+	if !p.loaded || p.cursor.Offset != 20 || p.retry != nil {
+		t.Fatalf("retry went to %+v instead of the failed page", p.cursor)
+	}
+	if _, ok := tt.Find("Original answer 20"); !ok {
+		t.Fatal("retry did not show the 21st reply")
+	}
+	scheduleClick(t, tt, "run-record-previous")
+	if p.cursor.Offset != 0 {
+		t.Fatal("previous lost the first page after a retried next")
+	}
+}
+
+// A2: a reply larger than one page arrives in parts and the reader still
+// reaches the last reply; every part is shown once and in order.
+func TestRunRecordChunkedReplyReachesLastEntry(t *testing.T) {
+	a, rt, d, _ := historyRunTestApp(t)
+	var asked []protocol.ReadRunResultRequest
+	rt.read = func(q protocol.ReadRunResultRequest) (protocol.ReadRunResultResponse, error) {
+		asked = append(asked, q)
+		r := protocol.ReadRunResultResponse{RunID: q.RunID, SessionID: q.SessionID, State: "succeeded", Total: 23}
+		switch {
+		case q.Offset == 0 && q.TextOffset == 0:
+			r.Messages = []protocol.RunResultMessage{{EntryID: "answer-00", Text: "long-part-1", Partial: true}}
+			r.NextOffset, r.NextTextOffset = 0, len("long-part-1")
+		case q.Offset == 0:
+			// The rest of entry 0 plus entries 1..21; the byte budget ends early.
+			r.Messages = []protocol.RunResultMessage{{EntryID: "answer-00", Text: "long-part-2", TextOffset: q.TextOffset}}
+			for i := 1; i <= 21; i++ {
+				r.Messages = append(r.Messages, protocol.RunResultMessage{EntryID: fmt.Sprintf("answer-%02d", i), Text: fmt.Sprintf("Original answer %02d", i)})
+			}
+			r.Messages = r.Messages[:20]
+			r.NextOffset = 20
+		default:
+			for i := q.Offset; i < 23; i++ {
+				r.Messages = append(r.Messages, protocol.RunResultMessage{EntryID: fmt.Sprintf("answer-%02d", i), Text: fmt.Sprintf("Original answer %02d", i)})
+			}
+			r.NextOffset = -1
+		}
+		return r, nil
+	}
+	tt := foundationTester(a, 320, 580, a.teamView)
+	scheduleClick(t, tt, "group-result-"+d.ID)
+	p := a.teamUI.runPage
+	if !p.loaded || !p.result.Messages[0].Partial {
+		t.Fatalf("first part not shown: %+v", p.err)
+	}
+	scheduleClick(t, tt, "run-record-next")
+	if !p.loaded || p.cursor != (team.RunResultCursor{Offset: 0, Text: len("long-part-1")}) {
+		t.Fatalf("continuation cursor %+v err %q", p.cursor, p.err)
+	}
+	if _, ok := tt.Find("long-part-2"); !ok {
+		t.Fatal("rest of the long reply missing")
+	}
+	scheduleClick(t, tt, "run-record-next")
+	if !p.loaded || p.cursor.Offset != 20 || p.result.NextOffset != -1 {
+		t.Fatalf("did not reach last page: %+v %q", p.cursor, p.err)
+	}
+	if _, ok := tt.Find("Original answer 22"); !ok {
+		t.Fatal("last reply unreachable")
+	}
+	for _, q := range asked {
+		if !q.Chunked {
+			t.Fatal("record page must request chunked reads")
+		}
 	}
 }

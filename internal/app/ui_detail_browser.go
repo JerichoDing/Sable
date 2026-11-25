@@ -4,9 +4,9 @@ import (
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // Browser targets remain in the Chat's workspace owner so moving between

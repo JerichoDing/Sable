@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // Exercise the compiled sidecar RPC end to end against a local fixture only.

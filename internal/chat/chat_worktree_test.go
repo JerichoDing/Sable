@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // TestWorktreeModalListAndCreate 列表/创建/绑定按钮（PP-07 Task 5）。

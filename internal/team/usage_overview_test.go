@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"testing"
 )
 

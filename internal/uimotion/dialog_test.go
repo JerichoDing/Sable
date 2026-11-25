@@ -7,9 +7,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/motion"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 func TestCopyFeedbackClockAndLegacyContext(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/sessions"
+	"sable/internal/protocol"
+	"sable/internal/sessions"
 )
 
 // fakeImporter 记录导入调用。

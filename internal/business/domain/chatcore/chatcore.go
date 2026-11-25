@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // QuestionDecision is the selection for one AskUser request. Identical labels in

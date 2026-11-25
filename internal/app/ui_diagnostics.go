@@ -11,10 +11,10 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/appenv"
-	"mygo-pilot/internal/diagnostics"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/appenv"
+	"sable/internal/diagnostics"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 func (a *App) buildDiagnosticsSnapshot() diagnostics.Snapshot {

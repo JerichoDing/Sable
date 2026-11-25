@@ -3,7 +3,7 @@ package uimotion
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/motion"
+	"sable/internal/components/motion"
 )
 
 // CopyFeedback retains the original context-based Active method. The embedded

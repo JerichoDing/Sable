@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 type sideQuestionRuntime interface {

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 func TestDisplayPreferencesChangeWidthsWithoutLosingContent(t *testing.T) {

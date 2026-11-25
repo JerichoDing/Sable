@@ -8,12 +8,12 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/browser"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/browser"
+	"sable/internal/chat"
+	"sable/internal/icons"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 type dockBrowserHost interface {

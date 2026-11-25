@@ -5,11 +5,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/assets"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/assets"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // 布局约束（不是全局控件规格）：360 宽容纳模型名与完整渠道 ID，

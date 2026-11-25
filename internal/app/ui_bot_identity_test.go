@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 func botIdentityTester(w, h int, dark bool, view func(*ui.Context)) *ui.Tester {

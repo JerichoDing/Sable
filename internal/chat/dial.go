@@ -4,7 +4,7 @@ package chat
 import (
 	"context"
 
-	"mygo-pilot/internal/pi"
+	"sable/internal/pi"
 )
 
 // dialPi 薄包装（dial 变量的默认实现，便于测试替换）。

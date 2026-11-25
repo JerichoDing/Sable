@@ -10,9 +10,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 func TestSidePanelShowsOwningBotActivity(t *testing.T) {

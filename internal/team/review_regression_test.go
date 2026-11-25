@@ -5,14 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"mygo-pilot/internal/testutil"
 	"os"
 	"path/filepath"
+	"sable/internal/testutil"
 	"strings"
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestModelCreateReceiptsAndHostOwnedRoots(t *testing.T) {

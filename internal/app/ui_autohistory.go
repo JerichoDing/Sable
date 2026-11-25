@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/services/automation"
-	"mygo-pilot/internal/theme"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/services/automation"
+	"sable/internal/theme"
 )
 
 // autoHistoryOpen 记录展开中的任务 ID（同时至多一个）。

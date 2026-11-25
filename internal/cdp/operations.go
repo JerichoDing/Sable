@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 
 	cdproto "github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/dom"

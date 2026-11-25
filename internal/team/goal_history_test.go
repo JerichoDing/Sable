@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestGoalHistoryKeepsExactIdentityAndStablePages(t *testing.T) {

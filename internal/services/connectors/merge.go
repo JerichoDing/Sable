@@ -3,7 +3,7 @@ package connectors
 import (
 	"encoding/json"
 	"fmt"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // EqualConfig treats omitted and empty optional maps/slices alike. JSON keys

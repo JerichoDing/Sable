@@ -2,7 +2,7 @@ package pi
 
 import (
 	"errors"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 	"slices"
 )
 

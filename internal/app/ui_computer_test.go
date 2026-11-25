@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/computer"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/computer"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 type computerUIBackend struct {

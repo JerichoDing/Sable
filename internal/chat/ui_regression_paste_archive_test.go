@@ -17,9 +17,9 @@ import (
 
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 func makeTestPNG(t *testing.T, fill color.RGBA) []byte {

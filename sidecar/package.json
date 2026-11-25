@@ -1,5 +1,5 @@
 {
-  "name": "mygo-pilot-sidecar",
+  "name": "sable-sidecar",
   "private": true,
   "type": "module",
   "scripts": {

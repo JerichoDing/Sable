@@ -9,9 +9,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/review"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/review"
+	"sable/internal/theme"
 )
 
 type reviewFake struct {

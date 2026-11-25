@@ -13,10 +13,10 @@ package chat
 import (
 	"github.com/egoist/mygo/ui"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/git"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/git"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // changesState 是面板状态（chat 域；单实例）。

@@ -11,12 +11,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // SidePanel belongs to one originating Bot Chat. Hiding the workspace keeps

@@ -11,11 +11,11 @@ package chat
 import (
 	"github.com/egoist/mygo/ui"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // toggleOption 切换一个选项（单选互斥）。

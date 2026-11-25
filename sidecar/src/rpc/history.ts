@@ -25,6 +25,18 @@ async function persisted(root: string, id: string,scope?: SessionScope) {
 }
 
 const historyPageBytes = 4 * 1024 * 1024;
+export const runResultPageBytes = 1024 * 1024;
+
+/** Longest prefix (UTF-16 units) within `budget` UTF-8 bytes, never splitting a surrogate pair. */
+function fitPrefix(text: string, budget: number): number {
+  let lo = 1, hi = text.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (Buffer.byteLength(text.slice(0, mid)) <= budget) lo = mid; else hi = mid - 1;
+  }
+  const code = text.charCodeAt(lo - 1);
+  return lo > 1 && lo < text.length && code >= 0xd800 && code <= 0xdbff ? lo - 1 : lo;
+}
 
 // The transcript remains intact on disk. A single tool call, image or message
 // can exceed an entire response; show an explicit preview and advance the cursor.
@@ -49,26 +61,44 @@ export const historyRoutes: Record<string, RpcHandler> = {
   async readRunResult(params): Promise<ReadRunResultResponse> {
     const p = params as ReadRunResultRequest;
     const { offset, limit } = page(p?.offset, p?.limit);
+    const textOffset = p?.textOffset ?? 0;
+    if (!Number.isSafeInteger(textOffset) || textOffset < 0 || (textOffset > 0 && p?.chunked !== true)) throw new Error("invalid run result cursor");
     const receipt = await new RunReceipts(p).read(p.runId);
     if (!["succeeded", "failed", "cancelled"].includes(receipt.state)) throw new Error("run result is not settled");
     const refs = (receipt.messages ?? []).filter(ref => ref.role === "assistant");
     const selected = refs.slice(offset, offset + limit);
     const messages: ReadRunResultResponse["messages"] = [];
+    let nextOffset = offset + selected.length < refs.length ? offset + selected.length : -1;
+    let nextTextOffset = 0;
     if (selected.length) {
       const { info } = await persisted(p.projectRoot, p.sessionId, p.scope);
       const snapshot = await readSessionSnapshot(info);
       let bytes = 0;
-      for (const ref of selected) {
+      for (const [i, ref] of selected.entries()) {
         const entry = snapshot.getEntry(ref.entryId);
         if (!entry || entry.type !== "message" || entry.message.role !== "assistant") throw new Error("run result entry is missing or has changed role");
-        const text = entry.message.content.filter(block => block.type === "text").map(block => block.text).join("");
-        bytes += Buffer.byteLength(text);
-        if (bytes > 1024 * 1024) throw new Error("run result page exceeds 1 MiB; request fewer entries");
-        messages.push({ entryId: ref.entryId, text });
+        const full = entry.message.content.filter(block => block.type === "text").map(block => block.text).join("");
+        const start = i === 0 ? textOffset : 0;
+        if (start > full.length) throw new Error("run result cursor is past the entry");
+        const text = full.slice(start);
+        const size = Buffer.byteLength(text);
+        const at = start ? { textOffset: start } : {};
+        if (bytes + size > runResultPageBytes) {
+          // A shorter page keeps every entry whole; the cursor resumes here.
+          nextOffset = offset + i;
+          if (messages.length) break;
+          if (p.chunked !== true) throw new Error("run result page exceeds 1 MiB; request fewer entries");
+          const n = fitPrefix(text, runResultPageBytes);
+          messages.push({ entryId: ref.entryId, text: text.slice(0, n), ...at, partial: true });
+          nextTextOffset = start + n;
+          break;
+        }
+        bytes += size;
+        messages.push({ entryId: ref.entryId, text, ...at });
       }
     }
     return { sessionId: p.sessionId, runId: p.runId, state: receipt.state, messages,
-      total: refs.length, nextOffset: offset + limit < refs.length ? offset + limit : -1 };
+      total: refs.length, nextOffset, ...(nextTextOffset ? { nextTextOffset } : {}) };
   },
   async searchSessions(params): Promise<SearchSessionsResponse> {
     const p = params as SearchSessionsRequest;

@@ -14,7 +14,7 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 const maxAttachmentBytes = 5 * 1024 * 1024

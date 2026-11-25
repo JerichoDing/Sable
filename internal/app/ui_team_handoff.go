@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 	"strings"
 )
 

@@ -7,7 +7,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"mygo-pilot/internal/assets"
+	"sable/internal/assets"
 )
 
 // quitting 标记真退出（托盘 Quit 或 Cmd+Q），此时放行窗口关闭。

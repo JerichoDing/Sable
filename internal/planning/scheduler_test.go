@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // fakeAPI 记录 ack；可注入数据。

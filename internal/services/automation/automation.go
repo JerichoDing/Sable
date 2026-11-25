@@ -7,10 +7,10 @@ package automation
 import (
 	"encoding/json"
 	"fmt"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
 	"os"
 	"path/filepath"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
 	"sort"
 	"strings"
 	"sync"

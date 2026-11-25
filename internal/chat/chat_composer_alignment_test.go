@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // Regression for the screenshot: the editor's short line was bottom-aligned

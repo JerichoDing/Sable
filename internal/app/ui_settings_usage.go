@@ -8,11 +8,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 type settingsUsageState struct {

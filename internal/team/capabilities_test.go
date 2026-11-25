@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func saveTestCapability(t *testing.T, s *Store, actor string, in CapabilityInput) CapabilitySummary {

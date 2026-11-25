@@ -3,14 +3,14 @@ package app
 import (
 	"context"
 	"fmt"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
 	"os"
 	"path/filepath"
+	"sable/internal/chat"
+	"sable/internal/protocol"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 func TestMusicSidebarGeometryAndRoutes(t *testing.T) {

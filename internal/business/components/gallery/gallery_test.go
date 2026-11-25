@@ -12,23 +12,23 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business/components/agentscreen"
-	"mygo-pilot/internal/business/components/approval"
-	"mygo-pilot/internal/business/components/codeblock"
-	"mygo-pilot/internal/business/components/contextcards"
-	"mygo-pilot/internal/business/components/finetune"
-	"mygo-pilot/internal/business/components/insight"
-	"mygo-pilot/internal/business/components/loading"
-	"mygo-pilot/internal/business/components/promptbar"
-	"mygo-pilot/internal/business/components/recommendation"
-	"mygo-pilot/internal/business/components/search"
-	bizsel "mygo-pilot/internal/business/components/selection"
-	"mygo-pilot/internal/business/components/sidebarnav"
-	"mygo-pilot/internal/business/components/taskrows"
-	"mygo-pilot/internal/business/components/thinking"
-	"mygo-pilot/internal/business/components/toolchips"
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/icons"
+	"sable/internal/business/components/agentscreen"
+	"sable/internal/business/components/approval"
+	"sable/internal/business/components/codeblock"
+	"sable/internal/business/components/contextcards"
+	"sable/internal/business/components/finetune"
+	"sable/internal/business/components/insight"
+	"sable/internal/business/components/loading"
+	"sable/internal/business/components/promptbar"
+	"sable/internal/business/components/recommendation"
+	"sable/internal/business/components/search"
+	bizsel "sable/internal/business/components/selection"
+	"sable/internal/business/components/sidebarnav"
+	"sable/internal/business/components/taskrows"
+	"sable/internal/business/components/thinking"
+	"sable/internal/business/components/toolchips"
+	"sable/internal/components/audio"
+	"sable/internal/icons"
 )
 
 type spyAudio struct{ events []audio.Event }
@@ -531,13 +531,13 @@ func TestRecommendationNeverFabricatesSignalBars(t *testing.T) {
 func TestBusinessComponentsImportBoundary(t *testing.T) {
 	root := filepath.Join("..")
 	forbidden := []string{
-		"mygo-pilot/internal/app",
-		"mygo-pilot/internal/chat",
-		"mygo-pilot/internal/team",
-		"mygo-pilot/internal/services",
-		"mygo-pilot/internal/protocol",
-		"mygo-pilot/internal/business/domain",
-		"mygo-pilot/internal/business/state",
+		"sable/internal/app",
+		"sable/internal/chat",
+		"sable/internal/team",
+		"sable/internal/services",
+		"sable/internal/protocol",
+		"sable/internal/business/domain",
+		"sable/internal/business/state",
 	}
 	fset := token.NewFileSet()
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
@@ -550,7 +550,7 @@ func TestBusinessComponentsImportBoundary(t *testing.T) {
 		}
 		for _, imp := range file.Imports {
 			pkg := strings.Trim(imp.Path.Value, `"`)
-			if pkg == "mygo-pilot/internal/business" {
+			if pkg == "sable/internal/business" {
 				t.Errorf("%s imports the business logic facade", path)
 			}
 			for _, bad := range forbidden {

@@ -10,8 +10,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/theme"
 )
 
 // PixelVariant selects the 3x3 pixel-grid choreography.

@@ -15,7 +15,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func composerPNG(t *testing.T) []byte {

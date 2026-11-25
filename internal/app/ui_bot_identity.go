@@ -4,8 +4,8 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 // BotIdentity is a presentation projection, not a stored Bot or permission

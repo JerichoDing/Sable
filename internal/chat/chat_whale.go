@@ -3,8 +3,8 @@ package chat
 import (
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/whale"
+	"sable/internal/business"
+	"sable/internal/whale"
 )
 
 // Avatar state is a projection of existing Pi events, never an agent runtime.

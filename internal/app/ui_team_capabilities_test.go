@@ -7,8 +7,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/team"
+	"sable/internal/chat"
+	"sable/internal/team"
 )
 
 func capabilityUIFixture(t *testing.T) (*App, *ui.Tester) {

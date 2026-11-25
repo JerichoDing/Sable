@@ -7,10 +7,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // Render-only fixtures enter the same loaded state as a successful RPC.

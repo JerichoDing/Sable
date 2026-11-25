@@ -6,9 +6,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/term"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/term"
 )
 
 func modelTestApp(t *testing.T) *App {

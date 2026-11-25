@@ -12,7 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 func TestMessageActionsCopyAndDismiss(t *testing.T) {

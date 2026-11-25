@@ -1,10 +1,10 @@
 package connectors
 
 import (
-	"mygo-pilot/internal/protocol"
 	"os"
 	"path/filepath"
 	"reflect"
+	"sable/internal/protocol"
 	"strings"
 	"testing"
 )

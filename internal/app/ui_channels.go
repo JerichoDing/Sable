@@ -12,11 +12,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/business"
+	"sable/internal/components"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 // channelController owns the window's model catalog, its projection into chats,

@@ -1,5 +1,5 @@
 // Package workspace 是会话工作台服务（PP-04）：每个会话一个磁盘目录
-// （~/.mygo-pilot/workspaces/<projectSlug>/<identityHash>/），承载计划、
+// （~/.sable/workspaces/<projectSlug>/<identityHash>/），承载计划、
 // 生成产物与交接文件。约定对齐 docs/Proma对标规划.md PP-04——
 // PP-11（压缩交接）与 PP-14（媒体白名单）复用该目录规范。
 package workspace
@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/services/settings"
 )
 
 // Entry 是一个会话工作台目录（List 产物）。

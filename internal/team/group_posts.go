@@ -343,15 +343,41 @@ func (s *Store) postGroupFromRun(ctx context.Context, team, callerBot, group, id
 // remain scoped to their Context, and never authorize reading another transcript.
 // limit=0 is the complete durable log; UI uses a bounded tail.
 func (s *Store) GroupPosts(ctx context.Context, team, actor, group string, limit int) ([]GroupPost, error) {
+	posts, _, err := s.GroupPostsPage(ctx, team, actor, group, GroupPostQuery{Limit: limit})
+	return posts, err
+}
+
+// GroupPostQuery selects a window of a group's log by its durable sequence.
+// Before>0 reads up to Limit posts strictly older than Before (paging back).
+// Since>0 reads every post at or after Since (refreshing an already widened
+// window, so new posts never push loaded ones out). Otherwise it reads the
+// newest Limit posts; Limit<=0 means the complete log.
+type GroupPostQuery struct {
+	Before, Since int64
+	Limit         int
+}
+
+// GroupPostsPage returns posts in ascending sequence order and whether any
+// older post exists before the first one returned.
+func (s *Store) GroupPostsPage(ctx context.Context, team, actor, group string, q GroupPostQuery) ([]GroupPost, bool, error) {
 	var posts []GroupPost
+	hasOlder := false
 	err := s.readSnapshot(ctx, func(tx *sql.Tx) error {
 		if err := groupAuthority(ctx, tx, team, actor, group, false); err != nil {
 			return err
 		}
-		if limit <= 0 {
+		limit := q.Limit
+		if limit <= 0 || q.Since > 0 {
 			limit = -1
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT p.id,p.actor,p.body,p.sequence,p.group_revision,p.kind,p.author_name,coalesce(g.goal_id,'') FROM group_posts p LEFT JOIN goal_posts g ON g.team_id=p.team_id AND g.post_id=p.id WHERE p.team_id=? AND p.group_id=? ORDER BY p.sequence DESC LIMIT ?`, team, group, limit)
+		where, args := "", []any{team, group}
+		switch {
+		case q.Before > 0:
+			where, args = " AND p.sequence<?", append(args, q.Before)
+		case q.Since > 0:
+			where, args = " AND p.sequence>=?", append(args, q.Since)
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT p.id,p.actor,p.body,p.sequence,p.group_revision,p.kind,p.author_name,coalesce(g.goal_id,'') FROM group_posts p LEFT JOIN goal_posts g ON g.team_id=p.team_id AND g.post_id=p.id WHERE p.team_id=? AND p.group_id=?`+where+` ORDER BY p.sequence DESC LIMIT ?`, append(args, limit)...)
 		if err != nil {
 			return err
 		}
@@ -369,6 +395,11 @@ func (s *Store) GroupPosts(ctx context.Context, team, actor, group string, limit
 			return err
 		}
 		slices.Reverse(posts)
+		if len(posts) > 0 {
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM group_posts WHERE team_id=? AND group_id=? AND sequence<?)", team, group, posts[0].Sequence).Scan(&hasOlder); err != nil {
+				return err
+			}
+		}
 		for i := range posts {
 			rows, err := tx.QueryContext(ctx, `SELECT d.id,d.context_id,c.bot_id,d.bot_name,d.state,coalesce(d.run_id,''),coalesce(r.state,''),d.reason FROM group_deliveries d JOIN contexts c ON c.team_id=d.team_id AND c.id=d.context_id LEFT JOIN runs r ON r.team_id=d.team_id AND r.id=d.run_id WHERE d.team_id=? AND d.post_id=? ORDER BY d.rowid`, team, posts[i].ID)
 			if err != nil {
@@ -410,7 +441,7 @@ func (s *Store) GroupPosts(ctx context.Context, team, actor, group string, limit
 		}
 		return nil
 	})
-	return posts, err
+	return posts, hasOlder, err
 }
 
 // Only the outbox consumer can attach its manifest to a newly accepted Run.

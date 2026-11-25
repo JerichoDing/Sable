@@ -5,10 +5,10 @@ import (
 	"sync"
 	"time"
 
-	"mygo-pilot/internal/assets"
-	"mygo-pilot/internal/business"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/assets"
+	"sable/internal/business"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 type traySink interface {

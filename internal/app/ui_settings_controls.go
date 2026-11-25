@@ -7,10 +7,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/assets"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/theme"
+	"sable/internal/assets"
+	"sable/internal/components"
+	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 type settingsFeedback struct {

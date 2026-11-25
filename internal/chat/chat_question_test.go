@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // TestQuestionLifecycle 验证 AskUser 挂起与裁决（PP-02 Task 3）：

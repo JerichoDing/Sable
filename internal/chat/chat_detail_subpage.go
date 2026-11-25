@@ -2,7 +2,7 @@ package chat
 
 import (
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 // Subpages retain their owner and use one fixed Back row, native focus and

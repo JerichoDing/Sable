@@ -13,7 +13,7 @@ import (
 
 	"github.com/gorilla/websocket"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 // transport 管理到 sidecar 的 WebSocket 连接。

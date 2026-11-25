@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"slices"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/computer"
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/term"
+	"sable/internal/chat"
+	"sable/internal/computer"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
+	"sable/internal/team"
+	"sable/internal/term"
 )
 
 func (a *App) startSessionManager() {

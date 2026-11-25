@@ -5,8 +5,8 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // A preview belongs to the originating palette, never Manager.views. Reading

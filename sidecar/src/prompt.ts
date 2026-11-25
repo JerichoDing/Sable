@@ -1,6 +1,6 @@
 // 内置提示词收敛（SC-1）：SDK 默认 system prompt 的身份头是
 // "You are an expert coding assistant operating inside pi, a coding agent
-// harness..."，与 mygo-pilot（Pilot 桌面客户端）产品身份不符，也没有
+// harness..."，与 Sable 桌面客户端产品身份不符，也没有
 // 产品行为规范。本模块把收敛逻辑收敛到一处：经 InlineExtension 在
 // before_agent_start 事件上做「锚点手术」——只动 pi 身份头、尾部追加
 // 产品规范段，中间（工具清单/guidelines/pi 文档指引/<project_context>/
@@ -41,7 +41,7 @@ export const CONTEXT_BUDGET = 8192;
 const SENTINEL = "<!-- mygo-pilot:converged -->";
 
 /** 规范段小节标题（给模型看的分节锚，不是幂等标记）。 */
-export const SECTION_TITLE = "## mygo-pilot 行为规范";
+export const SECTION_TITLE = "## Sable 行为规范";
 
 /** SDK 工具清单段的起始行，身份头手术的锚点。 */
 const TOOLS_ANCHOR = "Available tools:";
@@ -49,17 +49,17 @@ const TOOLS_ANCHOR = "Available tools:";
 /** SDK 结尾的 cwd 定位行，规范段插入位置参照（保持它仍是最后一行）。 */
 const CWD_ANCHOR = "Current working directory:";
 
-/** mygo-pilot 身份头：替换 SDK 的 pi harness 身份段。 */
+/** Sable 身份头：替换 SDK 的 pi harness 身份段。 */
 const IDENTITY =
-  "You are Pilot Agent, operating inside mygo-pilot, the native desktop client " +
-  "for Pilot, driven by the Pi Agent SDK. You help the user accomplish coding, " +
+  "You are Sable Agent, operating inside Sable, a native desktop client " +
+  "driven by the Pi Agent SDK. You help the user accomplish coding, " +
   "file operations, and system tasks by reading files, executing commands, " +
   "editing code, and writing new files.";
 
 /** 无锚点兜底时追加的身份说明（头部不动，只补一句身份，保证前向兼容）。 */
 const IDENTITY_NOTE =
-  "Note: you are Pilot Agent, operating inside mygo-pilot, the native desktop " +
-  "client for Pilot, driven by the Pi Agent SDK.";
+  "Note: you are Sable Agent, operating inside Sable, a native desktop " +
+  "client driven by the Pi Agent SDK.";
 
 /** 通用行为规范（中文，精炼不说教；≤20 行约束）。 */
 const COMMON_RULES = [
@@ -136,7 +136,7 @@ function insertBeforeCwdLine(base: string, blocks: string[]): string {
 }
 
 /**
- * 收敛 SDK 默认 system prompt：替换 pi harness 身份头为 mygo-pilot 产品
+ * 收敛 SDK 默认 system prompt：替换 pi harness 身份头为 Sable 产品
  * 身份，保留工具/skills/project context/cwd 段，追加产品行为规范段。
  * 幂等（重复调用不叠加），纯函数、无副作用。
  *

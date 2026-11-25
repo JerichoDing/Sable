@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/components/audio"
-	"mygo-pilot/internal/components/motion"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/theme"
+	"sable/internal/components/audio"
+	"sable/internal/components/motion"
+	"sable/internal/icons"
+	"sable/internal/theme"
 )
 
 // TabItem describes a single tab in Tabs.

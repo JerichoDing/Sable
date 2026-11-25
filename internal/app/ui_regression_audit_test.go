@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 	"image/png"
-	"mygo-pilot/internal/testutil"
 	"os"
 	"path/filepath"
+	"sable/internal/testutil"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/services/settings"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/term"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/services/settings"
+	"sable/internal/team"
+	"sable/internal/term"
+	"sable/internal/theme"
 )
 
 func saveAuditSnapshot(t *testing.T, dir, name string, tt *ui.Tester) {

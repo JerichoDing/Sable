@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestPendingReceiptsAreClearedAfterRemovalOrAcknowledgement(t *testing.T) {

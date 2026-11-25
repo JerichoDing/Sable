@@ -12,8 +12,8 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/team"
+	"sable/internal/protocol"
+	"sable/internal/team"
 )
 
 // Manager owns the connection and conversation models for the application.

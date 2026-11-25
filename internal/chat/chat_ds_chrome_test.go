@@ -9,7 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/theme"
+	"sable/internal/theme"
 )
 
 func TestDSChromeHeaderCentersAndKeepsActions(t *testing.T) {

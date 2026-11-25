@@ -228,7 +228,7 @@ export function teamToolsFor(
     {
       name: "delete_group",
       label: "删除群聊",
-      description: "仅 Main Bot 可用：删除没有未完成运行任务的空闲群聊。",
+      description: "仅 Main Bot 可用：处置没有未完成任务的群聊。空群会被删除；有历史消息或成员会话的群会归档保留（可恢复）。回执的 outcome 为 deleted 或 archived，请按实际结果告知用户。",
       parameters: Type.Object({ groupId: text(128) }, { additionalProperties: false }),
       async execute(_id: string, params: unknown, signal?: AbortSignal) {
         return call("group_manage", { ...(params as Record<string, unknown>), action: "delete" }, signal);

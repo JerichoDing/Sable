@@ -6,8 +6,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/services/connectors"
-	"mygo-pilot/internal/theme"
+	"sable/internal/services/connectors"
+	"sable/internal/theme"
 )
 
 type connectorImportState struct {

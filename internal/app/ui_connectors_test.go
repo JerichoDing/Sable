@@ -9,9 +9,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/connectors"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/services/connectors"
+	"sable/internal/theme"
 )
 
 func connectorTestApp(t *testing.T) *App {

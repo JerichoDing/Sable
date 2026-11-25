@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 	"fmt"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/automation"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/services/automation"
 	"time"
 )
 

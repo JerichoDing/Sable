@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/protocol"
+	"sable/internal/protocol"
 )
 
 func TestTransportPluginRPCConfigureAndRead(t *testing.T) {

@@ -3,7 +3,7 @@ package business
 import (
 	"time"
 
-	"mygo-pilot/internal/business/domain/chatcore"
+	"sable/internal/business/domain/chatcore"
 )
 
 // Chat decisions and projections. Keep page adapters independent of the

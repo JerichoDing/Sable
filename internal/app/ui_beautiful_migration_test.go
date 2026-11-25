@@ -9,8 +9,8 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/computer"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/computer"
+	"sable/internal/protocol"
 )
 
 // TestBeautifulUIPagesThemeResizeAndInteractiveWiring exercises real user

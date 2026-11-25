@@ -1,14 +1,14 @@
 package app
 
 import (
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/theme"
 	"os"
 	"path/filepath"
+	"sable/internal/chat"
+	"sable/internal/theme"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/services/settings"
 )
 
 func TestUIMessageStyleSettingPersists(t *testing.T) {

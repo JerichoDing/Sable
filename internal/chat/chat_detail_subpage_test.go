@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/team"
+	"sable/internal/team"
 )
 
 func TestMemoryDetailEscapeSuspendsDraftBeforeReturning(t *testing.T) {

@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 func (a *App) teamGroups(c *ui.Context) {
@@ -24,6 +24,9 @@ func (a *App) teamGroups(c *ui.Context) {
 			a.newTeamGroup()
 		}
 	})
+	if u.groupNotice != "" {
+		a.settingsNote(c, u.groupNotice, a.pal.Muted).Label("群聊处置结果")
+	}
 	query, count := strings.ToLower(strings.TrimSpace(u.groupQuery)), 0
 	for _, g := range u.groups {
 		if !strings.Contains(strings.ToLower(g.Name+" "+g.Notice), query) {
@@ -36,6 +39,9 @@ func (a *App) teamGroups(c *ui.Context) {
 				modeBadge := "Admin 统筹"
 				if g.Mode == "everyone" {
 					modeBadge = "全员发言"
+				}
+				if g.Hidden {
+					modeBadge = "已归档 · " + modeBadge
 				}
 				ui.Text(c, modeBadge).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Shrink(0)
 				if a.settingsAction(c, "team-group-open-"+g.ID, "打开群聊", settingsPrimary, u.busy).Clicked() {
@@ -97,6 +103,7 @@ func (a *App) showTeamGroup(id string) {
 	u.groupRouteFocus = ""
 	u.automationBot, u.capabilityBot, u.groupOpen, u.err = "", "", id, ""
 	u.groupPosts = nil
+	u.groupFloor, u.groupHasOlder, u.groupOlderErr, u.groupAnchor = 0, false, "", ""
 	u.groupUnresolved = nil
 	u.groupUnresolvedOwner = ""
 	u.goal, u.goalOpen = team.Goal{}, false
@@ -180,6 +187,9 @@ func (a *App) teamGroupForm(c *ui.Context) {
 			a.settingsNote(c, "成员移除后无法继续访问本群；已产生的历史保留。请先处理群内未决任务再修改配置。", a.pal.Muted)
 			ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
 				ui.Box(c).Grow(1)
+				if u.groupMode == "edit" && !u.groupDraft.Hidden && a.settingsAction(c, "team-group-archive", "归档群聊", settingsNeutral, u.busy || u.actor == "").Clicked() {
+					a.archiveTeamGroup()
+				}
 				if a.settingsAction(c, "team-group-cancel", "取消", settingsNeutral, false).Clicked() {
 					a.leaveTeamForm(false)
 				}
@@ -188,6 +198,20 @@ func (a *App) teamGroupForm(c *ui.Context) {
 				}
 			})
 		})
+	})
+}
+
+// archiveTeamGroup hides the edited group and keeps its posts and member
+// contexts; the archived list restores it. Unresolved work blocks it and
+// the form stays open with the Store's reason.
+func (a *App) archiveTeamGroup() {
+	u := &a.teamUI
+	g, actor := u.groupDraft, u.actor
+	a.teamJob(g.Team, func(ctx context.Context, s *team.Store) error {
+		return s.ArchiveGroup(ctx, g.Team, actor, g.ID)
+	}, func() {
+		u.groupMode, u.tab, u.recordFocus = "", 1, "team-group-new"
+		u.groupNotice = fmt.Sprintf("已归档「%s」，历史消息已保留，可在已归档列表恢复。", g.Name)
 	})
 }
 

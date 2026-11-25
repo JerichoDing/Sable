@@ -14,9 +14,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"mygo-pilot/internal/git"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/git"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 
 	"github.com/egoist/mygo/ui"
 )

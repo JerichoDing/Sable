@@ -1,6 +1,6 @@
 package app
 
-import "mygo-pilot/internal/icons"
+import "sable/internal/icons"
 
 // Local semantic names alias the shared glyphs used by chat and terminal.
 var (

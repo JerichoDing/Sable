@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 // TestPlanningNavEntry 规划导航存在且可切页。

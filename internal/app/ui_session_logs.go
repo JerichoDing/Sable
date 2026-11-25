@@ -8,11 +8,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	bizcomponents "mygo-pilot/internal/business/components"
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/theme"
+	bizcomponents "sable/internal/business/components"
+	"sable/internal/chat"
+	"sable/internal/components"
+	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
 type sessionTransportLogsState struct {

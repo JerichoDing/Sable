@@ -3,9 +3,9 @@ package team
 import (
 	"context"
 	"errors"
-	"mygo-pilot/internal/testutil"
 	"os"
 	"path/filepath"
+	"sable/internal/testutil"
 	"testing"
 )
 

@@ -2,7 +2,7 @@ package browser
 
 import (
 	"context"
-	"mygo-pilot/internal/cdp"
+	"sable/internal/cdp"
 )
 
 // Engine owns pages in one browser container. Production uses NativeEngine;

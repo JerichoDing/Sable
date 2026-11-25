@@ -7,9 +7,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/automation"
-	"mygo-pilot/internal/theme"
+	"sable/internal/protocol"
+	"sable/internal/services/automation"
+	"sable/internal/theme"
 )
 
 // These fixtures deliberately contain long unbroken names. No real browser,

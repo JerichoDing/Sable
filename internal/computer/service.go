@@ -14,8 +14,8 @@ import (
 	"slices"
 	"sync"
 
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
+	"sable/internal/pi"
+	"sable/internal/protocol"
 )
 
 type grant struct {

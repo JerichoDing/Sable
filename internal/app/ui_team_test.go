@@ -3,13 +3,13 @@ package app
 import (
 	"context"
 	"errors"
-	"mygo-pilot/internal/testutil"
 	"path/filepath"
+	"sable/internal/testutil"
 	"strings"
 	"testing"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/team"
+	"sable/internal/chat"
+	"sable/internal/team"
 )
 
 func TestTeamPendingRefreshRunsAfterFailureWithoutLosingError(t *testing.T) {

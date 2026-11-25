@@ -8,9 +8,9 @@ import (
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/computer"
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/theme"
+	"sable/internal/computer"
+	"sable/internal/pi"
+	"sable/internal/theme"
 )
 
 func computerStopShortcut() string {

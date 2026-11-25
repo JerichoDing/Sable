@@ -6,16 +6,17 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/egoist/mygo/ui"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/components"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/chat"
+	"sable/internal/components"
+	"sable/internal/icons"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 type groupComposer struct {
@@ -175,8 +176,19 @@ func (a *App) teamGroupConversation(c *ui.Context) {
 					}
 					a.settingsNote(c, hint, a.pal.Muted)
 				}
+				if u.groupHasOlder && len(u.groupPosts) > 0 {
+					ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
+						button := a.settingsAction(c, "group-load-older", "加载更早消息", settingsNeutral, u.busy)
+						if button.Clicked() {
+							a.loadOlderGroupPosts()
+						}
+					})
+				}
+				if u.groupOlderErr != "" {
+					a.settingsNote(c, u.groupOlderErr, a.pal.Danger).Label("更早消息错误")
+				}
 				for _, post := range u.groupPosts {
-					ui.Column(c.Key(post.ID)).FillWidth().Padding(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
+					postView := ui.Column(c.Key(post.ID)).FillWidth().Padding(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
 						label := "你"
 						if post.AuthorName != "" {
 							label = post.AuthorName
@@ -232,11 +244,16 @@ func (a *App) teamGroupConversation(c *ui.Context) {
 							}
 						}
 					})
+					if u.groupAnchor == post.ID && !u.busy {
+						// Keep the post that was on top before paging back in view.
+						postView.ScrollIntoView()
+						u.groupAnchor = ""
+					}
 				}
 			})
 		})
 		a.groupActivityDock(c)
-		a.settingsNote(c, "@完整成员名称 点名（输入 @ 自动提示成员）；未点名按群模式投递。显示最近 50 条消息。", a.pal.Muted)
+		a.settingsNote(c, "@完整成员名称 点名（输入 @ 自动提示成员）；未点名按群模式投递。先显示最近 50 条，可在顶部加载更早消息。", a.pal.Muted)
 		a.groupComposerBar(c, currentGroup, draft)
 	})
 	if !u.busy && root.OverlayShortcut(0, ui.KeyEscape) {
@@ -509,4 +526,54 @@ func (a *App) openGroupDelivery(d team.GroupDelivery, focus string) {
 		ch.SetTeamMainActor(b.Team, actor)
 		a.showTeamRecordSession(ch, focus)
 	})
+}
+
+// groupPostPageSize bounds both the newest page and each older page.
+const groupPostPageSize = 50
+
+// loadOlderGroupPosts prepends the page before the oldest loaded post. It
+// shares the team busy flag with refresh so the window floor never changes
+// under an in-flight refresh, and drops the response if the group or window
+// moved meanwhile.
+func (a *App) loadOlderGroupPosts() {
+	u := &a.teamUI
+	if u.busy || a.teamRuntime == nil || len(u.groupPosts) == 0 || !u.groupHasOlder {
+		return
+	}
+	teamID, groupID, actor := u.teamID, u.groupOpen, u.actor
+	before, anchor := u.groupPosts[0].Sequence, u.groupPosts[0].ID
+	u.busy, u.groupOlderErr = true, ""
+	job := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		var page []team.GroupPost
+		hasOlder := false
+		s, err := a.teamRuntime.Repository(ctx)
+		if err == nil {
+			page, hasOlder, err = s.GroupPostsPage(ctx, teamID, actor, groupID, team.GroupPostQuery{Before: before, Limit: groupPostPageSize})
+		}
+		a.onMain(func() {
+			u.busy = false
+			if u.teamID == teamID && u.groupOpen == groupID && len(u.groupPosts) > 0 && u.groupPosts[0].Sequence == before {
+				if err != nil {
+					u.groupOlderErr = "读取更早消息失败：" + teamMessage(err)
+				} else {
+					u.groupPosts = append(page, u.groupPosts...)
+					u.groupHasOlder = hasOlder
+					u.groupFloor = u.groupPosts[0].Sequence
+					u.groupAnchor = anchor
+				}
+			}
+			if u.refreshPending {
+				u.refreshPending = false
+				a.refreshTeamAfterRun()
+			}
+			a.invalidate()
+		})
+	}
+	if u.work != nil {
+		u.work(job)
+	} else {
+		go job()
+	}
 }

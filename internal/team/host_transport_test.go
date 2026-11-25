@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/services/settings"
 )
 
 func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {

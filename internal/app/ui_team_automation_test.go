@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/chat"
-	"mygo-pilot/internal/services/automation"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
+	"sable/internal/chat"
+	"sable/internal/services/automation"
+	"sable/internal/team"
+	"sable/internal/theme"
 )
 
 func TestAutomationReturnPreservesSplitOrigin(t *testing.T) {

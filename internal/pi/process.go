@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"mygo-pilot/internal/services/settings"
+	"sable/internal/services/settings"
 )
 
 // readyLine 是 sidecar 启动后写到 stdout 的第一行（见 sidecar/src/main.ts）。

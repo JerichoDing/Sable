@@ -4,10 +4,10 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/ui"
-	"mygo-pilot/internal/icons"
-	"mygo-pilot/internal/team"
-	"mygo-pilot/internal/theme"
-	"mygo-pilot/internal/whale"
+	"sable/internal/icons"
+	"sable/internal/team"
+	"sable/internal/theme"
+	"sable/internal/whale"
 )
 
 func (a *App) teamSidebarGroupAvatar(c *ui.Context, g team.Group) {

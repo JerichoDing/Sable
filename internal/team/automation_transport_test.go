@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"mygo-pilot/internal/pi"
-	"mygo-pilot/internal/protocol"
-	"mygo-pilot/internal/services/automation"
+	"sable/internal/pi"
+	"sable/internal/protocol"
+	"sable/internal/services/automation"
 )
 
 func TestHostRealSDKBotAutomationGrantEnforced(t *testing.T) {
