@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/chat"
+	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/team"
 	"sable/internal/theme"
@@ -158,7 +159,7 @@ func (a *App) workingFolderForm(c *ui.Context, ch *chat.Chat, s *workingFolderSt
 	root := ui.Column(c.Key("working-folder-form")).Fill().MinHeight(0).Gap(theme.Space3).Label("工作目录表单")
 	root.Children(func() {
 		ui.Row(c).FillWidth().Shrink(0).PaddingX(theme.Space3).Children(func() {
-			back := a.settingsAction(c, "folder-back", "返回工作目录菜单", settingsNeutral, false).Label("返回工作目录菜单").AutoFocus()
+			back := components.AutoFocusOnce(a.settingsAction(c, "folder-back", "返回工作目录菜单", settingsNeutral, false).Label("返回工作目录菜单"))
 			s.restoreFormFocus("folder-back", back)
 			if back.Clicked() {
 				a.backWorkingFolder(ch, s)

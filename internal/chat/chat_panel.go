@@ -421,7 +421,7 @@ func (ch *Chat) detailReturnMotion(el ui.Element) {
 
 func (ch *Chat) botSettingsEditor(c *ui.Context) {
 	ui.Row(c).FillWidth().Height(theme.DetailToolbarHeight).Shrink(0).Padding(theme.MenuPadding, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-		if ch.detailAction(c, "bot-settings-back", "返回 Bot 详情", icons.ChevronLeft, false, false).AutoFocus().Clicked() {
+		if components.AutoFocusOnce(ch.detailAction(c, "bot-settings-back", "返回 Bot 详情", icons.ChevronLeft, false, false)).Clicked() {
 			ch.BackFromBotSettings()
 		}
 		ui.Text(c, "设置").FontSize(theme.FontBody).FontWeight(theme.WeightMedium).TextColor(ch.pal.Text).Grow(1)
@@ -547,7 +547,7 @@ func (ch *Chat) detailSection(c *ui.Context, title string, body func()) {
 func (ch *Chat) detailEditor(c *ui.Context) {
 	ui.Row(c).FillWidth().Height(theme.DetailToolbarHeight).Shrink(0).Padding(theme.MenuPadding, theme.Space3).Gap(theme.Space2).
 		AlignItems(ui.Center).BorderWidth(0, 0, theme.BorderHairline, 0).BorderColor(ch.pal.Hairline).Children(func() {
-		if ch.detailAction(c, "detail-back", "返回会话详情", icons.ChevronLeft, false, false).AutoFocus().Clicked() {
+		if components.AutoFocusOnce(ch.detailAction(c, "detail-back", "返回会话详情", icons.ChevronLeft, false, false)).Clicked() {
 			ch.detailEditing = false
 			ch.detailRefocus = true
 		}

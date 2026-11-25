@@ -88,7 +88,10 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 				area := ui.TextAreaBase(c.Key("message-editor"), &ch.input).
 					Placeholder("发消息…").FontSize(theme.FontBody).FontWeight(theme.WeightRegular).TextColor(ch.pal.Text).
 					FixedLineHeight(theme.ComposerLineHeight).PaddingY(theme.SpaceHalf).
-					Grow(1).Basis(0).MinWidth(0).MarginX(theme.Space2).AutoFocus().Label("消息输入").Lines(1, 12)
+					Grow(1).Basis(0).MinWidth(0).MarginX(theme.Space2).Label("消息输入").Lines(1, 12)
+				if !ch.PanelOpen() {
+					components.AutoFocusOnce(area)
+				}
 				if ch.composerRefocus {
 					area.Focus()
 					ch.composerRefocus = false

@@ -179,6 +179,8 @@ type (
 	SelectOptions    = input.SelectOptions
 )
 
+func AutoFocusOnce(el ui.Element) ui.Element { return input.AutoFocusOnce(el) }
+
 func ProtectIMEEscape(el ui.Element) { input.ProtectIMEEscape(el) }
 
 func StyleInputSurface(c *ui.Context, el ui.Element, disabled bool) {

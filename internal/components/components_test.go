@@ -34,3 +34,34 @@ func TestFacadeControlledCheckboxAndMenu(t *testing.T) {
 		t.Fatalf("selected=%v toggles=%d submits=%d", selected, toggles, submits)
 	}
 }
+
+// AutoFocusOnce fires only on the first build pass of a mounted element, so a
+// same-frame unhoverGone rebuild does not overwrite one-shot explicit Focus().
+func TestAutoFocusOncePreservesSameFrameExplicitFocus(t *testing.T) {
+	subView := true
+	restoreTarget := false
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			if subView {
+				if ui.ButtonBase(c.Key("close-sub")).Label("Close Subview").Width(160).Height(32).Clicked() {
+					subView = false
+					restoreTarget = true
+				}
+				return
+			}
+			components.AutoFocusOnce(ui.ButtonBase(c.Key("default-back")).Label("Default Back").Width(160).Height(32))
+			target := ui.ButtonBase(c.Key("restore-target")).Label("Restore Target").Width(160).Height(32)
+			if restoreTarget {
+				target.Focus()
+				restoreTarget = false
+			}
+		})
+	}, 320, 180)
+	tt.Frame()
+	if err := tt.Click("Close Subview"); err != nil {
+		t.Fatal(err)
+	}
+	if !tt.Focused("Restore Target") {
+		t.Fatal("AutoFocusOnce overwrote one-shot explicit focus on same-frame rebuild")
+	}
+}

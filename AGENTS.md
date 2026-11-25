@@ -24,7 +24,7 @@
 - 协议即边界：`internal/protocol/protocol.go` 与 `sidecar/src/protocol.ts` 逐字段对齐；改协议**先改 Go、再同步 TS，双侧同 PR**。
 - 设计系统单一来源：规范正文是 `docs/design-tokens.md`，token 代码唯一出处是 `internal/theme`。2026-11-24 用户批准 UI 全面迁移至 **Beautiful UI** 原生组件体系（主品牌源色 `#e4464e`、次要品牌源色 `#c74579`；克制紧凑中性灰阶表面、轻描边与层次阴影、胶囊/柔和圆角、细腻交互动效与双主题 AA 对比度），业务形态继续参考 DS-Bot 并基于 Pi Agent 补齐能力。颜色只经 `theme.PaletteFor`，字号/圆角/间距/动效只取档上值、不写魔法数；新值先进 theme 再用，例外须注释理由；Faint 不作正文，`FocusRing(false)` 必须有替代焦点指示。
 - UI 保持 MyGo 原生实现；视觉/控件参考 [Beautiful UI](https://www.beautifului.dev/)，业务参考 DS-Bot（不引入 DSH 或复制其品牌身份）。通用基础组件放 `internal/components/`，业务组件放 `internal/business/components/`，严格单向依赖（`theme ← 基础组件 ← 业务组件 ← 页面`，禁止反向依赖 `internal/app`/`internal/chat`/Store/sidecar）；每个组件须在 `docs/components/` 交付独立文档并枚举状态矩阵（default/hover/press/focus/selected/disabled…）。
-- mygo 框架锁版本（go.mod v0.7.1-0.20261027…）；升级须经评审（风险见 docs/执行计划.md §7）。
+- mygo 框架锁版本（go.mod v0.10.0）；升级须经评审（风险见 docs/执行计划.md §7）。
 
 ## 测试规范（继承 mygo-cloudmusic）
 

@@ -18,6 +18,20 @@ import (
 	"sable/internal/theme"
 )
 
+type autoFocusOnceKey struct{}
+
+// AutoFocusOnce gives el keyboard focus only on its first build pass after
+// mount. Unlike ui.Element.AutoFocus (which fires on every pass of the frame
+// the element was born in, including a same-frame unhoverGone pass), this lets
+// one-shot explicit Focus() restoration inside the same view keep ownership.
+func AutoFocusOnce(el ui.Element) ui.Element {
+	if done := ui.Local(el, autoFocusOnceKey{}, func() bool { return false }); done != nil && !*done {
+		*done = true
+		el.Focus()
+	}
+	return el
+}
+
 // ProtectIMEEscape reserves Escape for the focused editor during IME
 // composition so enclosing overlays do not dismiss prematurely.
 func ProtectIMEEscape(el ui.Element) {
@@ -83,7 +97,7 @@ func TextInput(c *ui.Context, value *string, opts FieldOptions) ui.Element {
 		el.Password()
 	}
 	if opts.AutoFocus {
-		el.AutoFocus()
+		AutoFocusOnce(el)
 	}
 	ProtectIMEEscape(el)
 	StyleInputSurface(c, el, opts.Disabled)
@@ -129,7 +143,7 @@ func TextField(c *ui.Context, value *string, opts FieldOptions) ui.Element {
 				editor.Password()
 			}
 			if opts.AutoFocus {
-				editor.AutoFocus()
+				AutoFocusOnce(editor)
 			}
 			ProtectIMEEscape(editor)
 			if *value != before && opts.OnChange != nil {
@@ -186,7 +200,7 @@ func TextArea(c *ui.Context, value *string, opts FieldOptions) ui.Element {
 				Placeholder(opts.Placeholder).Label(opts.Label).
 				Disabled(opts.Disabled).ReadOnly(opts.ReadOnly)
 			if opts.AutoFocus {
-				editor.AutoFocus()
+				AutoFocusOnce(editor)
 			}
 			ProtectIMEEscape(editor)
 			if *value != before && opts.OnChange != nil {
