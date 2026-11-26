@@ -152,12 +152,25 @@ func (a *App) requestPlanning(replace bool) {
 		return svc.ListTags(context.Background())
 	})
 	if syncCoord != nil {
+		scope := a.projectRoot
 		a.launchWorkspaceIO(func() func() {
-			conns, _ := syncCoord.ListNativeConnections(context.Background())
-			conflicts, _ := syncCoord.ListConflicts(context.Background())
+			conns, err := syncCoord.ListNativeConnections(context.Background())
+			conflicts, cerr := syncCoord.ListConflicts(context.Background())
 			return func() {
-				a.planSyncConns = conns
-				a.planSyncConflicts = conflicts
+				if a.projectRoot != scope {
+					return
+				}
+				if err != nil && a.planErr == "" {
+					a.planErr = "读取系统同步连接失败：" + err.Error()
+				} else if cerr != nil && a.planErr == "" {
+					a.planErr = "读取同步冲突失败：" + cerr.Error()
+				}
+				if err == nil {
+					a.planSyncConns = conns
+				}
+				if cerr == nil {
+					a.planSyncConflicts = conflicts
+				}
 				a.invalidate()
 			}
 		})
@@ -540,12 +553,13 @@ func (a *App) planNewTodoRow(c *ui.Context) {
 				g := a.planSelectedGroupID
 				grpPtr = &g
 			}
+			projectRoot := a.projectRoot
 			a.launchWorkspaceIO(func() func() {
 				_, err := svc.CreateTodo(context.Background(), planning.CreateTodoInput{
 					Title:       req.Title,
 					DueAt:       req.DueAt,
 					GroupID:     grpPtr,
-					WorkspaceID: a.projectRoot,
+					WorkspaceID: projectRoot,
 				})
 				return func() {
 					a.planDraft.Finish(t, err)

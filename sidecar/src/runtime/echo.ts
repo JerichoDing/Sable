@@ -18,6 +18,8 @@ export class EchoSession implements LocalSession {
   private readonly emit: (e: Event) => void;
   private closed = false;
   private aborted = false;
+  private activePrompt = false;
+  private steered: string[] = [];
 
   constructor(id: string, emit: (e: Event) => void) {
     this.id = id;
@@ -27,6 +29,9 @@ export class EchoSession implements LocalSession {
   async prompt(text: string): Promise<void> {
     if (this.closed) throw new Error("session closed");
     this.aborted = false;
+    this.activePrompt = true;
+    this.steered = [];
+    try {
     const bench = /^bench:(\d+):(\d+)$/.exec(text);
     if (bench) {
       const n = Number(bench[1]);
@@ -87,6 +92,29 @@ export class EchoSession implements LocalSession {
       });
       await Bun.sleep(8);
     }
+    if (!this.aborted && this.steered.length > 0) {
+      this.emit({
+        type: "message-end",
+        sessionId: this.id,
+        messageId: "assistant-1",
+        role: "assistant",
+        text: reply,
+      });
+      let steerSeq = 0;
+      while (!this.aborted && this.steered.length > 0) {
+        const nextText = this.steered.shift()!;
+        steerSeq++;
+        this.emit({ type: "message-start", sessionId: this.id, messageId: `user-steer-${steerSeq}`, role: "user" });
+        this.emit({ type: "message-end", sessionId: this.id, messageId: `user-steer-${steerSeq}`, role: "user", text: nextText });
+        this.emit({ type: "message-start", sessionId: this.id, messageId: `assistant-steer-${steerSeq}`, role: "assistant" });
+        const steerReply = `echo steer: ${nextText}`;
+        this.emit({ type: "message-delta", sessionId: this.id, text: steerReply });
+        this.emit({ type: "message-end", sessionId: this.id, messageId: `assistant-steer-${steerSeq}`, role: "assistant", text: steerReply });
+      }
+      this.emit({ type: "agent-end", sessionId: this.id });
+      this.emit({ type: "session-end", sessionId: this.id });
+      return;
+    }
     this.emit({
       type: "message-end",
       sessionId: this.id,
@@ -96,6 +124,17 @@ export class EchoSession implements LocalSession {
     });
     this.emit({ type: "agent-end", sessionId: this.id });
     this.emit({ type: "session-end", sessionId: this.id });
+    } finally {
+      this.activePrompt = false;
+    }
+  }
+
+  async steer(text: string): Promise<boolean> {
+    if (this.closed || this.aborted || !this.activePrompt) {
+      return false;
+    }
+    this.steered.push(text);
+    return true;
   }
 
   async abort(): Promise<void> {

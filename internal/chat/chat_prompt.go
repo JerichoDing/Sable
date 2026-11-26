@@ -210,7 +210,7 @@ func (ch *Chat) send() {
 // enqueueDraft pushes the user's draft into Go's Deferred Queue while a run is
 // active so pressing Enter never drops or double-queues messages.
 func (ch *Chat) enqueueDraft(text string) bool {
-	if ch.Queue == nil || ch.history.only || ch.deleting || ch.teamBlocked() {
+	if ch.Queue == nil || ch.history.only || ch.deleting || ch.teamBlocked() || ch.isQueuedConversation() {
 		return false
 	}
 	trimmed := strings.TrimSpace(text)
@@ -397,4 +397,65 @@ func (ch *Chat) applyEnd(sessionID, errText string) {
 // removeAttachment 移除待发送附件。
 func (ch *Chat) removeAttachment(i int) {
 	ch.pending = append(ch.pending[:i], ch.pending[i+1:]...)
+}
+
+// startQueuedRun dispatches a deferred queue item through the active Chat UI
+// state so user bubbles, placeholder assistant replies, run tracking, and
+// post-run hooks behave identically to direct prompt submission.
+func (ch *Chat) startQueuedRun(item queue.QueuedMessage) (string, error) {
+	if ch.history.only || ch.deleting || ch.runActive || ch.streaming() || ch.teamBlocked() || ch.isQueuedConversation() {
+		return "", queue.ErrRunNotActive
+	}
+	if strings.TrimSpace(item.Text) == "" && len(item.Images) == 0 {
+		return "", queue.ErrEmptyMessage
+	}
+	ch.takeOverAutomation()
+	ch.mu.RLock()
+	c := ch.client
+	sid := ch.sessionID
+	ch.mu.RUnlock()
+	if c == nil || sid == "" {
+		return "", queue.ErrRunNotActive
+	}
+	files := replayImages(item.Images)
+	ch.appendUser(item.Text, files)
+	ch.messages = append(ch.messages, ch.newReply())
+	planCtx := item.PlanningContext
+	if planCtx == "" && ch.PlanningContextFor != nil {
+		planCtx = ch.PlanningContextFor(item.Text)
+	}
+	vaultCtx := item.VaultContext
+	if vaultCtx == nil && ch.VaultContextFor != nil {
+		vaultCtx = ch.VaultContextFor()
+	}
+	if ch.team != nil {
+		ch.team.draftText, ch.team.draftFiles = item.Text, slices.Clone(files)
+	}
+	runID := newRunID()
+	ctx, cancel := context.WithCancel(context.Background())
+	ch.lastActivity = time.Now()
+	ch.runID, ch.runActive, ch.runCancel, ch.lastOutcome = runID, true, cancel, ""
+	if ch.Queue != nil && sid != "" {
+		ch.Queue.OnRunStart(sid, runID)
+	}
+	req := protocol.PromptRequest{
+		RolePurpose:     item.RolePurpose,
+		RunID:           runID,
+		SessionID:       sid,
+		Text:            item.Text,
+		Images:          item.Images,
+		PlanningContext: planCtx,
+		VaultContext:    vaultCtx,
+		SkillMentions:   item.SkillMentions,
+	}
+	if ch.manager != nil {
+		ch.manager.updateDirectory(ch.projectRoot)
+		ch.manager.submit(ch, req, ctx)
+	} else {
+		go func() {
+			_ = c.Prompt(ctx, req)
+		}()
+	}
+	ch.invalidate()
+	return runID, nil
 }

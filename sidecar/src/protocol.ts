@@ -428,14 +428,17 @@ export interface SetSkillEnabledRequest {
 export interface SkillDocumentRequest {
   projectRoot: string;
   id: string;
-  scope: "global" | "project";
+  scope: "global" | "project" | "default";
 }
 export interface SkillDocument {
   skill: SkillInfo;
   content: string;
   revision: string;
 }
-export interface SaveSkillRequest extends SkillDocumentRequest {
+export interface SaveSkillRequest {
+  projectRoot: string;
+  id: string;
+  scope: "global" | "project";
   name: string;
   description: string;
   content: string;

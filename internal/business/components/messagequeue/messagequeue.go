@@ -24,16 +24,19 @@ type Item struct {
 
 // Model holds pure display data for messagequeue.
 type Model struct {
-	Key      string
-	Items    []Item
-	Disabled bool
+	Key        string
+	Items      []Item
+	AutoPaused bool
+	Disabled   bool
 }
 
-// Props binds callbacks for immediate interrupt-promote (cut-in), reorder, and cancel.
+// Props binds callbacks for immediate steer/interrupt promotion, reorder, resume, and cancel.
 type Props struct {
 	Model              Model
 	Sound              *components.AudioService
+	OnSteerPromote     func(id string) // Injects into the active run without aborting it
 	OnInterruptPromote func(id string) // Terminates current run and executes this queued item immediately
+	OnResumeAuto       func()          // Resumes auto-dispatch when paused after a stop/cancel
 	OnMove             func(fromIdx, toIdx int)
 	OnCancel           func(id string)
 	OnClearAll         func()
@@ -66,19 +69,40 @@ func View(c *ui.Context, props Props) ui.Element {
 					Variant: components.BadgeAccent,
 					Pill:    true,
 				})
+				if m.AutoPaused {
+					components.Badge(c, components.BadgeOptions{
+						Text:    "已暂停自动发送",
+						Variant: components.BadgeWarning,
+						Pill:    true,
+					})
+				}
 			})
-			if props.OnClearAll != nil {
-				components.Button(c, components.ButtonOptions{
-					Key:       key + "-clear",
-					Label:     "清空",
-					AriaLabel: "清空排队消息",
-					Variant:   components.VariantGhost,
-					Size:      components.SizeCompact,
-					Disabled:  m.Disabled,
-					Sound:     props.Sound,
-					OnClick:   props.OnClearAll,
-				})
-			}
+			ui.Row(c.Key(key+"-hdr-acts")).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+				if m.AutoPaused && props.OnResumeAuto != nil {
+					components.Button(c, components.ButtonOptions{
+						Key:       key + "-resume",
+						Label:     "恢复发送",
+						AriaLabel: "恢复自动发送排队消息",
+						Variant:   components.VariantSoft,
+						Size:      components.SizeCompact,
+						Disabled:  m.Disabled,
+						Sound:     props.Sound,
+						OnClick:   props.OnResumeAuto,
+					})
+				}
+				if props.OnClearAll != nil {
+					components.Button(c, components.ButtonOptions{
+						Key:       key + "-clear",
+						Label:     "清空",
+						AriaLabel: "清空排队消息",
+						Variant:   components.VariantGhost,
+						Size:      components.SizeCompact,
+						Disabled:  m.Disabled,
+						Sound:     props.Sound,
+						OnClick:   props.OnClearAll,
+					})
+				}
+			})
 		})
 
 		// Queued items with right-side cut-in (interrupt & execute immediately) icon.
@@ -111,6 +135,19 @@ func View(c *ui.Context, props Props) ui.Element {
 							Disabled:  m.Disabled,
 							Sound:     props.Sound,
 							OnClick:   func() { props.OnMove(idx, idx-1) },
+						})
+					}
+					if props.OnSteerPromote != nil {
+						components.Button(c, components.ButtonOptions{
+							Key:       rk + "-steer",
+							Label:     "引导",
+							AriaLabel: "引导插入 " + it.Preview,
+							Tooltip:   "不终止当前运行，插队注入到本轮对话",
+							Variant:   components.VariantSoft,
+							Size:      components.SizeCompact,
+							Disabled:  m.Disabled,
+							Sound:     props.Sound,
+							OnClick:   func() { props.OnSteerPromote(it.ID) },
 						})
 					}
 					if props.OnInterruptPromote != nil {

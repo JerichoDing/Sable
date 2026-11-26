@@ -20,8 +20,11 @@ import {
   type AgentSession,
   type CreateAgentSessionOptions,
 } from "@earendil-works/pi-coding-agent";
+import { existsSync } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import type { NativeSession } from "./native/bridge";
-import type { CompactionResult, Event, PromptImage, RolePurpose, SessionRequest, RunMessageRef, ExecutionCapabilities } from "./protocol";
+import type { CompactionResult, Event, PromptImage, RolePurpose, SessionRequest, RunMessageRef, ExecutionCapabilities, VaultUserContext } from "./protocol";
 import { readSessionSnapshot } from "./runtime/session-snapshot";
 import type { PromptOptions } from "./prompt";
 import { PermissionGate } from "./permissions";
@@ -38,6 +41,20 @@ import { delegationToolsFor } from "./runtime/delegation-tools";
 import { pluginStream } from "./plugins/runtime";
 import { usageEvidence } from "./runtime/usage";
 import { buildReplay } from "./runtime/replay";
+import {
+  ImplicitReadSkillTracker,
+  PendingPromptSkillActivationTracker,
+  type ActiveSkillDescriptor,
+  type SkillActivatedEvent,
+  type SkillActivationCustomEntry,
+} from "./skills/skill-activation-tracker";
+import { parseSkillFrontmatter, resolveDefaultSkillsDir } from "./skills/default-skills";
+
+export interface PromptTurnContext {
+  planningContext?: string;
+  vaultContext?: VaultUserContext;
+  skillMentions?: string[];
+}
 
 /** 一个 Agent 会话：prompt 触发应答，事件经回调推送。
  *  （不含 permissions 字段——main.ts 经模块 augmentation 为
@@ -49,7 +66,8 @@ export interface LocalSession {
   messageEntryIDs?(): string[];
   messageEntries?(): Promise<RunMessageRef[]>;
   readonly id: string;
-  prompt(text: string, images?: PromptImage[], rolePurpose?: RolePurpose): Promise<void>;
+  prompt(text: string, images?: PromptImage[], rolePurpose?: RolePurpose, turnContext?: PromptTurnContext): Promise<void>;
+  steer?(text: string, images?: PromptImage[]): Promise<boolean>;
   abort(): Promise<void>;
   compact(customInstructions?: string): Promise<CompactionResult>;
   setThinkingLevel(level: string): { level: string; available: string[] };
@@ -92,6 +110,9 @@ export class PiSession implements LocalSession {
   private disposeToolchain?: () => Promise<void>;
   private assignment: Pick<ExecutionCapabilities,"botRevision"|"assigned"> = {};
   private mcpToolServers: Record<string, string> = {};
+  private readonly explicitSkills: PendingPromptSkillActivationTracker;
+  private readonly implicitSkills: ImplicitReadSkillTracker;
+  private readonly emit: (e: Event) => void;
   private closed = false;
   private closing?: Promise<void>;
   private turn?: PromptTurn;
@@ -108,11 +129,33 @@ export class PiSession implements LocalSession {
     permissions: PermissionGate,
     questions: QuestionsGate,
     private readonly promptOptions: PromptOptions = {},
+    private readonly isScoped: boolean = false,
   ) {
     this.id = id;
     this.session = session;
+    this.emit = emit;
     this.permissions = permissions;
     this.questions = questions;
+    const onSkillActivated = (actEvent: SkillActivatedEvent, entry: SkillActivationCustomEntry) => {
+      try {
+        this.session.sessionManager.appendCustomEntry?.(entry.customType, entry.data);
+      } catch {
+        // Non-persisted or read-only session managers do not block live events.
+      }
+      this.emit({
+        type: "skill-activated",
+        sessionId: this.id,
+        ...(actEvent.messageId ? { messageId: actEvent.messageId } : {}),
+        activations: actEvent.activations.map((a) => ({
+          slug: a.slug,
+          source: a.source,
+          ...(a.location ? { path: a.location } : {}),
+          timestamp: a.timestamp,
+        })),
+      });
+    };
+    this.explicitSkills = new PendingPromptSkillActivationTracker({ onActivated: onSkillActivated });
+    this.implicitSkills = new ImplicitReadSkillTracker({ onActivated: onSkillActivated });
     // Pi 1.6's cache warmer replays directly via ModelRuntime with its own
     // signal, outside this gate. This SettingsManager belongs to this session;
     // don't use setCacheWarmingMode (writes global settings). Normal provider
@@ -147,7 +190,17 @@ export class PiSession implements LocalSession {
     };
     // 事件映射状态（msgSeq）闭包在 mapper 内，每会话一份——必须在
     // subscribe 之前创建一次，逐事件重建会重置计数器。
-    const mapEvent = createEventMapper(id, emit);
+    const mapEvent = createEventMapper(id, emit, {
+      onAssistantMessageStart: (messageId) => {
+        this.explicitSkills.consumeOnMessageStart(id, messageId);
+      },
+      onToolStart: (ev) => {
+        this.implicitSkills.onToolExecutionStart(ev);
+      },
+      onToolEnd: (ev) => {
+        this.implicitSkills.onToolExecutionEnd(ev);
+      },
+    });
     this.unsubscribe = session.subscribe(mapEvent);
   }
 
@@ -260,7 +313,7 @@ export class PiSession implements LocalSession {
       const sid = sessionManager.getSessionId();
       toolchain.permissions.bind(sid);
       toolchain.questions.bind(sid);
-      const pi = new PiSession(sid, session, emit, toolchain.permissions, toolchain.questions, toolchain.promptOptions);
+      const pi = new PiSession(sid, session, emit, toolchain.permissions, toolchain.questions, toolchain.promptOptions, !!req.scope);
       disposePlugins = pi.disposePlugins;
       pi.disposeToolchain = toolchain.dispose;
       pi.mcpToolServers = toolchain.mcpToolServers;
@@ -280,13 +333,72 @@ export class PiSession implements LocalSession {
     }
   }
 
-  async prompt(text: string, images?: PromptImage[], rolePurpose?: RolePurpose): Promise<void> {
+  private async collectAvailableSkills(includeDefaultFallback: boolean): Promise<ActiveSkillDescriptor[]> {
+    const descriptors: ActiveSkillDescriptor[] = [];
+    const seen = new Set<string>();
+    const loaded = this.session.resourceLoader?.getSkills?.()?.skills ?? [];
+    for (const sk of loaded) {
+      const slug = (sk.baseDir ? basename(sk.baseDir) : sk.name).trim();
+      if (!slug) continue;
+      seen.add(slug.toLowerCase());
+      descriptors.push({ slug, name: sk.name, location: sk.filePath });
+    }
+    if (includeDefaultFallback && !this.isScoped) {
+      const defDir = resolveDefaultSkillsDir();
+      if (existsSync(defDir)) {
+        const entries = await readdir(defDir, { withFileTypes: true }).catch(() => []);
+        for (const ent of entries) {
+          if (!ent.isDirectory() || seen.has(ent.name.toLowerCase())) continue;
+          const filePath = join(defDir, ent.name, "SKILL.md");
+          if (!existsSync(filePath)) continue;
+          const raw = await readFile(filePath, "utf8").catch(() => "");
+          if (!raw) continue;
+          const fm = parseSkillFrontmatter(raw);
+          seen.add(ent.name.toLowerCase());
+          descriptors.push({ slug: ent.name, name: fm.name ?? ent.name, location: filePath, content: raw });
+        }
+      }
+    }
+    return descriptors;
+  }
+
+  async prompt(
+    text: string,
+    images?: PromptImage[],
+    rolePurpose?: RolePurpose,
+    turnContext?: PromptTurnContext,
+  ): Promise<void> {
     if (this.closed) throw new Error("会话已关闭");
     if (this.aborting || this.turn) throw new Error("会话正在运行或取消，请等待完成");
     this.promptOptions.rolePurpose = rolePurpose;
     const turn: PromptTurn = { dispatched: false, cancelled: false };
     this.turn = turn;
     try {
+      let skillContext: string | undefined;
+      const wantsSkills = Boolean(turnContext?.skillMentions?.length) || text.includes("/skill:");
+      if (wantsSkills) {
+        const availableSkills = await this.collectAvailableSkills(true);
+        const expanded = await this.explicitSkills.preparePrompt(
+          text,
+          availableSkills,
+          turnContext?.skillMentions,
+        );
+        if (expanded.activations.length > 0) {
+          const suffix = `\n\n${text}`;
+          skillContext = expanded.expandedPrompt.endsWith(suffix)
+            ? expanded.expandedPrompt.slice(0, expanded.expandedPrompt.length - suffix.length)
+            : expanded.expandedPrompt;
+        }
+      } else {
+        this.explicitSkills.clear();
+      }
+      if (this.closed || turn.cancelled) {
+        throw new Error("回合已取消");
+      }
+      this.promptOptions.planningContext = turnContext?.planningContext?.trim() || undefined;
+      this.promptOptions.vaultContext = turnContext?.vaultContext;
+      this.promptOptions.skillContext = skillContext;
+
       this.permissions.beginTurn();
       await this.session.prompt(text, {
         images: images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })),
@@ -298,9 +410,25 @@ export class PiSession implements LocalSession {
       });
       if (turn.cancelled && !turn.dispatched) throw new Error("回合已取消");
     } finally {
+      this.promptOptions.planningContext = undefined;
+      this.promptOptions.vaultContext = undefined;
+      this.promptOptions.skillContext = undefined;
+      this.explicitSkills.clear();
+      this.implicitSkills.clear();
       try { if (turn.drain) await turn.drain; }
       finally { this.turn = undefined; }
     }
+  }
+
+  async steer(text: string, images?: PromptImage[]): Promise<boolean> {
+    if (this.closed || this.aborting || !this.turn || this.turn.cancelled || this.session.isIdle) {
+      return false;
+    }
+    await this.session.steer(
+      text,
+      images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })),
+    );
+    return true;
   }
 
   private abortSdk(turn?: PromptTurn): Promise<void> {

@@ -56,3 +56,38 @@ func TestMessageQueueCutInMoveAndCancel(t *testing.T) {
 		t.Fatal("expected cleared=true")
 	}
 }
+
+func TestMessageQueueSteerAndPausedResume(t *testing.T) {
+	var steeredID string
+	var resumed bool
+
+	tester := ui.NewTester(func(c *ui.Context) {
+		View(c, Props{
+			Model: Model{
+				AutoPaused: true,
+				Items: []Item{
+					{ID: "q1", Preview: "补充边界条件"},
+				},
+			},
+			OnSteerPromote: func(id string) { steeredID = id },
+			OnResumeAuto:   func() { resumed = true },
+		})
+	}, 1024, 768)
+	tester.Frame()
+
+	if !tester.HasText("已暂停自动发送") {
+		t.Fatal("expected paused badge")
+	}
+	if err := tester.Click("引导插入 补充边界条件"); err != nil {
+		t.Fatalf("failed to click steer button: %v", err)
+	}
+	if steeredID != "q1" {
+		t.Fatalf("steeredID = %q, want q1", steeredID)
+	}
+	if err := tester.Click("恢复自动发送排队消息"); err != nil {
+		t.Fatalf("failed to click resume button: %v", err)
+	}
+	if !resumed {
+		t.Fatal("expected resumed=true")
+	}
+}

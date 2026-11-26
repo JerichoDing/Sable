@@ -6,10 +6,13 @@ import { lstat, mkdir, readFile, rename, rm, rmdir, writeFile } from "node:fs/pr
 import { join } from "node:path";
 import { isMap, parseDocument } from "yaml";
 import type { SaveSkillRequest, SkillDocument, SkillDocumentRequest, SkillInfo } from "./protocol";
+import { isCoreSkill } from "./skills/core-skill-policy";
+import { resolveDefaultSkillsDir } from "./skills/default-skills";
 
 const maxBytes = 1024 * 1024;
 const writes = new Map<string, Promise<unknown>>();
-export function skillRoot(scope: "global" | "project", projectRoot: string): string {
+export function skillRoot(scope: "global" | "project" | "default", projectRoot: string): string {
+  if (scope === "default") return resolveDefaultSkillsDir();
   if (!projectRoot || typeof projectRoot !== "string") throw new Error("请选择项目目录");
   if (scope !== "global" && scope !== "project") throw new Error("无效的技能范围");
   return scope === "global" ? join(getAgentDir(), "skills") : join(projectRoot, ".pi", "skills");
@@ -67,9 +70,23 @@ export async function readSkillDocument(p: SkillDocumentRequest): Promise<SkillD
   const raw = await readFile(path, "utf8");
   if (Buffer.byteLength(raw) > maxBytes) throw new Error("技能文件超过 1 MiB");
   const parsed = parseSkill(raw);
-  return { skill: { id: p.id, name: parsed.name ?? p.id, description: parsed.description ?? "", source: p.scope, path, enabled: hasActive }, content: parsed.body, revision: revision(raw, path) };
+  return {
+    skill: {
+      id: p.id,
+      name: parsed.name ?? p.id,
+      description: parsed.description ?? "",
+      source: p.scope,
+      path,
+      enabled: hasActive,
+      ...(p.scope === "default" ? { isDefault: true } : {}),
+      ...(isCoreSkill(p.id) ? { isCore: true } : {}),
+    },
+    content: parsed.body,
+    revision: revision(raw, path),
+  };
 }
 export async function saveSkillDocument(p: SaveSkillRequest): Promise<SkillDocument> {
+  if ((p.scope as string) === "default") throw new Error("内置默认技能只读，无法修改");
   if (typeof p.name !== "string" || !p.name.trim()) throw new Error("请输入技能名字");
   if (typeof p.description !== "string" || !p.description.trim()) throw new Error("请输入用途说明，否则 Agent 无法加载技能");
   if (typeof p.content !== "string" || !p.content.trim()) throw new Error("请输入技能说明");
@@ -117,6 +134,7 @@ export async function saveSkillDocument(p: SaveSkillRequest): Promise<SkillDocum
   });
 }
 export async function setSkillDocumentEnabled(p: SkillDocumentRequest & { enabled: boolean }): Promise<{ skill: SkillInfo }> {
+  if ((p.scope as string) === "default") throw new Error("内置默认技能只读，无法修改");
   if (!isSafeSkillID(p.id)) throw new Error("无效的技能标识");
   if (typeof p.enabled !== "boolean") throw new Error("无效的技能启用状态");
   const dir = join(skillRoot(p.scope, p.projectRoot), p.id);

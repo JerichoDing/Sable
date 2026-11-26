@@ -203,11 +203,34 @@ func (a *App) savePlanningEditor(draft *planningEditor) {
 	if snapshot.priority >= 0 && snapshot.priority < len(priorities) {
 		prio = priorities[snapshot.priority]
 	}
+	projectRoot := a.projectRoot
 	a.launchWorkspaceIO(func() func() {
 		ctx := context.Background()
 		var saveErr error
 		switch snapshot.entity {
 		case "todo":
+			if snapshot.id == "" {
+				var duePtr *int64
+				if startAt > 0 {
+					v := startAt
+					duePtr = &v
+				}
+				var grpPtr *string
+				if snapshot.groupID != "" {
+					g := snapshot.groupID
+					grpPtr = &g
+				}
+				_, saveErr = svc.CreateTodo(ctx, planning.CreateTodoInput{
+					Title:       strings.TrimSpace(snapshot.title),
+					Notes:       snapshot.notes,
+					Priority:    prio,
+					DueAt:       duePtr,
+					GroupID:     grpPtr,
+					WorkspaceID: projectRoot,
+					TagIDs:      snapshot.tagIDs,
+				})
+				break
+			}
 			duePatch := planning.PatchNull[int64]()
 			if startAt > 0 {
 				duePatch = planning.PatchValue(startAt)
@@ -250,7 +273,7 @@ func (a *App) savePlanningEditor(draft *planningEditor) {
 					EndAt:           endPtr,
 					AllDay:          snapshot.allDay,
 					CalendarGroupID: grpPtr,
-					WorkspaceID:     a.projectRoot,
+					WorkspaceID:     projectRoot,
 					TagIDs:          snapshot.tagIDs,
 				})
 			} else {

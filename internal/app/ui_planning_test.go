@@ -155,6 +155,19 @@ func TestPlanningEditorSaveAndWorkspaceSwitchFences(t *testing.T) {
 				t.Fatalf("todo not updated: %+v err=%v", updated, err)
 			}
 
+			// Creating a new todo through planningEditor (id == "") also persists cleanly.
+			a.openPlanningEditor(&planningEditor{entity: "todo", title: "编辑器新建任务", notes: "创建备注", priority: 3})
+			a.savePlanningEditor(a.planEdit)
+			q.complete(t)()
+			q.deliverBatch(t)
+			if a.planErr != "" || a.planEdit != nil {
+				t.Fatalf("create todo via editor failed: err=%q edit=%v", a.planErr, a.planEdit)
+			}
+			todos, err := svc.ListTodos(context.Background(), planning.TodoFilter{IncludeCompleted: true})
+			if err != nil || len(todos) != 2 {
+				t.Fatalf("expected 2 todos after editor create, got %+v err=%v", todos, err)
+			}
+
 			// Verify A->B->A workspace switch fences stale memory/planning/review IO.
 			rootA, rootB := a.projectRoot, t.TempDir()
 			if mode == "managed" {

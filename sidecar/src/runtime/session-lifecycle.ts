@@ -4,7 +4,8 @@ import { hasReadOnlyNativeActions, isNativeActionReadOnlyAllowed } from "../nati
 // not the Pi agent loop. A view switch must never construct a second Agent.
 import { validRolePurpose } from "../prompt";
 import { randomUUID } from "node:crypto";
-import type { Event, PromptRequest, SessionRequest, SessionResponse, RunStatusResponse, SessionScope, QuiesceRunRequest, QuiesceRunResponse } from "../protocol";
+import type { Event, PromptRequest, SessionRequest, SessionResponse, RunStatusResponse, SessionScope, QuiesceRunRequest, QuiesceRunResponse, SteerSessionRequest, SteerSessionResponse } from "../protocol";
+import { ERR_CODE_RUN_NOT_ACTIVE } from "../protocol";
 import type { RpcContext } from "../rpc";
 import type { LocalSession } from "../session";
 import { projectKey, sessionMetadata } from "./session-metadata";
@@ -335,7 +336,11 @@ class SessionLifecycle {
                 outcome = await settle();
               } else {
                 try {
-                  await session.prompt(req.text, req.images, req.rolePurpose);
+                  await session.prompt(req.text, req.images, req.rolePurpose, {
+                    planningContext: req.planningContext,
+                    vaultContext: req.vaultContext,
+                    skillMentions: req.skillMentions,
+                  });
                   outcome = await settle();
                 } catch (error) {
                   outcome = await settle(error, true);
@@ -371,6 +376,24 @@ class SessionLifecycle {
       run.interrupted ||= interrupted;
     }
     return true;
+  }
+
+  async steer(req: SteerSessionRequest, ctx: RpcContext): Promise<SteerSessionResponse> {
+    if (!req.sessionId) throw new Error("sessionId is required");
+    if (typeof req.text !== "string") throw new Error("text is required");
+    const session = this.session(ctx, req.sessionId);
+    const entry = this.entry(ctx, req.sessionId);
+    if (!entry?.run || entry.run.cancelled || entry.run.interrupted || (req.runId && entry.run.id !== req.runId)) {
+      return { accepted: false, code: ERR_CODE_RUN_NOT_ACTIVE };
+    }
+    if (!session.steer) {
+      return { accepted: false, code: ERR_CODE_RUN_NOT_ACTIVE };
+    }
+    const accepted = await session.steer(req.text, req.images);
+    if (!accepted || !entry.run || entry.run.cancelled || entry.run.interrupted || (req.runId && entry.run.id !== req.runId)) {
+      return { accepted: false, code: ERR_CODE_RUN_NOT_ACTIVE };
+    }
+    return { accepted: true };
   }
 }
 

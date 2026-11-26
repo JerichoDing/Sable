@@ -67,6 +67,10 @@ describe("ImplicitReadSkillTracker (implicit read channel)", () => {
       slug: "writing-plans",
       location: "/Users/a/.sable/skills/writing-plans/SKILL.md",
     });
+    expect(matchSkillReadPath("/app/resources/default-skills/sable-coach/SKILL.md")).toEqual({
+      slug: "sable-coach",
+      location: "/app/resources/default-skills/sable-coach/SKILL.md",
+    });
     expect(matchSkillReadPath("/Users/a/.sable/skills-inactive/writing-plans/SKILL.md")).toBeNull();
     expect(matchSkillReadPath("/Users/a/.sable/skills/writing-plans/references/other.md")).toBeNull();
   });

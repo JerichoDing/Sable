@@ -174,15 +174,18 @@ async function scanSkillsInDir(
 
 export const resourceRoutes: Record<string, RpcHandler> = {
   async listSkills(params) {
-    // Skills 权威扫描：全局（~/.pi/agent/skills）+ 项目（<cwd>/.pi/skills），
+    // Skills 权威扫描：全局（~/.pi/agent/skills）+ 项目（<cwd>/.pi/skills）+ 内置默认（resources/default-skills），
     // 路径约定与 SDK DefaultResourceLoader 一致。禁用项保留为
     // SKILL.md.disabled，供 UI 恢复，但 SDK 不会加载它。
     const cwd = String((params as { projectRoot?: string })?.projectRoot ?? process.cwd());
-    const [globalSkills, projectSkills] = await Promise.all([
+    const [globalSkills, projectSkills, defaultSkills] = await Promise.all([
       scanSkillsInDir(join(getAgentDir(), "skills"), "global"),
       scanSkillsInDir(join(cwd, ".pi", "skills"), "project"),
+      scanSkillsInDir(resolveDefaultSkillsDir(), "default"),
     ]);
-    return { skills: [...globalSkills, ...projectSkills] };
+    const userIds = new Set([...globalSkills, ...projectSkills].map((s) => s.id));
+    const mergedDefault = defaultSkills.filter((s) => !userIds.has(s.id));
+    return { skills: [...globalSkills, ...projectSkills, ...mergedDefault] };
   },
 
   async installSkill(params, ctx): Promise<InstallSkillResponse> {
@@ -419,7 +422,7 @@ export const resourceRoutes: Record<string, RpcHandler> = {
     await upsertMCPServer(bridge.configPath(), p.server, {
       wantEnabled: p.validate !== false && !p.server.disabled,
     });
-    await bridge.reload();
+    await bridge.syncServers([p.server.name]);
     return { server: serverInfoByName(p.server.name) };
   },
 
@@ -427,7 +430,7 @@ export const resourceRoutes: Record<string, RpcHandler> = {
     const p = (params ?? {}) as SetMCPEnabledRequest;
     if (!p.name) throw new Error("name is required");
     await setMCPEnabled(bridge.configPath(), p.name, p.enabled);
-    await bridge.reload();
+    await bridge.syncServers([p.name]);
     return { server: serverInfoByName(p.name) };
   },
 
@@ -438,14 +441,14 @@ export const resourceRoutes: Record<string, RpcHandler> = {
     const servers = await readMcpServersFile(configPath);
     delete servers[p.name];
     await writeMcpServersFile(configPath, servers);
-    await bridge.reload();
+    await bridge.syncServers([p.name]);
     return {};
   },
 
   async refreshMCPServers(params): Promise<RefreshMCPServersResponse> {
     const p = (params ?? {}) as RefreshMCPServersRequest;
     await refreshMCPServers(bridge.configPath(), { names: p.names });
-    await bridge.reload();
+    await bridge.syncServers(p.names);
     return { servers: bridge.list() };
   },
 

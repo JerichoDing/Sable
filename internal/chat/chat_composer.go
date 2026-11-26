@@ -334,7 +334,7 @@ func (ch *Chat) composerKey(k ui.TextKey) bool {
 	}
 	if k.Key == ui.KeyEnter && !ch.displayPrefs.EnterInsertsNewline {
 		ch.input = text
-		if ch.streaming() && ch.Queue != nil {
+		if ch.streaming() && ch.Queue != nil && !ch.isQueuedConversation() {
 			if ch.enqueueDraft(text) {
 				k.SetText(ch.input)
 			}

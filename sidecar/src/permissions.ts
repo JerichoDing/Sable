@@ -116,6 +116,7 @@ export class PermissionGate {
   private closed = false;
   private readonly roots: string[];
   private readonly readOnlyRoots: string[];
+  private readonly systemReadOnlyRoots: string[];
   private readonly cwd: string;
   private readonly readFiles: Set<string>;
   private readonly protectedRoots: string[];
@@ -159,11 +160,12 @@ export class PermissionGate {
     return allowed ? {} : this.denyAutomation(`任务未授权工具：${name}`);
   }
 
-  constructor(sid: string, private readonly emit: (e: Event) => void, roots: string[] = [], cwd = roots[0] ?? process.cwd(), readFiles: string[] = [], protectedPaths: string[] = [], private readonly interactive = true, private readonly secrets: BotSecretEnv[] = [], readOnlyRoots: string[] = []) {
+  constructor(sid: string, private readonly emit: (e: Event) => void, roots: string[] = [], cwd = roots[0] ?? process.cwd(), readFiles: string[] = [], protectedPaths: string[] = [], private readonly interactive = true, private readonly secrets: BotSecretEnv[] = [], readOnlyRoots: string[] = [], systemReadOnlyRoots: string[] = []) {
     this.sid = sid;
     this.cwd = cwd; // Keep actual SDK cwd spelling; a swapped cwd symlink must not escape.
     this.roots = roots.map(r => canonicalPath(r));
     this.readOnlyRoots = readOnlyRoots.filter(Boolean).map(r => canonicalPath(r));
+    this.systemReadOnlyRoots = systemReadOnlyRoots.filter(Boolean).map(r => canonicalPath(r));
     this.readFiles = new Set(readFiles.map(p => canonicalPath(p)));
     // Keep both the authorized spelling and its resolved target. Refuse to
     // start if a protected root cannot be resolved safely.
@@ -207,6 +209,10 @@ export class PermissionGate {
     return !this.automation && this.readOnlyRoots.length > 0 && this.withinRoots(this.readOnlyRoots, target);
   }
 
+  private isSystemReadOnlyRoot(target: string): boolean {
+    return !this.automation && this.systemReadOnlyRoots.length > 0 && this.withinRoots(this.systemReadOnlyRoots, target);
+  }
+
   private checkPaths(toolName: string, input: unknown): string {
     if (!input || typeof input !== "object" || Array.isArray(input)) return "未授权目录：无效路径参数";
     const inp = input as Record<string, unknown>;
@@ -239,6 +245,10 @@ export class PermissionGate {
           if (this.isReadOnlyRoot(target)) {
             if (READ_PATH_TOOLS.has(toolName)) continue;
             return `当前本地文档库处于只读模式，禁止写入：${previewPath(raw)}；如需 Agent 写入请在文档面板开启「允许写入」`;
+          }
+          if (this.isSystemReadOnlyRoot(target)) {
+            if (READ_PATH_TOOLS.has(toolName)) continue;
+            return `内置资源目录只读，禁止写入：${previewPath(raw)}`;
           }
           return `未授权目录：${previewPath(raw)}；请在授权目录内操作`;
         }

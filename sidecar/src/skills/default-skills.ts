@@ -126,11 +126,15 @@ export function resolveDefaultSkillsDir(overrideDir?: string): string {
     return resolve(process.env.SABLE_DEFAULT_SKILLS_DIR);
   }
   const here = dirname(fileURLToPath(import.meta.url));
+  const execDir = dirname(process.execPath);
   const candidates = [
     resolve(here, "../../../resources/default-skills"),
     resolve(here, "../../resources/default-skills"),
+    resolve(execDir, "../../resources/default-skills"),
+    resolve(execDir, "default-skills"),
     resolve(process.cwd(), "resources/default-skills"),
     resolve(process.cwd(), "../resources/default-skills"),
+    resolve(process.cwd(), "../../resources/default-skills"),
   ];
   for (const candidate of candidates) {
     if (existsSync(candidate)) return candidate;

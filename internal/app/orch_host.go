@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/business"
+	"sable/internal/chat"
 	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/orchestration/automation"
@@ -101,6 +103,21 @@ func (a *App) queueCoordinator() *queue.Coordinator {
 		},
 		OnChanged: func(sessionID string) {
 			a.onMain(a.invalidate)
+		},
+		OnError: func(sessionID string, _ queue.QueuedMessage, err error) {
+			if err == nil || sessionID == "" {
+				return
+			}
+			a.onMain(func() {
+				a.rangeOpenChats(func(ch *chat.Chat) bool {
+					if ch != nil && ch.SessionID() == sessionID {
+						ch.SetStatusError(err)
+						return false
+					}
+					return true
+				})
+				a.invalidate()
+			})
 		},
 	})
 	return a.msgQueue
@@ -342,10 +359,13 @@ type appQueueDispatcher struct {
 }
 
 func (d *appQueueDispatcher) Dispatch(ctx context.Context, sessionID string, item queue.QueuedMessage) (string, error) {
-	if d.app.sessionManager == nil {
-		return "", fmt.Errorf("session manager unavailable")
+	if d.app.sessionManager != nil {
+		return d.app.sessionManager.DispatchQueued(ctx, sessionID, item)
 	}
-	client := d.app.sessionManager.Client()
+	if d.app.chat == nil || d.app.chat.SessionID() != sessionID {
+		return "", queue.ErrRunNotActive
+	}
+	client := d.app.sharedClient()
 	if client == nil {
 		return "", fmt.Errorf("sidecar not connected")
 	}
@@ -367,10 +387,12 @@ func (d *appQueueDispatcher) Dispatch(ctx context.Context, sessionID string, ite
 }
 
 func (d *appQueueDispatcher) Steer(ctx context.Context, sessionID, runID string, item queue.QueuedMessage) error {
-	if d.app.sessionManager == nil {
-		return queue.ErrRunNotActive
+	var client chat.Client
+	if d.app.sessionManager != nil {
+		client = d.app.sessionManager.Client()
+	} else if d.app.chat != nil && d.app.chat.SessionID() == sessionID {
+		client = d.app.sharedClient()
 	}
-	client := d.app.sessionManager.Client()
 	if client == nil {
 		return queue.ErrRunNotActive
 	}
@@ -396,10 +418,17 @@ func (d *appQueueDispatcher) Steer(ctx context.Context, sessionID, runID string,
 }
 
 func (d *appQueueDispatcher) Abort(ctx context.Context, sessionID, runID string) error {
-	if d.app.sessionManager == nil {
+	if d.app.sessionManager != nil {
+		err := d.app.sessionManager.AbortRunForInterrupt(ctx, sessionID, runID)
+		if err == nil || errors.Is(err, queue.ErrRunNotActive) {
+			return err
+		}
+		return err
+	}
+	if d.app.chat == nil || d.app.chat.SessionID() != sessionID {
 		return queue.ErrRunNotActive
 	}
-	client := d.app.sessionManager.Client()
+	client := d.app.sharedClient()
 	if client == nil {
 		return queue.ErrRunNotActive
 	}

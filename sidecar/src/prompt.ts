@@ -10,7 +10,7 @@
 // 导出（已验证），重组装需要复制 SDK 内部逻辑、升级即碎；而
 // before_agent_start 的 payload 携带 SDK 已组装好的完整 systemPrompt，
 // handler 返回 { systemPrompt } 即整串替换（多扩展时链式），是官方注入点。
-import type { RolePurpose, BotConfiguration } from "./protocol";
+import type { RolePurpose, BotConfiguration, VaultUserContext } from "./protocol";
 import type { BeforeAgentStartEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { constants } from "node:fs";
 import { lstat, open, opendir, realpath } from "node:fs/promises";
@@ -31,6 +31,12 @@ export interface PromptOptions {
   contextBlock?: string;
   /** 延迟加载的 MCP 连接器紧凑目录（工具总数超过阈值时由 assembleToolchain 注入）。 */
   mcpDirectory?: string;
+  /** 回合级动态规划上下文（`~todo:` / `~event:` 引用展开）。 */
+  planningContext?: string;
+  /** 回合级用户当前 Obsidian Vault 阅读焦点。 */
+  vaultContext?: VaultUserContext;
+  /** 回合级显式激活的 Skill 展开块（`<skill ...>`）。 */
+  skillContext?: string;
 }
 
 /** .context/ 注入预算（字符）：超限截断并标注。 */
@@ -193,6 +199,29 @@ export function validRolePurpose(value: unknown): value is RolePurpose | undefin
     (typeof value === "string" && Object.hasOwn(ROLE_RULES, value));
 }
 
+function escapePromptXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function formatVaultUserContextBlock(v: VaultUserContext): string {
+  const attrs = [
+    `vault="${escapePromptXml(v.vaultName)}"`,
+    `root="${escapePromptXml(v.rootPath)}"`,
+    `kind="${escapePromptXml(v.kind)}"`,
+    `path="${escapePromptXml(v.relativePath)}"`,
+    ...(v.source ? [`source="${escapePromptXml(v.source)}"`] : []),
+  ].join(" ");
+  const quote = v.quote?.trim();
+  if (!quote) {
+    return `<vault_user_context ${attrs} />`;
+  }
+  return `<vault_user_context ${attrs}>\n${escapePromptXml(quote)}\n</vault_user_context>`;
+}
+
 export function convergeSystemPrompt(systemPrompt: string, opts?: PromptOptions): string {
   // Replacing a previously injected preference also supports switching back to
   // general without accumulating contradictory instructions between turns.
@@ -202,7 +231,8 @@ export function convergeSystemPrompt(systemPrompt: string, opts?: PromptOptions)
       .replace(/\n*<!-- sable:bot -->[\s\S]*?<!-- \/sable:bot -->\n*/g, "\n\n")
       .replace(/\n*<!-- sable:group-notice -->[\s\S]*?<!-- \/sable:group-notice -->\n*/g, "\n\n")
       .replace(/\n*<!-- sable:secrets -->[\s\S]*?<!-- \/sable:secrets -->\n*/g, "\n\n")
-      .replace(/\n*<!-- sable:mcp-directory -->[\s\S]*?<!-- \/sable:mcp-directory -->\n*/g, "\n\n"),
+      .replace(/\n*<!-- sable:mcp-directory -->[\s\S]*?<!-- \/sable:mcp-directory -->\n*/g, "\n\n")
+      .replace(/\n*<!-- sable:turn-context -->[\s\S]*?<!-- \/sable:turn-context -->\n*/g, "\n\n"),
     opts,
   );
   if (opts?.mcpDirectory?.trim()) {
@@ -221,6 +251,20 @@ export function convergeSystemPrompt(systemPrompt: string, opts?: PromptOptions)
   if (opts?.secretNames?.length) {
     const vars = opts.secretNames.map(n => `$PILOT_SECRET_${n}（兼容 $DSH_SECRET_${n}）`).join("、");
     base = insertBeforeCwdLine(base, [`<!-- sable:secrets -->\n## 已授权团队密钥环境变量\n当前会话在命令与 MCP 环境中已注入：${vars}。请直接通过环境变量名引用，切勿读取或打印明文值；如需新的密钥请调用 request_secret。\n<!-- /sable:secrets -->`]);
+  }
+  const turnParts: string[] = [];
+  if (opts?.planningContext?.trim()) {
+    turnParts.push(opts.planningContext.trim());
+  }
+  if (opts?.vaultContext) {
+    turnParts.push(formatVaultUserContextBlock(opts.vaultContext));
+  }
+  if (opts?.skillContext?.trim()) {
+    turnParts.push(opts.skillContext.trim());
+  }
+  if (turnParts.length > 0) {
+    const safeTurn = turnParts.join("\n\n").replaceAll("<!-- /sable:turn-context -->", "");
+    base = insertBeforeCwdLine(base, [`<!-- sable:turn-context -->\n${safeTurn}\n<!-- /sable:turn-context -->`]);
   }
   const purpose = opts?.rolePurpose;
   if (!purpose || !validRolePurpose(purpose)) return base;

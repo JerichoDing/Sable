@@ -32,7 +32,9 @@ import { memoryStoreFor } from "./memory-store";
 import { buildSecretsExtension, normalizeSecretName, secretEnvMap, validSecretName } from "./secrets";
 import { buildCodemodeExtension, buildToolSearchExtension } from "./codemode";
 import { scopedAgentRoot, scopeKey } from "./store";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { resolveDefaultSkillsDir } from "../skills/default-skills";
 
 /** assembleToolchain 的产物：createAgentSession 的工具面片段
  *  （tools/customTools 只在命中时携带，不写 undefined 键）与权限
@@ -219,6 +221,9 @@ export async function assembleToolchain(
     const vaultReadOnly = !!(req.vault?.enabled && req.vault.activeRoot && !req.vault.allowWrites);
     const extraDirs = vaultWritable ? [...(req.attachedDirs ?? []), req.vault!.activeRoot!] : req.attachedDirs;
     const readOnlyRoots = vaultReadOnly ? [req.vault!.activeRoot!] : [];
+    const defaultSkillsDir = !scoped ? resolveDefaultSkillsDir() : "";
+    const hasDefaultSkills = Boolean(defaultSkillsDir && existsSync(defaultSkillsDir));
+    const systemReadOnlyRoots = hasDefaultSkills ? [defaultSkillsDir] : [];
     const permissions = new PermissionGate(
       "pending",
       emit,
@@ -229,6 +234,7 @@ export async function assembleToolchain(
       !req.noDelegation,
       botSecrets,
       readOnlyRoots,
+      systemReadOnlyRoots,
     );
     const agentDir = scoped ? join(contextRoot, "agent") : getAgentDir();
     const secretNames = botSecrets.map(s => normalizeSecretName(s.name)).filter(validSecretName);
@@ -251,6 +257,8 @@ export async function assembleToolchain(
       ...(scoped ? {
         noSkills: true, noPromptTemplates: true, noThemes: true,
         skillsOverride: () => ({skills: assigned.skills, diagnostics: []}),
+      } : hasDefaultSkills ? {
+        additionalSkillPaths: [defaultSkillsDir],
       } : {}),
       // Discovered extensions execute code on load and may replace allowed tools.
       // Plan mode loads only the trusted inline factories below.

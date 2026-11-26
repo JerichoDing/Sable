@@ -219,7 +219,7 @@ export function matchSkillReadPath(rawPath: string): { slug: string; location: s
   const slug = segments[segments.length - 2];
   const parentDir = segments[segments.length - 3];
   if (fileName !== "SKILL.md") return null;
-  if (parentDir !== "skills") return null;
+  if (parentDir !== "skills" && parentDir !== "default-skills") return null;
   if (!slug || !/^[a-z0-9][a-z0-9._-]{0,79}$/i.test(slug)) return null;
   // Also reject any ancestor named `skills-inactive`
   if (segments.includes("skills-inactive")) return null;

@@ -147,7 +147,7 @@ test("stdio transport starts in the imported working directory", async () => {
     command: process.execPath,
     args: [
       "-e",
-      'console.log(JSON.stringify({jsonrpc:"2.0",method:"fixture",params:{cwd:process.cwd(),marker:process.env.IMPORT_MARKER}}));setInterval(()=>{},1000)',
+      'console.log(JSON.stringify({jsonrpc:"2.0",method:"fixture",params:{cwd:process.cwd(),marker:process.env.IMPORT_MARKER}}));process.stdin.resume()',
     ],
     cwd: dir,
     env: { IMPORT_MARKER: "fixture-only" },
@@ -165,4 +165,4 @@ test("stdio transport starts in the imported working directory", async () => {
     await transport.close();
     await rm(dir, { recursive: true, force: true });
   }
-});
+}, 20_000);

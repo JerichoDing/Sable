@@ -309,7 +309,7 @@ func TestListSkills(t *testing.T) {
 	}
 	t.Logf("%d skills", len(res.Skills))
 	for _, sk := range res.Skills {
-		if sk.Name == "" || sk.Path == "" || (sk.Source != "global" && sk.Source != "project") {
+		if sk.Name == "" || sk.Path == "" || (sk.Source != "global" && sk.Source != "project" && sk.Source != "default") {
 			t.Fatalf("malformed skill: %+v", sk)
 		}
 	}

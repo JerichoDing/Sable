@@ -14,6 +14,8 @@ import type {
   CompactionResult,
   SetThinkingLevelRequest,
   SetThinkingLevelResponse,
+  SteerSessionRequest,
+  SteerSessionResponse,
   Hello,
   ListSessionsRequest,
   ListSessionsResponse,
@@ -148,6 +150,12 @@ export const sessionRoutes: Record<string, RpcHandler> = {
     // 回合自然结束或出错时补发 session-end（协议 v1 终态语义）。
     await lifecycleFor(ctx!).prompt(p, ctx!);
     return {};
+  },
+
+  async steerSession(params, ctx: RpcContext | undefined): Promise<SteerSessionResponse> {
+    const p = (params ?? {}) as SteerSessionRequest;
+    validatePromptImages(p.images);
+    return lifecycleFor(ctx!).steer(p, ctx!);
   },
 
   async abort(params, ctx: RpcContext | undefined) {

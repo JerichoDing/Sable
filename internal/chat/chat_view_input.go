@@ -44,13 +44,37 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 					}
 					ui.Box(c.Key("composer-queue-box")).FillWidth().MaxWidth(theme.ComposerMaxWidth).Children(func() {
 						bizcomponents.MessageQueue(c, bizcomponents.MessageQueueProps{
-							Model: bizcomponents.MessageQueueModel{Key: "chat-queue", Items: items},
+							Model: bizcomponents.MessageQueueModel{
+								Key:        "chat-queue",
+								Items:      items,
+								AutoPaused: ch.Queue.IsAutoPaused(sid),
+							},
 							Sound: ch.Sound,
+							OnSteerPromote: func(id string) {
+								ch.launchUIWork(func() {
+									err := ch.Queue.PromoteNow(context.Background(), sid, id, queue.PromoteSteer)
+									ch.onMain(func() {
+										if err != nil {
+											ch.SetStatusError(err)
+										}
+										ch.invalidate()
+									})
+								})
+							},
 							OnInterruptPromote: func(id string) {
 								ch.launchUIWork(func() {
-									_ = ch.Queue.PromoteNow(context.Background(), sid, id, queue.PromoteInterrupt)
-									ch.onMain(ch.invalidate)
+									err := ch.Queue.PromoteNow(context.Background(), sid, id, queue.PromoteInterrupt)
+									ch.onMain(func() {
+										if err != nil {
+											ch.SetStatusError(err)
+										}
+										ch.invalidate()
+									})
 								})
+							},
+							OnResumeAuto: func() {
+								ch.Queue.ResumeAutoDispatch(sid)
+								ch.invalidate()
 							},
 							OnMove: func(from, to int) {
 								_ = ch.Queue.Move(sid, from, to)

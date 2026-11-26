@@ -10,6 +10,7 @@ import { fauxProvider, InMemoryCredentialStore, type AssistantMessage } from "@e
 import { AssistantMessageEventStream } from "@earendil-works/pi-ai/utils/event-stream";
 import { obj, unsafe } from "@earendil-works/pi-schema";
 import { assembleToolchain } from "./toolchain";
+import { resolveDefaultSkillsDir } from "../skills/default-skills";
 import type { Event } from "../protocol";
 
 const dirs: string[] = [];
@@ -143,7 +144,10 @@ test("plan loader retains configured and discovered local skills plus project co
   await writeFile(join(f.agentDir, "settings.json"), JSON.stringify({ skills: ["./extra-skills"] }));
   await writeFile(join(f.root, "AGENTS.md"), "Project context fixture: no writes in plan mode.");
   const { chain } = await create(f, () => {});
-  expect(chain.options.resourceLoader.getSkills().skills.map(s => s.name).sort()).toEqual(["configured-plan", "local-plan"]);
+  const defaultDir = resolveDefaultSkillsDir();
+  const loadedSkills = chain.options.resourceLoader.getSkills().skills;
+  expect(loadedSkills.filter(s => !s.filePath.startsWith(defaultDir)).map(s => s.name).sort()).toEqual(["configured-plan", "local-plan"]);
+  expect(loadedSkills.some(s => s.name === "sable-coach")).toBe(true);
   expect(chain.options.resourceLoader.getAgentsFiles().agentsFiles.some(f => f.content.includes("Project context fixture"))).toBe(true);
 });
 
@@ -218,4 +222,14 @@ test("real SDK: MCP approval sees the same normalized arguments the tool receive
   await session.prompt("offline tool argument check");
   expect(preview).toEqual([["count", 7]]);
   expect(calls).toEqual([{ count: 7 }]);
+});
+
+test("ordinary chat loads built-in default skills read-only and permits reading SKILL.md", async () => {
+  const f = await fixture(false);
+  const { chain } = await create(f, () => {});
+  const loaded = chain.options.resourceLoader.getSkills().skills;
+  const coach = loaded.find((s) => s.name === "sable-coach");
+  expect(coach).toBeDefined();
+  expect(await chain.permissions.handle({ toolName: "read", input: { path: coach!.filePath } })).toEqual({});
+  expect((await chain.permissions.handle({ toolName: "write", input: { path: coach!.filePath, content: "x" } })).block).toBe(true);
 });

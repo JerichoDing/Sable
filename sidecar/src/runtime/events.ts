@@ -29,14 +29,22 @@ function visibleToolResult(result: unknown): string {
   return JSON.stringify(result ?? {});
 }
 
+export interface EventMapperHooks {
+  onAssistantMessageStart?: (messageId: string) => void;
+  onToolStart?: (ev: { toolCallId: string; toolName: string; input: unknown }) => void;
+  onToolEnd?: (ev: { toolCallId: string; isError?: boolean; sessionId: string; messageId?: string }) => void;
+}
+
 /** 为一个会话订阅流建事件映射器。msgSeq 是 messageId 兜底计数器
  *  （message 无 timestamp 时用自增序号），闭包持有即「每会话一份」，
  *  与旧 PiSession 实例字段的语义一致。 */
 export function createEventMapper(
   sessionId: string,
   emit: (e: Event) => void,
+  hooks?: EventMapperHooks,
 ): (ev: AgentSessionEvent) => void {
   let msgSeq = 0;
+  let currentAssistantMessageId: string | undefined;
   return (ev: AgentSessionEvent): void => {
     const sid = sessionId;
     switch (ev.type) {
@@ -49,8 +57,17 @@ export function createEventMapper(
         const mid = `${role}-${ev.message.timestamp ?? ++msgSeq}`;
         const base = { sessionId: sid, messageId: mid, role, ...messageTime(ev.message.timestamp) } as const;
         if (ev.type === "message_start") {
+          if (role === "assistant") {
+            currentAssistantMessageId = mid;
+          }
           emit({ type: "message-start", ...base });
+          if (role === "assistant") {
+            hooks?.onAssistantMessageStart?.(mid);
+          }
         } else {
+          if (role === "assistant") {
+            currentAssistantMessageId = undefined;
+          }
           // message-end 带完整文本（UI 兜底重放用）；非标准内容
           // 结构（bash 执行等 custom 消息）落空串。
           const msg = ev.message as {
@@ -89,6 +106,11 @@ export function createEventMapper(
           toolName: ev.toolName,
           toolInput: JSON.stringify(ev.args ?? {}),
         });
+        hooks?.onToolStart?.({
+          toolCallId: ev.toolCallId,
+          toolName: ev.toolName,
+          input: ev.args,
+        });
         break;
       case "tool_execution_update":
         emit({
@@ -108,6 +130,12 @@ export function createEventMapper(
           toolName: ev.toolName,
           toolResult: visibleToolResult(ev.result),
           toolIsError: ev.isError,
+        });
+        hooks?.onToolEnd?.({
+          toolCallId: ev.toolCallId,
+          isError: ev.isError,
+          sessionId: sid,
+          ...(currentAssistantMessageId ? { messageId: currentAssistantMessageId } : {}),
         });
         break;
       case "agent_start":

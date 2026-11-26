@@ -69,6 +69,7 @@ describe("buildRouteTable", () => {
       "setSkillEnabled",
       "setThinkingLevel",
       "sideQuestion",
+      "steerSession",
       "subscriptionAuth",
       "telemetryDiagnostics",
       "transportPlugins",
@@ -90,6 +91,7 @@ describe("buildRouteTable", () => {
     expect(table.get("saveSkill")).toBe(resourceRoutes.saveSkill);
     expect(table.get("setSkillEnabled")).toBe(resourceRoutes.setSkillEnabled);
     expect(table.get("setThinkingLevel")).toBe(sessionRoutes.setThinkingLevel);
+    expect(table.get("steerSession")).toBe(sessionRoutes.steerSession);
     expect(table.get("inspectProvider")).toBe(modelRoutes.inspectProvider);
     expect(table.get("listModels")).toBe(modelRoutes.listModels);
     expect(table.get("setModelsConfig")).toBe(modelRoutes.setModelsConfig);

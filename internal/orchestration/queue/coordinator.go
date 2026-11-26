@@ -532,11 +532,21 @@ func (c *Coordinator) OnRunStart(sessionID, runID string) {
 // manual promotion or clearing.
 func (c *Coordinator) OnUserStop(sessionID string) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	st := c.sessionLocked(sessionID)
 	st.suppressAuto = true
 	st.pendingInterruptID = ""
 	c.stopTimerLocked(st)
+	c.mu.Unlock()
+	c.notifyChanged(sessionID)
+}
+
+// IsAutoPaused reports whether automatic queue dispatch for sessionID is
+// currently suppressed (e.g. after explicit user stop or run cancellation).
+func (c *Coordinator) IsAutoPaused(sessionID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.sessions[sessionID]
+	return st != nil && st.suppressAuto && len(st.items) > 0
 }
 
 // ResumeAutoDispatch clears stop suppression and re-evaluates the queue.
@@ -549,6 +559,7 @@ func (c *Coordinator) ResumeAutoDispatch(sessionID string) {
 	}
 	st.suppressAuto = false
 	c.mu.Unlock()
+	c.notifyChanged(sessionID)
 	c.Evaluate(sessionID)
 }
 
@@ -597,7 +608,11 @@ func (c *Coordinator) OnSessionEnd(sessionID, runID, outcome string) {
 	if st.suppressAuto || outcome == "cancelled" {
 		st.suppressAuto = true
 		c.stopTimerLocked(st)
+		hasItems := len(st.items) > 0
 		c.mu.Unlock()
+		if hasItems {
+			c.notifyChanged(sessionID)
+		}
 		return
 	}
 

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"sable/internal/orchestration/queue"
+	"sable/internal/team"
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/protocol"
@@ -281,5 +283,38 @@ func TestComposerMentionFileAndDismiss(t *testing.T) {
 	}
 	if ch.input != "@README.md @" {
 		t.Fatal("Escape modified draft")
+	}
+}
+
+func TestComposerQueueRefusesQueuedConversationAndSurfacesSteerError(t *testing.T) {
+	ch := New("")
+	ch.sessionID = "sess-group-1"
+	ch.Queue = queue.NewCoordinator(queue.Options{SettleGrace: 2 * time.Second})
+	defer ch.Queue.Close()
+	ch.team = &teamConversation{binding: team.Context{Kind: "group", SessionID: "sess-group-1"}}
+	ch.messages = append(ch.messages, &message{id: 1, done: false})
+	if ch.enqueueDraft("should not queue in group view") {
+		t.Fatal("enqueueDraft must reject queued group conversation")
+	}
+	if ch.Queue.Len("sess-group-1") != 0 {
+		t.Fatalf("expected empty queue, got %d", ch.Queue.Len("sess-group-1"))
+	}
+
+	// Ordinary chat with queued item exposes steer button and surfaces errors.
+	ch2 := New("")
+	ch2.sessionID = "sess-ordinary-1"
+	ch2.Queue = queue.NewCoordinator(queue.Options{SettleGrace: 2 * time.Second}) // nil Dispatcher -> PromoteNow returns error
+	defer ch2.Queue.Close()
+	if _, _, err := ch2.Queue.Enqueue("sess-ordinary-1", queue.QueuedMessage{ID: "q1", Text: "引导消息"}); err != nil {
+		t.Fatal(err)
+	}
+	tt := ui.NewTester(ch2.ViewCompact, 520, 420)
+	tt.Frame()
+	if err := tt.Click("引导插入 引导消息"); err != nil {
+		t.Fatalf("click steer promote failed: %v", err)
+	}
+	tt.Frame()
+	if ch2.ConnErr() == "" {
+		t.Fatal("expected PromoteSteer error to surface on chat status")
 	}
 }

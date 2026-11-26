@@ -177,3 +177,56 @@ func TestSkillsProjectSwitchInvalidatesCacheAndDraft(t *testing.T) {
 		t.Fatal("old project draft targeted a new project")
 	}
 }
+
+func TestSkillsDefaultReadOnlyAndCustomDeleteFlow(t *testing.T) {
+	a := skillsTestApp(t)
+	a.agentSkills = []protocol.SkillInfo{
+		{ID: "sable-coach", Name: "sable-coach", Description: "Built-in coach", Source: "default", IsDefault: true, IsCore: true, Enabled: true},
+		{ID: "custom-skill", Name: "Custom Skill", Description: "Editable custom skill", Source: "global", Enabled: true},
+	}
+	tt := foundationTester(a, 740, 800, a.skillsSettings)
+
+	// Default skill opens read-only: scope shows built-in, save & delete are absent, description ignores edits.
+	connectorClick(t, tt, "skill-edit-default-sable-coach")
+	if !tt.HasText("内置（只读）") {
+		t.Fatal("expected built-in read-only scope label")
+	}
+	if _, ok := tt.Find("skill-save"); ok {
+		t.Fatal("default skill must not expose save button")
+	}
+	if _, ok := tt.Find("skill-delete"); ok {
+		t.Fatal("default skill must not expose delete button")
+	}
+	connectorClick(t, tt, "skill-description")
+	tt.Type("MUTATE")
+	if a.skillUI.description != "sable-coach" && a.skillUI.description != "Built-in coach" {
+		t.Fatalf("read-only description changed: %q", a.skillUI.description)
+	}
+	a.saveSkill()
+	if a.skillUI.err != "内置或核心受保护技能只读，无法修改" {
+		t.Fatalf("expected save guard error, got %q", a.skillUI.err)
+	}
+	connectorClick(t, tt, "skill-cancel")
+	if a.skillUI.mode != "" {
+		t.Fatal("close button did not close read-only skill form")
+	}
+
+	// Custom skill supports reversible two-step delete confirmation and finishSkillDelete cleanup.
+	connectorClick(t, tt, "skill-edit-global-custom-skill")
+	if _, ok := tt.Find("skill-delete"); !ok {
+		t.Fatal("custom skill must expose delete button")
+	}
+	connectorClick(t, tt, "skill-delete")
+	if !a.skillUI.confirmDelete {
+		t.Fatal("expected confirmDelete state")
+	}
+	connectorClick(t, tt, "skill-delete-cancel")
+	if a.skillUI.confirmDelete {
+		t.Fatal("expected confirmDelete to reset on cancel")
+	}
+	epoch := a.skillUI.epoch
+	a.finishSkillDelete(epoch, a.projectRoot, "global", "custom-skill", nil)
+	if a.skillUI.mode != "" || len(a.agentSkills) != 1 || a.agentSkills[0].ID != "sable-coach" {
+		t.Fatalf("delete completion failed: mode=%q skills=%+v", a.skillUI.mode, a.agentSkills)
+	}
+}

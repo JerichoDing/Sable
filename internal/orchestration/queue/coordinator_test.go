@@ -276,6 +276,9 @@ func TestUserStopSuppressesAutoDispatch(t *testing.T) {
 
 	c.OnUserStop("s1")
 	c.OnSessionEnd("s1", "run-1", "cancelled")
+	if !c.IsAutoPaused("s1") {
+		t.Fatal("expected IsAutoPaused=true after user stop")
+	}
 
 	select {
 	case got := <-disp.dispatchCh:
@@ -289,6 +292,9 @@ func TestUserStopSuppressesAutoDispatch(t *testing.T) {
 
 	// Explicit ResumeAutoDispatch re-enables dispatch.
 	c.ResumeAutoDispatch("s1")
+	if c.IsAutoPaused("s1") {
+		t.Fatal("expected IsAutoPaused=false after ResumeAutoDispatch")
+	}
 	select {
 	case got := <-disp.dispatchCh:
 		if got.ID != "m1" {

@@ -126,3 +126,69 @@ test("stdio 旧配置回归：无 type 仍走 stdio", async () => {
     await bridge.close();
   }
 }, 20_000);
+
+test("syncServers isolates single-server reconnect and deletion from healthy siblings", async () => {
+  let srvAInits = 0;
+  let srvBInits = 0;
+  const makeSrv = (onInit: () => void) => {
+    const srv = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(req) {
+        if (req.method !== "POST") return new Response(null, { status: 405 });
+        const body = (await req.json()) as { id?: number | string; method: string };
+        if (body.id === undefined) return new Response(null, { status: 202 });
+        if (body.method === "initialize") {
+          onInit();
+          return Response.json({
+            jsonrpc: "2.0",
+            id: body.id,
+            result: { protocolVersion: "2025-11-25", capabilities: { tools: {} }, serverInfo: { name: "srv", version: "1.0" } },
+          });
+        }
+        if (body.method === "tools/list") {
+          return Response.json({
+            jsonrpc: "2.0",
+            id: body.id,
+            result: { tools: [{ name: "ping", description: "ping", inputSchema: { type: "object" } }] },
+          });
+        }
+        return Response.json({ jsonrpc: "2.0", id: body.id, error: { code: -32601, message: "not found" } });
+      },
+    });
+    servers.push(srv);
+    return `http://127.0.0.1:${srv.port}/mcp`;
+  };
+  const urlA = makeSrv(() => { srvAInits++; });
+  const urlB = makeSrv(() => { srvBInits++; });
+  const dir = await mkdtemp(join(tmpdir(), "mcp-sync-"));
+  dirs.push(dir);
+  const cfgPath = join(dir, "mcp.json");
+  await writeFile(cfgPath, JSON.stringify({
+    servers: {
+      alpha: { type: "http", url: urlA },
+      beta: { type: "http", url: urlB },
+    },
+  }));
+  const bridge = new MCPBridge();
+  bridge.configPath = () => cfgPath;
+  try {
+    await bridge.ensure();
+    expect(srvAInits).toBe(1);
+    expect(srvBInits).toBe(1);
+
+    // Re-syncing only alpha reconnects alpha and leaves beta untouched.
+    await bridge.syncServers(["alpha"]);
+    expect(srvAInits).toBe(2);
+    expect(srvBInits).toBe(1);
+    expect(bridge.list().map((s) => `${s.name}:${s.status}`).sort()).toEqual(["alpha:ok", "beta:ok"]);
+
+    // Removing alpha from config and syncing ["alpha"] deletes alpha without reconnecting beta.
+    await writeFile(cfgPath, JSON.stringify({ servers: { beta: { type: "http", url: urlB } } }));
+    await bridge.syncServers(["alpha"]);
+    expect(srvBInits).toBe(1);
+    expect(bridge.list().map((s) => s.name)).toEqual(["beta"]);
+  } finally {
+    await bridge.close();
+  }
+}, 20_000);

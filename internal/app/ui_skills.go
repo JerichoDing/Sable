@@ -48,7 +48,7 @@ type skillUIState struct {
 	mcp                                                 capabilityMCPDraft
 	id, name, description, content, revision, root, err string
 	scope                                               int
-	loading                                             bool
+	loading, confirmDelete                              bool
 	epoch                                               uint64
 }
 
@@ -109,7 +109,7 @@ func (a *App) skillForm(c *ui.Context) {
 					a.mcpErr = ""
 				}
 			})
-			a.skillFormField(c, "skill-description", "说明", "", &s.description, busy)
+			a.skillFormField(c, "skill-description", "说明", "", &s.description, busy || a.skillTree.readOnly)
 			if s.kind == "MCP 服务" {
 				a.capabilityMCPFields(c, busy)
 			} else {
@@ -141,6 +141,10 @@ func (a *App) skillForm(c *ui.Context) {
 		}
 		if s.mode == "import" || s.kind == "技能" {
 			a.capabilitySelectRow(c, "保存范围", func() {
+				if s.mode != "import" && a.skillTree.scope == "default" {
+					a.settingsNote(c, "内置（只读）", a.pal.Muted)
+					return
+				}
 				scope := &s.scope
 				if s.mode == "import" {
 					scope = &a.skillDraft.scope
@@ -165,9 +169,30 @@ func (a *App) skillForm(c *ui.Context) {
 		}
 		a.settingsGroupedRow(c, func() {
 			ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
+				if s.mode == "edit" && s.id != "" && s.kind == "技能" && !a.skillTree.readOnly && a.skillTree.scope != "default" {
+					if !s.confirmDelete {
+						if a.settingsSoftAction(c, "skill-delete", "删除", settingsDanger, busy).Clicked() {
+							s.confirmDelete = true
+						}
+					} else {
+						if a.settingsSoftAction(c, "skill-delete-confirm", "确认删除", settingsDanger, busy).Clicked() {
+							a.deleteSkill()
+						}
+						if a.settingsSoftAction(c, "skill-delete-cancel", "保留", settingsNeutral, busy).Clicked() {
+							s.confirmDelete = false
+						}
+					}
+				}
 				ui.Box(c).Grow(1)
-				if a.settingsSoftAction(c, "skill-cancel", "取消", settingsNeutral, a.skillDraft.busy || a.mcpBusy).Clicked() {
+				cancelLabel := "取消"
+				if s.kind == "技能" && a.skillTree.readOnly {
+					cancelLabel = "关闭"
+				}
+				if a.settingsSoftAction(c, "skill-cancel", cancelLabel, settingsNeutral, a.skillDraft.busy || a.mcpBusy).Clicked() {
 					a.closeSkill()
+				}
+				if s.kind == "技能" && a.skillTree.readOnly {
+					return
 				}
 				title, key := "添加能力", "skill-save"
 				if s.id != "" {
@@ -300,6 +325,10 @@ func (a *App) saveSkill() {
 	if a.skillDraft.busy || a.mcpBusy || s.loading {
 		return
 	}
+	if s.kind == "技能" && (a.skillTree.readOnly || a.skillTree.scope == "default") {
+		s.err = "内置或核心受保护技能只读，无法修改"
+		return
+	}
 	if s.stale || s.root != a.projectRoot {
 		s.err = "项目已切换，请重新打开技能表单"
 		return
@@ -328,6 +357,68 @@ func (a *App) saveSkill() {
 			}
 		})
 	})
+}
+
+type skillDeleteClient interface {
+	DeleteSkill(context.Context, protocol.DeleteSkillRequest) error
+}
+
+func (a *App) deleteSkill() {
+	s := &a.skillUI
+	if a.skillDraft.busy || a.mcpBusy || s.loading || s.mode != "edit" || s.id == "" || a.skillTree.readOnly || a.skillTree.scope == "default" {
+		return
+	}
+	if s.stale || s.root != a.projectRoot {
+		s.err = "项目已切换，请重新打开技能表单"
+		return
+	}
+	client, ok := any(a.piClient()).(skillDeleteClient)
+	if !ok || client == nil {
+		s.err = "sidecar 未连接"
+		return
+	}
+	finish := a.startSkillWrite()
+	if finish == nil {
+		return
+	}
+	epoch := s.epoch
+	scope := "global"
+	if s.scope == 1 {
+		scope = "project"
+	}
+	req := protocol.DeleteSkillRequest{ProjectRoot: s.root, ID: s.id, Scope: scope}
+	s.err = ""
+	a.runCapabilityWork(func() {
+		err := client.DeleteSkill(context.Background(), req)
+		a.onMain(func() {
+			if finish(err) {
+				a.finishSkillDelete(epoch, req.ProjectRoot, req.Scope, req.ID, err)
+			}
+		})
+	})
+}
+
+func (a *App) finishSkillDelete(epoch uint64, root, scope, id string, err error) {
+	if a.skillUI.epoch != epoch || a.projectRoot != root {
+		return
+	}
+	a.skillDraft.busy = false
+	if err != nil {
+		a.skillUI.err = err.Error()
+	} else {
+		a.skillLoadEpoch++
+		targetKey := scope + "-" + id
+		kept := a.agentSkills[:0]
+		for _, sk := range a.agentSkills {
+			if skillActionKey(sk) != targetKey {
+				kept = append(kept, sk)
+			}
+		}
+		a.agentSkills = kept
+		a.closeSkill()
+		a.loadSkills()
+	}
+	a.invalidate()
 }
 
 func (a *App) finishSkillRead(epoch uint64, root string, doc protocol.SkillDocument, err error) {

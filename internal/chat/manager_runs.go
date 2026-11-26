@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/egoist/mygo/ui"
+	"sable/internal/orchestration/queue"
 	"sable/internal/protocol"
 )
 
@@ -225,4 +226,105 @@ func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Conte
 			})
 		}
 	}()
+}
+
+// DispatchQueued starts a queued deferred message through the active Chat UI
+// state for sessionID, returning queue.ErrRunNotActive when unavailable or busy.
+func (m *Manager) DispatchQueued(ctx context.Context, sessionID string, item queue.QueuedMessage) (string, error) {
+	if sessionID == "" {
+		return "", queue.ErrRunNotActive
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	m.mu.Lock()
+	closed := m.closed
+	m.mu.Unlock()
+	if closed {
+		return "", queue.ErrRunNotActive
+	}
+	type dispatchResult struct {
+		runID string
+		err   error
+	}
+	done := make(chan dispatchResult, 1)
+	m.dispatch(func() {
+		ch := m.views[sessionID]
+		if ch == nil {
+			done <- dispatchResult{err: queue.ErrRunNotActive}
+			return
+		}
+		runID, err := ch.startQueuedRun(item)
+		done <- dispatchResult{runID: runID, err: err}
+	})
+	select {
+	case res := <-done:
+		return res.runID, res.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// AbortRunForInterrupt aborts the active run for an urgent cut-in queued
+// message without marking a user stop so finishRun still promotes the queue.
+func (m *Manager) AbortRunForInterrupt(ctx context.Context, sessionID, runID string) error {
+	if sessionID == "" {
+		return queue.ErrRunNotActive
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	closed := m.closed
+	m.mu.Unlock()
+	if closed {
+		return queue.ErrRunNotActive
+	}
+	type abortInfo struct {
+		client Client
+		runID  string
+		err    error
+	}
+	done := make(chan abortInfo, 1)
+	m.dispatch(func() {
+		ch := m.views[sessionID]
+		if ch == nil || !ch.runActive {
+			done <- abortInfo{err: queue.ErrRunNotActive}
+			return
+		}
+		if runID != "" && ch.runID != "" && ch.runID != runID {
+			done <- abortInfo{err: queue.ErrRunNotActive}
+			return
+		}
+		ch.mu.RLock()
+		c := ch.client
+		ch.mu.RUnlock()
+		if c == nil {
+			c = m.Client()
+		}
+		if c == nil {
+			done <- abortInfo{err: queue.ErrRunNotActive}
+			return
+		}
+		activeRunID := ch.runID
+		if activeRunID == "" {
+			activeRunID = runID
+		}
+		if ch.runCancel != nil {
+			ch.runCancel()
+		}
+		done <- abortInfo{client: c, runID: activeRunID}
+	})
+	select {
+	case res := <-done:
+		if res.err != nil {
+			return res.err
+		}
+		return res.client.Abort(ctx, protocol.AbortRequest{
+			SessionID: sessionID,
+			RunID:     res.runID,
+		})
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

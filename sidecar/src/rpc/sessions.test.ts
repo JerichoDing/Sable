@@ -14,7 +14,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { ERR_CODE_RUN_NOT_ACTIVE } from "../protocol";
 import { sessionRoutes } from "./sessions";
+import { EchoSession } from "../runtime/echo";
 import { sessionDirFor } from "../runtime/store";
 import { fakeSession, makeCtx } from "./testing";
 
@@ -282,5 +284,52 @@ describe("abort", () => {
     ctx.sessions.set("s-ab", s);
     expect(await call("abort")({ sessionId: "s-ab" }, ctx)).toEqual({});
     expect(calls).toEqual(["flush", "abort"]);
+  });
+});
+
+describe("steerSession", () => {
+  test("缺少参数或未知会话报错，空闲或 runId 不匹配返回 RUN_NOT_ACTIVE", async () => {
+    expect(call("steerSession")({}, makeCtx().ctx)).rejects.toThrow("sessionId is required");
+    expect(call("steerSession")({ sessionId: "s" }, makeCtx().ctx)).rejects.toThrow("text is required");
+    expect(call("steerSession")({ sessionId: "nope", text: "hi" }, makeCtx().ctx)).rejects.toThrow("unknown session: nope");
+
+    const { ctx, events } = makeCtx();
+    const echo = new EchoSession("s-echo-idle", (e) => events.push(e));
+    ctx.sessions.set(echo.id, echo);
+    expect(await call("steerSession")({ sessionId: echo.id, text: "nudge" }, ctx)).toEqual({
+      accepted: false,
+      code: ERR_CODE_RUN_NOT_ACTIVE,
+    });
+  });
+
+  test("活跃回合接受 steerSession 并通过 EchoSession 输出引导增量", async () => {
+    const { ctx, events } = makeCtx();
+    const echo = new EchoSession("s-echo-live", (e) => events.push(e));
+    ctx.sessions.set(echo.id, echo);
+
+    await call("prompt")({ sessionId: echo.id, text: "hello world", runId: "run-1" }, ctx);
+    await Bun.sleep(4);
+
+    expect(
+      await call("steerSession")({ sessionId: echo.id, runId: "wrong-run", text: "nope" }, ctx),
+    ).toEqual({
+      accepted: false,
+      code: ERR_CODE_RUN_NOT_ACTIVE,
+    });
+    expect(
+      await call("steerSession")({ sessionId: echo.id, runId: "run-1", text: "focus here" }, ctx),
+    ).toEqual({ accepted: true });
+
+    for (let i = 0; i < 40; i++) {
+      if (events.some((e) => e.type === "session-end")) break;
+      await Bun.sleep(10);
+    }
+
+    const deltas = events
+      .filter((e) => e.type === "message-delta")
+      .map((e) => e.text ?? "")
+      .join("");
+    expect(deltas).toContain("echo steer: focus here");
+    expect(events.some((e) => e.type === "session-end" && e.runId === "run-1" && e.outcome === "succeeded")).toBe(true);
   });
 });

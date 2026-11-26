@@ -364,13 +364,55 @@ export class MCPBridge {
     });
   }
 
+  /** Reconnect or remove only the specified servers (or all configured servers) without disturbing healthy siblings. */
+  syncServers(names?: string[]): Promise<void> {
+    return this.update(async () => {
+      if (this.closed) throw new Error("MCP bridge closed");
+      await this.ensure();
+      if (this.configured !== undefined) {
+        return;
+      }
+      const path = this.configPath();
+      let cfg: MCPConfig = { servers: {} };
+      if (existsSync(path)) {
+        try {
+          cfg = JSON.parse(await readFile(path, "utf-8"));
+        } catch (err) {
+          console.error("[mcp] config parse failed:", err);
+          return;
+        }
+      }
+      const configured = cfg.servers ?? {};
+      const targets = names && names.length > 0
+        ? [...new Set(names)]
+        : [...new Set([...this.servers.keys(), ...Object.keys(configured)])];
+      for (const name of targets) {
+        const prev = this.servers.get(name);
+        if (prev) {
+          await prev.authProvider?.settled().catch(() => undefined);
+          await prev.client?.close().catch(() => undefined);
+        }
+        const nextCfg = configured[name];
+        if (!nextCfg) {
+          this.servers.delete(name);
+          continue;
+        }
+        if (nextCfg.disabled) {
+          this.servers.set(name, { name, status: "disabled", tools: [], config: nextCfg });
+          continue;
+        }
+        await this.connect(name, nextCfg);
+      }
+    });
+  }
+
   /** Only the selected connector can initiate browser authorization. */
-  connectServer(name: string): Promise<void> {
+  connectServer(name: string, options?: { force?: boolean }): Promise<void> {
     return this.update(async () => {
       await this.ensure();
       const server = this.servers.get(name);
       if (!server?.config || server.config.disabled) throw new Error("连接器不存在或已停用");
-      if (server.status === "ok") return;
+      if (server.status === "ok" && !options?.force) return;
       await server.authProvider?.settled().catch(() => undefined);
       await server.client?.close().catch(() => undefined);
       await this.connect(name, server.config, true);
