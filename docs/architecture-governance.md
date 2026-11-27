@@ -19,6 +19,10 @@
 
 图不含另一个 GOOS 选择的原生实现、Go 测试导入、反向 RPC、回调、文件监听、模板字符串构造的模块路径和操作系统服务。站点在 `website/`，应用资源和预置 Skill 在 `resources/`；这些由页面或发布构建消费。主程序、codemode worker、测试子进程和静态资源分别从自己的入口核对可达性。
 
+## 技术选型与辅助模块
+
+原生界面和渲染由锁定版本的 MyGo 管理，`paneresize` 处理拖动，`notification` 处理声音，`internal/assets` 通过 `go:embed` 嵌入图标与品牌资源。`internal/git` 按工作区目录调用系统 Git，`services/connectors` 管理连接器导入与配置合并。站点使用 HTML、CSS 和 JavaScript。宿主持久化使用现有的 `modernc.org/sqlite` 驱动，sidecar 复用已安装的 Pi、WebSocket、YAML 和 QuickJS 依赖；新增协议检查和依赖盘点使用 Go 标准库、Bun 及已有的 TypeScript 编译器。
+
 ## 状态所有权与变更入口
 
 | 状态或契约 | 权威写入者 | 消费者与验证 |
@@ -47,6 +51,7 @@
 | `6478d53` 提及候选共用 rune 替换范围 | 各输入入口经 chatcore 定位，富文本编辑器一次编辑完成替换。删除只有测试调用的旧纯文本适配，群聊继续独立解析收件人 | 反向选择、Unicode、整块引用及撤销的 MyGo 五轮回归 |
 | `4e946a8` 收敛群聊点名菜单宽度 | 页面内联 `220` 迁入有明确用途的 `GroupMentionMenuMinWidth`，保留既有几何 | 群聊候选交互与设计 token 文档 |
 | `e4666df`、`def84f8` 环境根归 `appenv` | 25 个文件覆盖宿主调用及测试，Pi、Review 和 Workspace 移除对 settings 的路径依赖。保留显式 home、原错误语义、三个环境及团队数据库的工作目录保护 | 三环境路径、settings 文件位置、编译 sidecar 启动与隔离团队流程 |
+| `8de7a5d` 校验前向 RPC、事件与 JSON 字段 | 移除 TS 中两个未注册的方法及重复的取消声明，`noDelegation` 归 sidecar 运行时，Go 消费方改用协议定义的资源事件常量 | `sidecar/src/protocol.test.ts` 对比 63 个方法、21 个事件、170 对对象的 852 个顶层 JSON 字段名和缺省标记。3 个推断或组合类型另列，字段值域、`null` 和序列化由专项测试负责 |
 
 ## 优化任务池和决策边界
 
@@ -61,3 +66,5 @@
 ## 复验环境
 
 在独立 worktree 安装 sidecar 的锁定依赖，再运行 `scripts/e2e.sh --full`。脚本先生成本 worktree 的 `sidecar/dist/pi-sidecar`，运行类型检查、Go 构建、vet、全部登记流程及 Go/Bun 单测。新 worktree 首次直接运行 Go 测试缺少本地 sidecar，20 项失败；构建该二进制并显式指定 `MYGO_PI_SIDECAR` 后的整合运行有 1,530 项通过。并行修改期间的数字仅用作环境诊断。新 UI 交互单独跑五轮；集成测试使用临时项目和本地模型夹具。
+
+最终 `scripts/e2e.sh --full` 通过全部 19 条登记流程、Go 构建与 vet、TypeScript 类型检查及 485 项 Bun 测试（78 个文件）。另一次使用编译 sidecar 的无缓存 `go test -json -count=1 ./internal/...` 录得 1,543 项通过、2 项跳过、0 项失败。79 个包中 52 个执行了测试，27 个无测试文件。提及与动效的集成交互子集跑五轮；终态回滚、队列停止和工作目录保护通过定向 race 检查。两个中途的 E2E 尝试在并行编写代码时遇到短时探针目录消失和未完成测试的未使用导入，均已消除。以上为 Darwin/arm64 自动化验收。
