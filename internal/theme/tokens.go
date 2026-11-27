@@ -256,6 +256,7 @@ const (
 	ChatHeaderHeight         float32 = 52
 	ChatHeaderActionWidth    float32 = 2*ControlHeightPill + Space1
 	ComposerMenuWidth        float32 = 240 // native mention/file menu, bounded at compact chat widths
+	GroupMentionMenuMinWidth float32 = 220
 	ComposerThumbnailSize    float32 = 48
 	ComposerAttachmentWidth  float32 = 208 // thumbnail, two text lines and remove action
 	ComposerAttachmentHeight float32 = ComposerThumbnailSize + 2*Space1 + 2*BorderHairline

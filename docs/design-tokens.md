@@ -274,6 +274,7 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 ### 输入框添加与引用（2026-11-11）
 
 - 左侧添加按钮与发送按钮均为 `ComposerActionSize=28`，圆形；加号 `IconSmall=14`，展开旋转 `ComposerPlusOpenAngle=45°`，颜色与旋转采用 `ColorFade`。主会话添加菜单和 @ 候选使用 `ComposerMenuWidth=240`。文件和图片操作各用两行展示名称、支持格式和单项上限，引用操作使用紧凑行。详情工具菜单使用 `ComposerAddMenuWidth=180`。
+- 群聊输入区的群成员点名候选菜单使用 `GroupMentionMenuMinWidth=220` DIP 作为最小宽度。
 - 无附件时编辑器与两个操作按钮同排。有附件时卡内上方显示横向滚动的附件列表，下方工具行显示已用数量、原始字节和上限。卡片宽 `ComposerAttachmentWidth=208`，图片在 `ComposerThumbnailSize=48` 的方框内等比完整展示。文件名与格式、大小分两行，移除按钮的无障碍名称包含文件名。
 - 添加按钮状态：default 中性 Hover 表面和 Hairline 边框；hover/expanded 使用 Press，expanded 另有加号旋转；press 使用 PressScaleIcon；focus 原生焦点环；文件选择器开启时 disabled。
 - 菜单行状态：default 透明，hover Hover，press/键盘高亮 Press，focus 原生环；引用候选用 Checked/ActiveDescendant 标记高亮；空结果独立展示。Escape/外部点击关闭，选择引用后焦点回到编辑器；方向键、Enter/Tab 选择，Enter 不泄漏成发送。
