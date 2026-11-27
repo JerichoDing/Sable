@@ -5,12 +5,13 @@ import { randomUUID } from 'node:crypto';
 import { invalidateModelRuntimeCache } from './model';
 import type { SubscriptionAuthRequest, SubscriptionAuthResponse, SubscriptionInfo } from '../protocol';
 
-import { subscriptionProviders, pilotAuthPath, isSubscriptionProvider } from "../subscription-providers";
+import { modelAuthPath } from "../channel";
+import { subscriptionProviders, isSubscriptionProvider } from "../subscription-providers";
 // Bun --compile cannot load Pi's on-disk dynamic OAuth imports. Use the SDK's
 // supported static registration for both login and later token refresh.
 registerBunOAuthFlows();
 // No custom endpoint overrides in an account login runtime.
-export const createSubscriptionRuntime = () => ModelRuntime.create({ modelsPath: null, authPath: pilotAuthPath() });
+export const createSubscriptionRuntime = () => ModelRuntime.create({ modelsPath: null, authPath: modelAuthPath });
 type Runtime = Pick<ModelRuntime, 'login' | 'logout' | 'listCredentials' | 'getModels'>;
 export async function subscriptionCatalog(runtime: Runtime, selected: Record<string, string[]> = {}): Promise<SubscriptionInfo[]> {
   const credentials = await runtime.listCredentials();

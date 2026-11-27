@@ -56,7 +56,7 @@ import type { McpAuthProvider } from "@earendil-works/pi-mcp/oauth";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { pilotDataContainer, pilotHome } from "./home";
+import { sableAgentDir } from "./home";
 import { oauthIdentity, UNSUPPORTED_SSE_MESSAGE } from "./mcp-config";
 import { createPilotMcpAuth, McpOAuthAuthorizationRequiredError, type PilotMcpAuthHandle } from "./mcp-oauth";
 import type { McpServerConfig, McpServerInfo } from "./protocol";
@@ -162,7 +162,7 @@ export class MCPBridge {
   private updating = Promise.resolve();
 
   configPath(): string {
-    return join(pilotHome(), pilotDataContainer(), "agent", "mcp.json");
+    return join(sableAgentDir(), "mcp.json");
   }
 
   /** ensure 懒加载（首个 createSession 前调用；幂等）。 */

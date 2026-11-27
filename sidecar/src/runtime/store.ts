@@ -6,14 +6,14 @@
 // listSessions/deleteSession/importSession 应从这里 import
 // sessionDirFor（见 docs/handoff/SC-2-runtime.md 的迁移说明）。
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { pilotDataContainer, pilotHome } from "../home";
+import { sableAgentDir } from "../home";
 import { isAbsolute, join, resolve } from "node:path";
 import { lstat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import type { SessionRequest, SessionScope } from "../protocol";
 
 /** 数据根下的 sidecar 会话根（~/.sable/agent 等，见 pilotDataContainer）。 */
-export const PILOT_AGENT_ROOT = join(pilotHome(), pilotDataContainer(), "agent");
+export const PILOT_AGENT_ROOT = sableAgentDir();
 
 export function scopeKey(scope: SessionScope | undefined): string {
   if (scope === undefined) return "";

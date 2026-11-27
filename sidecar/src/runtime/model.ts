@@ -15,10 +15,10 @@ import {
   type CreateAgentSessionOptions,
   type CreateModelRuntimeOptions,
 } from "@earendil-works/pi-coding-agent";
-import { pilotAuthPath, isSubscriptionProvider } from "../subscription-providers";
+import { isSubscriptionProvider } from "../subscription-providers";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { ensurePilotModelsJson } from "../channel";
+import { modelAuthPath, modelsConfigPath } from "../channel";
 import type { SessionRequest } from "../protocol";
 
 /** resolveSessionModel 的产物：createAgentSession 的模型相关片段
@@ -53,8 +53,7 @@ export function invalidateModelRuntimeCache(): void {
 /** 本次应采用的 modelsPath：~/.sable/agent/models.json 存在才作为
  *  自定义渠道层加载（与旧实现的 existsSync 分支一致）。 */
 function resolveModelsPath(): string | null {
-  const pilotModelsJson = ensurePilotModelsJson();
-  return existsSync(pilotModelsJson) ? pilotModelsJson : null;
+  return existsSync(modelsConfigPath) ? modelsConfigPath : null;
 }
 
 /** 取 runtime（带缓存）：键不变则复用；变化（渠道文件出现/消失/换
@@ -62,7 +61,7 @@ function resolveModelsPath(): string | null {
 async function getModelRuntime(modelsPath: string | null): Promise<ModelRuntime> {
   if (cache?.modelsPath === modelsPath) return cache.runtime;
   const runtime = await createRuntime(
-    { modelsPath, authPath: pilotAuthPath() },
+    { modelsPath, authPath: modelAuthPath },
   );
   cache = { modelsPath, runtime };
   return runtime;

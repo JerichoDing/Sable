@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { ListModelsResponse, SetModelsConfigRequest, InspectProviderRequest } from '../protocol';
-import { ensurePilotModelsJson } from '../channel';
+import { modelsConfigPath } from '../channel';
 import { providerPresets, presetModelDefinition } from '../provider-presets';
 import { invalidateModelRuntimeCache } from '../runtime/model';
 import { isSubscriptionProvider } from '../subscription-providers';
@@ -22,7 +22,7 @@ type Config = { providers: Record<string, Provider>; [key: string]: unknown };
 const object = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
 async function readConfig(): Promise<Config> {
   let text: string;
-  try { text = await readFile(ensurePilotModelsJson(), 'utf8'); }
+  try { text = await readFile(modelsConfigPath, 'utf8'); }
   catch (e: any) { if (e.code === 'ENOENT') return { providers: {} }; throw new Error('无法读取模型配置文件'); }
   try {
     const cfg = JSON.parse(text);
@@ -155,12 +155,11 @@ async function save(p: SetModelsConfigRequest): Promise<ListModelsResponse> {
 }
 
 async function commitConfig(cfg: Config): Promise<ListModelsResponse> {
-  const path = ensurePilotModelsJson();
-  const temporary = `${path}.${randomUUID()}.tmp`;
+  const temporary = `${modelsConfigPath}.${randomUUID()}.tmp`;
   try {
-    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    await mkdir(dirname(modelsConfigPath), { recursive: true, mode: 0o700 });
     await writeFile(temporary, JSON.stringify(cfg, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
-    await rename(temporary, path);
+    await rename(temporary, modelsConfigPath);
   } catch { throw new Error('模型配置保存失败；原配置已保留，请检查目录权限'); }
   finally { await unlink(temporary).catch(() => {}); }
   invalidateModelRuntimeCache();

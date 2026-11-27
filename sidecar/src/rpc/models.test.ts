@@ -1,8 +1,5 @@
 // 模型域 handler 测试：listModels。
-// 夹具策略：Bun 的 os.homedir() 在进程启动时快照 $HOME（运行中改无效），
-// 且 channel.ts 的 PILOT_AGENT_ROOT 在模块加载时固化——故经 child-runner
-// 子进程执行（spawn 时注入 HOME + 预置 models.json 夹具），与
-// scripts/e2e-*.ts 的「不动真实 ~/.sable」惯例一致。
+// 模型配置路径在模块加载时确定，因此在隔离 HOME 的子进程中运行 handler。
 import { afterAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -109,6 +106,25 @@ describe("listModels", () => {
     ]);
     const raw = JSON.parse(await readFile(join(home, ".sable", "agent", "models.json"), "utf-8"));
     expect(raw.providers.newprov.apiKey).toBe("${NEW_PROVIDER_KEY}");
+  });
+
+  test.each([".sable-dev", ".sable-test"])('model and MCP edits use the %s agent directory', async (container) => {
+    const home = await mkdtemp(join(tmpdir(), "sable-config-"));
+    const dataRoot = join(home, container);
+    try {
+      const replies = runInChild("sequence", [
+        { method: "setModelsConfig", params: { providerId: "fixture", modelId: "one", baseUrl: "https://example.test/v1" } },
+        { method: "setMCPConfig", params: { servers: [{ name: "fixture", command: "fixture-command", disabled: true }] } },
+      ], { HOME: home, USERPROFILE: home, SABLE_ROOT: dataRoot });
+      for (const reply of replies) expect(reply.error).toBeUndefined();
+      const agent = join(dataRoot, "agent");
+      const models = JSON.parse(await readFile(join(agent, "models.json"), "utf8"));
+      const mcp = JSON.parse(await readFile(join(agent, "mcp.json"), "utf8"));
+      expect(models.providers.fixture.models[0].id).toBe("one");
+      expect(mcp.servers.fixture.disabled).toBe(true);
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
   });
 
   test("渠道文件内容与夹具一致（handler 只读不写）", async () => {

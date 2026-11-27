@@ -9,8 +9,7 @@ import { subscribeResources } from "./resource-events";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NativeBridge } from "./native/bridge";
 import { WebSocketServer } from "ws";
-import { pilotDataContainer, pilotHome } from "./home";
-import { join } from "node:path";
+import { sableAgentDir } from "./home";
 import { PROTOCOL_VERSION, type Event, type Notification, type Request, type Response } from "./protocol";
 import { echoSessionFactory, piSessionFactory, type LocalSession, type SessionFactory } from "./session";
 import { buildRouteTable } from "./rpc";
@@ -195,7 +194,7 @@ export async function startSidecar(sessionFactory: SessionFactory = defaultSessi
 
 async function main() {
   if (!process.env.PI_CODING_AGENT_DIR) {
-    process.env.PI_CODING_AGENT_DIR = join(pilotHome(), pilotDataContainer(), "agent");
+    process.env.PI_CODING_AGENT_DIR = sableAgentDir();
   }
   const token = process.env.MYGO_PI_AUTH_TOKEN;
   delete process.env.MYGO_PI_AUTH_TOKEN; // Do not pass host authentication to SDK tools or MCP subprocesses.

@@ -1,4 +1,4 @@
-import { basename, isAbsolute } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 
 /** Resolve before joining any persistent data path. Never fall back to cwd. */
 export function pilotHome(): string {
@@ -22,6 +22,10 @@ export function pilotDataContainer(): string {
     if (SABLE_CONTAINERS.has(base)) return base;
   }
   return ".sable";
+}
+
+export function sableAgentDir(): string {
+  return join(pilotHome(), pilotDataContainer(), "agent");
 }
 
 export function pilotAppSubdir(): string {
