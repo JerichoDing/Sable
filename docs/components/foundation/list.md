@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/list/list.go`
-- 包路径：`mygo-pilot/internal/components/list`
+- 包路径：`sable/internal/components/list`
 
 ```go
 type RowOptions struct {

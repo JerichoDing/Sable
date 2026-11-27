@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/feedback/feedback.go`
-- 包路径：`mygo-pilot/internal/components/feedback`
+- 包路径：`sable/internal/components/feedback`
 
 ```go
 type PixelVariant int

@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/typography/typography.go`
-- 包路径：`mygo-pilot/internal/components/typography`
+- 包路径：`sable/internal/components/typography`
 
 ```go
 type Role int

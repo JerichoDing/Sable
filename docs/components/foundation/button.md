@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/button/button.go`
-- 包路径：`mygo-pilot/internal/components/button`
+- 包路径：`sable/internal/components/button`
 
 ```go
 type Variant int

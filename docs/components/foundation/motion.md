@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/motion/motion.go`
-- 包路径：`mygo-pilot/internal/components/motion`
+- 包路径：`sable/internal/components/motion`
 
 ```go
 func ColorFade(c *ui.Context, el ui.Element, key string, target ui.Color) ui.Color
@@ -35,6 +35,8 @@ type GlideTrack struct {
     CurrentH float32
     Last     time.Time
 }
+func (g *GlideTrack) Install(c *ui.Context, container ui.Element, color ui.Color, radius float32)
+func (g *GlideTrack) ObserveRow(row ui.Element, index int, active bool)
 func (g *GlideTrack) Reset()
 func (g *GlideTrack) SetTarget(y, h float32)
 func (g *GlideTrack) Step(now time.Time, reduced bool) bool
@@ -73,7 +75,7 @@ copied := copyFB.ActiveIn(c)
 
 ## 5. 异步、生命周期、安全与性能边界
 
-- `Trigger(time.Time)` / `Active(time.Time)` 是纯时钟 API；视图使用 `Mark` / `ActiveIn` 才会主动重绘并按时退回。兼容包 `internal/uimotion` 的旧 `Active(*ui.Context)` 转发到 `ActiveIn`，没有第二套截止时间或动效实现。
+- `Trigger(time.Time)` / `Active(time.Time)` 是纯时钟 API；视图使用 `Mark` / `ActiveIn` 才会主动重绘并按时退回。
 - `CopyFeedback` 与 `GlideTrack` 完全由帧时钟 `c.Now()` 驱动，不启动 goroutine 或 `time.Timer`，单测可通过 `tt.Advance(...)` 确定性推进。
 - `GlideTrack.Step` 在到达阈值后返回 `false`，停止申请动画帧。
 
@@ -85,5 +87,5 @@ copied := copyFB.ActiveIn(c)
 ## 7. 测试与验证命令
 
 ```bash
-go test ./internal/uimotion ./internal/components/gallery -count=5
+go test ./internal/components/motion ./internal/components/gallery -count=5
 ```

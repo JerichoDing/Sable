@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/business/components/thinking/thinking.go`
-- 包路径：`mygo-pilot/internal/business/components/thinking`
+- 包路径：`sable/internal/business/components/thinking`
 
 ```go
 type Mode int

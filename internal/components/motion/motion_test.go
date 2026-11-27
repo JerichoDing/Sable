@@ -1,4 +1,4 @@
-package uimotion
+package motion
 
 import (
 	"bytes"
@@ -7,14 +7,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
-	"sable/internal/components/motion"
 	"sable/internal/icons"
 	"sable/internal/theme"
 )
 
-func TestCopyFeedbackClockAndLegacyContext(t *testing.T) {
+func TestCopyFeedbackDeadlineAndAnnouncement(t *testing.T) {
 	now := time.Unix(100, 0)
-	var f motion.CopyFeedback
+	var f CopyFeedback
 	if f.Active(now) {
 		t.Fatal("zero feedback is active")
 	}
@@ -23,16 +22,13 @@ func TestCopyFeedbackClockAndLegacyContext(t *testing.T) {
 		t.Fatal("confirmation must end at its deadline")
 	}
 
-	// Both API generations use a single deadline per item. After an unrelated
-	// rebuild or a repeat copy, expiry must not depend on another input/frame.
-	var legacy CopyFeedback
-	var active, legacyActive bool
+	// Repeating a copy extends the deadline without scheduling continuous frames.
+	var active bool
 	tt := ui.NewTester(func(c *ui.Context) {
 		if ui.ButtonBase(c).Size(80, 32).Label("复制").Clicked() {
 			f.Mark(c)
-			legacy.Trigger(c.Now())
 		}
-		active, legacyActive = f.ActiveIn(c), legacy.Active(c)
+		active = f.ActiveIn(c)
 	}, 120, 80)
 	for range 2 {
 		if err := tt.Click("复制"); err != nil {
@@ -43,13 +39,13 @@ func TestCopyFeedbackClockAndLegacyContext(t *testing.T) {
 		}
 		tt.Advance(theme.CopyFeedbackHold / 2)
 		tt.Frame()
-		if !active || !legacyActive || tt.FramePending() {
+		if !active || tt.FramePending() {
 			t.Fatal("pending confirmation should wait without animating")
 		}
 	}
 	tt.Advance(theme.CopyFeedbackHold / 2)
-	if active || legacyActive || tt.FramePending() || len(tt.Announcements()) != 0 {
-		t.Fatal("deadline did not silently clear both indicators")
+	if active || tt.FramePending() || len(tt.Announcements()) != 0 {
+		t.Fatal("deadline did not silently clear the indicator")
 	}
 }
 
@@ -154,7 +150,7 @@ func TestColorFadeThemeRoundTripInvalidatesPaletteSpecificKeys(t *testing.T) {
 			target = p.Accent
 		}
 		box := ui.Box(c.Key("surface")).Size(32, 32)
-		shown = motion.ColorFade(c, box, channel, target)
+		shown = ColorFade(c, box, channel, target)
 		box.Background(shown)
 	}, 80, 80)
 	active = true

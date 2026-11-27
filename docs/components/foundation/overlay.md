@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/overlay/overlay.go`
-- 包路径：`mygo-pilot/internal/components/overlay`
+- 包路径：`sable/internal/components/overlay`
 
 ```go
 func StylePopoverPanel(c *ui.Context, panel ui.Element, offsetY float32) ui.Element

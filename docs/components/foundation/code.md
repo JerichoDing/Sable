@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/code/code.go`
-- 包路径：`mygo-pilot/internal/components/code`
+- 包路径：`sable/internal/components/code`
 
 ```go
 const DefaultMaxLines = 400 // 超大输入默认截断保护，保障帧时间

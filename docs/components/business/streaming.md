@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/business/components/streaming/streaming.go`
-- 包路径：`mygo-pilot/internal/business/components/streaming`
+- 包路径：`sable/internal/business/components/streaming`
 
 ```go
 type Status int

@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/business/components/recommendation/recommendation.go`
-- 包路径：`mygo-pilot/internal/business/components/recommendation`
+- 包路径：`sable/internal/business/components/recommendation`
 
 ```go
 type Status int

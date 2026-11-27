@@ -2,11 +2,11 @@
 
 | 页面导入 | 用途 | 不归它管 |
 |---|---|---|
-| `mygo-pilot/internal/components`（`components`） | MyGo 基础控件、音效、动效和表面，例如 `MenuItem`、`Checkbox`、`StylePopoverPanel`、`ListRowsSkeleton` | 项目、会话、RPC 和持久化 |
-| `mygo-pilot/internal/business/components`（`bizcomponents`） | 17 个受控业务展示组件，例如 `Approval`、`Thinking`、`PromptBar`、`TurnRail`；每个构造器使用同名前缀的 `Props` / `Model` | 自行加载业务数据、调用 Store、推断权限 |
-| `mygo-pilot/internal/business`（`business`） | 不依赖渲染器的 `state` 状态机与 `chatcore` / `workspace` / `teamcore` 规则和投影 | 绘制、焦点、线程调度、执行 Agent |
+| `sable/internal/components`（`components`） | MyGo 基础控件、音效、动效和表面，例如 `MenuItem`、`Checkbox`、`StylePopoverPanel`、`ListRowsSkeleton` | 项目、会话、RPC 和持久化 |
+| `sable/internal/business/components`（`bizcomponents`） | 17 个受控业务展示组件，例如 `Approval`、`Thinking`、`PromptBar`、`TurnRail`；每个构造器使用同名前缀的 `Props` / `Model` | 自行加载业务数据、调用 Store、推断权限 |
+| `sable/internal/business`（`business`） | 不依赖渲染器的 `state` 状态机与 `chatcore` / `workspace` / `teamcore` 规则和投影 | 绘制、焦点、线程调度、执行 Agent |
 
-门面提供类型别名和类型安全的函数转发，不保存第二份状态，也不用可被重写的包级函数变量。基础/业务组件子包仍是实现与 Gallery 独立测试的位置；页面使用门面。`internal/uimotion` 保留旧调用签名，转发到基础组件的动效实现，不再有自己的计时和动画状态。
+门面提供类型别名和类型安全的函数转发，不保存第二份状态，也不用可被重写的包级函数变量。基础/业务组件子包仍是实现与 Gallery 独立测试的位置；页面使用门面。动效计时和动画状态由 `internal/components/motion` 管理。
 
 ## 页面、任务和草稿
 
@@ -35,7 +35,7 @@ bizcomponents.Approval(c, bizcomponents.ApprovalProps{
 
 | 修改的位置 | 要验证的行为 | 可直接运行的回归用例 |
 |---|---|---|
-| 门面与导入 | 页面不绕过三入口，也不直接引用旧 `uimotion`；业务规则不经间接依赖拉入渲染器 | `TestPagesUseFacades`、`TestBusinessFacadeIsHeadless`；两侧 Gallery 的 `TestFoundationImportBoundary`、`TestBusinessComponentsImportBoundary` |
+| 门面与导入 | 页面不绕过三入口；业务规则不经间接依赖拉入渲染器 | `TestPagesUseFacades`、`TestBusinessFacadeIsHeadless`；两侧 Gallery 的 `TestFoundationImportBoundary`、`TestBusinessComponentsImportBoundary` |
 | 复制、浮层与分组菜单 | 减少动效后再开启不会重播已打开的浮层；方向键能从核心工作区进入扩展工具台，关闭后回焦 | `TestRestoringMotionDoesNotReplayAlreadyMountedPopup`、`TestSidebarWorkspaceMenuKeyboardCrossesGroups` |
 | 工作区、表单与返回 | A→B→A 后旧回包不能覆盖当前页面；失败保留草稿；返回设置不会复活已丢弃的表单 | `TestPlanningWorkspaceSwitchFencesMemoryPlanningReviewABA`、`TestChannelsAndMCPRejectWorkspaceABACompletions`、`TestPlanningFailedCreateRetainsDraftAndCachedLists`、`TestSettingsReturnDoesNotReviveDiscardedSourceDraft` |
 | 委派全文 | `business.DelegationResults` 区分失败、加载中和成功的空文本。即使两次会话切换之间没有绘制，旧请求也不能锁住或写入新看板 | `TestDelegationFullManagedSelectionABABetweenFrames`、`TestDelegationFullSessionABAAndRetry`、`TestDelegationResultsRejectOtherOwnersAndRetriedTickets` |
@@ -46,7 +46,7 @@ bizcomponents.Approval(c, bizcomponents.ApprovalProps{
 
 ```sh
 go build ./... && go vet ./internal/...
-go test -count=5 ./internal/business/... ./internal/components/... ./internal/theme/... ./internal/uimotion/...
+go test -count=5 ./internal/business/... ./internal/components/... ./internal/theme/...
 go test -count=5 ./internal/app ./internal/chat
 go test -count=1 ./internal/...
 git diff --check HEAD

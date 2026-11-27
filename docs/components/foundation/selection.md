@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/selection/selection.go`
-- 包路径：`mygo-pilot/internal/components/selection`
+- 包路径：`sable/internal/components/selection`
 
 ```go
 type TabItem struct {

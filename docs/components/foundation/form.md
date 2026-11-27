@@ -12,7 +12,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/form/form.go`
-- 包路径：`mygo-pilot/internal/components/form`
+- 包路径：`sable/internal/components/form`
 
 ```go
 type CardOptions struct {

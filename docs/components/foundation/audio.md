@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/audio/audio.go`（测试：`internal/components/audio/audio_test.go`）
-- 包路径：`mygo-pilot/internal/components/audio`
+- 包路径：`sable/internal/components/audio`
 
 ```go
 type Event string

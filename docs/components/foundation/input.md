@@ -11,7 +11,7 @@
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/components/input/input.go`
-- 包路径：`mygo-pilot/internal/components/input`
+- 包路径：`sable/internal/components/input`
 
 ```go
 type FieldOptions struct {
