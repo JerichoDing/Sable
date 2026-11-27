@@ -8,8 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"sable/internal/protocol"
 	"time"
+
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"sable/internal/protocol"
 )
 
 type Run struct {
@@ -137,6 +140,27 @@ type RunEvent struct {
 // A contiguous sequence, state and all SDK message references commit together.
 func (s *Store) RecordEvent(ctx context.Context, e RunEvent) error {
 	return s.recordEvent(ctx, e, "")
+}
+
+// Choose the sequence once. Retrying an append with the same sequence and
+// payload lets recordEvent recognize a previously committed event.
+func (s *Store) appendHostEvent(ctx context.Context, e RunEvent, actor string) error {
+	if err := s.db.QueryRowContext(ctx, "SELECT coalesce(max(sequence),0)+1 FROM run_events WHERE team_id=? AND run_id=?", e.Team, e.Run).Scan(&e.Sequence); err != nil {
+		return err
+	}
+	for attempt := 0; ; attempt++ {
+		err := s.recordEvent(ctx, e, actor)
+		var sqliteErr interface{ Code() int }
+		if attempt >= 2 || !errors.As(err, &sqliteErr) {
+			return err
+		}
+		switch sqliteErr.Code() & 0xff {
+		case sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED:
+			time.Sleep(time.Duration(attempt+1) * 10 * time.Millisecond)
+		default:
+			return err
+		}
+	}
 }
 
 func (s *Store) recordEvent(ctx context.Context, e RunEvent, dispatchActor string) error {
@@ -268,8 +292,20 @@ func (s *Store) Run(ctx context.Context, team, id string) (Run, error) {
 	return r, err
 }
 
+func finalRuntimeOutcome(state string) bool {
+	return state == "succeeded" || state == "failed" || state == "cancelled"
+}
+
+func uncertainOutcome(state string) bool {
+	return state == "interrupted" || state == "needs_attention"
+}
+
+func runtimeOutcome(state string) bool {
+	return finalRuntimeOutcome(state) || uncertainOutcome(state)
+}
+
 func terminal(state string) bool {
-	return state == "succeeded" || state == "failed" || state == "cancelled" || state == "abandoned"
+	return finalRuntimeOutcome(state) || state == "abandoned"
 }
 
 // RecoverInterrupted is called by the exclusive AgentHost only after the old

@@ -149,7 +149,7 @@ func (h *Host) goalResults(ctx context.Context, b Context) ([]GoalTaskResult, er
 				item.State = "waiting_handoff"
 			}
 		}
-		if item.Run != "" && (item.State == "succeeded" || item.State == "failed" || item.State == "cancelled") {
+		if item.Run != "" && finalRuntimeOutcome(item.State) {
 			actual, err := h.store.Run(ctx, g.Team, item.Run)
 			if err != nil {
 				return nil, err

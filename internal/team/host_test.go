@@ -233,6 +233,55 @@ func TestHostReconcileRequiresMatchingDurableOutcome(t *testing.T) {
 	}
 }
 
+func TestHostReconcileAttachedRunDetachesAfterTerminalCommit(t *testing.T) {
+	s, _ := fixture(t)
+	ctx := context.Background()
+	state := "interrupted"
+	runtime := &testRuntime{status: func(req protocol.RunStatusRequest) (protocol.RunStatusResponse, error) {
+		return protocol.RunStatusResponse{SessionID: req.SessionID, RunID: req.RunID, State: state}, nil
+	}}
+	h := NewHost(s, runtime)
+	defer h.Disconnect()
+	if _, err := h.Submit(ctx, "t", "worker", "c", "run", "request", Prompt{Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := h.Reconcile(ctx, "t", "worker", "run"); err != nil || r.State != "interrupted" {
+		t.Fatal(r, err)
+	}
+	if _, err := h.Abandon(ctx, "t", "main", "run", "resolve", "still attached"); err == nil {
+		t.Fatal("uncertain receipt released the attachment")
+	}
+	state = "succeeded"
+	if _, err := s.db.Exec(`CREATE TRIGGER fail_terminal BEFORE INSERT ON run_events WHEN NEW.kind='succeeded' BEGIN SELECT RAISE(ABORT,'fixture'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := h.Reconcile(ctx, "t", "worker", "run"); err == nil || r.State != "interrupted" {
+		t.Fatal("failed receipt write published an outcome", r, err)
+	}
+	if _, err := s.db.Exec(`DROP TRIGGER fail_terminal`); err != nil {
+		t.Fatal(err)
+	}
+	p := runtime.prompts[0]
+	end := protocol.Event{Type: protocol.EventSessionEnd, SessionID: p.SessionID, RunID: p.RunID, Outcome: "needs_attention"}
+	if err := h.HandleEvent(end); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := s.Run(ctx, "t", "run"); err != nil || r.State != "needs_attention" {
+		t.Fatal("failed receipt write lost the live attachment", r, err)
+	}
+	if r, err := h.Reconcile(ctx, "t", "worker", "run"); err != nil || r.State != "succeeded" {
+		t.Fatal(r, err)
+	}
+	end.Outcome = "succeeded"
+	if err := h.HandleEvent(end); err != nil {
+		t.Fatal("late event after committed receipt", err)
+	}
+	var count int
+	if err := s.db.QueryRow(`SELECT count(*) FROM run_events WHERE run_id='run' AND kind='succeeded'`).Scan(&count); err != nil || count != 1 {
+		t.Fatal("expected one committed terminal event", count, err)
+	}
+}
+
 func TestHostReconcileAddsSDKReferencesOnceAndRejectsReassignment(t *testing.T) {
 	s, _ := fixture(t)
 	runtime := &testRuntime{}

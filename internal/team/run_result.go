@@ -49,7 +49,7 @@ func (h *Host) ReadRunResultPage(ctx context.Context, team, actor, runID string,
 	if !ok {
 		return protocol.ReadRunResultResponse{}, errors.New("runtime does not support run result references")
 	}
-	if r.State != "succeeded" && r.State != "failed" && r.State != "cancelled" {
+	if !finalRuntimeOutcome(r.State) {
 		return protocol.ReadRunResultResponse{}, ErrConflict
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

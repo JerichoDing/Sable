@@ -156,12 +156,7 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 		if err := observer(work, binding, r, nil); err != nil {
 			h.mu.Lock()
 			if h.active[key] == a {
-				stateErr := h.transition(a, "failed")
-				err = errors.Join(err, stateErr)
-				if stateErr == nil {
-					delete(h.active, key)
-					cancel()
-				}
+				err = errors.Join(err, h.transition(a, "failed"))
 			}
 			r = a.run
 			h.mu.Unlock()
@@ -185,22 +180,13 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 		}
 		stateErr := h.transition(a, "failed")
 		r = a.run
-		if stateErr == nil {
-			delete(h.active, key)
-			cancel()
-		}
 		h.mu.Unlock()
 		return r, errors.Join(createErr, stateErr)
 	}
-	if err = h.recordTransition(a, "running", nil, actor); err != nil {
+	if err = h.recordTransition(&a.run, "running", nil, actor, nil); err != nil {
 		if errors.Is(err, ErrForbidden) {
-			stateErr := h.transition(a, "failed")
-			if stateErr == nil {
-				delete(h.active, key)
-				cancel()
-			}
+			err = errors.Join(err, h.transition(a, "failed"))
 			r = a.run
-			err = errors.Join(err, stateErr)
 		}
 		h.mu.Unlock()
 		return r, err
@@ -227,29 +213,21 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 	return h.store.Run(context.Background(), team, r.ID)
 }
 
-// transition runs with h.mu held. Sequence numbers describe durable host state
-// changes; they do not pretend to be sidecar transcript entry IDs.
 func (h *Host) transition(a *activeRun, state string) error {
-	return h.transitionMessages(a, state, nil)
+	return h.recordTransition(&a.run, state, nil, "", nil)
 }
 
-func (h *Host) transitionMessages(a *activeRun, state string, refs []protocol.RunMessageRef, capabilities ...*protocol.ExecutionCapabilities) error {
-	return h.recordTransition(a, state, refs, "", capabilities...)
-}
-
-func (h *Host) recordTransition(a *activeRun, state string, refs []protocol.RunMessageRef, actor string, capabilities ...*protocol.ExecutionCapabilities) error {
-	ctx := context.Background()
-	seq, err := h.store.nextRunSequence(ctx, a.run.Team, a.run.ID)
-	if err != nil {
-		return err
-	}
+// recordTransition runs under h.mu. Reconciliation supplies a freshly loaded run
+// even when this connection has no attachment. Publish the outcome and release
+// any terminal attachment only after the entire event commits.
+func (h *Host) recordTransition(r *Run, state string, refs []protocol.RunMessageRef, actor string, capabilities *protocol.ExecutionCapabilities) error {
 	messages := make([]MessageRef, 0, len(refs))
 	for _, ref := range refs {
 		messages = append(messages, MessageRef{ID: ref.EntryID, Role: ref.Role, SDKEntry: ref.EntryID})
 	}
 	var execution *RunExecution
-	if len(capabilities) > 0 && capabilities[0] != nil {
-		execution = &RunExecution{Capabilities: capabilities[0], Messages: refs}
+	if capabilities != nil {
+		execution = &RunExecution{Capabilities: capabilities, Messages: refs}
 	}
 	if execution == nil {
 		for _, ref := range refs {
@@ -259,24 +237,20 @@ func (h *Host) recordTransition(a *activeRun, state string, refs []protocol.RunM
 			}
 		}
 	}
-	event := RunEvent{Team: a.run.Team, Run: a.run.ID, Generation: a.run.Generation, Sequence: seq, State: state, Messages: messages, Execution: execution}
-	// Reuse the exact sequence and payload; recordEvent is idempotent on that pair.
-	for attempt := 0; ; attempt++ {
-		err = h.store.recordEvent(ctx, event, actor)
-		var sqliteErr interface{ Code() int }
-		if attempt >= 2 || !errors.As(err, &sqliteErr) {
-			break
+	event := RunEvent{Team: r.Team, Run: r.ID, Generation: r.Generation, State: state, Messages: messages, Execution: execution}
+	if err := h.store.appendHostEvent(context.Background(), event, actor); err != nil {
+		return err
+	}
+	r.State = state
+	key := runKey(r.Team, r.ID)
+	if active := h.active[key]; active != nil {
+		active.run = *r
+		if terminal(state) {
+			delete(h.active, key)
+			active.cancel()
 		}
-		code := sqliteErr.Code() & 0xff
-		if code != 5 && code != 6 {
-			break
-		} // SQLITE_BUSY / SQLITE_LOCKED
-		time.Sleep(time.Duration(attempt+1) * 10 * time.Millisecond)
 	}
-	if err == nil {
-		a.run.State = state
-	}
-	return err
+	return nil
 }
 
 func (h *Host) Cancel(ctx context.Context, team, actor, id string) error {
@@ -294,14 +268,10 @@ func (h *Host) Cancel(ctx context.Context, team, actor, id string) error {
 	}
 	if !a.dispatched {
 		err := h.transition(a, "cancelled")
-		if err == nil {
-			delete(h.active, key)
-			a.cancel()
-		}
 		h.mu.Unlock()
 		return err
 	}
-	if a.run.State == "interrupted" || a.run.State == "needs_attention" {
+	if uncertainOutcome(a.run.State) {
 		h.mu.Unlock()
 		return errors.New("run outcome requires reconciliation")
 	}
@@ -327,23 +297,14 @@ func (h *Host) HandleEvent(e protocol.Event) error {
 	if h.closed {
 		return nil
 	}
-	for key, a := range h.active {
+	for _, a := range h.active {
 		if e.RunID != a.run.ID || e.SessionID != a.binding.SessionID {
 			continue
 		}
-		switch e.Outcome {
-		case "succeeded", "failed", "cancelled", "interrupted", "needs_attention":
-		default:
+		if !runtimeOutcome(e.Outcome) {
 			return errors.New("invalid runtime terminal outcome")
 		}
-		if err := h.transitionMessages(a, e.Outcome, e.Messages, e.Capabilities); err != nil {
-			return err
-		}
-		if e.Outcome == "succeeded" || e.Outcome == "failed" || e.Outcome == "cancelled" {
-			delete(h.active, key)
-			a.cancel()
-		}
-		return nil
+		return h.recordTransition(&a.run, e.Outcome, e.Messages, "", e.Capabilities)
 	}
 	return nil // Old/foreign runs cannot mutate this host's ledger.
 }
@@ -366,7 +327,7 @@ func (h *Host) Disconnect() error {
 	}
 	for key, a := range h.active {
 		a.cancel()
-		if a.run.State != "interrupted" && a.run.State != "needs_attention" {
+		if !uncertainOutcome(a.run.State) {
 			if err := h.transition(a, "interrupted"); err != nil {
 				result = errors.Join(result, err)
 				continue
@@ -436,23 +397,11 @@ func (h *Host) Reconcile(ctx context.Context, team, actor, id string) (Run, erro
 			return r, err
 		}
 	}
-	switch status.State {
-	case "succeeded", "failed", "cancelled", "interrupted", "needs_attention":
-	default:
+	if !runtimeOutcome(status.State) {
 		return r, errors.New("invalid runtime receipt state")
 	}
-	a := &activeRun{run: r, binding: binding}
-	if err := h.transitionMessages(a, status.State, status.Messages, status.Capabilities); err != nil {
-		return r, err
-	}
-	if active := h.active[runKey(team, id)]; active != nil {
-		active.run = a.run
-		if status.State == "succeeded" || status.State == "failed" || status.State == "cancelled" {
-			active.cancel()
-			delete(h.active, runKey(team, id))
-		}
-	}
-	return a.run, nil
+	err = h.recordTransition(&r, status.State, status.Messages, "", status.Capabilities)
+	return r, err
 }
 
 // Abandon requires Main and a reason, and refuses a run still attached to this

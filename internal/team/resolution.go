@@ -38,7 +38,7 @@ func (h *Host) ResolveUnknown(ctx context.Context, team, actor, id, request, rea
 		h.mu.Unlock()
 		return r, nil
 	}
-	if r.State != "interrupted" && r.State != "needs_attention" {
+	if !uncertainOutcome(r.State) {
 		h.mu.Unlock()
 		return r, ErrConflict
 	}
@@ -118,7 +118,7 @@ func (s *Store) abandonRun(ctx context.Context, team, actor, id, request, reason
 		if err := tx.QueryRowContext(ctx, "SELECT state,generation FROM runs WHERE team_id=? AND id=?", team, id).Scan(&state, &generation); err != nil {
 			return err
 		}
-		if state != "interrupted" && state != "needs_attention" {
+		if !uncertainOutcome(state) {
 			return ErrConflict
 		}
 		if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(sequence),0)+1 FROM run_events WHERE team_id=? AND run_id=?", team, id).Scan(&sequence); err != nil {

@@ -159,9 +159,3 @@ func (s *Store) bindContext(ctx context.Context, team, actor, id, delivery strin
 	})
 	return out, capabilities, err
 }
-
-func (s *Store) nextRunSequence(ctx context.Context, team, id string) (int64, error) {
-	var seq int64
-	err := s.db.QueryRowContext(ctx, "SELECT coalesce(max(sequence),0)+1 FROM run_events WHERE team_id=? AND run_id=?", team, id).Scan(&seq)
-	return seq, err
-}

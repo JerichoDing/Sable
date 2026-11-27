@@ -128,7 +128,7 @@ func saveRunExecution(ctx context.Context, tx *sql.Tx, team, run string, e *RunE
 	if err := tx.QueryRowContext(ctx, "SELECT state FROM runs WHERE team_id=? AND id=?", team, run).Scan(&state); err != nil {
 		return err
 	}
-	if state != "succeeded" && state != "failed" && state != "cancelled" && state != "interrupted" && state != "needs_attention" {
+	if !runtimeOutcome(state) {
 		return ErrConflict
 	}
 	seenEntries := map[string]bool{}
