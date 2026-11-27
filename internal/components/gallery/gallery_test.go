@@ -461,6 +461,8 @@ func TestFoundationImportBoundary(t *testing.T) {
 	testutil.CheckImports(t, "..", true, func(pkg string) bool {
 		return testutil.InPackages(pkg,
 			"sable/internal/app", "sable/internal/chat", "sable/internal/team",
+			"sable/internal/pi", "sable/internal/orchestration", "sable/internal/planning",
+			"sable/internal/review", "sable/internal/vault",
 			"sable/internal/services", "sable/internal/protocol", "sable/internal/business", "sable/internal/uimotion")
 	})
 }
