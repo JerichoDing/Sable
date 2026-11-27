@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -137,6 +138,31 @@ func TestGroupAdminPermissionsTransferAndAtomicMembership(t *testing.T) {
 	}
 	if _, err := s.db.Exec("UPDATE groups SET admin_id='outsider' WHERE team_id='t' AND id='group'"); err == nil {
 		t.Fatal("admin points outside membership")
+	}
+}
+
+func TestGroupWorkDirProtectsAllEnvironmentRootsAndStore(t *testing.T) {
+	s, group := groupFixture(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	group.ID = "workspace-check"
+	for _, dir := range []string{".sable", ".sable-dev", ".sable-test"} {
+		group.WorkDir = filepath.Join(home, dir, "nested")
+		if err := os.MkdirAll(group.WorkDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.CreateGroup(context.Background(), "main", group); !errors.Is(err, ErrForbidden) {
+			t.Fatalf("work directory in %s: %v", dir, err)
+		}
+	}
+	group.WorkDir = filepath.Dir(s.path)
+	if err := s.CreateGroup(context.Background(), "main", group); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("work directory containing the database: %v", err)
+	}
+	group.WorkDir = t.TempDir()
+	if err := s.CreateGroup(context.Background(), "main", group); err != nil {
+		t.Fatalf("independent work directory: %v", err)
 	}
 }
 
