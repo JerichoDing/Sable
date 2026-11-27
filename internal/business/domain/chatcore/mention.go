@@ -29,34 +29,48 @@ func ExtractSkillMentions(text string) []string {
 	return out
 }
 
-// ParseTypedMentionRange detects active mention triggers `@` (member/file),
-// `~` or `～` (planning todo/event), `/` (skill), and `#` (MCP server/tool).
-func ParseTypedMentionRange(text string, caret int) (trigger rune, start int, query string, ok bool) {
-	r := []rune(text)
-	caret = min(max(caret, 0), len(r))
+// mentionStart finds the nearest typed trigger before a clamped rune offset.
+func mentionStart(r []rune, caret int) (rune, int, bool) {
 	for i := caret - 1; i >= 0 && !unicode.IsSpace(r[i]); i-- {
-		ch := r[i]
-		if ch == '@' || ch == '~' || ch == '～' || ch == '/' || ch == '#' {
-			if i == 0 || unicode.IsSpace(r[i-1]) || strings.ContainsRune("（([", r[i-1]) {
-				norm := ch
-				if norm == '～' {
-					norm = '~'
-				}
-				return norm, i, string(r[i+1 : caret]), true
-			}
+		trigger := r[i]
+		if !strings.ContainsRune("@~～/#", trigger) {
+			continue
+		}
+		if i > 0 && !unicode.IsSpace(r[i-1]) && !strings.ContainsRune("（([", r[i-1]) {
 			break
 		}
+		if trigger == '～' {
+			trigger = '~'
+		}
+		return trigger, i, true
 	}
-	return 0, 0, "", false
+	return 0, 0, false
 }
 
-// BuildTypedMentionCompletion replaces the active typed mention span at caret.
-func BuildTypedMentionCompletion(text string, caret int, trigger rune, token string) (string, int, bool) {
+// ParseTypedMentionRange detects member/file, planning, skill, and MCP triggers.
+func ParseTypedMentionRange(text string, caret int) (rune, int, string, bool) {
 	r := []rune(text)
 	caret = min(max(caret, 0), len(r))
-	got, start, _, ok := ParseTypedMentionRange(text, caret)
+	trigger, start, ok := mentionStart(r, caret)
+	if !ok {
+		return 0, 0, "", false
+	}
+	return trigger, start, string(r[start+1 : caret]), true
+}
+
+// MentionEdit replaces [Start, End) in document runes. Text is the plain
+// representation, including the separator when one is needed.
+type MentionEdit struct {
+	Start, End int
+	Text       string
+}
+
+// TypedMentionEdit computes the replacement for a selected completion.
+func TypedMentionEdit(r []rune, caret int, trigger rune, token string) (MentionEdit, bool) {
+	caret = min(max(caret, 0), len(r))
+	got, start, ok := mentionStart(r, caret)
 	if !ok || got != trigger {
-		return text, caret, false
+		return MentionEdit{}, false
 	}
 	end := caret
 	if end < len(r) && r[end] == ' ' {
@@ -66,55 +80,11 @@ func BuildTypedMentionCompletion(text string, caret int, trigger rune, token str
 	if trigger == '/' && !strings.HasPrefix(token, "skill:") {
 		prefix = "/skill:"
 	}
-	value := prefix + token + " "
-	return string(r[:start]) + value + string(r[end:]), start + len([]rune(value)), true
+	return MentionEdit{Start: start, End: end, Text: prefix + token + " "}, true
 }
 
-// ParseMentionRange uses editor (rune, not byte) offsets. A mention starts at
-// the beginning, after whitespace, or after an opening bracket, never in email.
-func ParseMentionRange(text string, caret int) (start int, query string, ok bool) {
-	r := []rune(text)
-	caret = min(max(caret, 0), len(r))
-	start, ok = mentionStart(r, caret)
-	if !ok {
-		return 0, "", false
-	}
-	return start, string(r[start+1 : caret]), true
-}
-
-func mentionStart(r []rune, caret int) (int, bool) {
-	for i := caret - 1; i >= 0 && !unicode.IsSpace(r[i]); i-- {
-		if r[i] == '@' {
-			if i == 0 || unicode.IsSpace(r[i-1]) || strings.ContainsRune("（([", r[i-1]) {
-				return i, true
-			}
-			break
-		}
-	}
-	return 0, false
-}
-
-// BuildMentionCompletion replaces only the active span ending at caret. One
-// existing ASCII space after the caret is reused; the rest of the draft stays.
-func BuildMentionCompletion(text string, caret int, token string) (string, int, bool) {
-	r := []rune(text)
-	caret = min(max(caret, 0), len(r))
-	start, ok := mentionStart(r, caret)
-	if !ok {
-		return text, caret, false
-	}
-	end := caret
-	if end < len(r) && r[end] == ' ' {
-		end++
-	}
-	value := "@" + token + " "
-	return string(r[:start]) + value + string(r[end:]), start + len([]rune(value)), true
-}
-
-// InsertMentionTrigger replaces the editor selection and separates the trigger
-// from the preceding word so it cannot accidentally form an email address.
-func InsertMentionTrigger(text string, start, end int) (string, int) {
-	r := []rune(text)
+// MentionTriggerEdit inserts @ at the selection, separating it from a preceding word.
+func MentionTriggerEdit(r []rune, start, end int) MentionEdit {
 	start, end = min(max(start, 0), len(r)), min(max(end, 0), len(r))
 	if start > end {
 		start, end = end, start
@@ -123,7 +93,7 @@ func InsertMentionTrigger(text string, start, end int) (string, int) {
 	if start > 0 && !unicode.IsSpace(r[start-1]) {
 		insert = " @"
 	}
-	return string(r[:start]) + insert + string(r[end:]), start + len(insert)
+	return MentionEdit{Start: start, End: end, Text: insert}
 }
 
 type MentionOption struct {

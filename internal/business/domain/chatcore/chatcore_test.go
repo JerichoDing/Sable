@@ -117,31 +117,63 @@ func TestModelSwitchSeparatesRecreateFromNextDefault(t *testing.T) {
 	}
 }
 
-func TestMentionRuneBoundariesAndReplacement(t *testing.T) {
+func TestParseTypedMentionRuneBoundaries(t *testing.T) {
 	for _, tc := range []struct {
-		text         string
-		caret, start int
-		query        string
-		ok           bool
+		text    string
+		caret   int
+		trigger rune
+		start   int
+		query   string
 	}{
-		{"📁（@团队 好", 5, 2, "团队", true}, {"甲　@乙", 99, 2, "乙", true},
-		{"[@", 2, 1, "", true}, {"@成员", -1, 0, "", false},
-		{"user" + "@" + "host", 8, 0, "", false}, {"甲@乙", 3, 0, "", false}, {"@bot 完", 6, 0, "", false},
+		{"📁（@团队 好", 5, '@', 2, "团队"}, {"甲　@乙", 99, '@', 2, "乙"},
+		{"[@", 2, '@', 1, ""}, {"（～任", 3, '~', 1, "任"},
+		{"@成员", -1, 0, 0, ""}, {"user@host", 9, 0, 0, ""},
+		{"甲@乙", 3, 0, 0, ""}, {"@bot 完", 6, 0, 0, ""}, {"📁 [@src/go", 99, 0, 0, ""},
 	} {
-		i, q, ok := ParseMentionRange(tc.text, tc.caret)
-		if i != tc.start || q != tc.query || ok != tc.ok {
-			t.Errorf("%q at %d: got (%d, %q, %v)", tc.text, tc.caret, i, q, ok)
+		trigger, start, query, ok := ParseTypedMentionRange(tc.text, tc.caret)
+		if trigger != tc.trigger || start != tc.start || query != tc.query || ok != (tc.trigger != 0) {
+			t.Errorf("%q at %d: got (%q, %d, %q, %v)", tc.text, tc.caret, trigger, start, query, ok)
 		}
 	}
-	text, caret, ok := BuildMentionCompletion("📁（@团  后缀", 4, "团队😀")
-	if !ok || text != "📁（@团队😀  后缀" || caret != 7 {
-		t.Fatalf("completion lost a space, suffix or rune caret: %q / %d", text, caret)
+}
+
+func TestTypedMentionEdit(t *testing.T) {
+	for _, tc := range []struct {
+		text    string
+		caret   int
+		trigger rune
+		token   string
+		want    MentionEdit
+	}{
+		{"📁（@团  后缀", 4, '@', "团队😀", MentionEdit{2, 5, "@团队😀 "}},
+		{"（～任  尾", 3, '~', "任务", MentionEdit{1, 4, "~任务 "}},
+		{"/设\t尾", 2, '/', "设计", MentionEdit{0, 2, "/skill:设计 "}},
+		{"/b", 2, '/', "skill:build", MentionEdit{0, 2, "/skill:build "}},
+		{"#x", 99, '#', "工具", MentionEdit{0, 2, "#工具 "}},
+	} {
+		edit, ok := TypedMentionEdit([]rune(tc.text), tc.caret, tc.trigger, tc.token)
+		if !ok || edit != tc.want {
+			t.Errorf("%q at %d: got (%+v, %v), want %+v", tc.text, tc.caret, edit, ok, tc.want)
+		}
 	}
-	if s, c, ok := BuildMentionCompletion("a@b", 3, "bot"); ok || s != "a@b" || c != 3 {
-		t.Fatal("email completion changed the editor")
+	if _, ok := TypedMentionEdit([]rune("#x"), 2, '@', "bot"); ok {
+		t.Fatal("stale @ candidate replaced an MCP query")
 	}
-	if s, c := InsertMentionTrigger("📄删除正文", 3, 1); s != "📄 @正文" || c != 3 {
-		t.Fatalf("reversed selection: %q / %d", s, c)
+}
+
+func TestMentionTriggerEditSelection(t *testing.T) {
+	for _, tc := range []struct {
+		text          string
+		anchor, caret int
+		want          MentionEdit
+	}{
+		{"📄删除正文", 3, 1, MentionEdit{1, 3, " @"}},
+		{"📄　正文", 2, 2, MentionEdit{2, 2, "@"}},
+		{"📄", 99, -1, MentionEdit{0, 1, "@"}},
+	} {
+		if edit := MentionTriggerEdit([]rune(tc.text), tc.anchor, tc.caret); edit != tc.want {
+			t.Errorf("%q selection (%d, %d): got %+v, want %+v", tc.text, tc.anchor, tc.caret, edit, tc.want)
+		}
 	}
 }
 

@@ -191,8 +191,43 @@ func TestComposerMentionInMiddlePreservesSuffix(t *testing.T) {
 	if ch.input != "请 @bot 看这个😀" {
 		t.Fatalf("middle completion=%q", ch.input)
 	}
-	if _, _, ok := mentionRange("a@bot", 5); ok {
+	if _, _, source := ch.mentionQuery("a@bot", 5); source != nil {
 		t.Fatal("email activated mention")
+	}
+}
+
+func TestComposerSkillCompletionBesideAtomicBot(t *testing.T) {
+	ch := New("")
+	ch.input = "@bo /设  尾"
+	ch.SkillMentionsFor = func(q string) []business.MentionOption {
+		if q == "设" {
+			return []business.MentionOption{{Label: "设计技能", Token: "设计"}}
+		}
+		return nil
+	}
+	ch.completeTypedMention('@', ch.mentionOptions("bot")[0], 3)
+	doc := ch.draftDocument()
+	doc.SetSelection(4, 4) // Bot reference, space, slash, query.
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	tt.Frame()
+	if _, ok := tt.Find("设计技能"); !ok {
+		t.Fatal("skill provider's candidate missing")
+	}
+	tt.Key(0, ui.KeyTab)
+	if ch.input != "@bot /skill:设计  尾" || doc.Text().AttributesAt(0).Attachment == nil {
+		t.Fatalf("skill completion changed the neighboring Bot or suffix: %q", ch.input)
+	}
+	if a, b := doc.Selection(); a != 12 || b != 12 {
+		t.Fatalf("completed selection = (%d, %d)", a, b)
+	}
+	tt.Command("undo")
+	if ch.input != "@bot /设  尾" || doc.Text().AttributesAt(0).Attachment == nil {
+		t.Fatalf("undo lost the original draft: %q", ch.input)
+	}
+	ch.SkillMentionsFor = nil
+	tt.Frame()
+	if _, ok := tt.Find("引用候选"); ok || ch.composerKey(ui.KeyTab, 0) {
+		t.Fatal("unwired skill provider intercepted the editor")
 	}
 }
 

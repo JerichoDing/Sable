@@ -476,6 +476,25 @@ func TestGroupRouteStackReturnsOneLevelAtATime(t *testing.T) {
 	}
 }
 
+func TestGroupMentionTokenAcceptsCommaAndMultiwordNames(t *testing.T) {
+	for _, tc := range []struct {
+		text  string
+		start int
+		query string
+		ok    bool
+	}{
+		{"👋，@Research Lead", 2, "Research Lead", true},
+		{"A,@Research L", 2, "Research L", true},
+		{"@Research\nLead", 0, "", false},
+		{"mail@Research Lead", 0, "", false},
+	} {
+		start, query, ok := groupMentionToken(tc.text, len([]rune(tc.text)))
+		if start != tc.start || query != tc.query || ok != tc.ok {
+			t.Errorf("%q: got (%d, %q, %v)", tc.text, start, query, ok)
+		}
+	}
+}
+
 func TestGroupComposerMultilineAndMentionDoNotPostEarly(t *testing.T) {
 	for _, enterNewline := range []bool{false, true} {
 		a := groupConversationTestApp(t)

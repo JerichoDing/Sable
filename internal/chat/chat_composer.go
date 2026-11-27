@@ -2,11 +2,12 @@ package chat
 
 import (
 	"fmt"
-	"github.com/egoist/mygo/ui/richtext"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/richtext"
 
 	"sable/internal/business"
 	"sable/internal/components"
@@ -49,84 +50,59 @@ var clipboardReadFormat = func(format transfer.Format) ([]byte, error) {
 	return mygo.Clipboard.ReadFormat(format)
 }
 
-func mentionRange(text string, caret int) (int, string, bool) {
-	return business.ParseMentionRange(text, caret)
-}
-
-func typedMentionRange(text string, caret int) (rune, int, string, bool) {
-	return business.ParseTypedMentionRange(text, caret)
+// A nil source leaves unwired triggers available for ordinary text input.
+func (ch *Chat) mentionQuery(text string, caret int) (rune, string, func(string) []business.MentionOption) {
+	trigger, _, query, _ := business.ParseTypedMentionRange(text, caret)
+	switch trigger {
+	case '@':
+		return trigger, query, ch.mentionOptions
+	case '~':
+		return trigger, query, ch.PlanningMentionsFor
+	case '/':
+		return trigger, query, ch.SkillMentionsFor
+	case '#':
+		return trigger, query, ch.MCPMentionsFor
+	}
+	return 0, "", nil
 }
 
 func (ch *Chat) mentionOptions(query string) []business.MentionOption {
-	return ch.typedMentionOptions('@', query)
-}
-
-func (ch *Chat) typedMentionOptions(trigger rune, query string) []business.MentionOption {
-	switch trigger {
-	case '~':
-		if ch.PlanningMentionsFor != nil {
-			return ch.PlanningMentionsFor(query)
-		}
-		return nil
-	case '/':
-		if ch.SkillMentionsFor != nil {
-			return ch.SkillMentionsFor(query)
-		}
-		return nil
-	case '#':
-		if ch.MCPMentionsFor != nil {
-			return ch.MCPMentionsFor(query)
-		}
-		return nil
-	default:
-		var sources business.MentionEngine
-		if ch.MentionMembers != nil {
-			sources.Members = ch.MentionMembers()
-		}
-		ch.ensureFileIndex()
-		if ch.files != nil {
-			sources.Files = ch.files.paths
-		}
-		return sources.Options(query)
+	var sources business.MentionEngine
+	if ch.MentionMembers != nil {
+		sources.Members = ch.MentionMembers()
 	}
+	ch.ensureFileIndex()
+	if ch.files != nil {
+		sources.Files = ch.files.paths
+	}
+	return sources.Options(query)
 }
 
 func (ch *Chat) insertMentionTrigger() {
 	doc := ch.draftDocument()
 	a, b := doc.Selection()
-	start, end := min(a, b), max(a, b)
-	updated, next := business.InsertMentionTrigger(doc.Text().String(), start, end)
-	doc.Edit(func(e *richtext.Edit) {
-		e.ReplaceString(start, end, string([]rune(updated)[start:next]), richtext.Attributes{})
-		e.Select(next, next)
-	})
-	ch.composer.refocus, ch.composer.dismissed = true, ""
-	ch.draftDocument()
+	edit := business.MentionTriggerEdit([]rune(doc.Text().String()), a, b)
+	ch.applyMentionEdit(doc, edit, richtext.NewText(edit.Text))
 }
 
 func (ch *Chat) completeTypedMention(trigger rune, opt business.MentionOption, caret int) {
 	doc := ch.draftDocument()
-	text := doc.Text().String()
-	got, start, _, active := typedMentionRange(text, caret)
-	if !active || got != trigger {
-		return
-	}
-	updated, next, ok := business.BuildTypedMentionCompletion(text, caret, trigger, opt.Token)
+	edit, ok := business.TypedMentionEdit([]rune(doc.Text().String()), caret, trigger, opt.Token)
 	if !ok {
 		return
 	}
-	end := caret
-	runes := []rune(text)
-	if end < len(runes) && runes[end] == ' ' {
-		end++
-	}
-	insert := richtext.NewText(string([]rune(updated)[start:next]))
+	insert := richtext.NewText(edit.Text)
 	if trigger == '@' && opt.Bot {
-		insert = botReference("@"+opt.Token).Append(" ", richtext.Attributes{})
+		insert = botReference(strings.TrimSuffix(edit.Text, " ")).Append(" ", richtext.Attributes{})
 	}
+	ch.applyMentionEdit(doc, edit, insert)
+}
+
+func (ch *Chat) applyMentionEdit(doc *richtext.Document, edit business.MentionEdit, insert richtext.Text) {
 	doc.Edit(func(e *richtext.Edit) {
-		e.Replace(start, end, insert)
-		e.Select(start+insert.Len(), start+insert.Len())
+		e.Replace(edit.Start, edit.End, insert)
+		caret := edit.Start + insert.Len()
+		e.Select(caret, caret)
 	})
 	ch.draftDocument()
 	ch.composer.refocus, ch.composer.dismissed = true, ""
@@ -247,28 +223,16 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 		area.Focus()
 		s.refocus = false
 	}
-	trigger, _, q, active := typedMentionRange(text, b)
-	// Non-@ triggers only open when a corresponding provider is wired so plain
-	// paths or URLs never show an empty popover.
-	if active && trigger != '@' {
-		switch trigger {
-		case '~':
-			active = ch.PlanningMentionsFor != nil
-		case '/':
-			active = ch.SkillMentionsFor != nil
-		case '#':
-			active = ch.MCPMentionsFor != nil
-		}
-	}
+	trigger, q, source := ch.mentionQuery(text, b)
 	key := fmt.Sprintf("%s:%d", text, b)
 	if key != s.queryKey {
 		s.highlight = 0
 		s.queryKey = key
 	}
-	open := active && a == b && s.dismissed != key && !s.plusOpen
+	open := source != nil && a == b && s.dismissed != key && !s.plusOpen
 	var options []business.MentionOption
 	if open {
-		options = ch.typedMentionOptions(trigger, q)
+		options = source(q)
 	}
 	ui.PopoverBase(c.Key("composer-mentions"), area, &open, func(panel ui.Element) {
 		components.StylePopoverPanel(c, panel, theme.Space1).AttachTo(area, ui.AnchorTopStart, ui.AnchorBottomStart).
@@ -293,7 +257,7 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 			s.refocus = true
 		}
 	})
-	if active && !open && !s.plusOpen {
+	if source != nil && !open && !s.plusOpen {
 		s.dismissed = key
 	}
 }
@@ -316,20 +280,10 @@ func (ch *Chat) composerKey(keyCode ui.Key, mods ui.Modifiers) bool {
 		return true
 	}
 	text := rich.String()
-	trigger, _, q, active := typedMentionRange(text, b)
-	if active && trigger != '@' {
-		switch trigger {
-		case '~':
-			active = ch.PlanningMentionsFor != nil
-		case '/':
-			active = ch.SkillMentionsFor != nil
-		case '#':
-			active = ch.MCPMentionsFor != nil
-		}
-	}
+	trigger, q, source := ch.mentionQuery(text, b)
 	key := fmt.Sprintf("%s:%d", text, b)
-	if active && a == b && s.dismissed != key && !s.plusOpen {
-		options := ch.typedMentionOptions(trigger, q)
+	if source != nil && a == b && s.dismissed != key && !s.plusOpen {
+		options := source(q)
 		switch keyCode {
 		case ui.KeyEscape:
 			s.dismissed = key

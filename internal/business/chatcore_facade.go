@@ -13,6 +13,7 @@ type (
 	PermissionDecision  = chatcore.PermissionDecision
 	PromptPolicy        = chatcore.PromptPolicy
 	SendPreconditions   = chatcore.SendPreconditions
+	MentionEdit         = chatcore.MentionEdit
 	MentionEngine       = chatcore.MentionEngine
 	MentionOption       = chatcore.MentionOption
 	ActivityState       = chatcore.ActivityState
@@ -45,23 +46,17 @@ func ShouldRecreateOnModelSwitch(hasTeam, streaming, compacting bool, msgCount i
 	return chatcore.ShouldRecreateOnModelSwitch(hasTeam, streaming, compacting, msgCount)
 }
 
-func ParseMentionRange(text string, caret int) (int, string, bool) {
-	return chatcore.ParseMentionRange(text, caret)
-}
 func ParseTypedMentionRange(text string, caret int) (rune, int, string, bool) {
 	return chatcore.ParseTypedMentionRange(text, caret)
 }
-func BuildMentionCompletion(text string, caret int, token string) (string, int, bool) {
-	return chatcore.BuildMentionCompletion(text, caret, token)
+func TypedMentionEdit(r []rune, caret int, trigger rune, token string) (MentionEdit, bool) {
+	return chatcore.TypedMentionEdit(r, caret, trigger, token)
 }
-func BuildTypedMentionCompletion(text string, caret int, trigger rune, token string) (string, int, bool) {
-	return chatcore.BuildTypedMentionCompletion(text, caret, trigger, token)
+func MentionTriggerEdit(r []rune, start, end int) MentionEdit {
+	return chatcore.MentionTriggerEdit(r, start, end)
 }
 func ExtractSkillMentions(text string) []string {
 	return chatcore.ExtractSkillMentions(text)
-}
-func InsertMentionTrigger(text string, start, end int) (string, int) {
-	return chatcore.InsertMentionTrigger(text, start, end)
 }
 func FilterMentionFiles(paths []string, query string, limit int) []string {
 	return chatcore.FilterMentionFiles(paths, query, limit)
