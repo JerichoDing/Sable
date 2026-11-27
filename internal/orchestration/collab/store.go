@@ -132,7 +132,7 @@ func DefaultDBPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, appenv.DataDirName(), "collab.db"), nil
+	return filepath.Join(appenv.DataRoot(home), "collab.db"), nil
 }
 
 // Store persists collaboration scopes, delegations, and idempotency cache in SQLite.

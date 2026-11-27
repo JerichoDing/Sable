@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"sable/internal/appenv"
 	"sable/internal/pi"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 )
 
 func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
@@ -252,7 +252,7 @@ settled:
 func assertSDKLedger(t *testing.T, s *Store, run string) {
 	t.Helper()
 	entries := map[string]string{}
-	err := filepath.WalkDir(filepath.Join(settings.DataRoot(os.Getenv("HOME")), "agent", "scopes"), func(path string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(appenv.DataRoot(os.Getenv("HOME")), "agent", "scopes"), func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -331,7 +331,7 @@ func localModelWithReasoning(t *testing.T, s *Store, reasoning bool, handler htt
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(settings.DataRoot(os.Getenv("HOME")), "agent")
+	dir := filepath.Join(appenv.DataRoot(os.Getenv("HOME")), "agent")
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}

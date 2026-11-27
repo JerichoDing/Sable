@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"slices"
 
+	"sable/internal/appenv"
 	"sable/internal/chat"
 	"sable/internal/computer"
 	"sable/internal/pi"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 	"sable/internal/team"
 	"sable/internal/term"
 )
@@ -45,7 +45,7 @@ func (a *App) startSessionManager() {
 		home, err := os.UserHomeDir()
 		path := ""
 		if err == nil {
-			path = filepath.Join(settings.DataRoot(home), "team.db")
+			path = filepath.Join(appenv.DataRoot(home), "team.db")
 		}
 		a.teamRuntime = team.NewService(path)
 	}

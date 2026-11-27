@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
-	"sable/internal/services/settings"
+	"sable/internal/appenv"
 )
 
 // readyLine 是 sidecar 启动后写到 stdout 的第一行（见 sidecar/src/main.ts）。
@@ -83,7 +83,7 @@ func startSidecar(ctx context.Context) (*exec.Cmd, int, string, error) {
 	cmd.Env = append(cmd.Env, "MYGO_PI_AUTH_TOKEN="+token)
 	// 所有 sidecar/SDK 数据都收敛到 Sable 自己的命名空间（~/.sable 等）。
 	if home, err := os.UserHomeDir(); err == nil {
-		root := settings.DataRoot(home)
+		root := appenv.DataRoot(home)
 		cmd.Env = append(cmd.Env,
 			"SABLE_ROOT="+root,
 			"PI_CODING_AGENT_DIR="+filepath.Join(root, "agent"),

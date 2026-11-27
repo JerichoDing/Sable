@@ -14,9 +14,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"sable/internal/appenv"
 	"sable/internal/business"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 	"sable/internal/theme"
 )
 
@@ -142,7 +142,7 @@ func (a *App) envSection(c *ui.Context) {
 // piAgentDir 是 sidecar 数据根（与 sidecar/src/session.ts 一致）。
 func piAgentDir() string {
 	home, _ := os.UserHomeDir()
-	return filepath.Join(settings.DataRoot(home), "agent")
+	return filepath.Join(appenv.DataRoot(home), "agent")
 }
 
 // The list has its own error: a background refresh must not erase an editor's

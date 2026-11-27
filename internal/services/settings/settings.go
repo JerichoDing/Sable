@@ -117,28 +117,15 @@ type Store struct {
 	mu   sync.Mutex
 }
 
-// DataRoot returns the active user data root directory under home. The
-// directory name depends on the running environment (see internal/appenv):
-// ~/.sable-dev (dev), ~/.sable-test (test), ~/.sable (production).
-func DataRoot(home string) string {
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	return filepath.Join(home, appenv.DataDirName())
-}
-
 // AppConfigDir returns the application settings/automations directory under the
 // resolved data root ("<root>/sable").
 func AppConfigDir(home string) string {
-	return filepath.Join(DataRoot(home), "sable")
+	return filepath.Join(appenv.DataRoot(home), "sable")
 }
 
-// EnsureDataRoot prepares the environment's data root on startup and returns
-// the active data root.
-func EnsureDataRoot(home string) string {
-	root := DataRoot(home)
-	_ = os.MkdirAll(filepath.Join(root, "sable"), 0o700)
-	return root
+// EnsureDataRoot prepares the application's settings directory on startup.
+func EnsureDataRoot(home string) {
+	_ = os.MkdirAll(AppConfigDir(home), 0o700)
 }
 
 // Default 返回默认位置的 Store（按运行环境隔离）。
@@ -147,7 +134,7 @@ func Default() (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{path: filepath.Join(DataRoot(home), "sable", "settings.json")}, nil
+	return &Store{path: filepath.Join(AppConfigDir(home), "settings.json")}, nil
 }
 
 // NewStore 以显式路径构造（测试/自定义数据目录用）。

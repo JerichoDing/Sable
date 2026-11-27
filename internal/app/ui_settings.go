@@ -17,6 +17,7 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"sable/internal/appenv"
 	"sable/internal/services/settings"
 	"sable/internal/theme"
 )
@@ -51,7 +52,7 @@ func (a *App) settingsRow(c *ui.Context, label, value string, tail func()) {
 // dataDirRows 列数据目录与「在 Finder 中打开」。
 func (a *App) dataDirRows(c *ui.Context) {
 	home, _ := os.UserHomeDir()
-	root := settings.DataRoot(home)
+	root := appenv.DataRoot(home)
 	dirs := []struct{ label, path string }{
 		{"会话数据（Sable）", filepath.Join(root, "agent", "sessions")},
 		{"应用设置", settings.AppConfigDir(home)},

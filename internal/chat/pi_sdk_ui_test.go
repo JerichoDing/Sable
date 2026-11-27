@@ -14,9 +14,9 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"sable/internal/appenv"
 	"sable/internal/pi"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 )
 
 const (
@@ -215,7 +215,7 @@ func TestPiSDKChatUI(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("SABLE_ENV", "test")
-	root := settings.DataRoot(home)
+	root := appenv.DataRoot(home)
 	t.Setenv("PILOT_MCP_SECRET_DIR", filepath.Join(root, "secrets"))
 	t.Setenv("PILOT_DELEGATION_ROOT", root)
 	t.Setenv("PILOT_MEMORY_ROOT", filepath.Join(root, "memory"))

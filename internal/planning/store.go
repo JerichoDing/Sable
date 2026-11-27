@@ -31,7 +31,7 @@ func DefaultDBPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, appenv.DataDirName(), "planning.db"), nil
+	return filepath.Join(appenv.DataRoot(home), "planning.db"), nil
 }
 
 type Store struct {

@@ -465,7 +465,7 @@ func DefaultManagedBaseDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, appenv.DataDirName(), "automation"), nil
+	return filepath.Join(appenv.DataRoot(home), "automation"), nil
 }
 
 func slugify(s string, fallback string, maxLen int) string {

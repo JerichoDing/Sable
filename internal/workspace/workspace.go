@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"sable/internal/services/settings"
+	"sable/internal/appenv"
 )
 
 // Entry 是一个会话工作台目录（List 产物）。
@@ -52,7 +52,7 @@ type Workbench struct{ base string }
 func New(base string) *Workbench {
 	if base == "" {
 		home, _ := os.UserHomeDir()
-		base = filepath.Join(settings.DataRoot(home), "workspaces")
+		base = filepath.Join(appenv.DataRoot(home), "workspaces")
 	}
 	return &Workbench{base: base}
 }

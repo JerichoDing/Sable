@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"sable/internal/appenv"
 	"sable/internal/chat"
 	"sable/internal/pi"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 	"sable/internal/team"
 )
 
@@ -46,7 +46,7 @@ func e2eModel(t *testing.T) *atomic.Int32 {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(settings.DataRoot(os.Getenv("HOME")), "agent")
+	dir := filepath.Join(appenv.DataRoot(os.Getenv("HOME")), "agent")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

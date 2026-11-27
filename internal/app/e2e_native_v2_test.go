@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"sable/internal/appenv"
 	"sable/internal/orchestration/automation"
 	"sable/internal/pi"
 	"sable/internal/planning"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 	"sable/internal/vault"
 )
 
@@ -95,7 +95,7 @@ func TestE2ENativeBridgeV2PlanningVaultAutomationRealSidecar(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	agentDir := filepath.Join(settings.DataRoot(home), "agent")
+	agentDir := filepath.Join(appenv.DataRoot(home), "agent")
 	if err := os.MkdirAll(agentDir, 0o700); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,10 @@
 package appenv
 
-import "testing"
+import (
+	"path/filepath"
+	"slices"
+	"testing"
+)
 
 func TestEnvSelectsIsolatedDataDir(t *testing.T) {
 	if Current() != Test {
@@ -11,13 +15,29 @@ func TestEnvSelectsIsolatedDataDir(t *testing.T) {
 			t.Fatalf("Parse(%q) = %q, want %q", in, got, want)
 		}
 	}
-	for e, want := range map[Env]string{Dev: ".sable-dev", Test: ".sable-test", Production: ".sable"} {
-		if got := DataDirNameFor(e); got != want || !IsDataDirName(got) {
-			t.Fatalf("DataDirNameFor(%q) = %q, want %q", e, got, want)
-		}
-	}
 	t.Setenv("SABLE_ENV", "production")
 	if Current() != Production {
 		t.Fatal("SABLE_ENV must override the test default")
+	}
+}
+
+func TestDataRootUsesExplicitOrSystemHome(t *testing.T) {
+	systemHome, explicitHome := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", systemHome)
+	t.Setenv("USERPROFILE", systemHome)
+	names := DataDirNames()
+	for env, name := range map[Env]string{Dev: ".sable-dev", Test: ".sable-test", Production: ".sable"} {
+		t.Run(string(env), func(t *testing.T) {
+			t.Setenv("SABLE_ENV", string(env))
+			if got := DataRoot(explicitHome); got != filepath.Join(explicitHome, name) {
+				t.Fatalf("explicit home resolved to %q", got)
+			}
+			if got := DataRoot(""); got != filepath.Join(systemHome, name) {
+				t.Fatalf("system home resolved to %q", got)
+			}
+			if !slices.Contains(names[:], name) {
+				t.Fatalf("%q missing from data directory names %q", name, names)
+			}
+		})
 	}
 }

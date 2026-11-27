@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"sable/internal/appenv"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 )
 
 const expectedSDKVersionEnv = "MYGO_PI_EXPECT_SDK_VERSION"
@@ -25,7 +25,7 @@ func sidecarFixtureRoot(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	t.Setenv("SABLE_ENV", "test")
-	root := settings.DataRoot(home)
+	root := appenv.DataRoot(home)
 	t.Setenv("PILOT_MCP_SECRET_DIR", filepath.Join(root, "secrets"))
 	// Do not inherit persistent stores: startup reconciles delegations and a
 	// real SDK session may read memory even when the prompt never calls a tool.

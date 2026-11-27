@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"sable/internal/services/settings"
+	"sable/internal/appenv"
 )
 
 const (
@@ -110,7 +110,7 @@ func (s *Store) directory(project string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		base = filepath.Join(settings.DataRoot(home), "agent", "sessions")
+		base = filepath.Join(appenv.DataRoot(home), "agent", "sessions")
 	}
 	// Resolve ancestors once, then disallow redirected project directories.
 	base, err := filepath.EvalSymlinks(base)

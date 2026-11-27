@@ -91,7 +91,7 @@ func (a *App) buildDiagnosticsSnapshot() diagnostics.Snapshot {
 		AppName:        name,
 		AppEnv:         string(appenv.Current()),
 		HomeDir:        home,
-		DataDir:        settings.DataRoot(home),
+		DataDir:        appenv.DataRoot(home),
 		ConfigDir:      settings.AppConfigDir(home),
 		ProjectRoot:    a.projectRoot,
 		ProjectCount:   len(a.projectRoots),
@@ -123,7 +123,7 @@ func diagnosticsExportDir(home string) string {
 			return dl
 		}
 	}
-	return settings.DataRoot(home)
+	return appenv.DataRoot(home)
 }
 
 func (a *App) runDiagnosticsAction(c *ui.Context, export bool) {

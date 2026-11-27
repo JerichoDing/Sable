@@ -199,7 +199,7 @@ func NewDriver(opts DriverOptions) *Driver {
 	dataDir := opts.DataDir
 	if dataDir == "" {
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			dataDir = filepath.Join(home, appenv.DataDirName())
+			dataDir = appenv.DataRoot(home)
 		}
 	}
 	self := DefaultSelfIdentity()

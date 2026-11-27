@@ -13,6 +13,7 @@ package appenv
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -73,11 +74,21 @@ func Current() Env {
 	return Production
 }
 
-// DataDirName 返回 home 下的数据目录名。
-func DataDirName() string { return DataDirNameFor(Current()) }
+// DataRoot 返回当前环境的数据根目录。home 为空时沿用系统用户目录。
+// 需要报告 home 解析错误的调用方应先调用 os.UserHomeDir，再传入结果。
+func DataRoot(home string) string {
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+	return filepath.Join(home, dataDirNameFor(Current()))
+}
 
-// DataDirNameFor 返回指定环境的数据目录名。
-func DataDirNameFor(e Env) string {
+// DataDirNames 返回所有环境的数据目录名，供工作目录保护使用。
+func DataDirNames() [3]string {
+	return [3]string{dataDirNameFor(Production), dataDirNameFor(Dev), dataDirNameFor(Test)}
+}
+
+func dataDirNameFor(e Env) string {
 	switch e {
 	case Dev:
 		return ".sable-dev"
@@ -86,15 +97,6 @@ func DataDirNameFor(e Env) string {
 	default:
 		return ".sable"
 	}
-}
-
-// IsDataDirName 报告 name 是否为任一环境的 Sable 数据目录名。
-func IsDataDirName(name string) bool {
-	switch name {
-	case ".sable", ".sable-dev", ".sable-test":
-		return true
-	}
-	return false
 }
 
 // SetForTesting 临时覆盖当前环境，返回恢复函数；仅供测试使用。

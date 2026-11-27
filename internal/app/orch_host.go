@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"sable/internal/appenv"
 	"sable/internal/business"
 	"sable/internal/chat"
 	"sable/internal/components"
@@ -20,7 +21,6 @@ import (
 	"sable/internal/orchestration/queue"
 	"sable/internal/protocol"
 	"sable/internal/services/credentials"
-	"sable/internal/services/settings"
 	"sable/internal/theme"
 )
 
@@ -35,7 +35,7 @@ func (a *App) credentialsStore() *credentials.MCPStore {
 	if err != nil || home == "" {
 		return nil
 	}
-	metaPath := filepath.Join(settings.DataRoot(home), "mcp-credentials.json")
+	metaPath := filepath.Join(appenv.DataRoot(home), "mcp-credentials.json")
 	store, err := credentials.NewMCPStore(metaPath, credentials.SystemSecrets())
 	if err != nil {
 		return nil

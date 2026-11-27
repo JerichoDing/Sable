@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"sable/internal/appenv"
 	"sable/internal/protocol"
-	"sable/internal/services/settings"
 	"sable/internal/vault"
 )
 
@@ -22,7 +22,7 @@ func (a *App) vaultHost() (*vault.Service, *vault.NativeHost) {
 	dataDir := a.vaultDataDir
 	if dataDir == "" {
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
-			dataDir = settings.DataRoot(home)
+			dataDir = appenv.DataRoot(home)
 		}
 	}
 	svc, err := vault.NewService(vault.ServiceOptions{

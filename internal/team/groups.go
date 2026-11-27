@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"sable/internal/appenv"
 )
 
 var (
@@ -195,10 +197,13 @@ func (s *Store) safeTeamDirectory(path string) (string, error) {
 		return "", err
 	}
 	// 所有环境的数据根（开发/测试/生产）都不能被群聊工作目录覆盖。
-	for _, protected := range []string{filepath.Join(home, ".sable"), filepath.Join(home, ".sable-dev"), filepath.Join(home, ".sable-test"), s.path} {
-		if pathsOverlap(root, protected) {
+	for _, name := range appenv.DataDirNames() {
+		if pathsOverlap(root, filepath.Join(home, name)) {
 			return "", ErrForbidden
 		}
+	}
+	if pathsOverlap(root, s.path) {
+		return "", ErrForbidden
 	}
 	return root, nil
 }

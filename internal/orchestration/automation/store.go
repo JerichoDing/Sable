@@ -97,7 +97,7 @@ func DefaultDBPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, appenv.DataDirName(), "automation.db"), nil
+	return filepath.Join(appenv.DataRoot(home), "automation.db"), nil
 }
 
 // Store persists unified automations, runs, and deliveries in SQLite.

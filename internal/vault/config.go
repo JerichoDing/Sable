@@ -55,7 +55,7 @@ func DefaultDataDir() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(home, appenv.DataDirName()), nil
+	return appenv.DataRoot(home), nil
 }
 
 // ManagedVaultPath returns the default managed vault path under dataDir.
