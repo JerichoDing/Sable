@@ -1,136 +1,287 @@
 package chat
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"sable/internal/protocol"
+	"sable/internal/theme"
 )
 
-const maxAttachmentBytes = 5 * 1024 * 1024
-const maxTextAttachmentBytes = 256 * 1024
-const maxAttachmentTotal = 20 * 1024 * 1024
-const maxAttachments = 8
+const (
+	maxAttachments         = 8
+	maxAttachmentBytes     = 2 << 20
+	maxTextAttachmentBytes = 256 << 10
+	maxAttachmentTotal     = 2 << 20
+	// Paged history drops images from a row over 4 MiB. Leave 1 MiB for
+	// the typed prompt and event envelope, accounting for base64 and JSON escaping.
+	maxAttachmentWireBytes = 3 << 20
+	maxAttachmentPixels    = 24_000_000
+	// Existing Pi records can contain the whole range accepted by the
+	// sidecar, even when they would be too large for a new paged-history row.
+	maxReplayImageBytes = 5 << 20
+	maxReplayImageTotal = 20 << 20
+)
+
+var (
+	errAttachmentCount = errors.New("最多添加 8 个附件")
+	errAttachmentTotal = errors.New("附件合计不能超过 2 MiB")
+	errAttachmentWire  = errors.New("附件编码后合计不能超过 3 MiB")
+	errAttachmentSize  = errors.New("单个文件不能超过 2 MiB")
+	errTextSize        = errors.New("文本文件不能超过 256 KiB")
+)
+
+type attachmentBudget struct{ slots, raw, wire int }
+
+func remainingAttachmentBudget(files []attachment) attachmentBudget {
+	b := attachmentBudget{maxAttachments, maxAttachmentTotal, maxAttachmentWireBytes}
+	for _, f := range files {
+		b.consume(f)
+	}
+	return b
+}
+
+func (b *attachmentBudget) consume(f attachment) {
+	b.slots--
+	b.raw -= f.size
+	b.wire -= f.wireBytes
+}
+
+func (b attachmentBudget) check(size int64, wire int) error {
+	switch {
+	case b.slots <= 0:
+		return errAttachmentCount
+	case size > maxAttachmentBytes:
+		return errAttachmentSize
+	case size > int64(b.raw):
+		return errAttachmentTotal
+	case wire > b.wire:
+		return errAttachmentWire
+	}
+	return nil
+}
+
+func (ch *Chat) pendingAttachmentBytes() int {
+	return maxAttachmentTotal - remainingAttachmentBudget(ch.pending).raw
+}
 
 func imageAttachment(name string, data []byte) (attachment, error) {
+	return remainingAttachmentBudget(nil).image(name, data)
+}
+
+func (b attachmentBudget) image(name string, data []byte) (attachment, error) {
+	if err := b.check(int64(len(data)), 0); err != nil {
+		return attachment{}, err
+	}
+	return decodeAttachmentImage(name, data, "", b.wire)
+}
+
+func decodeAttachmentImage(name string, data []byte, encoded string, wireLimit int) (attachment, error) {
 	mime := http.DetectContentType(data)
 	switch mime {
 	case "image/png", "image/jpeg", "image/gif", "image/webp":
 	default:
 		return attachment{}, fmt.Errorf("不支持的图片格式")
 	}
-	if len(data) > maxAttachmentBytes {
-		return attachment{}, fmt.Errorf("图片不能超过 5 MB")
+	img := &protocol.PromptImage{Name: name, MimeType: mime}
+	metadata, _ := json.Marshal(img)
+	wire := len(metadata) + base64.StdEncoding.EncodedLen(len(data)) + 1 // array separator
+	if wire > wireLimit {
+		return attachment{}, errAttachmentWire
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > 24_000_000 {
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width > maxAttachmentPixels/cfg.Height {
 		return attachment{}, fmt.Errorf("图片损坏或超过 2400 万像素")
 	}
-	preview, err := ui.DecodeBitmap(data)
+	// The largest attachment chip is 48 logical pixels. Retain a Retina
+	// thumbnail while the original compressed bytes travel to the model.
+	preview, err := ui.DecodeBitmapScaled(data, int(2*theme.ComposerThumbnailSize))
 	if err != nil {
 		return attachment{}, fmt.Errorf("无法解码图片：%w", err)
 	}
-	return attachment{name: name, size: len(data), preview: preview, image: &protocol.PromptImage{Name: name, MimeType: mime, Data: base64.StdEncoding.EncodeToString(data)}}, nil
+	if encoded == "" {
+		encoded = base64.StdEncoding.EncodeToString(data)
+	}
+	img.Data = encoded
+	return attachment{name: name, size: len(data), wireBytes: wire, preview: preview, image: img}, nil
 }
 
 func readAttachment(path string) (attachment, error) {
-	f, err := os.Open(path)
+	return remainingAttachmentBudget(nil).read(path)
+}
+
+func (b attachmentBudget) read(path string) (attachment, error) {
+	// A path can point to a FIFO (or be replaced with one). Do not wait for
+	// a writer before checking the mode of the file we actually opened.
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return attachment{}, err
 	}
 	defer f.Close()
-	stat, err := f.Stat()
+	info, err := f.Stat()
 	if err != nil {
 		return attachment{}, err
 	}
-	if !stat.Mode().IsRegular() {
-		return attachment{}, fmt.Errorf("请选择文件，不能添加文件夹")
+	if !info.Mode().IsRegular() {
+		return attachment{}, errors.New("请选择普通文件")
 	}
-	if stat.Size() > maxAttachmentBytes {
-		return attachment{}, fmt.Errorf("文件不能超过 5 MB")
+	if err := b.check(info.Size(), 0); err != nil {
+		return attachment{}, err
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxAttachmentBytes+1))
+	// Detect the type before reading the body. A large text file gets the
+	// lower text limit even when its extension is an image extension.
+	r := bufio.NewReaderSize(f, 512)
+	prefix, err := r.Peek(512)
+	if err != nil && err != io.EOF {
+		return attachment{}, err
+	}
+	mime := http.DetectContentType(prefix)
+	isImage := strings.HasPrefix(mime, "image/")
+	limit := min(maxAttachmentBytes, b.raw)
+	if !isImage {
+		if info.Size() > maxTextAttachmentBytes {
+			return attachment{}, errTextSize
+		}
+		if len(prefix) > 0 && !strings.HasPrefix(mime, "text/") {
+			return attachment{}, errors.New("支持 UTF-8 文本和 PNG/JPEG/GIF/WebP 图片")
+		}
+		limit = min(limit, maxTextAttachmentBytes)
+	}
+	data, err := io.ReadAll(io.LimitReader(r, int64(limit)+1))
 	if err != nil {
 		return attachment{}, err
 	}
-	if len(data) > maxAttachmentBytes {
-		return attachment{}, fmt.Errorf("文件不能超过 5 MB")
+	if err := b.check(int64(len(data)), 0); err != nil {
+		return attachment{}, err
 	}
 	name := filepath.Base(path)
-	mime := http.DetectContentType(data)
-	if strings.HasPrefix(mime, "image/") {
-		return imageAttachment(name, data)
+	if isImage {
+		return b.image(name, data)
 	}
 	if len(data) > maxTextAttachmentBytes {
-		return attachment{}, fmt.Errorf("文本文件不能超过 256 KB")
+		return attachment{}, errTextSize
 	}
-	if (!strings.HasPrefix(mime, "text/") && len(data) > 0) || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return attachment{}, fmt.Errorf("支持 UTF-8 文本和 PNG/JPEG/GIF/WebP 图片")
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return attachment{}, errors.New("支持 UTF-8 文本和 PNG/JPEG/GIF/WebP 图片")
 	}
-	return attachment{name: name, content: string(data), size: len(data)}, nil
+	file := attachment{name: name, content: string(data), size: len(data)}
+	text, _ := buildPromptPayload("", []attachment{file})
+	encoded, _ := json.Marshal(text)
+	file.wireBytes = len(encoded) - 2 // the shared prompt string owns the quotes
+	return file, b.check(int64(file.size), file.wireBytes)
 }
 
 func (ch *Chat) acceptAttachments(files []attachment, failures []string) {
-	total := 0
-	for _, f := range ch.pending {
-		total += f.size
-	}
+	b := remainingAttachmentBudget(ch.pending)
 	for _, f := range files {
-		if len(ch.pending) >= maxAttachments || total+f.size > maxAttachmentTotal {
-			failures = append(failures, f.name+"：最多 8 个附件、合计 20 MB")
+		if err := b.check(int64(f.size), f.wireBytes); err != nil {
+			failures = append(failures, err.Error()+"："+f.name)
 			continue
 		}
 		ch.pending = append(ch.pending, f)
-		total += f.size
+		b.consume(f)
 	}
 	ch.composer.notice = strings.Join(failures, "\n")
 	ch.invalidate()
 }
 
-func (ch *Chat) attachFiles(paths []string) {
-	if len(paths) == 0 {
+func (ch *Chat) attachmentIntakeReady() bool {
+	var err error
+	switch {
+	case ch.composer.loading != 0 || ch.composer.picking:
+		err = errors.New("已有附件读取中，本次未添加")
+	case len(ch.pending) >= maxAttachments:
+		err = errAttachmentCount
+	case ch.pendingAttachmentBytes() >= maxAttachmentTotal:
+		err = errAttachmentTotal
+	default:
+		return true
+	}
+	ch.composer.notice = err.Error()
+	ch.invalidate()
+	return false
+}
+
+func (ch *Chat) loadAttachments(count int, load func(int, attachmentBudget) (attachment, string, error)) {
+	if !ch.attachmentIntakeReady() {
 		return
 	}
+	b := remainingAttachmentBudget(ch.pending)
 	ch.composer.loading++
-	load := func() {
+	ch.composer.notice = ""
+	ch.launchUIWork(func() {
 		var files []attachment
 		var failures []string
-		for i, path := range paths {
-			if i >= maxAttachments {
-				failures = append(failures, "一次最多添加 8 个附件")
+		for i := range count {
+			if i >= maxAttachments || b.slots == 0 {
+				failures = append(failures, errAttachmentCount.Error())
 				break
 			}
-			f, err := readAttachment(path)
-			if err != nil {
-				failures = append(failures, filepath.Base(path)+"："+err.Error())
-			} else {
-				files = append(files, f)
+			if b.raw == 0 {
+				failures = append(failures, errAttachmentTotal.Error())
+				break
 			}
+			f, name, err := load(i, b)
+			if err != nil {
+				// os.PathError prefixes the full path; show the cause first and
+				// the basename just once so a long name cannot bury the reason.
+				var pe *os.PathError
+				if errors.As(err, &pe) {
+					err = pe.Err
+				}
+				failures = append(failures, err.Error()+"："+name)
+				continue
+			}
+			b.consume(f)
+			files = append(files, f)
 		}
 		ch.onMain(func() {
 			ch.composer.loading--
+			// Do not erase an overlapping drop/paste rejection when this batch finishes.
+			if ch.composer.notice != "" {
+				failures = append(failures, ch.composer.notice)
+			}
 			ch.acceptAttachments(files, failures)
 		})
+	})
+}
+
+func (ch *Chat) attachFiles(paths []string) { ch.attachPaths(paths, false) }
+
+func (ch *Chat) attachPaths(paths []string, imagesOnly bool) {
+	if len(paths) == 0 {
+		return
 	}
-	if ch.win == nil {
-		load()
-	} else {
-		go load()
-	}
+	count := len(paths)
+	// MyGo owns the dropped path slice; take only the entries our worker can read.
+	paths = slices.Clone(paths[:min(count, maxAttachments)])
+	ch.loadAttachments(count, func(i int, b attachmentBudget) (attachment, string, error) {
+		f, err := b.read(paths[i])
+		if imagesOnly && err == nil && f.image == nil {
+			err = errors.New("请选择 PNG、JPEG、GIF 或 WebP 图片")
+		}
+		return f, filepath.Base(paths[i]), err
+	})
 }
 
 func (ch *Chat) chooseAttachments(imagesOnly bool) {
-	if ch.composer.picking {
+	if !ch.attachmentIntakeReady() {
 		return
 	}
 	ch.composer.picking = true
@@ -146,7 +297,7 @@ func (ch *Chat) chooseAttachments(imagesOnly bool) {
 			if err != nil {
 				ch.composer.notice = "选择文件失败：" + err.Error()
 			} else {
-				ch.attachFiles(paths)
+				ch.attachPaths(paths, imagesOnly)
 			}
 			ch.composer.refocus = true
 			ch.invalidate()
@@ -156,21 +307,24 @@ func (ch *Chat) chooseAttachments(imagesOnly bool) {
 
 func replayImages(images []protocol.PromptImage) []attachment {
 	var files []attachment
-	for i, img := range images {
-		if i >= maxAttachments || len(img.Data) > base64.StdEncoding.EncodedLen(maxAttachmentBytes) {
-			break
+	remaining := maxReplayImageTotal
+	for i, img := range images[:min(len(images), maxAttachments)] {
+		limit := min(remaining, maxReplayImageBytes)
+		if len(img.Data) > base64.StdEncoding.EncodedLen(limit) || strings.ContainsAny(img.Data, "\r\n") {
+			continue
 		}
-		data, err := base64.StdEncoding.DecodeString(img.Data)
-		if err != nil {
+		data, err := base64.StdEncoding.Strict().DecodeString(img.Data)
+		if err != nil || len(data) > limit {
 			continue
 		}
 		name := img.Name
 		if name == "" {
 			name = fmt.Sprintf("图片 %d", i+1)
 		}
-		f, err := imageAttachment(name, data)
+		f, err := decodeAttachmentImage(name, data, img.Data, math.MaxInt)
 		if err == nil {
 			files = append(files, f)
+			remaining -= f.size
 		}
 	}
 	return files

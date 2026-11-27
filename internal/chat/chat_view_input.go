@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -42,36 +41,14 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 							ImageCount: len(qm.Images),
 						})
 					}
-					ui.Box(c.Key("composer-queue-box")).FillWidth().MaxWidth(theme.ComposerMaxWidth).Children(func() {
-						bizcomponents.MessageQueue(c, bizcomponents.MessageQueueProps{
+					ui.Scroll(c.Key("composer-queue-box")).Label("排队列表").FillWidth().MaxWidth(theme.ComposerMaxWidth).MaxHeight(3 * theme.ControlHeightRow).Children(func() {
+						props := bizcomponents.MessageQueueProps{
 							Model: bizcomponents.MessageQueueModel{
 								Key:        "chat-queue",
 								Items:      items,
 								AutoPaused: ch.Queue.IsAutoPaused(sid),
 							},
 							Sound: ch.Sound,
-							OnSteerPromote: func(id string) {
-								ch.launchUIWork(func() {
-									err := ch.Queue.PromoteNow(context.Background(), sid, id, queue.PromoteSteer)
-									ch.onMain(func() {
-										if err != nil {
-											ch.SetStatusError(err)
-										}
-										ch.invalidate()
-									})
-								})
-							},
-							OnInterruptPromote: func(id string) {
-								ch.launchUIWork(func() {
-									err := ch.Queue.PromoteNow(context.Background(), sid, id, queue.PromoteInterrupt)
-									ch.onMain(func() {
-										if err != nil {
-											ch.SetStatusError(err)
-										}
-										ch.invalidate()
-									})
-								})
-							},
 							OnResumeAuto: func() {
 								ch.Queue.ResumeAutoDispatch(sid)
 								ch.invalidate()
@@ -88,13 +65,31 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 								ch.Queue.Clear(sid)
 								ch.invalidate()
 							},
-						})
+						}
+						// Bot runs are submitted and cancelled through the team Host.
+						if ch.team == nil {
+							promote := func(id string, mode queue.PromoteMode) {
+								ch.launchUIWork(func() {
+									err := ch.Queue.PromoteNow(context.Background(), sid, id, mode)
+									ch.onMain(func() {
+										if err != nil {
+											ch.SetStatusError(err)
+										}
+										ch.invalidate()
+									})
+								})
+							}
+							props.OnSteerPromote = func(id string) { promote(id, queue.PromoteSteer) }
+							props.OnInterruptPromote = func(id string) { promote(id, queue.PromoteInterrupt) }
+						}
+						bizcomponents.MessageQueue(c, props)
 					})
 				}
 			}
 		}
 		// Native opaque Card powered by Beautiful UI Prompt Bar (Pill) shell.
 		// One line by default; attachments and multiline input grow the same card.
+		ch.draftDocument()
 		var areaFocused bool
 		multiline := len(ch.pending) > 0 || strings.Contains(ch.input, "\n")
 		card := bizcomponents.PromptBarShell(c, bizcomponents.PromptBarShellOptions{
@@ -107,48 +102,50 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 			Gap:       theme.Space2,
 			Focused:   ch.composer.editorFocused,
 		}, func() {
-			ch.pendingChips(c)
+			ch.attachmentTray(c)
 			editor := func() {
-				area := ui.TextAreaBase(c.Key("message-editor"), &ch.input).
-					Placeholder("发消息…").FontSize(theme.FontBody).FontWeight(theme.WeightRegular).TextColor(ch.pal.Text).
-					FixedLineHeight(theme.ComposerLineHeight).PaddingY(theme.SpaceHalf).
-					Grow(1).Basis(0).MinWidth(0).MarginX(theme.Space2).Label("消息输入").Lines(1, 12)
-				if !ch.PanelOpen() {
+				area := ch.messageEditor(c)
+				if !ch.PanelOpen() && !ch.find.open {
 					components.AutoFocusOnce(area)
 				}
 				if ch.composerRefocus {
 					area.Focus()
 					ch.composerRefocus = false
 				}
-				components.ProtectIMEEscape(area)
-				if area.Composing() {
-					// IME candidate keys belong to the editor, not to @ completion or send.
-					area.OnTextKey(nil)
-				} else {
-					area.OnTextKey(ch.composerKey)
-				}
-				area.OnPaste(func(text string) bool {
-					return ch.pasteClipboardAttachment(false)
-				})
 				areaFocused = area.Focused()
 				ch.composer.editorFocused = areaFocused
 				ch.composerMentions(c, area)
 			}
-			if len(ch.pending) > 0 {
-				ui.Row(c.Key("attachment-editor-row")).FillWidth().Children(editor)
-				ui.Row(c.Key("attachment-actions")).FillWidth().AlignItems(ui.Center).Children(func() { ch.composerPlus(c); ui.Spacer(c); ch.sendButton(c) })
-			} else {
-				ui.Row(c.Key("compact-editor-row")).FillWidth().AlignItems(ui.End).Children(func() { ch.composerPlus(c); editor(); ch.sendButton(c) })
+			hasFiles := len(ch.pending) > 0
+			// Keep the native editor mounted under the same parent as the tray changes.
+			ui.Row(c.Key("editor-row")).FillWidth().AlignItems(ui.End).Children(func() {
+				if !hasFiles {
+					ch.composerPlus(c)
+				}
+				editor()
+				if !hasFiles {
+					ch.sendButton(c)
+				}
+			})
+			if hasFiles {
+				ui.Row(c.Key("attachment-actions")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+					ch.composerPlus(c)
+					ui.Text(c, ch.attachmentUsage()).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+					ch.sendButton(c)
+				})
 			}
 		})
 		if areaFocused {
 			card.Border(theme.ChatGlassBorder, ch.pal.FocusRing)
 		}
-		if ch.composer.loading > 0 {
-			ui.Text(c, "正在添加附件…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
+		if ch.attachmentReadPending() {
+			ui.Text(c, "正在添加附件，完成后可发送或切换模式。").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
+		}
+		if ch.unsupportedDraftImages() {
+			ui.Text(c, "当前会话模型不支持图片输入，移除图片后可发送文字。").FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
 		}
 		if ch.composer.notice != "" {
-			ui.Text(c, ch.composer.notice).Label("附件提示").FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap().MaxHeight(theme.ControlHeightPill)
+			ui.Text(c, ch.composer.notice).Label("输入提示：" + ch.composer.notice).Tooltip(ch.composer.notice).FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap().MaxHeight(theme.ControlHeightPill)
 		}
 		// Only actionable connection failures need space below the composer.
 		ch.mu.RLock()
@@ -175,8 +172,12 @@ func (ch *Chat) switchModel(id string) {
 	if ch.model == id || !p.CanSwitchModel() {
 		return
 	}
+	moveDraft := business.ShouldRecreateOnModelSwitch(p.HasTeam, p.Streaming, p.Compacting, len(ch.messages))
+	if moveDraft && ch.attachmentReadPending() {
+		return
+	}
 	ch.model = id
-	if business.ShouldRecreateOnModelSwitch(p.HasTeam, p.Streaming, p.Compacting, len(ch.messages)) {
+	if moveDraft {
 		ch.newSessionWithDraft()
 	}
 	ch.invalidate()
@@ -186,21 +187,53 @@ func (ch *Chat) promptPolicy() business.PromptPolicy {
 	return business.PromptPolicy{HasTeam: ch.team != nil, Streaming: ch.streaming(), Compacting: ch.compacting}
 }
 
-// canSend snapshots UI-owned state for the side-effect-free composer policy.
-func (ch *Chat) canSend() bool {
-	return business.CanSend(business.SendPreconditions{
+func (ch *Chat) sendPreconditions() business.SendPreconditions {
+	return business.SendPreconditions{
 		PromptPolicy: ch.promptPolicy(), Draft: ch.input, AttachmentCount: len(ch.pending),
 		Queued: ch.isQueuedConversation(), TeamBlocked: ch.teamBlocked(),
 		ReadOnly: ch.history.only, Deleting: ch.deleting,
-		SessionUnready:     ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil),
-		LoadingAttachments: ch.composer.loading != 0,
-	})
+		SessionUnready:     ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil || ch.manager.Client() == nil),
+		UnsupportedImages:  ch.unsupportedDraftImages(),
+		LoadingAttachments: ch.attachmentReadPending(),
+	}
+}
+
+func (ch *Chat) canSend() bool { return business.CanSend(ch.sendPreconditions()) }
+
+// A direct Bot run must have been accepted by its Host before it can own a
+// follow-up. The group and automation Hosts schedule their own messages.
+func (ch *Chat) queueMode() bool {
+	sid := ch.currentSessionID()
+	if ch.Queue == nil || sid == "" || ch.isQueuedConversation() {
+		return false
+	}
+	if ch.streaming() {
+		if ch.team == nil {
+			return true
+		}
+		r := ch.team.run
+		return !ch.team.busy && ch.runActive && r.ID == ch.runID && (r.State == "accepted" || r.State == "running")
+	}
+	return !ch.teamBlocked() && ch.Queue.PendingDispatch(sid)
 }
 
 // sendButton 是内嵌发送/停止圆钮：Accent 底、向上箭头，
 // 流式中换方块停止；禁用态 Hairline。
 func (ch *Chat) sendButton(c *ui.Context) {
 	busy := ch.streaming()
+	if ch.queueMode() {
+		ready := ch.sendPreconditions().DraftReady()
+		button := ch.compactAction(c, "queue-draft", "加入队列", "排队", !ready).
+			MinHeight(theme.ComposerActionSize).Height(theme.ComposerActionSize).Radius(theme.RadiusPill).
+			Tooltip("加入本会话队列，按顺序发送")
+		if button.Clicked() && ready {
+			ch.send()
+		}
+		if !busy {
+			return
+		}
+		button.Margin(0, theme.Space1, 0, 0)
+	}
 	ready := ch.canSend()
 	// 焦点：保留默认焦点环（可访问性：FocusRing(false) 须有替代
 	// 焦点指示，圆钮不另做替代描边，故不关）。
@@ -266,35 +299,4 @@ func sendLabel(busy bool) string {
 		return "停止"
 	}
 	return "发送"
-}
-
-// pendingChips 画待发送附件条（composer 卡内顶端，横向紧凑流式卡片）。
-func (ch *Chat) pendingChips(c *ui.Context) {
-	if len(ch.pending) == 0 {
-		return
-	}
-	// Two attachment rows are the composer's vertical budget; the rest stay
-	// reachable by scroll rather than pushing the editor/send action offscreen.
-	ui.Scroll(c.Key("pending-attachments")).Label("附件列表").MaxHeight(2*theme.ControlHeightPill + theme.Space3).FillWidth().Children(func() {
-		ui.Row(c).FillWidth().Wrap().Gap(theme.Space1 + theme.SpaceHalf).Children(func() {
-			for i, f := range ch.pending {
-				i, f := i, f
-				ui.Row(c.Key(fmt.Sprintf("att-chip-%d-%s", i, f.name))).MaxWidth(240).Gap(theme.Space1+theme.SpaceHalf).
-					AlignItems(ui.Center).Padding(theme.Space1, theme.Space1+theme.SpaceHalf, theme.Space1, theme.Space2).
-					Radius(theme.RadiusInput).Background(ch.pal.Field).Border(theme.BorderHairline, ch.pal.Hairline).Children(func() {
-					if f.preview != nil {
-						ui.Image(c, f.preview).Size(theme.ComposerThumbnailSize, theme.ComposerThumbnailSize).Fit(ui.Cover).Radius(theme.RadiusSmall).Clip()
-					} else {
-						ui.Icon(c, icons.Paperclip).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(ch.pal.Muted)
-					}
-					ui.Text(c, f.name).FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).TextColor(ch.pal.Text).
-						SingleLine().Ellipsis("…").Shrink(1).MinWidth(0).Tooltip(f.name)
-					if ch.iconAction(c, fmt.Sprintf("remove-attachment-%d", i), "移除附件", icons.Close, false, false).
-						Size(theme.IdentityBadgeHeight, theme.IdentityBadgeHeight).Radius(theme.RadiusPill).Clicked() {
-						ch.removeAttachment(i)
-					}
-				})
-			}
-		})
-	})
 }

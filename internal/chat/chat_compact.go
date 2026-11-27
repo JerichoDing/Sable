@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"net/url"
 	"path/filepath"
 
 	"github.com/egoist/mygo/ui"
@@ -41,6 +42,10 @@ func (ch *Chat) compactHeader(c *ui.Context) {
 				ch.toggleChanges()
 			}
 			tools := ch.iconAction(c, "session-tools-button", "会话工具", iconChatMore, ch.toolsOpen, false)
+			if ch.find.returnToTools {
+				tools.Focus()
+				ch.find.returnToTools = false
+			}
 			if tools.Clicked() {
 				ch.toolsOpen = !ch.toolsOpen
 			}
@@ -52,11 +57,12 @@ func (ch *Chat) compactHeader(c *ui.Context) {
 				ui.Scroll(c.Key("session-tools-scroll")).Label("会话工具列表").FillWidth().MinHeight(0).Grow(1).Gap(theme.Space2).Children(func() {
 					components.MenuSection(c, "执行偏好")
 					ch.sessionExecutionOptions(c)
-					if ch.composerAddMenuRow(c, "thinking-level", "思考: "+ch.thinkingLevel, icons.Lightbulb, ch.history.only).Clicked() {
-						ch.CycleThinkingLevel()
-					}
 					components.MenuDivider(c)
 					components.MenuSection(c, "视图与上下文")
+					if ch.composerAddMenuRow(c, "在对话中查找", "在对话中查找", icons.Search, false).Clicked() {
+						ch.toolsOpen = false
+						ch.OpenTranscriptFind()
+					}
 					ch.sessionViewOptions(c)
 					if ch.composerAddMenuRow(c, "compact-session", "压缩上下文", icons.Archive, ch.history.only || ch.compacting || ch.streaming() || ch.currentSessionID() == "").Clicked() {
 						ch.Compact("")
@@ -69,10 +75,10 @@ func (ch *Chat) compactHeader(c *ui.Context) {
 						components.MenuSection(c, "工作台目录")
 						ui.Text(c, workbenchLabel(ch.workbenchDir)).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Wrap()
 						if ch.composerAddMenuRow(c, "workbench-open", "打开工作台", icons.Folder, false).Clicked() {
-							c.Services().OpenURL("file://" + ch.workbenchDir)
+							c.Services().OpenURL((&url.URL{Scheme: "file", Path: filepath.ToSlash(ch.workbenchDir)}).String())
 						}
 						if ch.composerAddMenuRow(c, "media-open", "媒体", icons.Image, false).Clicked() {
-							c.Services().OpenURL("file://" + filepath.Join(ch.workbenchDir, "generated", "media"))
+							c.Services().OpenURL((&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(ch.workbenchDir, "generated", "media"))}).String())
 						}
 					}
 				})

@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"sync/atomic"
@@ -166,6 +167,44 @@ func teamManagerFixture(t *testing.T) (*managerHarness, *team.Service, *team.Sto
 	return h, service, s, c, a, b
 }
 
+func TestTeamPrivateModelOptionsReachHost(t *testing.T) {
+	h, _, store, client, binding, _ := teamManagerFixture(t)
+	client.createHook = func(_ context.Context, req protocol.SessionRequest) (protocol.SessionResponse, error) {
+		if !req.DirectModelControls || req.GroupConversation || req.Scope.ContextID != binding.ID {
+			return protocol.SessionResponse{}, errors.New("incorrect Host capability scope")
+		}
+		return protocol.SessionResponse{SessionID: req.SessionID, ResolvedModel: "fixture/owned", ModelControls: &protocol.ModelControls{ThinkingLevel: "low", ThinkingLevels: []string{"low", "high"}, ServiceTiers: []string{"default", "priority"}}}, nil
+	}
+	ch, err := h.manager.OpenTeam(binding, "main", team.Run{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ready(t, ch)
+	tt := ui.NewTester(ch.View, 880, 580)
+	clickModel(t, tt, "模型 owned")
+	if _, ok := tt.Find("搜索模型"); ok {
+		t.Fatal("private chat offered to replace the Host's model")
+	}
+	clickModel(t, tt, "思考强度 高")
+	clickModel(t, tt, "服务速度 优先（用量较高）")
+	tt.Key(0, ui.KeyEscape)
+	ch.SendPrompt("private turn")
+	r := h.prompt(t)
+	if r.SessionID != binding.SessionID || r.ServiceTier != "priority" || r.ThinkingLevel != "high" {
+		t.Fatalf("Host prompt = %+v", r)
+	}
+	run, err := store.Run(context.Background(), binding.Team, r.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved team.Prompt
+	if err := json.Unmarshal([]byte(run.Payload), &saved); err != nil || saved.ServiceTier != "priority" || saved.ThinkingLevel != "high" {
+		t.Fatalf("Host snapshot = %+v (%v)", saved, err)
+	}
+	client.events <- protocol.Event{Type: protocol.EventSessionEnd, SessionID: r.SessionID, RunID: r.RunID, Outcome: "succeeded"}
+	h.until(t, func() bool { return !ch.streaming() })
+}
+
 func TestTeamManagerIndependentRunsDraftsAndStop(t *testing.T) {
 	h, _, s, c, one, two := teamManagerFixture(t)
 	a, err := h.manager.OpenTeam(one, "main", team.Run{})
@@ -240,7 +279,8 @@ func TestTeamManagerUncertainRunBlocksReplayAndRejectedDraftSurvives(t *testing.
 		t.Fatal(err)
 	}
 	h.ready(t, a)
-	a.input = "preserve this input"
+	a.input = "@bo preserve this input"
+	a.completeTypedMention('@', a.mentionOptions("bot")[0], 3)
 	a.pending = []attachment{{name: "old.txt", content: "original"}}
 	_, host, _ := service.Snapshot()
 	if err := host.Disconnect(); err != nil {
@@ -250,7 +290,7 @@ func TestTeamManagerUncertainRunBlocksReplayAndRejectedDraftSurvives(t *testing.
 	// While the rejected submission is in flight, the user starts a new draft.
 	a.input, a.pending = "new draft", []attachment{{name: "new.txt", content: "later"}}
 	h.until(t, func() bool { return !a.runActive && a.team.err != "" })
-	if a.input != "preserve this input\nnew draft" || len(a.messages) != 0 || len(a.pending) != 2 ||
+	if a.input != "@bot preserve this input\nnew draft" || a.draftDocument().Text().AttributesAt(0).Attachment == nil || len(a.messages) != 0 || len(a.pending) != 2 ||
 		a.pending[0].content != "original" || a.pending[1].content != "later" {
 		t.Fatal("rejected submission lost either draft or its attachments, or persisted them as history")
 	}

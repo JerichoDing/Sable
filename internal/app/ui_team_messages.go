@@ -7,7 +7,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/egoist/mygo/ui"
 
@@ -18,50 +17,6 @@ import (
 	"sable/internal/theme"
 	"sable/internal/whale"
 )
-
-type groupComposer struct {
-	text, request, attempted                                               string
-	goalTitle, goalObjective, goalReason, goalID, goalRequest, goalAttempt string
-	goalCancel                                                             bool
-	handoffCancelID, handoffReason                                         string
-	mentionDismissed                                                       string
-	mentionHighlight                                                       int
-	mentionCaret                                                           int
-	mentionSetCaret                                                        bool
-}
-
-func (a *App) groupComposer() *groupComposer {
-	u := &a.teamUI
-	if u.groupComposers == nil {
-		u.groupComposers = map[string]*groupComposer{}
-	}
-	key := u.teamID + "/" + u.groupOpen
-	if u.groupComposers[key] == nil {
-		u.groupComposers[key] = &groupComposer{}
-	}
-	return u.groupComposers[key]
-}
-
-func groupMentionToken(text string, caret int) (int, string, bool) {
-	runes := []rune(text)
-	caret = min(max(caret, 0), len(runes))
-	for i := caret - 1; i >= 0; i-- {
-		if runes[i] == '\n' {
-			break
-		}
-		if runes[i] == '@' {
-			if i > 0 && !unicode.IsSpace(runes[i-1]) && !strings.ContainsRune("（([,，", runes[i-1]) {
-				return 0, "", false
-			}
-			q := string(runes[i+1 : caret])
-			if strings.ContainsAny(q, " \t") && len(q) > 20 {
-				return 0, "", false
-			}
-			return i, q, true
-		}
-	}
-	return 0, "", false
-}
 
 func (a *App) teamGroupConversation(c *ui.Context) {
 	u, draft := &a.teamUI, a.groupComposer()
@@ -253,126 +208,11 @@ func (a *App) teamGroupConversation(c *ui.Context) {
 			})
 		})
 		a.groupActivityDock(c)
-		a.settingsNote(c, "@完整成员名称 点名（输入 @ 自动提示成员）；未点名按群模式投递。先显示最近 50 条，可在顶部加载更早消息。", a.pal.Muted)
 		a.groupComposerBar(c, currentGroup, draft)
 	})
 	if !u.busy && root.OverlayShortcut(0, ui.KeyEscape) {
 		a.escapeGroupPage()
 	}
-}
-
-func (a *App) groupComposerBar(c *ui.Context, g team.Group, draft *groupComposer) {
-	u := &a.teamUI
-	var memberNames []string
-	for _, id := range g.Members {
-		for _, b := range u.bots {
-			if b.ID == id {
-				memberNames = append(memberNames, b.Name)
-				break
-			}
-		}
-	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-		input := ui.TextInput(c, &draft.text).Label("群消息输入").Placeholder("输入消息，或 @成员名称 / @all…").Grow(1).Disabled(u.busy)
-		protectIMEEscape(input)
-		if draft.mentionSetCaret {
-			input.SetTextSelection(draft.mentionCaret, draft.mentionCaret)
-			input.Focus()
-			draft.mentionSetCaret = false
-		}
-		if u.groupComposerRefocus && !u.busy {
-			input.Focus()
-			u.groupComposerRefocus = false
-		}
-		selStart, selEnd := input.TextSelection()
-		startIdx, query, hasMention := groupMentionToken(draft.text, selEnd)
-		var candidates []string
-		if hasMention && selStart == selEnd {
-			q := strings.ToLower(query)
-			if q == "" || strings.Contains("all", q) || strings.Contains("全体", q) {
-				candidates = append(candidates, "all")
-			}
-			for _, mName := range memberNames {
-				if q == "" || strings.Contains(strings.ToLower(mName), q) {
-					candidates = append(candidates, mName)
-				}
-			}
-		}
-		key := fmt.Sprintf("%s:%d", draft.text, selEnd)
-		openMention := input.Focused() && len(candidates) > 0 && draft.mentionDismissed != key
-		applyCandidate := func(cand string) {
-			runes := []rune(draft.text)
-			ins := "@" + cand + " "
-			draft.text = string(runes[:startIdx]) + ins + string(runes[min(selEnd, len(runes)):])
-			draft.mentionCaret = startIdx + len([]rune(ins))
-			draft.mentionSetCaret = true
-			draft.mentionHighlight = 0
-		}
-		mentionHandledEnter := false
-		if input.Composing() {
-			input.OnTextKey(nil)
-		} else if openMention {
-			input.OnTextKey(func(k ui.TextKey) bool {
-				if k.Mods != 0 || len(candidates) == 0 {
-					return false
-				}
-				switch k.Key {
-				case ui.KeyDown:
-					draft.mentionHighlight = (draft.mentionHighlight + 1) % len(candidates)
-					return true
-				case ui.KeyUp:
-					draft.mentionHighlight = (draft.mentionHighlight - 1 + len(candidates)) % len(candidates)
-					return true
-				case ui.KeyEnter, ui.KeyTab:
-					applyCandidate(candidates[draft.mentionHighlight%len(candidates)])
-					mentionHandledEnter = true
-					return true
-				case ui.KeyEscape:
-					draft.mentionDismissed = key
-					return true
-				}
-				return false
-			})
-		} else {
-			input.OnTextKey(nil)
-		}
-		ui.PopoverBase(c.Key("group-mentions"), input, &openMention, func(panel ui.Element) {
-			panel.AttachTo(input, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, theme.Space1+theme.SpaceHalf, 0).MinWidth(220)
-			popoverSurface(c, panel, theme.Space1).Label("群成员点名候选")
-			ui.Scroll(c.Key("gm-list")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
-				for i, cand := range candidates {
-					cand := cand
-					label := "@" + cand
-					if cand == "all" {
-						label = "@all · 全体群成员"
-					}
-					row := ui.ButtonBase(c.Key("gm-" + cand)).FillWidth().Height(theme.ControlHeightRow).PaddingX(theme.Space2).Radius(theme.RadiusChip).
-						AlignItems(ui.Center).KeepFocus().FocusRing(false).Label(label)
-					if row.Hovered() {
-						draft.mentionHighlight = i
-					}
-					if row.Hovered() || i == draft.mentionHighlight%max(1, len(candidates)) {
-						row.Background(a.pal.Press)
-					}
-					row.Children(func() {
-						ui.Text(c, label).FontSize(theme.FontSecondary).TextColor(a.pal.Text).SingleLine().Ellipsis("…")
-					})
-					if row.Clicked() {
-						applyCandidate(cand)
-					}
-				}
-			})
-			if panel.OverlayShortcut(0, ui.KeyEscape) {
-				draft.mentionDismissed = key
-			}
-		})
-		if !mentionHandledEnter && input.Submitted() && !u.busy && u.actor != "" && strings.TrimSpace(draft.text) != "" {
-			a.sendGroupPost()
-		}
-		if a.settingsAction(c, "group-send", "发送", settingsPrimary, u.busy || u.actor == "" || strings.TrimSpace(draft.text) == "").Clicked() {
-			a.sendGroupPost()
-		}
-	})
 }
 
 type groupRunKey struct{ team, context, run string }
@@ -467,20 +307,23 @@ func (a *App) wakeGroupDeliveries() {
 
 func (a *App) sendGroupPost() {
 	u, draft := &a.teamUI, a.groupComposer()
-	if u.busy {
+	if u.busy || u.actor == "" || !draft.hasMessage() {
 		return
 	}
-	if draft.request == "" || draft.attempted != draft.text {
-		draft.request, draft.attempted = rand.Text(), draft.text
+	if draft.request == "" || draft.attempted != draft.text || !slices.Equal(draft.attemptedMentions, draft.mentions) {
+		draft.request, draft.attempted, draft.attemptedMentions = rand.Text(), draft.text, slices.Clone(draft.mentions)
 	}
-	teamID, actor, group, id, text := u.teamID, u.actor, u.groupOpen, draft.request, draft.text
+	teamID, actor, group, id, text, mentions := u.teamID, u.actor, u.groupOpen, draft.request, draft.text, draft.attemptedMentions
 	a.teamJob(teamID, func(ctx context.Context, s *team.Store) error {
-		_, err := s.PostGroup(ctx, teamID, actor, group, id, text)
+		_, err := s.PostGroup(ctx, teamID, actor, group, id, text, mentions...)
 		if err == nil {
 			a.wakeGroupDeliveries()
 		}
 		return err
-	}, func() { draft.text, draft.request, draft.attempted = "", "", "" })
+	}, func() {
+		draft.text, draft.request, draft.attempted = "", "", ""
+		draft.mentions, draft.attemptedMentions = nil, nil
+	})
 }
 
 func (a *App) openGroupDelivery(d team.GroupDelivery, focus string) {

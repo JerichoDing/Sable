@@ -27,6 +27,12 @@ type GroupPost struct {
 	Deliveries                   []GroupDelivery
 }
 
+// GroupMention is a recipient explicitly selected in the composer. An empty
+// Bot with Name "all" selects the current group; typed mentions stay in text.
+type GroupMention struct {
+	Bot, Name string
+}
+
 type GroupDelivery struct {
 	Team, ID, Post, Context, Bot, Name, State, Run, Outcome, Reason string
 	Messages                                                        []MessageRef
@@ -78,7 +84,7 @@ func groupTargets(text string, bots []Bot, admin string) ([]Bot, error) {
 	return groupTargetsWithMode(text, bots, admin, "admin", nil)
 }
 
-func groupTargetsWithMode(text string, bots []Bot, admin, mode string, memberOrder []string) ([]Bot, error) {
+func groupTargetsWithMode(text string, bots []Bot, admin, mode string, memberOrder []string, mentions ...GroupMention) ([]Bot, error) {
 	sorted := slices.Clone(bots)
 	slices.SortStableFunc(sorted, func(a, b Bot) int { return len(b.Name) - len(a.Name) })
 	spans := mentionLiteral.FindAllStringIndex(text, -1)
@@ -89,6 +95,22 @@ func groupTargetsWithMode(text string, bots []Bot, admin, mode string, memberOrd
 			seen[b.ID] = true
 			targets = append(targets, b)
 		}
+	}
+	// Resolve chips against this transaction's membership, not the rendered
+	// body. A rename, a reused name, or a longer name formed by the next
+	// word of the message must never silently redirect a selected Bot.
+	for _, mention := range mentions {
+		if mention.Bot == "" && mention.Name == "all" {
+			for _, b := range sorted {
+				add(b)
+			}
+			continue
+		}
+		i := slices.IndexFunc(sorted, func(b Bot) bool { return b.ID == mention.Bot && b.Name == mention.Name })
+		if i < 0 {
+			return nil, ErrGroupPost
+		}
+		add(sorted[i])
 	}
 	for at := 0; at < len(text); at++ {
 		if text[at] != '@' || at > 0 && (asciiWord(text[at-1]) || strings.ContainsRune("./", rune(text[at-1]))) {
@@ -169,9 +191,20 @@ func groupTargetsWithMode(text string, bots []Bot, admin, mode string, memberOrd
 
 // PostGroup commits the user message, its target snapshot and all independent
 // context bindings together. ID is the caller's stable retry key.
-func (s *Store) PostGroup(ctx context.Context, team, actor, group, id, text string) (GroupPost, error) {
+func (s *Store) PostGroup(ctx context.Context, team, actor, group, id, text string, mentions ...GroupMention) (GroupPost, error) {
 	var result GroupPost
-	if !scopeID.MatchString(id) || strings.TrimSpace(text) == "" || len(text) > 32768 {
+	body := text
+	if len(mentions) > 0 {
+		parts := make([]string, 0, len(mentions)+1)
+		for _, mention := range mentions {
+			parts = append(parts, "@"+mention.Name)
+		}
+		if text != "" {
+			parts = append(parts, text)
+		}
+		body = strings.Join(parts, " ")
+	}
+	if !scopeID.MatchString(id) || strings.TrimSpace(body) == "" || len(body) > 32768 {
 		return result, ErrGroupPost
 	}
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
@@ -181,7 +214,7 @@ func (s *Store) PostGroup(ctx context.Context, team, actor, group, id, text stri
 		var oldGroup, oldActor, oldText string
 		err := tx.QueryRowContext(ctx, "SELECT group_id,actor,body FROM group_posts WHERE team_id=? AND id=?", team, id).Scan(&oldGroup, &oldActor, &oldText)
 		if err == nil {
-			if oldGroup != group || oldActor != actor || oldText != text {
+			if oldGroup != group || oldActor != actor || oldText != body {
 				return ErrConflict
 			}
 			return nil
@@ -211,11 +244,11 @@ func (s *Store) PostGroup(ctx context.Context, team, actor, group, id, text stri
 		if err != nil {
 			return err
 		}
-		targets, err := groupTargetsWithMode(text, bots, g.Admin, g.Mode, g.Members)
+		targets, err := groupTargetsWithMode(text, bots, g.Admin, g.Mode, g.Members, mentions...)
 		if err != nil {
 			return err
 		}
-		if err := queueGroupPost(ctx, tx, g, actor, id, text, "user", targets); err != nil {
+		if err := queueGroupPost(ctx, tx, g, actor, id, body, "user", targets); err != nil {
 			return err
 		}
 		return audit(ctx, tx, team, actor, "post_group", group, id)

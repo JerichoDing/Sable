@@ -107,7 +107,8 @@ func (a *App) attachBotSessionSettings(ch *chat.Chat, teamID, botID string) {
 	ch.OnBotDetails = func() {
 		state.pendingModel, state.form.modelOpen, state.form.modelChoicePending = false, false, false
 		ch.OpenBotSettings()
-		if !state.loaded && !state.form.busy {
+		if !state.dirty() && !state.form.busy {
+			state.loaded = false
 			a.loadBotSessionSettings(state)
 		}
 	}
@@ -364,6 +365,7 @@ func (a *App) botSessionSettingsView(c *ui.Context, ch *chat.Chat, s *botSession
 			a.botSettingsSection(c, "profile", 1, func() {
 				a.settingsListSection(c, "资料", func() {
 					a.settingsGroupedRow(c, func() { a.teamField(c, "Bot 名称", &u.draft.Name, "") })
+					a.settingsGroupedRow(c, func() { a.teamField(c, "职责头衔（选填）", &u.draft.RoleTitle, "例如：前端工程师") })
 				})
 			})
 			a.botSettingsSection(c, "model", 2, func() {

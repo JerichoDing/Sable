@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -13,9 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/ui"
+	"sable/internal/business"
 	"sable/internal/orchestration/queue"
 	"sable/internal/team"
-	"github.com/egoist/mygo/ui"
 
 	"sable/internal/protocol"
 )
@@ -105,6 +107,15 @@ func TestComposerAttachmentLimits(t *testing.T) {
 	if _, err := readAttachment(path); err == nil {
 		t.Fatal("oversize text accepted")
 	}
+	fakeImage := filepath.Join(dir, "renamed.png")
+	if err := os.WriteFile(fakeImage, []byte("ordinary text"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	picker := New("")
+	picker.attachPaths([]string{fakeImage}, true)
+	if len(picker.pending) != 0 || picker.composer.notice == "" {
+		t.Fatal("image picker accepted plain text disguised as a PNG")
+	}
 	pdf := filepath.Join(dir, "binary.pdf")
 	if err := os.WriteFile(pdf, []byte("%PDF-1.7\nnot plain text"), 0600); err != nil {
 		t.Fatal(err)
@@ -176,12 +187,95 @@ func TestComposerPlusAndMentionKeyboard(t *testing.T) {
 func TestComposerMentionInMiddlePreservesSuffix(t *testing.T) {
 	ch := New("")
 	ch.input = "请 @bo 看这个😀"
-	ch.completeMention("bot", 5)
+	ch.completeTypedMention('@', ch.mentionOptions("bot")[0], 5)
 	if ch.input != "请 @bot 看这个😀" {
 		t.Fatalf("middle completion=%q", ch.input)
 	}
 	if _, _, ok := mentionRange("a@bot", 5); ok {
 		t.Fatal("email activated mention")
+	}
+}
+
+func TestComposerAtomicBotEdits(t *testing.T) {
+	ch := New("")
+	ch.input = "请 @bo 看这个😀"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	doc := ch.draftDocument()
+	doc.SetSelection(5, 5)
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	const completed = "请 @bot 看这个😀"
+	if ch.input != completed || doc.Text().AttributesAt(2).Attachment == nil {
+		t.Fatalf("Tab did not insert an inline Bot: %q", ch.input)
+	}
+	tt.Key(0, ui.KeyBackspace)
+	if ch.input != "请 看这个😀" {
+		t.Fatalf("backspace: %q", ch.input)
+	}
+	tt.Command("undo")
+	if ch.input != completed || doc.Text().AttributesAt(2).Attachment == nil {
+		t.Fatal("undo lost Bot identity")
+	}
+	doc.SetSelection(2, 3)
+	tt.Frame()
+	tt.Command("cut")
+	if tt.Clipboard() != "@bot" || ch.input != "请  看这个😀" {
+		t.Fatalf("cut: %q, clipboard %q", ch.input, tt.Clipboard())
+	}
+	tt.Command("undo")
+	tt.Command("redo")
+	if ch.input != "请  看这个😀" {
+		t.Fatal("redo did not remove the whole Bot")
+	}
+	tt.Command("undo")
+	doc.SetSelection(2, 2)
+	tt.Frame()
+	tt.Key(0, ui.KeyDelete)
+	if ch.input != "请  看这个😀" {
+		t.Fatalf("forward delete: %q", ch.input)
+	}
+	tt.Command("undo")
+	tt.Command("selectAll")
+	tt.Command("copy")
+	if tt.Clipboard() != completed {
+		t.Fatalf("copied %q", tt.Clipboard())
+	}
+	tt.Command("paste")
+	if ch.input != completed || doc.Text().AttributesAt(2).Attachment == nil {
+		t.Fatalf("pasted Bot lost its identity: %q", ch.input)
+	}
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	if len(ch.messages) != 2 || ch.messages[0].text != completed {
+		t.Fatal("sent prompt lost inline reference")
+	}
+}
+
+func TestComposerMovesReferenceAndSelectionWithDraft(t *testing.T) {
+	mgr := NewManager(nil, nil, nil)
+	defer mgr.Close()
+	ch := mgr.Open(t.TempDir(), "", nil)
+	ch.input = "请 @bo 查一下"
+	ch.completeTypedMention('@', ch.mentionOptions("bot")[0], 5)
+	ch.pending = []attachment{{name: "note.txt"}}
+	var next *Chat
+	mgr.OnSelect = func(_, target *Chat) { next = target }
+	ch.switchModel("other")
+	if next == nil || next.input != "请 @bot 查一下" || len(next.pending) != 1 || ch.input != "" || len(ch.pending) != 0 {
+		t.Fatal("draft did not move together")
+	}
+	doc := next.draftDocument()
+	if _, caret := doc.Selection(); caret != 4 || doc.Text().AttributesAt(2).Attachment == nil {
+		t.Fatal("model change lost reference or caret")
+	}
+}
+
+func TestComposerSameNamedFileStaysText(t *testing.T) {
+	ch := New("")
+	ch.input = "@bo"
+	options := (business.MentionEngine{Files: []string{"bot"}}).Options("bot")
+	ch.completeTypedMention('@', options[len(options)-1], 3)
+	if ch.input != "@bot " || ch.draftDocument().Text().AttributesAt(0).Attachment != nil {
+		t.Fatal("file became a Bot")
 	}
 }
 
@@ -201,6 +295,10 @@ func TestComposerMentionDuringIME(t *testing.T) {
 	}
 	tt.Compose("cheng", 5)
 	tt.Frame()
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	if len(ch.messages) > 0 {
+		t.Fatal("modified Enter submitted an incomplete composition")
+	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
 	if ch.input == "@bot " || len(ch.messages) != 0 {
@@ -215,6 +313,68 @@ func TestComposerMentionDuringIME(t *testing.T) {
 	tt.Frame()
 	if len(ch.messages) != 2 || ch.messages[0].text != "已提交" || ch.input != "" {
 		t.Fatalf("normal Enter after IME did not send the committed text: input=%q", ch.input)
+	}
+}
+
+func TestAttachmentReadKeepsDraftInOriginatingChat(t *testing.T) {
+	for _, picking := range []bool{true, false} {
+		ch := New("original")
+		ch.input, ch.composer.picking = "draft", picking
+		if !picking {
+			ch.composer.loading = 1
+		}
+		ch.switchModel("replacement")
+		ch.togglePlan()
+		if ch.model != "original" || ch.planMode || ch.input != "draft" {
+			t.Fatal("attachment job lost its originating draft")
+		}
+	}
+}
+
+func TestAttachmentTrayPreservesCaretAndReleasesCapacity(t *testing.T) {
+	ch := New("")
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	tt.Frame()
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("甲乙")
+	tt.Key(0, ui.KeyLeft)
+	for i := 0; i < maxAttachments; i++ {
+		ch.acceptAttachments([]attachment{{name: fmt.Sprintf("note-%d.txt", i), content: "x", size: 1}}, nil)
+	}
+	tt.Frame()
+	tt.Type("中")
+	if ch.input != "甲中乙" {
+		t.Fatalf("adding the tray moved the caret: %q", ch.input)
+	}
+	if err := tt.Click("添加"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("添加图片"); err != nil {
+		t.Fatal(err)
+	}
+	if !ch.composer.plusOpen || ch.composer.picking {
+		t.Fatal("reached limit but opened image picker")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if err := tt.Click("添加"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if ch.composer.plusOpen || !strings.Contains(ch.input, "@") {
+		t.Fatal("keyboard reference action unavailable at full capacity")
+	}
+	tt.Key(0, ui.KeyEscape)
+	if err := tt.Click("移除附件 note-0.txt"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(ch.pending) != maxAttachments-1 || ch.pending[0].name != "note-1.txt" || ch.pendingAttachmentBytes() != maxAttachments-1 {
+		t.Fatal("removal changed the wrong file or retained its quota")
 	}
 }
 
@@ -237,7 +397,7 @@ func TestComposerAttachmentLayout(t *testing.T) {
 			if plus.Y <= input.Y || send.Y != plus.Y {
 				t.Fatalf("attachment layout input=%+v plus=%+v send=%+v", input, plus, send)
 			}
-			if err := tt.Click("移除附件"); err != nil {
+			if err := tt.Click("移除附件 示例图片.png"); err != nil {
 				t.Fatal(err)
 			}
 			tt.Frame()
@@ -286,6 +446,225 @@ func TestComposerMentionFileAndDismiss(t *testing.T) {
 	}
 }
 
+// Direct Bot follow-ups go through Manager.DispatchQueued and the team Host.
+// The UI exposes neither of the SDK-level promotion actions for this session.
+type composerBotDispatcher struct {
+	queue.Dispatcher
+	manager *Manager
+}
+
+func (d composerBotDispatcher) Dispatch(ctx context.Context, sid string, item queue.QueuedMessage) (string, error) {
+	return d.manager.DispatchQueued(ctx, sid, item)
+}
+
+func TestComposerBotQueueStopAndResume(t *testing.T) {
+	h, _, store, client, binding, _ := teamManagerFixture(t)
+	ch, err := h.manager.OpenTeam(binding, "main", team.Run{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ready(t, ch)
+	ch.Queue = queue.NewCoordinator(queue.Options{Dispatcher: composerBotDispatcher{manager: h.manager}, SettleGrace: time.Millisecond})
+	defer ch.Queue.Close()
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	click := func(label string) {
+		t.Helper()
+		if err := tt.Click(label); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+	}
+	click("消息输入")
+	tt.Type("first")
+	tt.Key(0, ui.KeyEnter)
+	first := h.prompt(t)
+	h.until(t, func() bool { return ch.team.run.State == "running" })
+	tt.Frame()
+	f, err := imageAttachment("queued.png", composerPNG(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch.acceptAttachments([]attachment{f}, nil)
+	tt.Frame()
+	click("加入队列") // Image alone is a complete draft.
+	if len(ch.pending) != 0 {
+		t.Fatal("queued image still in draft")
+	}
+	click("消息输入")
+	tt.Type("@bo")
+	tt.Key(0, ui.KeyTab)
+	tt.Type("second follow-up")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	items := ch.Queue.Snapshot(ch.sessionID)
+	if len(items) != 2 || len(items[0].Images) != 1 || items[0].Images[0] != *f.image || items[1].Text != "@bot second follow-up" || len(ch.messages) != 2 {
+		t.Fatalf("unexpected queue or premature dispatch: %+v", items)
+	}
+	if _, found := tt.Find("引导插入 @bot second follow-up"); found {
+		t.Fatal("Bot view exposed SDK promotion")
+	}
+	tt.Type("still editing")
+	click("停止")
+	select {
+	case abort := <-client.aborts:
+		if abort.SessionID != ch.sessionID || abort.RunID != first.RunID {
+			t.Fatal(abort)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Bot Host did not receive abort")
+	}
+	client.events <- protocol.Event{Type: protocol.EventSessionEnd, SessionID: ch.sessionID, RunID: first.RunID, Outcome: "cancelled"}
+	h.until(t, func() bool { return !ch.streaming() })
+	if !ch.Queue.IsAutoPaused(ch.sessionID) || ch.input != "still editing" {
+		t.Fatalf("stop lost queue or draft: %q", ch.input)
+	}
+	tt.Frame()
+	click("加入队列")
+	if ch.Queue.Len(ch.sessionID) != 3 || ch.input != "" {
+		t.Fatal("draft bypassed paused queue")
+	}
+	click("恢复自动发送排队消息")
+	h.until(t, func() bool { return ch.team.run.State == "running" && ch.runID != first.RunID })
+	followUp := h.prompt(t)
+	r, err := store.Run(context.Background(), binding.Team, followUp.RunID)
+	if err != nil || r.Context != binding.ID || followUp.SessionID != ch.sessionID || len(followUp.Images) != 1 || followUp.Images[0] != *f.image || ch.Queue.Len(ch.sessionID) != 2 {
+		t.Fatalf("resumed Bot run=%+v prompt=%+v err=%v", r, followUp, err)
+	}
+}
+
+func TestComposerMultilineShortcutQueuesWithoutStopping(t *testing.T) {
+	ch := New("")
+	ch.sessionID = "busy"
+	ch.Queue = queue.NewCoordinator(queue.Options{})
+	defer ch.Queue.Close()
+	ch.SetDisplayPreferences(DisplayPreferences{EnterInsertsNewline: true})
+	ch.messages = []*message{{id: 1}}
+	tt := ui.NewTester(ch.ViewCompact, 280, 420)
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("one")
+	tt.Key(0, ui.KeyEnter)
+	tt.Type("two")
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Key(ui.Cmd, ui.KeyEnter)
+	items := ch.Queue.Snapshot(ch.sessionID)
+	if len(items) != 1 || items[0].Text != "one\ntwo" || ch.input != "" || !ch.streaming() {
+		t.Fatalf("explicit submit: draft=%q items=%+v", ch.input, items)
+	}
+}
+
+type heldComposerDispatch struct {
+	queue.Dispatcher
+	started, release chan struct{}
+}
+
+func (d heldComposerDispatch) Dispatch(context.Context, string, queue.QueuedMessage) (string, error) {
+	close(d.started)
+	<-d.release
+	return "started", nil
+}
+
+func TestComposerDraftDoesNotOvertakeDispatchInFlight(t *testing.T) {
+	d := heldComposerDispatch{started: make(chan struct{}), release: make(chan struct{})}
+	ch := New("")
+	ch.sessionID = "session"
+	ch.Queue = queue.NewCoordinator(queue.Options{Dispatcher: d, SettleGrace: time.Millisecond})
+	defer ch.Queue.Close()
+	defer close(d.release)
+	if _, _, err := ch.Queue.Enqueue(ch.sessionID, queue.QueuedMessage{Text: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	ch.Queue.Evaluate(ch.sessionID)
+	select {
+	case <-d.started:
+	case <-time.After(time.Second):
+		t.Fatal("first message not dispatched")
+	}
+	// The first item is no longer visible in Snapshot, and the main thread
+	// hasn't created its optimistic reply. The new submission still belongs last.
+	ch.input = "next"
+	ch.send()
+	items := ch.Queue.Snapshot(ch.sessionID)
+	if len(items) != 1 || items[0].Text != "next" || len(ch.messages) != 0 {
+		t.Fatalf("sent outside FIFO: %v", items)
+	}
+}
+
+func TestComposerLongQueueLeavesDraftAndActionsReachable(t *testing.T) {
+	ch := New("")
+	ch.sessionID = "busy"
+	ch.messages = []*message{{id: 1}}
+	ch.Queue = queue.NewCoordinator(queue.Options{})
+	defer ch.Queue.Close()
+	for i := 0; i < 16; i++ {
+		_, _, err := ch.Queue.Enqueue(ch.sessionID, queue.QueuedMessage{Text: fmt.Sprintf("item %02d", i)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	tt := ui.NewTester(ch.ViewCompact, 420, 420)
+	tt.Frame()
+	r := auditInside(t, tt, "排队列表", 420, 420)
+	tt.Scroll(r.X+r.W/2, r.Y+r.H/2, 0, 10000)
+	tt.Frame()
+	if err := tt.Click("移除排队消息 item 15"); err != nil {
+		t.Fatal(err)
+	}
+	if ch.Queue.Len(ch.sessionID) != 15 {
+		t.Fatal("last queue entry unreachable")
+	}
+	for _, label := range []string{"消息输入", "停止", "加入队列"} {
+		auditInside(t, tt, label, 420, 420)
+	}
+}
+
+func TestComposerDisconnectedReadySessionKeepsDraft(t *testing.T) {
+	h := managerFixture(t)
+	ch := h.manager.Open(t.TempDir(), "session", nil)
+	h.manager.UseClient(h.client)
+	h.ready(t, ch)
+	h.manager.disconnect(h.client)
+	ch.input = "not delivered"
+	ch.pending = []attachment{{name: "draft.txt", content: "keep"}}
+	ch.send()
+	if ch.input != "not delivered" || len(ch.pending) != 1 || len(ch.messages) != 0 || ch.runActive {
+		t.Fatal("disconnect after successful replay consumed the draft")
+	}
+}
+
+func TestComposerQueueKeepsIncompleteAndRejectedDraft(t *testing.T) {
+	ch := New("")
+	ch.sessionID = "session"
+	ch.Queue = queue.NewCoordinator(queue.Options{})
+	ch.messages = []*message{{id: 1}}
+	tt := ui.NewTester(ch.ViewCompact, 280, 420)
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("keep this")
+	ch.composer.loading = 1
+	tt.Frame()
+	tt.Key(0, ui.KeyEnter)
+	for _, label := range []string{"加入队列", "停止", "消息输入"} {
+		auditInside(t, tt, label, 280, 420)
+	}
+	if ch.input != "keep this" || ch.Queue.Len(ch.sessionID) != 0 {
+		t.Fatal("Enter split a loading attachment from its draft")
+	}
+	ch.composer.loading = 0
+	ch.acceptAttachments([]attachment{{name: "note.txt", content: "note"}}, nil)
+	ch.Queue.Close()
+	tt.Frame()
+	if err := tt.Click("加入队列"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, visible := tt.Find("输入提示：" + ch.composer.notice); ch.input != "keep this" || len(ch.pending) != 1 || !visible || !strings.Contains(ch.composer.notice, "排队失败") {
+		t.Fatalf("queue rejection lost draft or feedback: %q %q", ch.input, ch.composer.notice)
+	}
+}
+
 func TestComposerQueueRefusesQueuedConversationAndSurfacesSteerError(t *testing.T) {
 	ch := New("")
 	ch.sessionID = "sess-group-1"
@@ -293,8 +672,10 @@ func TestComposerQueueRefusesQueuedConversationAndSurfacesSteerError(t *testing.
 	defer ch.Queue.Close()
 	ch.team = &teamConversation{binding: team.Context{Kind: "group", SessionID: "sess-group-1"}}
 	ch.messages = append(ch.messages, &message{id: 1, done: false})
-	if ch.enqueueDraft("should not queue in group view") {
-		t.Fatal("enqueueDraft must reject queued group conversation")
+	ch.input = "group draft"
+	ch.send()
+	if ch.input != "group draft" {
+		t.Fatal("group submission consumed the draft")
 	}
 	if ch.Queue.Len("sess-group-1") != 0 {
 		t.Fatalf("expected empty queue, got %d", ch.Queue.Len("sess-group-1"))

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -84,6 +85,77 @@ func (ch *Chat) modelDisplayName() string {
 	return shortModel(ch.model)
 }
 
+// applyModelBinding installs the capabilities of the resolved Agent. A paid
+// tier must be selected again when binding a different session or model.
+func (ch *Chat) applyModelBinding(res protocol.SessionResponse) {
+	model := orDefault(res.ResolvedModel, ch.model)
+	sameBinding := ch.sessionModel == model && ch.sessionID == res.SessionID
+	previousEffort := ch.thinkingLevel
+	if !sameBinding {
+		ch.serviceTier = ""
+	}
+	ch.sessionModel, ch.textOnlyModel = model, res.TextOnlyModel
+	ch.modelControls = protocol.ModelControls{}
+	ch.thinkingLevel = ""
+	if res.ModelControls != nil {
+		ch.modelControls = *res.ModelControls
+		ch.thinkingLevel = res.ModelControls.ThinkingLevel
+		if sameBinding && ch.team != nil && slices.Contains(ch.modelControls.ThinkingLevels, previousEffort) {
+			ch.thinkingLevel = previousEffort
+		}
+	}
+	if !slices.Contains(ch.modelControls.ServiceTiers, ch.serviceTier) {
+		ch.serviceTier = ""
+		if slices.Contains(ch.modelControls.ServiceTiers, "default") {
+			ch.serviceTier = "default"
+		}
+	}
+}
+
+func (ch *Chat) turnModelOptions() (thinking, tier string) {
+	if ch.team == nil || ch.team.binding.Kind == "direct" && !ch.isQueuedConversation() {
+		if len(ch.modelControls.ThinkingLevels) > 1 && slices.Contains(ch.modelControls.ThinkingLevels, ch.thinkingLevel) {
+			thinking = ch.thinkingLevel
+		}
+		tier = ch.serviceTier
+	}
+	return
+}
+
+func (ch *Chat) modelTurnControls(c *ui.Context) {
+	levels, tiers := ch.modelControls.ThinkingLevels, ch.modelControls.ServiceTiers
+	if len(levels) < 2 && len(tiers) < 2 {
+		return
+	}
+	components.MenuSection(c, "当前会话 · "+ch.sessionModel)
+	disabled := ch.history.only || ch.teamBlocked() || ch.isQueuedConversation() || ch.streaming() || ch.runActive || ch.compacting || ch.connecting || ch.preparing || ch.connErr != ""
+	choice := func(title string, values []string, labels map[string]string, selected *string) {
+		if len(values) < 2 {
+			return
+		}
+		ui.Text(c, title).FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
+		names, aria := make([]string, len(values)), make([]string, len(values))
+		for i, value := range values {
+			names[i] = orDefault(labels[value], value)
+			aria[i] = title + " " + names[i]
+		}
+		index := slices.Index(values, *selected)
+		if components.Segmented(c, &index, components.SegmentedOptions{Key: title, Labels: names, AriaLabels: aria, FillWidth: true, Disabled: disabled}) {
+			*selected = values[index]
+		}
+	}
+	effortLabels := map[string]string{"off": "关闭", "minimal": "极低", "low": "低", "medium": "中", "high": "高", "xhigh": "极高", "max": "最高"}
+	if ch.modelControls.ThinkingToggle {
+		for _, level := range levels {
+			if level != "off" {
+				effortLabels[level] = "开启"
+			}
+		}
+	}
+	choice("思考强度", levels, effortLabels, &ch.thinkingLevel)
+	choice("服务速度", tiers, map[string]string{"default": "标准", "priority": "优先（用量较高）", "flex": "弹性（较慢）"}, &ch.serviceTier)
+}
+
 // matchingModels 先按渠道首次出现的顺序分组，再按名称/渠道/完整 ID 过滤；
 // 返回平铺结果，使键盘顺序与分组后的视觉顺序一致。
 func matchingModels(models []protocol.ModelInfo, query string) []protocol.ModelInfo {
@@ -132,7 +204,7 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 	}
 	name := ch.modelDisplayName()
 	modelID := ch.model
-	if wide && ch.sessionModel != "" {
+	if ch.sessionModel != "" {
 		modelID = ch.sessionModel
 		name = shortModel(modelID)
 		for _, m := range ch.models {
@@ -142,9 +214,10 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 			}
 		}
 	}
+	botControls := ch.team != nil && ch.team.binding.Kind == "direct" && !ch.isQueuedConversation() && (len(ch.modelControls.ThinkingLevels) > 1 || len(ch.modelControls.ServiceTiers) > 1)
 	chip := ui.ButtonBase(c.Key("model-chip")).Padding(theme.Space1, theme.Space2).
 		Gap(theme.Space1).Radius(theme.RadiusSmall).AlignItems(ui.Center).MinWidth(0).
-		Label("模型 " + name).Disabled(ch.history.only || ch.compacting || ch.team != nil).Role(ui.RolePopUpButton).Expanded(s.open && s.anchor == owner)
+		Label("模型 " + name).Disabled(ch.history.only || ch.compacting || ch.team != nil && !botControls).Role(ui.RolePopUpButton).Expanded(s.open && s.anchor == owner)
 	if iconOnly {
 		chip.Size(theme.ControlHeightPill, theme.ControlHeightPill).Shrink(0).Padding(0).Center().
 			Radius(theme.RadiusComposer).Border(theme.BorderHairline, p.Hairline).Tooltip("模型 " + name)
@@ -208,7 +281,7 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 			ui.Icon(c, iconChevronDown).Size(theme.Space3, theme.Space3).Shrink(0).TextColor(p.Muted)
 			return
 		}
-		assets.Model(c, ch.model, "", theme.IconBody)
+		assets.Model(c, modelID, "", theme.IconBody)
 		if iconOnly {
 			return
 		}
@@ -225,9 +298,21 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 	if s.anchor != owner {
 		return
 	}
+	if ch.team != nil && !botControls {
+		s.open = false
+		return
+	}
 	ui.PopoverBase(c.Key("model-dropdown"), chip, &s.open, func(panel ui.Element) {
-		components.StylePopoverPanel(c, panel, -theme.Space1).Width(modelSelectorWidth).Margin(theme.Space1, 0, 0, 0).
+		w, _ := c.Size()
+		components.StylePopoverPanel(c, panel, -theme.Space1).Width(min(modelSelectorWidth, w-2*theme.Space1)).Margin(theme.Space1, theme.Space1, 0, 0).
 			Padding(theme.Space2).Gap(theme.Space2).Label("模型列表")
+		if botControls {
+			ch.modelTurnControls(c)
+			if panel.OverlayShortcut(0, ui.KeyEscape) {
+				s.open, s.refocus = false, true
+			}
+			return
+		}
 		search := ui.TextInputBase(c.Key("model-search"), &s.query).FillWidth().
 			Padding(theme.Space2).Radius(theme.RadiusInput).Background(p.Surface).
 			FontSize(theme.FontBody).TextColor(p.Text).Label("搜索模型").
@@ -238,7 +323,15 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 			s.highlight, s.reveal = "", true
 		}
 		models := matchingModels(ch.models, s.query)
-		ui.Scroll(c.Key("model-options")).FillWidth().MaxHeight(modelSelectorListHeight).Children(func() {
+		ch.modelTurnControls(c)
+		listHeight := modelSelectorListHeight
+		if len(ch.modelControls.ThinkingLevels) > 1 {
+			listHeight -= theme.ControlHeightRow + theme.Space4
+		}
+		if len(ch.modelControls.ServiceTiers) > 1 {
+			listHeight -= theme.ControlHeightRow + theme.Space4
+		}
+		ui.Scroll(c.Key("model-options")).FillWidth().MaxHeight(listHeight).Children(func() {
 			if !ch.modelsLoaded || ch.modelsError != "" {
 				text := "模型列表尚未就绪，正在等待连接或加载。"
 				col := p.Muted
@@ -265,7 +358,7 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 				ch.modelOption(c, search, m)
 			}
 		})
-		ui.Text(c, "空会话立即生效；已有内容时，新建会话后生效。").
+		ui.Text(c, "切换模型：空会话立即生效，已有消息时用于新会话。").
 			FontSize(theme.FontCaption).TextColor(p.Muted)
 		if ch.OnRetryModels != nil && ch.modelsError != "" {
 			if textAction(c.Key("retry-models"), p, "重试加载模型", "重试加载模型", false, false, false, true).Clicked() {

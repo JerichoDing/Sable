@@ -22,6 +22,14 @@ func (a *App) appShortcuts(c *ui.Context) {
 			a.settingsSearchBox.Focus(c)
 			return
 		}
+		if a.nav == "chat" && a.chat != nil && a.currentDock() == nil {
+			a.chat.OpenTranscriptFind()
+		}
+	})
+	c.OnShortcut(ui.Cmd, ui.KeyK, func() {
+		if a.settingsOpen {
+			return
+		}
 		if !a.frameLayout.rail {
 			a.sidebarSearchBox.Focus(c)
 		} else if a.chat != nil {

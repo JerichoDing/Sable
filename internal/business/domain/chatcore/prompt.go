@@ -21,11 +21,17 @@ type SendPreconditions struct {
 	Deleting           bool
 	SessionUnready     bool // managed session has not finished a successful replay
 	LoadingAttachments bool
+	UnsupportedImages  bool
 }
 
 func CanSend(in SendPreconditions) bool {
-	return !in.Queued && !in.TeamBlocked && !in.ReadOnly && !in.Deleting && !in.SessionUnready &&
-		!in.Streaming && !in.Compacting && !in.LoadingAttachments &&
+	return !in.Streaming && !in.TeamBlocked && in.DraftReady()
+}
+
+// DraftReady checks the content and session gates shared by sending and queueing.
+func (in SendPreconditions) DraftReady() bool {
+	return !in.Queued && !in.ReadOnly && !in.Deleting && !in.SessionUnready &&
+		!in.Compacting && !in.LoadingAttachments && !in.UnsupportedImages &&
 		(in.AttachmentCount > 0 || strings.TrimSpace(in.Draft) != "")
 }
 

@@ -126,7 +126,10 @@ func InsertMentionTrigger(text string, start, end int) (string, int) {
 	return string(r[:start]) + insert + string(r[end:]), start + len(insert)
 }
 
-type MentionOption struct{ Token, Label string }
+type MentionOption struct {
+	Token, Label string
+	Bot          bool // Bot candidates become atomic inline references in the composer.
+}
 
 // MentionEngine ranks a snapshot, without indexing a directory or changing the
 // roster. Members retain host order, then the primary assistant, then files.
@@ -138,15 +141,15 @@ func (e MentionEngine) Options(query string) []MentionOption {
 	q := strings.ToLower(query)
 	for _, name := range e.Members {
 		if strings.TrimSpace(name) != "" && strings.Contains(strings.ToLower(name), q) {
-			out = append(out, MentionOption{name, "@" + name + " · 团队成员"})
+			out = append(out, MentionOption{Token: name, Label: "@" + name + " · 团队成员", Bot: true})
 		}
 	}
 	if strings.Contains("bot sable mygo pilot 当前助手", q) {
-		out = append(out, MentionOption{"bot", "@bot · Sable（当前助手）"})
+		out = append(out, MentionOption{Token: "bot", Label: "@bot · Sable（当前助手）", Bot: true})
 	}
 	const fileLimit = 12
 	for _, path := range FilterMentionFiles(e.Files, query, fileLimit) {
-		out = append(out, MentionOption{path, "文件 · " + path})
+		out = append(out, MentionOption{Token: path, Label: "文件 · " + path})
 	}
 	return out
 }

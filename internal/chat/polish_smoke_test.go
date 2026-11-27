@@ -64,7 +64,7 @@ func TestChatViewPolishSmoke(t *testing.T) {
 	ch.pending = []attachment{{name: "a.go", content: "package main"}}
 	ch.input = "看看这个文件"
 	tt.Frame()
-	if err := tt.Click("移除附件"); err != nil {
+	if err := tt.Click("移除附件 a.go"); err != nil {
 		t.Fatal(err)
 	}
 	if len(ch.pending) != 0 || ch.input != "看看这个文件" {

@@ -330,7 +330,7 @@ func TestExistingSecretDirectGrantAndGroupMentionKeys(t *testing.T) {
 		t.Fatalf("expected both Chief and Coder authorized, got %+v (err=%v)", secrets, err)
 	}
 
-	// Group chat @mention keyboard navigation (Down -> Chief, Down -> Coder, Enter inserts @Coder without premature submit).
+	// Group chat @mention keyboard navigation (Down -> Chief, Down -> Coder, Enter selects Coder without premature submit).
 	a.showTeamGroup("grp1")
 	a.refreshTeam()
 	tt.Frame()
@@ -345,7 +345,7 @@ func TestExistingSecretDirectGrantAndGroupMentionKeys(t *testing.T) {
 	if err != nil || len(posts) != 0 {
 		t.Fatalf("Enter on @mention popup must complete mention instead of posting prematurely: posts=%+v err=%v", posts, err)
 	}
-	if got := a.groupComposer().text; got != "@Coder " {
-		t.Fatalf("expected completed mention '@Coder ', got %q", got)
+	if d := a.groupComposer(); d.text != "" || len(d.mentions) != 1 || d.mentions[0].Bot != coder.ID {
+		t.Fatalf("expected an independent Coder token, got %q %+v", d.text, d.mentions)
 	}
 }

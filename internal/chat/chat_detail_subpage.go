@@ -23,14 +23,19 @@ func (ch *Chat) detailSubpage(c *ui.Context, key, backLabel string, body func(),
 }
 
 func (ch *Chat) openDetailUsage() {
-	if ch.detailUsage == nil {
-		ch.detailUsage = ch.NewUsagePanel()
-	}
-	if ch.detailUsage == nil {
+	if !ch.CanUsage() {
 		return
 	}
 	ch.SetDetailContent(func(c *ui.Context) {
-		ch.detailSubpage(c, "detail-usage-page", "返回 Bot 详情", func() { ch.detailUsage.View(c) }, func() {
+		page := ch.detailUsage
+		if page == nil || page.actor != ch.team.actor || page.binding.ID != ch.team.binding.ID || page.binding.Team != ch.team.binding.Team {
+			if page != nil {
+				page.Close()
+			}
+			page = ch.NewUsagePanel()
+			ch.detailUsage = page
+		}
+		ch.detailSubpage(c, "detail-usage-page", "返回 Bot 详情", func() { page.View(c) }, func() {
 			ch.ClearDetailContent()
 			ch.RefocusDetailEntry("detail-usage")
 		})

@@ -20,15 +20,17 @@ import {
   type AgentSession,
   type CreateAgentSessionOptions,
 } from "@earendil-works/pi-coding-agent";
+import type { ThinkingLevel } from "@earendil-works/pi-ai";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { NativeSession } from "./native/bridge";
-import type { CompactionResult, Event, PromptImage, RolePurpose, SessionRequest, RunMessageRef, ExecutionCapabilities, VaultUserContext } from "./protocol";
+import type { CompactionResult, Event, PromptImage, RolePurpose, SessionRequest, ModelControls, RunMessageRef, ExecutionCapabilities, VaultUserContext } from "./protocol";
 import { readSessionSnapshot } from "./runtime/session-snapshot";
 import type { PromptOptions } from "./prompt";
 import { PermissionGate } from "./permissions";
 import { openSessionManager } from "./runtime/store";
+import { modelControls, serviceTiers } from "./runtime/model-controls";
 import { resolveSessionModel } from "./runtime/model";
 import { assembleToolchain } from "./runtime/toolchain";
 import { computerToolsFor } from "./runtime/computer-tools";
@@ -51,6 +53,8 @@ import {
 import { parseSkillFrontmatter, resolveDefaultSkillsDir } from "./skills/default-skills";
 
 export interface PromptTurnContext {
+  thinkingLevel?: string;
+  serviceTier?: string;
   planningContext?: string;
   vaultContext?: VaultUserContext;
   skillMentions?: string[];
@@ -62,6 +66,7 @@ export interface PromptTurnContext {
 export interface LocalSession {
   // Detached, synchronous projection; no prompt, replay or transcript mutation.
   sideSnapshot?(): { messages: unknown[]; model: string };
+  modelControls?(): ModelControls;
   executionCapabilities?(): ExecutionCapabilities;
   messageEntryIDs?(): string[];
   messageEntries?(): Promise<RunMessageRef[]>;
@@ -80,6 +85,7 @@ export interface LocalSession {
 export interface SessionFactoryResult {
   session: LocalSession;
   resolvedModel?: string;
+  textOnlyModel?: boolean;
   modelFallback?: string;
 }
 
@@ -96,6 +102,8 @@ export type SessionFactory = (
 // ---------------------------------------------------------------------------
 
 interface PromptTurn {
+  scopedThinking?: ThinkingLevel | "off";
+  serviceTier?: string;
   dispatched: boolean;
   cancelled: boolean;
   drain?: Promise<void>;
@@ -130,6 +138,7 @@ export class PiSession implements LocalSession {
     questions: QuestionsGate,
     private readonly promptOptions: PromptOptions = {},
     private readonly isScoped: boolean = false,
+    private readonly directModelControls: boolean = false,
   ) {
     this.id = id;
     this.session = session;
@@ -186,7 +195,19 @@ export class PiSession implements LocalSession {
       // A pre-prompt compaction uses its own signal and can finish before a
       // blocked before_agent_start. It isn't a dispatch of the new user turn.
       if (this.turn && options?.signal && options.signal === session.agent.signal) this.turn.dispatched = true;
-      return plugins.stream(model, context, options);
+      if (!this.turn || options?.signal !== session.agent.signal) return plugins.stream(model, context, options);
+      // A private chat also receives Host-initiated work. Its manual choices
+      // belong to this user turn only, including all of its tool follow-ups.
+      const effort = this.turn.scopedThinking;
+      if (effort) options = { ...options, reasoning: effort === "off" ? undefined : effort };
+      const tier = this.turn.serviceTier;
+      if (!tier) return plugins.stream(model, context, options);
+      if (!serviceTiers(model)?.includes(tier)) throw new Error("实际模型不支持所选服务速度");
+      return plugins.stream(model, context, { ...options, onPayload: async (payload, m) => {
+        const body = await options?.onPayload?.(payload, m) ?? payload;
+        if (typeof body !== "object" || !body) throw new Error("模型请求格式错误");
+        return { ...body, service_tier: tier };
+      } });
     };
     // 事件映射状态（msgSeq）闭包在 mapper 内，每会话一份——必须在
     // subscribe 之前创建一次，逐事件重建会重置计数器。
@@ -219,6 +240,10 @@ export class PiSession implements LocalSession {
   sideSnapshot(): { messages: unknown[]; model: string } {
     const model = this.session.model;
     return { messages: this.session.messages, model: model ? `${model.provider}/${model.id}` : "" };
+  }
+
+  modelControls(): ModelControls {
+    return this.isScoped && !this.directModelControls ? {} : modelControls(this.session.model, this.session.thinkingLevel);
   }
 
   executionCapabilities(): ExecutionCapabilities {
@@ -264,7 +289,7 @@ export class PiSession implements LocalSession {
     req: SessionRequest,
     rawEmit: (e: Event) => void,
     services?: SessionServices,
-  ): Promise<{ session: PiSession; resolvedModel?: string; modelFallback?: string }> {
+  ): Promise<SessionFactoryResult & { session: PiSession }> {
     const emit = req.botSecrets?.length ? (e: Event) => rawEmit(redactSecretsDeep(e, req.botSecrets)) : rawEmit;
     const [sessionManager, restored] = await openSessionManager(req);
     // A new-session default must not override the model saved on a restored branch.
@@ -313,7 +338,7 @@ export class PiSession implements LocalSession {
       const sid = sessionManager.getSessionId();
       toolchain.permissions.bind(sid);
       toolchain.questions.bind(sid);
-      const pi = new PiSession(sid, session, emit, toolchain.permissions, toolchain.questions, toolchain.promptOptions, !!req.scope);
+      const pi = new PiSession(sid, session, emit, toolchain.permissions, toolchain.questions, toolchain.promptOptions, !!req.scope, req.directModelControls === true && !!req.scope && !req.groupConversation);
       disposePlugins = pi.disposePlugins;
       pi.disposeToolchain = toolchain.dispose;
       pi.mcpToolServers = toolchain.mcpToolServers;
@@ -324,6 +349,7 @@ export class PiSession implements LocalSession {
       return {
         session: pi,
         resolvedModel: session.model ? `${session.model.provider}/${session.model.id}` : model.resolvedModel,
+        textOnlyModel: pi.textOnlyModel,
         modelFallback: modelFallbackMessage,
       };
     } catch(error) {
@@ -362,6 +388,14 @@ export class PiSession implements LocalSession {
     return descriptors;
   }
 
+  private get textOnlyModel(): boolean {
+    return !!this.session.model && !this.session.model.input.includes("image");
+  }
+
+  private checkImageInput(images?: PromptImage[]): void {
+    if (images?.length && this.textOnlyModel) throw new Error("当前会话模型不支持图片输入");
+  }
+
   async prompt(
     text: string,
     images?: PromptImage[],
@@ -370,8 +404,20 @@ export class PiSession implements LocalSession {
   ): Promise<void> {
     if (this.closed) throw new Error("会话已关闭");
     if (this.aborting || this.turn) throw new Error("会话正在运行或取消，请等待完成");
+    this.checkImageInput(images);
     this.promptOptions.rolePurpose = rolePurpose;
-    const turn: PromptTurn = { dispatched: false, cancelled: false };
+    const { thinkingLevel, serviceTier } = turnContext ?? {};
+    const turn: PromptTurn = { dispatched: false, cancelled: false, serviceTier };
+    if (thinkingLevel !== undefined || serviceTier !== undefined) {
+      const controls = this.modelControls();
+      if (serviceTier !== undefined && !controls.serviceTiers?.includes(serviceTier)) throw new Error("当前会话模型不支持所选服务速度");
+      if (thinkingLevel !== undefined) {
+        const level = this.session.getAvailableThinkingLevels().find(l => l === thinkingLevel);
+        if (!level || !controls.thinkingLevels?.includes(level)) throw new Error("当前会话模型不支持所选思考强度");
+        if (this.isScoped) turn.scopedThinking = level;
+        else this.session.setThinkingLevel(level);
+      }
+    }
     this.turn = turn;
     try {
       let skillContext: string | undefined;
@@ -424,6 +470,7 @@ export class PiSession implements LocalSession {
     if (this.closed || this.aborting || !this.turn || this.turn.cancelled || this.session.isIdle) {
       return false;
     }
+    this.checkImageInput(images);
     await this.session.steer(
       text,
       images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })),

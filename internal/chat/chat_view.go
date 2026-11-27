@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/egoist/mygo/plugins/glass"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 	"sable/internal/assets"
@@ -108,31 +107,24 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 			ch.sessionColumn(c)
 			ui.Box(c).Width(1).FillHeight().Background(ch.pal.Hairline)
 		}
-		ui.Column(c).Grow(1).Basis(0).MinWidth(0).Fill().Label("chat-main").Children(func() {
-			// DS single chats start at the top under a floating title. FollowEnd
-			// still follows long/streaming transcripts until the user scrolls away.
+		// The shell reuses this pane for different Chats. Scope native editor,
+		// selection, undo and one-shot focus state to the owning conversation.
+		main := ui.Column(c.Key(ch)).Grow(1).Basis(0).MinWidth(0).Fill().Label("chat-main").OnShortcut(ui.Cmd, ui.KeyF, ch.OpenTranscriptFind)
+		main.Children(func() {
+			if ch.find.open && ch.find.owner != ch.currentSessionID() {
+				ch.find = transcriptFind{}
+			}
+			if ch.find.open {
+				ch.findBar(c, rows)
+			} else {
+				ch.headerRow(c)
+			}
+			// Keep the heading outside the scroll viewport: a jump to the start of
+			// a virtual row must never put its first line underneath the toolbar.
 			if len(msgs) == 0 {
 				ch.welcomeView(c)
 			} else {
-				ui.Box(c.Key("transcript-stage")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-					ui.List(c, &ch.list, len(rows), func(i int) {
-						row := rows[i]
-						outer := ui.Column(c).FillWidth().AlignItems(ui.Center)
-						if i > 0 && row.chunkIdx == 0 {
-							outer.Margin(theme.Space3, 0, 0, 0)
-						}
-						outer.Children(func() {
-							ui.Column(c).FillWidth().MaxWidth(theme.ChatContentMaxWidth).MinWidth(0).Children(func() {
-								if row.chunkIdx == 0 {
-									ch.messageTimeSeparator(c, msgs, row.msgIdx)
-								}
-								ch.messageRowView(c, row)
-							})
-						})
-					}).Fill().Label("对话消息").Padding(theme.ChatHeaderHeight, chatPadX, theme.Space4, chatPadX).Justify(ui.Start)
-					ch.turnRailOverlay(c, msgs, msgFirstRow, width)
-					ch.scrollToBottomOverlay(c)
-				})
+				ch.transcriptView(c, main.Bounds().W, msgs, rows, msgFirstRow)
 			}
 			if ch.history.only {
 				ch.historyFooter(c)
@@ -151,8 +143,6 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 					ch.inputRow(c, t)
 				}
 			}
-			ui.Box(c).Absolute().Top(0).Left(0).Right(0).Height(theme.ChatHeaderHeight).
-				Material(glass.ScrollEdge{Hard: true, Background: ch.pal.Bg}).Children(func() { ch.headerRow(c) })
 		})
 		// Changes 侧栏（PP-07；开时在消息列右侧）。
 		if !ch.compactView || (ch.shellView && ch.inlinePanel) {
@@ -414,13 +404,17 @@ func welcomeGreeting(at time.Time) (period, headline string) {
 }
 
 func (ch *Chat) welcomeView(c *ui.Context) {
+	if ch.history.only || ch.team != nil {
+		ch.scopedWelcome(c)
+		return
+	}
 	vortexState := assets.VortexIdle
-	statusText := "Sable · Ready"
+	statusText := "项目会话"
 	statusVariant := components.BadgeNeutral
 	statusPulse := false
 	if _, active := ch.LiveAvatarActivity(); active {
 		vortexState = assets.VortexWorking
-		statusText = "Sable · Working"
+		statusText = "运行中"
 		statusVariant = components.BadgeAccent
 		statusPulse = true
 	}
@@ -429,8 +423,8 @@ func (ch *Chat) welcomeView(c *ui.Context) {
 	if root := strings.TrimSpace(ch.ProjectRoot()); root != "" {
 		wsName = filepath.Base(root)
 	}
-	ui.Box(c).Grow(1).FillWidth().Center().Padding(theme.ChatHeaderHeight, theme.Space4, theme.Space4, theme.Space4).Label("聊天欢迎区").Children(func() {
-		ui.Column(c).AlignItems(ui.Center).Gap(theme.Space3).MaxWidth(520).Children(func() {
+	ui.Box(c).Grow(1).FillWidth().Center().Padding(theme.Space4).Label("聊天欢迎区").Children(func() {
+		ui.Column(c).AlignItems(ui.Center).Gap(theme.Space3).MaxWidth(theme.SidebarSearchWidth).Children(func() {
 			assets.Vortex(c.Key("welcome-vortex"), assets.VortexOptions{
 				Size:        theme.VortexHeroSize,
 				State:       vortexState,
@@ -459,7 +453,7 @@ func (ch *Chat) welcomeView(c *ui.Context) {
 				for _, hint := range []struct{ key, label string }{
 					{"⌘N", "新会话"},
 					{"⌘B", "侧栏"},
-					{"⌘F", "搜索"},
+					{"⌘K", "搜索会话"},
 					{"⌘±", "字号"},
 				} {
 					ui.Row(c).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {

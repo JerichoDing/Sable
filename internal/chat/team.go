@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/richtext"
 	"sable/internal/protocol"
 	"sable/internal/team"
 	"sable/internal/theme"
@@ -19,7 +20,7 @@ type teamConversation struct {
 	run                                    team.Run
 	resumeOf, reason, err                  string
 	busy                                   bool
-	draftText                              string
+	draft                                  richtext.Text
 	draftFiles                             []attachment
 	memory                                 teamMemoryState
 	mainActor, resolutionID, resolutionRun string
@@ -140,7 +141,9 @@ func (m *Manager) TrackQueuedRun(binding team.Context, r team.Run, response *pro
 			return errors.New("group session binding mismatch")
 		}
 		ch.preparing = false
-		ch.sessionModel = orDefault(response.ResolvedModel, ch.model)
+		ch.mu.Lock()
+		ch.applyModelBinding(*response)
+		ch.mu.Unlock()
 		ch.ready.expected, ch.ready.responded = response.ReplayEvents, true
 		m.finishReplay(ch)
 	}
@@ -171,7 +174,7 @@ func (ch *Chat) UpdateTeamBot(b team.Bot) {
 		return
 	}
 	ch.team.binding.Name, ch.team.binding.Model, ch.team.binding.Instructions, ch.team.binding.BotRevision = b.Name, b.Model, b.Instructions, b.Revision
-	ch.team.binding.Role = b.Role
+	ch.team.binding.Role, ch.team.binding.RoleTitle = b.Role, b.RoleTitle
 	ch.team.binding.AvatarShape, ch.team.binding.AvatarColor = b.AvatarShape, b.AvatarColor
 	ch.SetAvatarLook(whale.Look{Shape: b.AvatarShape, Color: b.AvatarColor})
 	ch.model = b.Model
@@ -269,7 +272,7 @@ func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.C
 			err = connectionErr
 			if err == nil {
 				b := target.binding
-				prompt := team.Prompt{Text: req.Text, Images: req.Images}
+				prompt := team.Prompt{Text: req.Text, Images: req.Images, ThinkingLevel: req.ThinkingLevel, ServiceTier: req.ServiceTier}
 				if target.resumeOf != "" {
 					r, err = h.Resume(ctx, b.Team, target.actor, b.ID, req.RunID, req.RunID, target.resumeOf, prompt)
 				} else {
@@ -295,11 +298,7 @@ func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.C
 				if len(ch.messages) >= 2 {
 					ch.messages = ch.messages[:len(ch.messages)-2]
 				}
-				if ch.input == "" {
-					ch.input = target.draftText
-				} else if target.draftText != "" {
-					ch.input = target.draftText + "\n" + ch.input
-				}
+				ch.restoreDraft(target.draft)
 				ch.pending = append(slices.Clone(target.draftFiles), ch.pending...)
 				ch.runActive = false
 				if ch.runCancel != nil {
@@ -409,17 +408,40 @@ func (ch *Chat) scopedParentAction() (string, func()) {
 	return "", nil
 }
 
+func (ch *Chat) teamRunStatus() string {
+	if ch.runActive && ch.runID != ch.team.run.ID {
+		return "正在提交"
+	}
+	switch ch.team.run.State {
+	case "":
+		return "尚未运行"
+	case "accepted":
+		return "等待运行"
+	case "running":
+		return "运行中"
+	case "cancelling":
+		return "正在停止"
+	case "interrupted":
+		return "结果待确认"
+	case "needs_attention":
+		return "需要处理"
+	case "succeeded":
+		return "已完成"
+	case "failed":
+		return "运行失败"
+	case "cancelled":
+		return "已停止"
+	case "abandoned":
+		return "已人工结束"
+	default:
+		return "状态未知"
+	}
+}
+
 func (ch *Chat) teamControls(c *ui.Context) {
 	t := ch.team
 	ui.Column(c.Key("team-run-controls")).FillWidth().Padding(theme.Space2, theme.Space4).Gap(theme.Space1).Children(func() {
-		labels := map[string]string{"accepted": "等待运行", "running": "运行中", "cancelling": "正在停止", "interrupted": "结果待确认", "needs_attention": "需要处理", "succeeded": "已完成", "failed": "运行失败", "cancelled": "已停止", "abandoned": "已人工结束"}
-		state := labels[t.run.State]
-		if state == "" {
-			state = "尚未运行"
-		}
-		if ch.runActive && ch.runID != t.run.ID {
-			state = "正在提交"
-		}
+		state := ch.teamRunStatus()
 		ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			identity := t.binding.Name
 			if ch.isGroupConversation() {

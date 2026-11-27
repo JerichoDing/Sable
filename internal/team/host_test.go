@@ -275,3 +275,29 @@ func TestHostReconcileAddsSDKReferencesOnceAndRejectsReassignment(t *testing.T) 
 		t.Fatal("references lost or duplicated", count, err)
 	}
 }
+
+func TestHostManualModelControlsExcludeBackground(t *testing.T) {
+	s, _ := fixture(t)
+	runtime := &testRuntime{}
+	h := NewHost(s, runtime)
+	defer h.Disconnect()
+	for _, tc := range []struct {
+		name       string
+		background bool
+		grant      *protocol.AutomationGrant
+	}{
+		{name: "team delivery", background: true}, {name: "automation grant", grant: &protocol.AutomationGrant{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run, err := h.submitIntent(context.Background(), "t", "worker", "c", "override", "override", "", Prompt{Text: "private controls", ServiceTier: "priority", Automation: tc.grant}, "", "", tc.background)
+			if err == nil || run.ID != "" || len(runtime.creates) != 0 || len(runtime.prompts) != 0 {
+				t.Fatalf("private override escaped into background delivery: %+v, %v", run, err)
+			}
+		})
+	}
+	for _, b := range []Context{{Kind: "group"}, {Kind: "direct", AutomationTask: "scheduled"}} {
+		if b.sessionRequest(true, nil).DirectModelControls {
+			t.Fatalf("context exposes private controls: %+v", b)
+		}
+	}
+}

@@ -2,9 +2,11 @@ package chat
 
 import (
 	"fmt"
+	"sable/internal/orchestration/queue"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -276,5 +278,77 @@ func TestSetModelsOwnsAndNormalizesOptions(t *testing.T) {
 	}
 	if !slices.Equal(ids, []string{"alpha/shared", "alpha/second", "beta/shared"}) {
 		t.Fatalf("grouped order = %v", ids)
+	}
+}
+
+func TestModelSelectorTurnChoicesUseResolvedSession(t *testing.T) {
+	ch := selectorFixture()
+	ch.sessionID = "live"
+	ch.applyModelBinding(protocol.SessionResponse{SessionID: "live", ResolvedModel: "beta/shared", ModelControls: &protocol.ModelControls{
+		ThinkingLevel: "low", ThinkingLevels: []string{"low", "high"}, ServiceTiers: []string{"default", "priority"},
+	}})
+	ch.input = "保留草稿"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	clickModel(t, tt, "模型 Shared model")
+	if _, ok := tt.Find("思考强度 最高"); ok {
+		t.Fatal("unsupported effort visible")
+	}
+	clickModel(t, tt, "思考强度 高")
+	clickModel(t, tt, "服务速度 优先（用量较高）")
+	if thinking, tier := ch.turnModelOptions(); thinking != "high" || tier != "priority" || ch.input != "保留草稿" {
+		t.Fatalf("turn choices = %q %q, draft %q", thinking, tier, ch.input)
+	}
+	ch.runActive = true
+	tt.Frame()
+	clickModel(t, tt, "思考强度 低")
+	clickModel(t, tt, "服务速度 标准")
+	if thinking, tier := ch.turnModelOptions(); thinking != "high" || tier != "priority" {
+		t.Fatal("active turn allowed settings to change")
+	}
+	ch.runActive = false
+	tt.Key(0, ui.KeyEscape)
+	client := &imagePromptClient{newFakeClient(), make(chan protocol.PromptRequest, 1)}
+	ch.client = client
+	checkRequest := func() {
+		t.Helper()
+		select {
+		case req := <-client.requests:
+			if req.ThinkingLevel != "high" || req.ServiceTier != "priority" || req.SessionID != "live" {
+				t.Fatalf("incorrect dispatch: %+v", req)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("missing turn request")
+		}
+	}
+	ch.send()
+	checkRequest()
+	ch.applyEnd("live", "")
+	if _, err := ch.startQueuedRun(queue.QueuedMessage{Text: "queued"}); err != nil {
+		t.Fatal(err)
+	}
+	checkRequest()
+	ch.applyEnd("live", "")
+	ch.runActive = false
+	ch.applyModelBinding(protocol.SessionResponse{SessionID: "another", ResolvedModel: "alpha/shared", ModelControls: &protocol.ModelControls{ThinkingLevel: "off", ThinkingLevels: []string{"off"}}})
+	clickModel(t, tt, "模型 Shared model")
+	if _, ok := tt.Find("服务速度 标准"); ok {
+		t.Fatal("new model inherited speed")
+	}
+	if _, ok := tt.Find("思考强度 关闭"); ok {
+		t.Fatal("single fixed setting is selectable")
+	}
+	if thinking, tier := ch.turnModelOptions(); thinking != "" || tier != "" {
+		t.Fatalf("stale turn settings %q %q", thinking, tier)
+	}
+}
+
+func TestModelSelectorNarrowWindowInsets(t *testing.T) {
+	ch := selectorFixture()
+	tt := ui.NewTester(ch.ViewCompact, 360, 580)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true, TextScale: 1})
+	clickModel(t, tt, "模型 Shared model")
+	panel, ok := tt.Find("模型列表")
+	if !ok || panel.X != theme.Space1 || panel.X+panel.W != 360-theme.Space1 {
+		t.Fatalf("uneven model panel insets: %+v", panel)
 	}
 }

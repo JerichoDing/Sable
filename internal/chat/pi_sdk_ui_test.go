@@ -20,13 +20,14 @@ import (
 )
 
 const (
-	uiHoldPrompt  = "hold this request"
-	uiWritePrompt = "try a fixture write"
-	uiPlanPrompt  = "check the plan tools"
-	uiPartial     = "Partial local model reply"
-	uiDenied      = "Local reply after denied write"
-	uiReadOnly    = "Read only tools confirmed"
-	uiWritePath   = "approval-fixture.txt"
+	uiHoldPrompt     = "hold this request"
+	uiWritePrompt    = "try a fixture write"
+	uiPlanPrompt     = "check the plan tools"
+	uiPartial        = "Partial local model reply"
+	uiDenied         = "Local reply after denied write"
+	uiReadOnly       = "Read only tools confirmed"
+	uiWritePath      = "approval-fixture.txt"
+	uiAttachmentNote = "fixture note supplied by file drop"
 )
 
 // A real OpenAI-compatible loopback provider. The first stream cannot finish on
@@ -35,9 +36,11 @@ const (
 func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Model    string
-			Stream   bool
-			Messages []struct {
+			Model           string
+			ReasoningEffort string `json:"reasoning_effort"`
+			ServiceTier     string `json:"service_tier"`
+			Stream          bool
+			Messages        []struct {
 				Role       string
 				Content    json.RawMessage
 				ToolCallID string `json:"tool_call_id"`
@@ -57,6 +60,10 @@ func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}) http.HandlerF
 		}
 		switch {
 		case last.Role == "user" && strings.Contains(content, uiHoldPrompt):
+			if body.ReasoningEffort != "high" || body.ServiceTier != "" {
+				http.Error(w, "incorrect model options on wire", http.StatusBadRequest)
+				return
+			}
 			chunk(map[string]string{"content": uiPartial}, nil)
 			w.(http.Flusher).Flush()
 			select {
@@ -69,6 +76,10 @@ func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}) http.HandlerF
 			}
 			return
 		case last.Role == "user" && strings.Contains(content, uiWritePrompt):
+			if !strings.Contains(content, "请 @bot "+uiWritePrompt) || !strings.Contains(content, uiAttachmentNote) || !strings.Contains(content, "data:image/png;base64,") {
+				http.Error(w, "missing dropped text or image in the model request", http.StatusBadRequest)
+				return
+			}
 			args, _ := json.Marshal(map[string]string{"path": uiWritePath, "content": "fixture"})
 			call := map[string]any{"index": 0, "id": "ui-write", "type": "function", "function": map[string]string{"name": "write", "arguments": string(args)}}
 			chunk(map[string]any{"tool_calls": []any{call}}, "tool_calls")
@@ -216,6 +227,16 @@ func TestPiSDKChatUI(t *testing.T) {
 	cancelled := make(chan struct{}, 1)
 	server := httptest.NewServer(sdkUIProvider(ctx, cancelled))
 	t.Cleanup(server.Close)
+	// The loopback model accepts both SDK content types. Declare its capabilities
+	// in the same catalog the SDK reads for custom providers.
+	agentDir := filepath.Join(root, "agent")
+	if err := os.MkdirAll(agentDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	const catalog = `{"providers":{"ui-fixture":{"models":[{"id":"local","name":"Local vision fixture","reasoning":true,"compat":{"supportsReasoningEffort":true},"input":["text","image"]},{"id":"text","name":"Local text fixture","input":["text"]}]}}}`
+	if err := os.WriteFile(filepath.Join(agentDir, "models.json"), []byte(catalog), 0600); err != nil {
+		t.Fatal(err)
+	}
 	d, client := dialSDKUI(t, ctx, want)
 	_, err := client.SetModelsConfig(ctx, protocol.SetModelsConfigRequest{ProviderID: "ui-fixture", ModelID: "local", BaseURL: server.URL + "/v1", API: "openai-completions", APIKey: "local-fixture"})
 	if err != nil {
@@ -225,6 +246,12 @@ func TestPiSDKChatUI(t *testing.T) {
 	d.ready(t)
 	sessionID := d.chat.currentSessionID()
 
+	d.click(t, "模型 local")
+	d.click(t, "思考强度 高")
+	if _, ok := d.view.Find("服务速度 标准"); ok {
+		t.Fatal("unverified provider offered a service tier")
+	}
+	d.view.Key(0, ui.KeyEscape)
 	d.send(t, uiHoldPrompt)
 	d.wait(t, "render live partial reply", func() bool { return d.view.HasText(uiPartial) })
 	d.click(t, "停止")
@@ -235,7 +262,23 @@ func TestPiSDKChatUI(t *testing.T) {
 		t.Fatal("Stop did not cancel the local HTTP request")
 	}
 
-	d.send(t, uiWritePrompt)
+	photo, note := filepath.Join(project, "photo.png"), filepath.Join(project, "note.txt")
+	if err := os.WriteFile(photo, composerPNG(t), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(note, []byte(uiAttachmentNote), 0600); err != nil {
+		t.Fatal(err)
+	}
+	editor, ok := d.view.Find("消息输入")
+	if !ok || !d.view.DropFiles(editor.X+editor.W/2, editor.Y+editor.H/2, photo, note) {
+		t.Fatal("composer did not accept the file drop")
+	}
+	d.wait(t, "show dropped attachment cards", func() bool { return len(d.chat.pending) == 2 && d.chat.composer.loading == 0 })
+	d.click(t, "消息输入")
+	d.view.Type("请 @bo")
+	d.click(t, "@bot · Sable（当前助手）")
+	d.view.Type(uiWritePrompt)
+	d.click(t, "发送")
 	d.wait(t, "show real write approval", func() bool { _, ok := d.view.Find("阻止"); return ok })
 	d.click(t, "阻止")
 	d.terminal(t, "succeeded", uiDenied)
@@ -249,6 +292,24 @@ func TestPiSDKChatUI(t *testing.T) {
 	d.send(t, uiPlanPrompt)
 	d.terminal(t, "succeeded", uiReadOnly)
 
+	// A text-only session must keep both parts of a mixed draft until the user removes the image.
+	d.mount(d.manager.Open(project, "", New("ui-fixture/text")))
+	d.ready(t)
+	d.click(t, "消息输入")
+	d.view.Type(uiAttachmentNote)
+	editor, _ = d.view.Find("消息输入")
+	d.view.DropFiles(editor.X+editor.W/2, editor.Y+editor.H/2, photo)
+	d.wait(t, "add photo to text-only draft", func() bool { return len(d.chat.pending) == 1 })
+	d.view.Key(0, ui.KeyEnter)
+	d.view.Frame()
+	if d.chat.canSend() || d.chat.runActive || d.chat.input != uiAttachmentNote || len(d.chat.pending) != 1 {
+		t.Fatal("text-only model consumed a draft with an image")
+	}
+	d.click(t, "移除附件 photo.png")
+	if !d.chat.canSend() {
+		t.Fatal("removing the unsupported image must make the text draft sendable")
+	}
+
 	// Reopen the non-plan conversation in a fresh process, not the live view cache.
 	d.manager.Close()
 	restored, _ := dialSDKUI(t, ctx, want)
@@ -257,8 +318,25 @@ func TestPiSDKChatUI(t *testing.T) {
 	if !restored.view.HasText(uiDenied) {
 		t.Fatalf("persisted reply missing: %s", restored.chat.history.err)
 	}
+	msg := restored.chat.lastUser()
+	if msg == nil || !strings.Contains(msg.text, uiAttachmentNote) || len(msg.files) != 1 || msg.files[0].preview == nil {
+		t.Fatal("reopened history lost the attached note or image preview")
+	}
+	restored.click(t, "会话工具")
+	restored.click(t, "在对话中查找")
+	restored.view.Frame()
+	restored.view.Type(uiDenied)
+	restored.view.Frame()
+	if _, ok := restored.view.Find("当前查找结果"); !ok || !restored.chat.history.only || restored.chat.runActive {
+		t.Fatal("searching a persisted reply must locate it without resuming the Agent")
+	}
+	restored.view.Key(0, ui.KeyEscape)
+	restored.chat.SetDefaultModel("ui-fixture/text")
 	restored.click(t, "继续此会话")
 	restored.ready(t)
+	if restored.chat.sessionModel != "ui-fixture/local" || restored.chat.thinkingLevel != "high" {
+		t.Fatalf("cold resume lost saved model controls: %s / %s", restored.chat.sessionModel, restored.chat.thinkingLevel)
+	}
 	if restored.chat.history.only || !restored.view.HasText(uiDenied) {
 		t.Fatal("SDK replay did not restore the live transcript")
 	}

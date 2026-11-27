@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/egoist/mygo/ui/richtext"
+
 	"sable/internal/business"
 	"sable/internal/orchestration/queue"
 	"sable/internal/protocol"
@@ -78,8 +80,12 @@ func (ch *Chat) togglePlan() {
 		ch.setErr(errors.New("Bot 的执行配置请在团队详情中修改"))
 		return
 	}
+	moveDraft := !ch.planMode || len(ch.messages) == 0
+	if moveDraft && ch.attachmentReadPending() {
+		return
+	}
 	ch.planMode = !ch.planMode
-	if ch.planMode || len(ch.messages) == 0 {
+	if moveDraft {
 		ch.newSessionWithDraft()
 	}
 }
@@ -92,39 +98,6 @@ func (ch *Chat) lastUser() *message {
 		}
 	}
 	return nil
-}
-
-// CycleThinkingLevel 在当前会话中循环 thinking 档位；SDK 会按模型能力
-// clamp，返回的实际档位经 RPC/事件回填。
-func (ch *Chat) CycleThinkingLevel() {
-	if ch.history.only {
-		return
-	}
-	levels := []string{"off", "minimal", "low", "medium", "high", "xhigh", "max"}
-	idx := 0
-	for i, level := range levels {
-		if level == ch.thinkingLevel {
-			idx = i
-			break
-		}
-	}
-	next := levels[(idx+1)%len(levels)]
-	ch.mu.RLock()
-	client, sid := ch.client, ch.sessionID
-	ch.mu.RUnlock()
-	if client == nil || sid == "" {
-		ch.thinkingLevel = next
-		return
-	}
-	ch.launchUIWork(func() {
-		res, err := client.SetThinkingLevel(context.Background(), protocol.SetThinkingLevelRequest{SessionID: sid, Level: next})
-		ch.onMain(func() {
-			if err == nil {
-				ch.thinkingLevel = res.Level
-			}
-			ch.invalidate()
-		})
-	})
 }
 
 func (ch *Chat) ToggleEfficiencyMode() {
@@ -188,41 +161,34 @@ func (ch *Chat) Compact(customInstructions string) {
 
 // send 提交输入（主线程）。/stress 走本地压测流。
 func (ch *Chat) send() {
+	if ch.queueMode() {
+		if ch.sendPreconditions().DraftReady() {
+			ch.enqueueDraft()
+		}
+		return
+	}
 	if !ch.canSend() {
 		return
 	}
 	text := strings.TrimSpace(ch.input)
 	ch.takeOverAutomation()
 	files := ch.pending
-	ch.input = ""
-	ch.pending = nil
-	ch.composer.notice = ""
-	ch.composer.plusOpen = false
+	draft := ch.draftDocument().Text()
+	ch.clearSubmittedDraft()
 	ch.appendUser(text, files)
 
 	if text == "/stress" && len(files) == 0 && ch.team == nil {
 		go ch.stressFeed()
 		return
 	}
-	ch.promptCurrent(text, files)
+	ch.submitPrompt(text, files, draft)
 }
 
 // enqueueDraft pushes the user's draft into Go's Deferred Queue while a run is
 // active so pressing Enter never drops or double-queues messages.
-func (ch *Chat) enqueueDraft(text string) bool {
-	if ch.Queue == nil || ch.history.only || ch.deleting || ch.teamBlocked() || ch.isQueuedConversation() {
-		return false
-	}
-	trimmed := strings.TrimSpace(text)
-	if trimmed == "" && len(ch.pending) == 0 {
-		return false
-	}
+func (ch *Chat) enqueueDraft() {
 	sid := ch.currentSessionID()
-	if sid == "" {
-		return false
-	}
-	files := ch.pending
-	full, images := buildPromptPayload(trimmed, files)
+	full, images := buildPromptPayload(strings.TrimSpace(ch.input), ch.pending)
 	var planCtx string
 	if ch.PlanningContextFor != nil {
 		planCtx = ch.PlanningContextFor(full)
@@ -240,14 +206,20 @@ func (ch *Chat) enqueueDraft(text string) bool {
 		SkillMentions:   skillMentions,
 		RolePurpose:     ch.RolePurpose(),
 	}); err != nil {
-		return false
+		ch.composer.notice = "排队失败：" + err.Error()
+		ch.invalidate()
+		return
 	}
+	ch.clearSubmittedDraft()
+	ch.invalidate()
+}
+
+func (ch *Chat) clearSubmittedDraft() {
 	ch.input = ""
 	ch.pending = nil
 	ch.composer.notice = ""
 	ch.composer.plusOpen = false
-	ch.invalidate()
-	return true
+	ch.composer.refocus = true
 }
 
 func buildPromptPayload(text string, files []attachment) (string, []protocol.PromptImage) {
@@ -266,6 +238,10 @@ func buildPromptPayload(text string, files []attachment) (string, []protocol.Pro
 
 // promptCurrent keeps images as typed SDK content blocks, including resend.
 func (ch *Chat) promptCurrent(text string, files []attachment) {
+	ch.submitPrompt(text, files, richtext.NewText(text))
+}
+
+func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Text) {
 	if ch.history.only || (ch.manager != nil && ch.runActive) || ch.teamBlocked() || ch.isQueuedConversation() {
 		return
 	}
@@ -285,9 +261,10 @@ func (ch *Chat) promptCurrent(text string, files []attachment) {
 	sid := ch.sessionID
 	ch.mu.RUnlock()
 	purpose := ch.RolePurpose()
+	thinking, tier := ch.turnModelOptions()
 	if ch.manager != nil {
 		if ch.team != nil {
-			ch.team.draftText, ch.team.draftFiles = text, slices.Clone(files)
+			ch.team.draft, ch.team.draftFiles = draft, slices.Clone(files)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		ch.lastActivity = time.Now()
@@ -302,6 +279,8 @@ func (ch *Chat) promptCurrent(text string, files []attachment) {
 			Text:            full,
 			Images:          images,
 			RolePurpose:     purpose,
+			ThinkingLevel:   thinking,
+			ServiceTier:     tier,
 			Automation:      ch.automationGrant,
 			PlanningContext: planCtx,
 			VaultContext:    vaultCtx,
@@ -319,6 +298,8 @@ func (ch *Chat) promptCurrent(text string, files []attachment) {
 			Text:            full,
 			Images:          images,
 			RolePurpose:     purpose,
+			ThinkingLevel:   thinking,
+			ServiceTier:     tier,
 			PlanningContext: planCtx,
 			VaultContext:    vaultCtx,
 			SkillMentions:   skillMentions,
@@ -358,16 +339,16 @@ func (ch *Chat) appendUser(text string, files []attachment) {
 // stop 停止当前回合：下发 abort；终态由 session-end/agent-end 事件
 // 收尾（挂起提问一并取消）。
 func (ch *Chat) stop() {
-	if ch.team != nil {
-		ch.manager.stopTeam(ch)
-		return
-	}
 	ch.mu.RLock()
 	c := ch.client
 	sid := ch.sessionID
 	ch.mu.RUnlock()
 	if ch.Queue != nil && sid != "" {
 		ch.Queue.OnUserStop(sid)
+	}
+	if ch.team != nil {
+		ch.manager.stopTeam(ch)
+		return
 	}
 	runID := ch.runID
 	if ch.manager != nil && ch.runCancel != nil {
@@ -396,7 +377,8 @@ func (ch *Chat) applyEnd(sessionID, errText string) {
 
 // removeAttachment 移除待发送附件。
 func (ch *Chat) removeAttachment(i int) {
-	ch.pending = append(ch.pending[:i], ch.pending[i+1:]...)
+	ch.pending = slices.Delete(ch.pending, i, i+1)
+	ch.composer.notice = ""
 }
 
 // startQueuedRun dispatches a deferred queue item through the active Chat UI
@@ -429,7 +411,7 @@ func (ch *Chat) startQueuedRun(item queue.QueuedMessage) (string, error) {
 		vaultCtx = ch.VaultContextFor()
 	}
 	if ch.team != nil {
-		ch.team.draftText, ch.team.draftFiles = item.Text, slices.Clone(files)
+		ch.team.draft, ch.team.draftFiles = richtext.NewText(item.Text), slices.Clone(files)
 	}
 	runID := newRunID()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -438,7 +420,10 @@ func (ch *Chat) startQueuedRun(item queue.QueuedMessage) (string, error) {
 	if ch.Queue != nil && sid != "" {
 		ch.Queue.OnRunStart(sid, runID)
 	}
+	thinking, tier := ch.turnModelOptions()
 	req := protocol.PromptRequest{
+		ThinkingLevel:   thinking,
+		ServiceTier:     tier,
 		RolePurpose:     item.RolePurpose,
 		RunID:           runID,
 		SessionID:       sid,

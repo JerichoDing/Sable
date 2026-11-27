@@ -15,7 +15,7 @@ import (
 	"sable/internal/theme"
 )
 
-func TestMessageActionsCopyAndDismiss(t *testing.T) {
+func TestMessageActionsCopyWithoutOpeningMenu(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		for _, flat := range []bool{false, true} {
 			ch := New("")
@@ -35,37 +35,27 @@ func TestMessageActionsCopyAndDismiss(t *testing.T) {
 			}, 420, 420)
 			tt.SetDark(dark)
 			tt.Frame()
-			if err := tt.Click("copy-message-1"); err != nil {
+			if err := tt.Click("复制消息 1"); err != nil {
 				t.Fatal(err)
 			}
 			if tt.Clipboard() != ch.messages[0].text {
 				t.Fatal("user copy lost literal markdown")
 			}
-			if err := tt.Click("message-actions-2"); err != nil {
+			if err := tt.Click("复制消息 2"); err != nil {
 				t.Fatal(err)
 			}
-			tt.Advance(theme.ColorFade)
+			if tt.Clipboard() != ch.messages[1].text || ch.input != "unsent draft" {
+				t.Fatal("one-click copy changed text or draft")
+			}
+			ch.messages[1].exportBusy = true
 			tt.Frame()
-			if err := tt.Click("copy-message-2"); err != nil {
-				t.Fatal(err)
-			}
-			if tt.Clipboard() != ch.messages[1].text || ch.messages[1].actionsOpen || ch.input != "unsent draft" {
-				t.Fatal("copy affected draft or menu state")
-			}
-			if err := tt.Click("message-actions-2"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Key(0, ui.KeyEscape)
-			tt.Frame()
-			if ch.messages[1].actionsOpen {
-				t.Fatal("Escape did not dismiss")
-			}
-			if !tt.Focused("message-actions-2") {
-				t.Fatal("Escape lost keyboard focus")
+			tt.SetClipboard("")
+			if err := tt.Click("复制消息 2"); err != nil || tt.Clipboard() != ch.messages[1].text {
+				t.Fatal("export blocked copy")
 			}
 			ch.messages[1].done = false
 			tt.Frame()
-			if _, ok := tt.Find("message-actions-2"); ok {
+			if _, ok := tt.Find("下载消息 2"); ok {
 				t.Fatal("streaming reply offered completed-message actions")
 			}
 		}
@@ -87,15 +77,14 @@ func TestMessageActionsFitNarrowLayouts(t *testing.T) {
 				})
 			}, int(width), 580)
 			tt.Frame()
-			for _, label := range []string{"copy-message-1", "重发", "message-actions-2", "user-body-1", "assistant-body-2"} {
+			for _, label := range []string{"复制消息 1", "重发", "下载消息 2", "user-body-1", "assistant-body-2"} {
 				auditInside(t, tt, label, width, 580)
 			}
-			if err := tt.Click("message-actions-2"); err != nil {
-				t.Fatal(err)
+			body, _ := tt.Find("assistant-body-2")
+			copy, _ := tt.Find("复制消息 2")
+			if copy.Y < body.Y+body.H {
+				t.Fatal("message actions overlap the Markdown body")
 			}
-			tt.Advance(theme.ColorFade)
-			tt.Frame()
-			auditInside(t, tt, "消息操作", width, 580)
 		}
 	}
 }
@@ -143,7 +132,7 @@ func TestCopyFeedbackExpiresAndRepeatedCopyExtendsIt(t *testing.T) {
 		})
 	}, 900, 580)
 	tt.Frame()
-	if err := tt.Click("copy-message-1"); err != nil {
+	if err := tt.Click("复制消息 1"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
@@ -151,7 +140,7 @@ func TestCopyFeedbackExpiresAndRepeatedCopyExtendsIt(t *testing.T) {
 		t.Fatal("copy feedback was not scoped to the copied message")
 	}
 	tt.Advance(theme.CopyFeedbackHold / 2)
-	if err := tt.Click("copy-message-1"); err != nil {
+	if err := tt.Click("复制消息 1"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(theme.CopyFeedbackHold / 2)
@@ -218,7 +207,7 @@ func TestMessageActionsPreview(t *testing.T) {
 		tt := ui.NewTester(ch.ViewCompact, 900, 580)
 		tt.SetDark(dark)
 		tt.Frame()
-		if err := tt.Click("message-actions-2"); err != nil {
+		if err := tt.Click("复制消息 2"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Advance(theme.ColorFade)

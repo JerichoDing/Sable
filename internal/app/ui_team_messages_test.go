@@ -476,18 +476,122 @@ func TestGroupRouteStackReturnsOneLevelAtATime(t *testing.T) {
 	}
 }
 
+func TestGroupComposerMultilineAndMentionDoNotPostEarly(t *testing.T) {
+	for _, enterNewline := range []bool{false, true} {
+		a := groupConversationTestApp(t)
+		a.displayPrefs.EnterInsertsNewline = enterNewline
+		tt := foundationTester(a, 880, 580, a.teamView)
+		tt.Frame()
+		scheduleClick(t, tt, "team-group-open-messages")
+		scheduleClick(t, tt, "群消息输入")
+		tt.Type("@Res")
+		tt.Frame()
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if d := a.groupComposer(); d.text != "" || len(d.mentions) != 1 || d.mentions[0].Name != "Research" || len(a.teamUI.groupPosts) != 0 {
+			t.Fatalf("mention commit delivered a post: %q", a.groupComposer().text)
+		}
+		tt.Type("first")
+		if enterNewline {
+			tt.Key(0, ui.KeyEnter)
+		} else {
+			tt.Key(ui.Shift, ui.KeyEnter)
+		}
+		tt.Type("second")
+		tt.Frame()
+		const want = "first\nsecond"
+		if a.groupComposer().text != want || len(a.teamUI.groupPosts) != 0 {
+			t.Fatalf("newline submitted/damaged draft: %q", a.groupComposer().text)
+		}
+		if enterNewline {
+			tt.Key(ui.Cmd, ui.KeyEnter)
+		} else {
+			tt.Key(0, ui.KeyEnter)
+		}
+		tt.Frame()
+		if len(a.teamUI.groupPosts) != 1 || a.teamUI.groupPosts[0].Text != "@Research "+want || a.groupComposer().hasMessage() {
+			t.Fatalf("bad group delivery: posts=%+v draft=%q error=%q", a.teamUI.groupPosts, a.groupComposer().text, a.teamUI.err)
+		}
+		if ds := a.teamUI.groupPosts[0].Deliveries; len(ds) != 1 || ds[0].Name != "Research" {
+			t.Fatalf("selected Research but queued %+v", ds)
+		}
+	}
+}
+
 func TestTeamGroupMessageUIRejectsUnknownMentionWithoutLosingText(t *testing.T) {
 	a := groupConversationTestApp(t)
 	tt := foundationTester(a, 880, 580, a.teamView)
 	tt.Frame()
 	scheduleClick(t, tt, "team-group-open-messages")
 	scheduleClick(t, tt, "群消息输入")
+	tt.Type("@Res")
+	tt.Frame()
+	tt.Key(0, ui.KeyTab)
+	tt.Frame()
 	tt.Type("@not-a-member work")
 	scheduleClick(t, tt, "group-send")
-	if a.teamUI.err == "" || a.groupComposer().text != "@not-a-member work" || len(a.teamUI.groupPosts) != 0 {
+	if d := a.groupComposer(); a.teamUI.err == "" || d.text != "@not-a-member work" || len(d.mentions) != 1 || d.mentions[0].Name != "Research" || len(a.teamUI.groupPosts) != 0 {
 		t.Fatal("invalid target persisted or draft discarded")
 	}
 	if _, ok := tt.Find("群消息错误"); !ok {
 		t.Fatal("error hidden")
+	}
+}
+
+func TestGroupComposerChangeRecipientsWithoutEditingBody(t *testing.T) {
+	a := groupConversationTestApp(t)
+	tt := foundationTester(a, 880, 580, a.teamView)
+	scheduleClick(t, tt, "team-group-open-messages")
+	scheduleClick(t, tt, "群消息输入")
+	tt.Type("请复核")
+	for _, name := range []string{"Research", "Writer"} {
+		scheduleClick(t, tt, "点名群成员")
+		scheduleClick(t, tt, "@"+name)
+	}
+	scheduleClick(t, tt, "移除 @Research")
+	if a.groupComposer().text != "请复核" || !tt.Focused("群消息输入") {
+		t.Fatalf("editing recipients changed the body or stole focus: %q", a.groupComposer().text)
+	}
+	tt.Key(ui.Ctrl, ui.KeyEnter)
+	tt.Frame()
+	posts := a.teamUI.groupPosts
+	if len(posts) != 1 || posts[0].Text != "@Writer 请复核" || len(posts[0].Deliveries) != 1 || posts[0].Deliveries[0].Name != "Writer" {
+		t.Fatalf("removed recipient was not excluded: %+v (err %q)", posts, a.teamUI.err)
+	}
+}
+
+func TestGroupComposerSelectRemoveAndDeliverAll(t *testing.T) {
+	a := groupConversationTestApp(t)
+	tt := foundationTester(a, 880, 580, a.teamView)
+	scheduleClick(t, tt, "team-group-open-messages")
+	d := a.groupComposer()
+	selectName := func(label string) {
+		t.Helper()
+		scheduleClick(t, tt, "点名群成员")
+		scheduleClick(t, tt, label)
+		tt.Frame()
+	}
+	selectName("@all · 全体群成员")
+	selectName("@Research")
+	selectName("@Research")
+	if len(d.mentions) != 2 || d.text != "" || !tt.Focused("群消息输入") {
+		t.Fatalf("selection duplicated or leaked to body: %+v", d)
+	}
+	scheduleClick(t, tt, "移除 @Research")
+	if len(d.mentions) != 1 || d.mentions[0].Name != "all" || !tt.Focused("群消息输入") {
+		t.Fatalf("remove button affected another recipient or lost focus: %+v", d)
+	}
+	selectName("@Writer")
+	tt.Key(0, ui.KeyBackspace)
+	tt.Frame()
+	if len(d.mentions) != 1 || d.mentions[0].Name != "all" {
+		t.Fatalf("Backspace did not remove exactly the last token: %+v", d)
+	}
+	scheduleClick(t, tt, "group-back")
+	scheduleClick(t, tt, "team-group-open-messages")
+	scheduleClick(t, tt, "发送")
+	posts := a.teamUI.groupPosts
+	if len(posts) != 1 || posts[0].Text != "@all" || len(posts[0].Deliveries) != len(a.teamUI.bots) || d.hasMessage() {
+		t.Fatalf("all-only post: %+v draft=%+v", posts, d)
 	}
 }

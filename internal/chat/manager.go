@@ -304,6 +304,13 @@ func (m *Manager) prepare(ch *Chat) {
 		Model: ch.model, ReadOnly: ch.planMode, AttachedDirs: slices.Clone(ch.attachedDirs), Vault: ch.vaultAccess,
 		PlanningEnabled: ch.planningEnabled, CalendarEnabled: ch.calendarEnabled,
 		ThinkingLevel: ch.thinkingLevel, EfficiencyMode: ch.efficiencyMode}
+	// Reconnect the model that actually owns this conversation. During a cold
+	// history resume the SDK restores the branch's model and thinking entry.
+	if ch.history.resuming {
+		req.Model, req.ThinkingLevel = "", ""
+	} else if ch.sessionModel != "" {
+		req.Model = ch.sessionModel
+	}
 	var scoped *teamConversation
 	if ch.team != nil {
 		copy := *ch.team
@@ -336,7 +343,7 @@ func (m *Manager) prepare(ch *Chat) {
 					ch.history.err = err.Error()
 				}
 			} else {
-				ch.sessionModel = orDefault(res.ResolvedModel, ch.model)
+				ch.applyModelBinding(res)
 			}
 			ch.mu.Unlock()
 			if err == nil && ch.team != nil {

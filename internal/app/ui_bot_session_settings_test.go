@@ -115,6 +115,60 @@ func TestBotSessionSettingsDraftAndRevision(t *testing.T) {
 	scheduleClick(t, tt, "返回 Bot 详情")
 }
 
+func TestBotResponsibilityFromChatSettings(t *testing.T) {
+	a := teamTestApp(t)
+	a.newTeamBot(true)
+	a.teamUI.teamName = "Team"
+	a.teamUI.draft.RoleTitle = "发布负责人"
+	a.saveTeamBot()
+	bot := a.teamUI.bots[0]
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.projectChats = map[string]*chat.Chat{}
+	a.openTeamBot(bot)
+	ch := a.chat
+	tt := ui.NewTester(func(c *ui.Context) {
+		a.pal = theme.PaletteFor(c.Theme())
+		ch.ViewInShell(c, true)
+	}, 1200, 1000)
+	scheduleClick(t, tt, "会话详情")
+	if !tt.HasText("Main · 团队管理 · 发布负责人") {
+		t.Fatal("opening the conversation dropped the stored responsibility")
+	}
+	scheduleClick(t, tt, "编辑 Bot 配置")
+	scheduleClick(t, tt, "编辑职责头衔（选填）")
+	tt.Key(ui.Super, ui.KeyA)
+	tt.Type("质量负责人")
+	scheduleClick(t, tt, "返回 Bot 详情")
+	if !tt.HasText("Main · 团队管理 · 发布负责人") {
+		t.Fatal("the unsaved title leaked into the overview")
+	}
+	scheduleClick(t, tt, "编辑 Bot 配置")
+	scheduleClick(t, tt, "保存 Bot 配置")
+	if !tt.HasText("Main · 团队管理 · 质量负责人") {
+		t.Fatal("saving the responsibility did not update the owning conversation")
+	}
+	store, err := a.teamRuntime.Repository(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved, err := store.Bot(context.Background(), bot.Team, bot.ID)
+	if err != nil || saved.RoleTitle != "质量负责人" || saved.Role != bot.Role || saved.Revision != bot.Revision+1 {
+		t.Fatalf("unexpected persisted responsibility: %+v, %v", saved, err)
+	}
+	scheduleClick(t, tt, "编辑 Bot 配置")
+	scheduleClick(t, tt, "返回 Bot 详情")
+	saved.RoleTitle = "维护负责人"
+	if err := store.UpdateBot(context.Background(), bot.ID, saved); err != nil {
+		t.Fatal(err)
+	}
+	scheduleClick(t, tt, "编辑 Bot 配置")
+	scheduleClick(t, tt, "返回 Bot 详情")
+	if !tt.HasText("Main · 团队管理 · 维护负责人") {
+		t.Fatal("reopening a clean editor reused an obsolete revision")
+	}
+}
+
 func TestBotSettingsLateSaveKeepsReopenedEditor(t *testing.T) {
 	a := teamTestApp(t)
 	a.newTeamBot(true)
@@ -409,6 +463,12 @@ func TestBotAutomationReturnsToOriginatingSettingsDraft(t *testing.T) {
 	scheduleClick(t, tt, "编辑 Bot 配置")
 	scheduleClick(t, tt, "编辑Bot 名称")
 	tt.Type(" draft")
+	r, ok := tt.Find("Bot 会话配置")
+	if !ok {
+		t.Fatal("settings scroll area missing")
+	}
+	tt.Scroll(r.X+r.W/2, r.Y+r.H/2, 0, r.H)
+	tt.Frame()
 	scheduleClick(t, tt, "管理 Bot 定时任务")
 	if a.nav != "chat" || !a.teamDetailVisible() || a.teamUI.automationBot != bot.ID {
 		t.Fatal("automation did not open for the originating Bot")

@@ -164,6 +164,10 @@ func PromptBarShell(c *ui.Context, opts PromptBarShellOptions, content func()) u
 	return promptbar.Shell(c, opts, content)
 }
 
+func MentionTokens(c *ui.Context, names []string, onRemove func(int)) {
+	promptbar.MentionTokens(c, names, onRemove)
+}
+
 func PromptBar(c *ui.Context, props PromptBarProps) ui.Element { return promptbar.View(c, props) }
 
 // Recommendation

@@ -72,7 +72,7 @@ type Context struct {
 	Conversation, Kind                           string
 	Role                                         string
 	Team, ID, Bot, ProjectRoot, Model, SessionID string
-	Name, Instructions                           string
+	Name, RoleTitle, Instructions                string
 	AvatarShape, AvatarColor                     string
 	Private                                      bool
 	ProtectedPaths                               []string
@@ -105,11 +105,11 @@ func (s *Store) bindContext(ctx context.Context, team, actor, id, delivery strin
 	}
 	err := s.transaction(ctx, func(tx *sql.Tx) error {
 		var isPriv int
-		if err := tx.QueryRowContext(ctx, `SELECT c.bot_id,w.root,b.model,coalesce(c.pi_session_id,''),c.generation,b.name,b.instructions,b.revision,b.role,b.avatar_shape,b.avatar_color,b.is_private,c.conversation_id,v.kind
+		if err := tx.QueryRowContext(ctx, `SELECT c.bot_id,w.root,b.model,coalesce(c.pi_session_id,''),c.generation,b.name,b.role_title,b.instructions,b.revision,b.role,b.avatar_shape,b.avatar_color,b.is_private,c.conversation_id,v.kind
    FROM contexts c JOIN bots b ON b.team_id=c.team_id AND b.id=c.bot_id
    JOIN conversations v ON v.team_id=c.team_id AND v.id=c.conversation_id
    JOIN workspaces w ON w.team_id=b.team_id AND w.id=b.workspace_id WHERE c.team_id=? AND c.id=?`, team, id).
-			Scan(&out.Bot, &out.ProjectRoot, &out.Model, &out.SessionID, &out.Generation, &out.Name, &out.Instructions, &out.BotRevision, &out.Role, &out.AvatarShape, &out.AvatarColor, &isPriv, &out.Conversation, &out.Kind); err != nil {
+			Scan(&out.Bot, &out.ProjectRoot, &out.Model, &out.SessionID, &out.Generation, &out.Name, &out.RoleTitle, &out.Instructions, &out.BotRevision, &out.Role, &out.AvatarShape, &out.AvatarColor, &isPriv, &out.Conversation, &out.Kind); err != nil {
 			return err
 		}
 		out.Private = isPriv == 1

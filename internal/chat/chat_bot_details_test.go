@@ -35,6 +35,51 @@ func TestBotDetailsRoutesToItsOwnUsageAndAutomation(t *testing.T) {
 	}
 }
 
+func TestBotDetailsRunRecordUsesOriginatingContext(t *testing.T) {
+	for _, tc := range []struct{ kind, task, group, source string }{
+		{"direct", "", "", "Bot 私聊"},
+		{"direct", "nightly", "", "定时任务 · nightly"},
+		{"group", "", "评审组", "群聊 · 评审组"},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			ch := selectorFixture()
+			ch.team = &teamConversation{binding: team.Context{Team: "team", ID: "owned", Bot: "bot", Kind: tc.kind, AutomationTask: tc.task, GroupName: tc.group}, actor: "bot", run: team.Run{ID: "previous", State: "interrupted"}}
+			pending := make(chan func(), 2)
+			ch.manager = NewManager(nil, nil, func(fn func()) { pending <- fn })
+			ch.rightPanel = panelDetails
+			tt := ui.NewTester(func(c *ui.Context) { ch.pal = theme.PaletteFor(c.Theme()); ch.rightPanelView(c) }, 380, 1100)
+			if !tt.HasText(tc.source + " · 结果待确认") {
+				t.Fatal("detail lost the source or unresolved outcome")
+			}
+			ch.runActive, ch.runID = true, "new"
+			tt.Frame()
+			if !tt.HasText(tc.source + " · 正在提交") {
+				t.Fatal("pending submission displayed the previous outcome")
+			}
+			clickModel(t, tt, "查看 Bot 会话用量")
+			first := ch.detailUsage
+			if first == nil || first.binding.ID != "owned" || first.actor != "bot" {
+				t.Fatal("run record lost its source context or actor")
+			}
+			clickModel(t, tt, "返回 Bot 详情")
+			if !tt.Focused("查看 Bot 会话用量") {
+				t.Fatal("return lost keyboard focus")
+			}
+			clickModel(t, tt, "查看 Bot 会话用量")
+			if first != ch.detailUsage {
+				t.Fatal("returning to the same context lost its record page")
+			}
+			if tc.kind == "group" {
+				ch.team.actor = "main"
+				tt.Frame()
+				if !first.closed || ch.detailUsage == first || ch.detailUsage.actor != "main" {
+					t.Fatal("group inspection reused another actor's record page")
+				}
+			}
+		})
+	}
+}
+
 func TestBotDetailsBrowserFitsNarrowPanel(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		ch := selectorFixture()

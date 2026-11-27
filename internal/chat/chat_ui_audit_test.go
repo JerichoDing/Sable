@@ -151,8 +151,9 @@ func TestUIAuditComposerManyAttachmentsRemainsUsable(t *testing.T) {
 	tt.Frame()
 	auditInside(t, tt, "消息输入", 420, 580)
 	auditInside(t, tt, "发送", 420, 580)
-	auditInside(t, tt, "移除附件", 420, 580)
-	if err := tt.Click("移除附件"); err != nil {
+	first := "移除附件 " + ch.pending[0].name
+	auditInside(t, tt, first, 420, 580)
+	if err := tt.Click(first); err != nil {
 		t.Fatal(err)
 	}
 	if len(ch.pending) != 29 || ch.input != strings.Repeat("草稿\n", 12) {

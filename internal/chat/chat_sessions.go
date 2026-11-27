@@ -16,6 +16,8 @@ func (ch *Chat) newSessionWithDraft() {
 		return
 	}
 	target := ch.manager.Open(ch.projectRoot, "", ch)
+	ch.draftDocument()
+	target.composer.document, ch.composer.document = ch.composer.document, composerDocument{}
 	target.input, target.pending = ch.input, ch.pending
 	ch.input, ch.pending = "", nil
 	if ch.manager.OnSelect != nil {
@@ -157,13 +159,11 @@ func (ch *Chat) openSession(id string) {
 	res, err := c.CreateSession(context.Background(), protocol.SessionRequest{
 		ProjectRoot:     ch.projectRoot,
 		ProjectTrusted:  ch.trustFor(ch.projectRoot),
-		Model:           ch.model,
 		SessionID:       id,
 		AttachedDirs:    ch.attachedDirs,
 		Vault:           ch.vaultAccess,
 		PlanningEnabled: ch.planningEnabled,
 		CalendarEnabled: ch.calendarEnabled,
-		ThinkingLevel:   ch.thinkingLevel,
 		EfficiencyMode:  ch.efficiencyMode,
 	})
 	if err != nil {

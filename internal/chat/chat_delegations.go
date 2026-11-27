@@ -92,8 +92,8 @@ func (ch *Chat) bindClientLocked(c Client) {
 // A standalone model is reused on a session switch; none of its old delegation
 // rows (including their stop actions) belong to the new binding. Caller holds mu.
 func (ch *Chat) bindSessionLocked(res protocol.SessionResponse) {
+	ch.applyModelBinding(res)
 	ch.sessionID = res.SessionID
-	ch.sessionModel = orDefault(res.ResolvedModel, ch.model)
 	ch.sessionRevision++
 	ch.delegations = nil
 }

@@ -19,7 +19,7 @@ func (ch *Chat) composerAddMenuSurface(c *ui.Context, panel, button ui.Element, 
 // States: default left-aligned ink; hover neutral fill; press fill + scale;
 // native keyboard focus ring; disabled inert. These actions have no selected
 // state. Pointer-open does not paint a synthetic selected first row.
-func (ch *Chat) composerAddMenuRow(c *ui.Context, label, title string, icon *ui.SVG, disabled bool) ui.Element {
+func (ch *Chat) composerMenuButton(c *ui.Context, label string, disabled bool) ui.Element {
 	row := ui.ButtonBase(c.Key("add-" + label)).Label(label).Role(ui.RoleMenuItem).
 		FillWidth().Height(theme.MenuRowHeight).PaddingX(theme.Space2).Gap(theme.Space1).
 		Radius(theme.RadiusSmall).AlignItems(ui.Center).Justify(ui.Start).Disabled(disabled)
@@ -38,6 +38,11 @@ func (ch *Chat) composerAddMenuRow(c *ui.Context, label, title string, icon *ui.
 		}
 		row.AnimatePose(pose, ui.Snappy)
 	}
+	return row
+}
+
+func (ch *Chat) composerAddMenuRow(c *ui.Context, label, title string, icon *ui.SVG, disabled bool) ui.Element {
+	row := ch.composerMenuButton(c, label, disabled)
 	row.Children(func() {
 		// DS gives the 16-DIP icon one DIP on each side.
 		ui.Box(c).Width(theme.IconBody + theme.SpaceHalf).Height(theme.IconBody).Center().Shrink(0).Children(func() {
@@ -50,7 +55,25 @@ func (ch *Chat) composerAddMenuRow(c *ui.Context, label, title string, icon *ui.
 	return row
 }
 
-// Shared monochrome icons; identical shapes in attachment chips and menus.
+func (ch *Chat) attachmentMenuRow(c *ui.Context, label, title, detail string, icon *ui.SVG, disabled bool) ui.Element {
+	row := ch.composerMenuButton(c, label, disabled).Height(theme.ComposerThumbnailSize).Gap(theme.Space2).Description(detail)
+	ink := ch.pal.Text
+	if disabled {
+		ink = ch.pal.Muted
+	}
+	row.Children(func() {
+		ui.Box(c).Size(theme.ComposerActionSize, theme.ComposerActionSize).Shrink(0).Radius(theme.RadiusSmall).Background(ch.pal.Inset).Center().Children(func() {
+			ui.Icon(c, icon).Size(theme.IconBody, theme.IconBody).TextColor(ink)
+		})
+		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
+			ui.Text(c, title).FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).TextColor(ink).SingleLine()
+			ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").Tooltip(detail)
+		})
+	})
+	return row
+}
+
+// Shared monochrome icons for the composer's actions.
 var (
 	iconComposerFile    = icons.Paperclip
 	iconComposerImage   = icons.Image

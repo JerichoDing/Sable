@@ -66,6 +66,7 @@ export interface SideQuestionResponse {
 
 export interface SessionRequest {
   projectTrusted?: boolean;
+  directModelControls?: boolean;
   groupConversation?: boolean;
   scope?: SessionScope;
   botConfig?: BotConfiguration;
@@ -165,10 +166,19 @@ export interface BotConfiguration {
   revision: number;
 }
 
+export interface ModelControls {
+  thinkingToggle?: boolean;
+  thinkingLevel?: string;
+  thinkingLevels?: string[];
+  serviceTiers?: string[];
+}
+
 export interface SessionResponse {
+  modelControls?: ModelControls;
   replayEvents?: number;
   sessionId: string;
   resolvedModel?: string;
+  textOnlyModel?: boolean;
   modelFallback?: string;
 }
 
@@ -700,6 +710,8 @@ export interface AutomationGrant {
   calendarTargets: string[];
 }
 export interface PromptRequest {
+  thinkingLevel?: string;
+  serviceTier?: string;
   automation?: AutomationGrant;
   /** Explicit user choice only; omitted/empty means general. */
   rolePurpose?: RolePurpose;

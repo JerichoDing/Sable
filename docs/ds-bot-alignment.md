@@ -1,5 +1,9 @@
 # DS-Bot 对齐实施记录
 
+## 2026-11-27 Orca 对话工作流复核
+
+本轮针对侧栏、Bot、输入和回读消息的功能审查与实作，见[本机 Orca 对照与验收记录](orca-conversation-review.md)。视觉仍使用 Sable 原生 Beautiful UI；以下历史阶段中的快捷键和布局以本轮记录为准。
+
 ## 2026-11-24 Beautiful UI 原生组件体系全应用迁移（当前视觉方向）
 
 按用户指令与迁移计划（[`docs/plans/2026-11-24-beautiful-ui-migration.md`](plans/2026-11-24-beautiful-ui-migration.md)），视觉与控件体系由旧 `mygo-music` 升级为 **[Beautiful UI](https://www.beautifului.dev/) 原生组件体系**，主品牌源色 `#e4464e`，次要品牌源色 `#c74579`，业务能力与 Pi sidecar 边界保持不变：

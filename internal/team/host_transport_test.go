@@ -24,11 +24,12 @@ func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("PI_SIDECAR_SESSION_MODE", "")
 	s, _ := fixture(t)
-	type capturedPrompt struct{ system, all string }
+	type capturedPrompt struct{ system, all, effort string }
 	prompts := make(chan capturedPrompt, 2)
-	localModel(t, s, func(w http.ResponseWriter, r *http.Request) {
+	localModelWithReasoning(t, s, true, func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Messages []struct {
+			ReasoningEffort string `json:"reasoning_effort"`
+			Messages        []struct {
 				Role    string          `json:"role"`
 				Content json.RawMessage `json:"content"`
 			} `json:"messages"`
@@ -45,7 +46,7 @@ func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
 			}
 		}
 		all, _ := json.Marshal(body)
-		prompts <- capturedPrompt{system: system, all: string(all)}
+		prompts <- capturedPrompt{system: system, all: string(all), effort: body.ReasoningEffort}
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"local response\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
 	})
@@ -81,7 +82,8 @@ func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		id := fmt.Sprintf("config-%d", i)
-		if _, err := h.Submit(ctx, "t", "worker", "c", id, id, Prompt{Text: "respond locally"}); err != nil {
+		effort := []string{"high", "low"}[i]
+		if _, err := h.Submit(ctx, "t", "worker", "c", id, id, Prompt{Text: "respond locally", ThinkingLevel: effort}); err != nil {
 			t.Fatal(err)
 		}
 		ended := false
@@ -106,6 +108,9 @@ func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
 		}
 		select {
 		case prompt := <-prompts:
+			if prompt.effort != effort {
+				t.Fatalf("private Bot model received effort %q, want %q", prompt.effort, effort)
+			}
 			if !strings.Contains(prompt.all, instructions+"_MEMORY") || strings.Contains(prompt.all, "FOREIGN_BOT_MEMORY") {
 				t.Fatal("Bot memory absent or leaked into SDK prompt")
 			}
@@ -309,13 +314,18 @@ func assertSDKLedger(t *testing.T, s *Store, run string) {
 
 func localModel(t *testing.T, s *Store, handler http.HandlerFunc) {
 	t.Helper()
+	localModelWithReasoning(t, s, false, handler)
+}
+
+func localModelWithReasoning(t *testing.T, s *Store, reasoning bool, handler http.HandlerFunc) {
+	t.Helper()
 	t.Setenv("USERPROFILE", os.Getenv("HOME")) // callers provide a disposable HOME
 	t.Setenv("SABLE_ENV", "test")
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
 	model := map[string]any{"providers": map[string]any{"team-fixture": map[string]any{
 		"baseUrl": server.URL + "/v1", "api": "openai-completions", "apiKey": "local-test-only",
-		"models": []any{map[string]any{"id": "local", "name": "Local fixture", "reasoning": false, "input": []string{"text"}, "contextWindow": 32000, "maxTokens": 1000,
+		"models": []any{map[string]any{"id": "local", "name": "Local fixture", "reasoning": reasoning, "compat": map[string]bool{"supportsReasoningEffort": reasoning}, "input": []string{"text"}, "contextWindow": 32000, "maxTokens": 1000,
 			"cost": map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}}}}}
 	data, err := json.Marshal(model)
 	if err != nil {

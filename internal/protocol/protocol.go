@@ -121,8 +121,9 @@ type SessionRequest struct {
 	// ProjectTrusted is the desktop owner's decision for this canonical project.
 	ProjectTrusted bool `json:"projectTrusted,omitempty"`
 	// Host-owned product context; only group sessions receive collaboration tools.
-	GroupConversation bool          `json:"groupConversation,omitempty"`
-	Scope             *SessionScope `json:"scope,omitempty"`
+	DirectModelControls bool          `json:"directModelControls,omitempty"` // Host permits per-turn controls on user-sendable Bot private chats.
+	GroupConversation   bool          `json:"groupConversation,omitempty"`
+	Scope               *SessionScope `json:"scope,omitempty"`
 	// BotConfig comes from the team repository, never from prompt text.
 	BotConfig *BotConfiguration `json:"botConfig,omitempty"`
 	// Host-resolved approved definitions; never accepted from prompt text.
@@ -201,13 +202,22 @@ type BotCapability struct {
 	Skill       string           `json:"skill,omitempty"`
 }
 
-// SessionResponse 是会话创建/恢复的结果。
+// ModelControls describes distinct provider choices on the resolved live session.
+type ModelControls struct {
+	ThinkingToggle bool     `json:"thinkingToggle,omitempty"`
+	ThinkingLevel  string   `json:"thinkingLevel,omitempty"`
+	ThinkingLevels []string `json:"thinkingLevels,omitempty"`
+	ServiceTiers   []string `json:"serviceTiers,omitempty"`
+}
+
 type SessionResponse struct {
+	ModelControls *ModelControls `json:"modelControls,omitempty"`
 	// ReplayEvents gates prompt readiness until the independent event queue drains.
 	ReplayEvents *int   `json:"replayEvents,omitempty"`
 	SessionID    string `json:"sessionId"`
 	// ResolvedModel 是实际使用的模型 ID（解析结果）。
 	ResolvedModel string `json:"resolvedModel,omitempty"`
+	TextOnlyModel bool   `json:"textOnlyModel,omitempty"` // resolved session model cannot receive image input
 	// ModelFallback 非空表示恢复的会话保存了别的模型，已回退到
 	// ResolvedModel（透传 SDK 的 modelFallbackMessage）。
 	ModelFallback string `json:"modelFallback,omitempty"`
@@ -573,8 +583,8 @@ type RenameSkillEntryRequest struct {
 }
 
 type ListOtherWorkspaceSkillsRequest struct {
-	ProjectRoot  string   `json:"projectRoot"`
-	OtherRoots   []string `json:"otherRoots"`
+	ProjectRoot string   `json:"projectRoot"`
+	OtherRoots  []string `json:"otherRoots"`
 }
 
 type WorkspaceSkillCandidate struct {
@@ -1131,11 +1141,13 @@ type AutomationGrant struct {
 }
 
 type PromptRequest struct {
-	Automation *AutomationGrant `json:"automation,omitempty"`
+	ThinkingLevel string           `json:"thinkingLevel,omitempty"`
+	ServiceTier   string           `json:"serviceTier,omitempty"`
+	Automation    *AutomationGrant `json:"automation,omitempty"`
 	// RolePurpose is an explicit user choice; empty means general. Never inferred from a name.
 	RolePurpose string `json:"rolePurpose,omitempty"` // "" | coding | research | writing | planning
 	// RunID is supplied before dispatch so early events can be routed safely.
-	RunID           string            `json:"runId,omitempty"`
+	RunID           string              `json:"runId,omitempty"`
 	SessionID       string              `json:"sessionId"`
 	Text            string              `json:"text"`
 	Images          []PromptImage       `json:"images,omitempty"`
@@ -1324,15 +1336,15 @@ type DelegationInfo struct {
 // 可选（omitempty）；未识别的 Type 必须忽略（向前兼容）。
 type Event struct {
 	// Messages are durable SDK entry references on a scoped session-end.
-	Messages      []RunMessageRef        `json:"messages,omitempty"`
-	Capabilities  *ExecutionCapabilities `json:"capabilities,omitempty"`
-	ProjectRoot   string                 `json:"projectRoot,omitempty"`
-	ResourceName   string `json:"resourceName,omitempty"`
-	ResourceScope  string `json:"resourceScope,omitempty"`
-	ResourceKind   string `json:"resourceKind,omitempty"`
-	ResourceOrigin string `json:"resourceOrigin,omitempty"`
-	MemoryContext  *MemoryContext `json:"memoryContext,omitempty"`
-	Activations    []SkillActivation `json:"activations,omitempty"`
+	Messages       []RunMessageRef        `json:"messages,omitempty"`
+	Capabilities   *ExecutionCapabilities `json:"capabilities,omitempty"`
+	ProjectRoot    string                 `json:"projectRoot,omitempty"`
+	ResourceName   string                 `json:"resourceName,omitempty"`
+	ResourceScope  string                 `json:"resourceScope,omitempty"`
+	ResourceKind   string                 `json:"resourceKind,omitempty"`
+	ResourceOrigin string                 `json:"resourceOrigin,omitempty"`
+	MemoryContext  *MemoryContext         `json:"memoryContext,omitempty"`
+	Activations    []SkillActivation      `json:"activations,omitempty"`
 	// Type 是事件类型（见上方常量）。
 	Type string `json:"type"`
 	// SessionID 是事件所属会话。

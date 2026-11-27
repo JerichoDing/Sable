@@ -257,6 +257,8 @@ const (
 	ChatHeaderActionWidth    float32 = 2*ControlHeightPill + Space1
 	ComposerMenuWidth        float32 = 240 // native mention/file menu, bounded at compact chat widths
 	ComposerThumbnailSize    float32 = 48
+	ComposerAttachmentWidth  float32 = 208 // thumbnail, two text lines and remove action
+	ComposerAttachmentHeight float32 = ComposerThumbnailSize + 2*Space1 + 2*BorderHairline
 	ComposerActionSize       float32 = 28
 	ComposerPlusOpenAngle    float32 = 45 // 添加菜单展开时加号旋转角度
 	ComposerLineHeight       float32 = 24 // reference editor line box; 2-DIP vertical padding makes 28

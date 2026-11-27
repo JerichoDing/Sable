@@ -33,13 +33,13 @@ func TestComposerAddMenuPlacementAndKeyboard(t *testing.T) {
 				tt.Frame()
 				panel := auditInside(t, tt, "添加菜单", float32(width), 300)
 				plus := auditInside(t, tt, "添加", float32(width), 300)
-				if panel.W != theme.ComposerAddMenuWidth || math.Abs(float64(plus.Y-panel.Y-panel.H-theme.Space2)) > 0.5 {
+				if panel.W != theme.ComposerMenuWidth || math.Abs(float64(plus.Y-panel.Y-panel.H-theme.Space2)) > 0.5 {
 					t.Fatalf("incorrect menu width or gap: panel=%+v plus=%+v", panel, plus)
 				}
 				previousBottom := panel.Y + theme.MenuPadding + theme.MenuBorderWidth
 				for _, label := range []string{"添加文件", "添加图片", "@bot / 引用文件"} {
 					row := auditInside(t, tt, label, float32(width), 300)
-					if row.H != theme.MenuRowHeight || row.Y < previousBottom || row.X < panel.X || row.X+row.W > panel.X+panel.W {
+					if row.H < theme.MenuRowHeight || row.Y < previousBottom || row.X < panel.X || row.X+row.W > panel.X+panel.W {
 						t.Fatalf("menu row clipped or overlapping: %s %+v", label, row)
 					}
 					previousBottom = row.Y + row.H

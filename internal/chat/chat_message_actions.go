@@ -13,20 +13,20 @@ import (
 	"sable/internal/theme"
 )
 
-// Message actions: transparent at rest; reveal on hover/focus/open, neutral
-// hover/press, native keyboard focus. Streaming replies have no export action.
-func (ch *Chat) messageAction(c *ui.Context, label, title string, glyph *ui.SVG, selected, disabled bool, confirmation ...bool) ui.Element {
-	b := ui.ButtonBase(c.Key(label)).Label(label).Tooltip(title).Size(theme.ChatActionSize, theme.ChatActionSize).
+// Shared by completed reply actions and the hover/focus action on a user row.
+// Busy exports disable download only; copying remains available.
+func (ch *Chat) messageAction(c *ui.Context, label, title string, glyph *ui.SVG, disabled, confirmed bool) ui.Element {
+	b := ui.ButtonBase(c.Key(label)).Label(label).Description(title).Tooltip(title).Size(theme.ChatActionSize, theme.ChatActionSize).
 		Shrink(0).Radius(theme.RadiusSmall).Center().Disabled(disabled)
 	bg := ui.Transparent
-	if !disabled && (b.Hovered() || selected) {
+	if !disabled && b.Hovered() {
 		bg = ch.pal.Hover
 	}
 	if !disabled && b.Pressed() {
 		bg = ch.pal.Press
 	}
 	b.Background(components.ColorFade(c, b, "msg-act-bg", bg)).Children(func() {
-		if len(confirmation) > 0 && confirmation[0] {
+		if confirmed {
 			icon := ui.Icon(c.Key("confirmation"), glyph).Size(theme.ChatActionIcon, theme.ChatActionIcon).TextColor(ch.pal.Success)
 			components.IconEntrance(c, icon)
 		} else {
@@ -40,74 +40,39 @@ func (ch *Chat) copyMessageAction(c *ui.Context, row ui.Element, m *message) {
 	if m.text == "" {
 		return
 	}
+	b := ch.copyMessageButton(c, m)
+	if !row.Hovered() && !row.FocusWithin() {
+		b.Opacity(0)
+	}
+}
+
+func (ch *Chat) copyMessageButton(c *ui.Context, m *message) ui.Element {
 	glyph, title := icons.Copy, "复制"
 	copied := m.copyFeedback.ActiveIn(c)
 	if copied {
 		glyph, title = icons.Check, "已复制"
 	}
-	b := ch.messageAction(c, fmt.Sprintf("copy-message-%d", m.id), title, glyph, false, false, copied)
-	if !row.Hovered() && !row.FocusWithin() {
-		b.Opacity(0)
-	}
+	b := ch.messageAction(c, fmt.Sprintf("复制消息 %d", m.id), title, glyph, false, copied)
 	if b.Clicked() {
 		c.Services().WriteClipboard(m.text)
 		m.copyFeedback.Mark(c)
 	}
+	return b
 }
 
-func (ch *Chat) assistantMessageActions(c *ui.Context, row ui.Element, m *message) {
-	if !m.done || m.text == "" {
-		return
-	}
-	tools := ui.Row(c).Absolute().Bottom(0)
-	if ch.flatMessages {
-		// Keep the flat toolbar below the text so it cannot intercept the
-		// last line's link clicks or selection (DS uses a -14-DIP offset).
-		tools.Right(0).Bottom(-theme.Space3 - theme.SpaceHalf)
-	} else {
-		tools.LeftPercent(100).PaddingX(theme.MenuPadding)
-	}
-	tools.Children(func() {
-		glyph := icons.Dots
-		copied := m.copyFeedback.ActiveIn(c)
-		if copied {
-			glyph = icons.Check
+// Keep actions in normal flow. Even at 100% bubble width or on the final
+// Markdown line, neither the controls nor their hit targets overlap content.
+func (ch *Chat) assistantMessageFooter(c *ui.Context, m *message) {
+	ui.Row(c.Key("reply-footer")).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+		ch.messageTimestamp(c, m)
+		ch.copyMessageButton(c, m)
+		if ch.messageAction(c, fmt.Sprintf("下载消息 %d", m.id), "下载 Markdown", icons.Download, m.exportBusy, false).Clicked() {
+			ch.downloadMessage(m)
 		}
-		more := ch.messageAction(c, fmt.Sprintf("message-actions-%d", m.id), "更多操作", glyph, m.actionsOpen, m.exportBusy, copied).
-			Role(ui.RolePopUpButton).Expanded(m.actionsOpen)
-		if copied {
-			more.Tooltip("已复制")
-		}
-		if ch.flatMessages {
-			more.Radius(theme.RadiusPill).Border(theme.BorderHairline, ch.pal.Hairline)
-			if !more.Hovered() && !more.Pressed() && !m.actionsOpen {
-				more.Background(ch.pal.Card)
-			}
-		}
-		if more.Clicked() {
-			m.actionsOpen = !m.actionsOpen
-		}
-		if !row.Hovered() && !row.FocusWithin() && !m.actionsOpen && !m.exportBusy {
-			more.Opacity(0)
-		}
-		ui.PopoverBase(c.Key("message-menu"), more, &m.actionsOpen, func(panel ui.Element) {
-			ch.composerAddMenuSurface(c, panel, more, theme.Space1)
-			panel.Label("消息操作")
-			if ch.composerAddMenuRow(c, fmt.Sprintf("copy-message-%d", m.id), "复制", icons.Copy, false).Clicked() {
-				c.Services().WriteClipboard(m.text)
-				m.copyFeedback.Mark(c)
-				m.actionsOpen = false
-			}
-			if ch.composerAddMenuRow(c, fmt.Sprintf("download-message-%d", m.id), "下载", icons.Download, m.exportBusy).Clicked() {
-				m.actionsOpen = false
-				ch.downloadMessage(m)
-			}
-			if panel.OverlayShortcut(0, ui.KeyEscape) {
-				m.actionsOpen = false
-				more.Focus()
-			}
-		})
 	})
+	if m.actionError != "" {
+		ui.Text(c, m.actionError).Label("message-export-error").FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
+	}
 }
 
 func (ch *Chat) messageTimestamp(c *ui.Context, m *message) {
@@ -115,9 +80,6 @@ func (ch *Chat) messageTimestamp(c *ui.Context, m *message) {
 		ui.Text(c, m.at.Local().Format("15:04")).Label(fmt.Sprintf("message-clock-%d", m.id)).
 			FontSize(theme.FontCaption).FixedLineHeight(theme.ChatTimestampLineHeight).TextColor(ch.pal.Muted).
 			Tooltip(m.at.Local().Format("2006-01-02 15:04:05 MST"))
-	}
-	if m.actionError != "" {
-		ui.Text(c, m.actionError).Label("message-export-error").FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
 	}
 }
 

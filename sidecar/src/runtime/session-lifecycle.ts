@@ -135,8 +135,9 @@ class SessionLifecycle {
       throw new Error("invalid scoped Bot configuration");
     }
     if (req.groupConversation !== undefined && (typeof req.groupConversation !== "boolean" || req.groupConversation && !scope)) throw new Error("group conversation requires a product scope");
+    if (req.directModelControls && (!scope || req.groupConversation)) throw new Error("Bot private chat required for scoped model controls");
     req = {...req, botCapabilities: capabilityManifest(req)};
-    const configuration = scope ? JSON.stringify([req.model ?? "",req.botConfig?.name ?? "",req.botConfig?.instructions ?? "",req.botConfig?.revision ?? 0,req.groupConversation ?? false,req.botCapabilities ?? null]) : String(req.projectTrusted === true);
+    const configuration = scope ? JSON.stringify([req.model ?? "",req.botConfig?.name ?? "",req.botConfig?.instructions ?? "",req.botConfig?.revision ?? 0,req.groupConversation ?? false,req.botCapabilities ?? null,req.directModelControls ?? false]) : String(req.projectTrusted === true);
     const environment = scope ? JSON.stringify([req.groupNotice ?? "",req.protectedPaths ?? [],req.botSecrets ?? []]) : "";
     let replacing: LiveSession | undefined;
     if (req.sessionId) {
@@ -171,7 +172,7 @@ class SessionLifecycle {
           finally { existing.replaying = false; }
           replayEvents = (existing.replayCount ?? 0) - before;
         }
-        return { ...existing.response!, replayEvents };
+        return { ...existing.response!, modelControls: existing.session!.modelControls?.(), replayEvents };
         }
       }
       // Never replace an untracked live session (e.g. one created by an import).
@@ -218,8 +219,8 @@ class SessionLifecycle {
       }
       entry.session = result.session;
       if (scope) entry.receipts = new RunReceipts({ projectRoot: project, scope: req.scope!, sessionId: result.session.id });
-      entry.response = { sessionId: result.session.id,
-        resolvedModel: result.resolvedModel, modelFallback: result.modelFallback };
+      entry.response = { sessionId: result.session.id, modelControls: result.session.modelControls?.(),
+        resolvedModel: result.resolvedModel, textOnlyModel: result.textOnlyModel, modelFallback: result.modelFallback };
       this.live.set(result.session.id, entry);
       ctx.sessions.set(result.session.id, result.session);
       const disconnect = () => {
@@ -257,6 +258,7 @@ class SessionLifecycle {
   async prompt(req: PromptRequest, ctx: RpcContext): Promise<void> {
     if (this.quiescing.has(req.sessionId) || this.retiredRuns.has(JSON.stringify([req.sessionId,req.runId]))) throw new Error("run/session has been quiesced");
     if (this.creating.has(req.sessionId)) throw new Error("session configuration is changing");
+    if (req.automation && (req.thinkingLevel !== undefined || req.serviceTier !== undefined) && this.entry(ctx,req.sessionId)?.scope) throw new Error("自动化运行不接受私聊模型选项");
     if (!validRolePurpose(req.rolePurpose)) throw new Error("invalid rolePurpose");
     const session = this.session(ctx, req.sessionId);
     // The fallback exists for directly injected test sessions. Production
@@ -337,6 +339,7 @@ class SessionLifecycle {
               } else {
                 try {
                   await session.prompt(req.text, req.images, req.rolePurpose, {
+                    thinkingLevel: req.thinkingLevel, serviceTier: req.serviceTier,
                     planningContext: req.planningContext,
                     vaultContext: req.vaultContext,
                     skillMentions: req.skillMentions,

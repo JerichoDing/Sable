@@ -77,7 +77,7 @@ func (a *App) searchField(c *ui.Context) {
 		ui.Icon(c, iconSearch).Size(theme.IconSmall, theme.IconSmall).TextColor(p.Muted).Shrink(0)
 		cb := ui.ComboboxBase(c.Key("sidebar-search"), &a.sidebarQuery)
 		in := cb.Input.Bind(&a.sidebarSearchBox).Grow(1).MinWidth(0).
-			Placeholder("搜索会话、Bot、群聊…").FontSize(theme.FontSecondary).Label("搜索会话")
+			Placeholder("搜索会话、Bot、群聊…").FontSize(theme.FontSecondary).Label("搜索会话").AutoComplete(ui.AutoCompleteList)
 		protectIMEEscape(in)
 		if clearable {
 			x := ui.ButtonBase(c.Key("clear-sidebar-search")).Size(theme.IdentityBadgeHeight, theme.IdentityBadgeHeight).Center().Shrink(0).
@@ -99,7 +99,7 @@ func (a *App) searchField(c *ui.Context) {
 				a.sidebarQuery = ""
 			}
 		} else if !focused {
-			components.Kbd(c, "⌘F")
+			components.Kbd(c, "⌘K")
 		}
 		q := strings.TrimSpace(a.sidebarQuery)
 		if q == "" && len(a.searchHistory) == 0 {
@@ -119,8 +119,8 @@ func (a *App) searchField(c *ui.Context) {
 			header := func(label string) {
 				ui.Text(c, label).FontSize(theme.SidebarChipFont).FontWeight(theme.WeightLabel).TextColor(p.Muted).SingleLine().Padding(theme.Space1, theme.Space2, theme.SpaceHalf, theme.Space2)
 			}
-			option := func(key, label, sub string, weight int) {
-				row := cb.Item(key).Height(theme.ControlHeightRow).PaddingX(theme.Space2).Gap(theme.Space1 + theme.SpaceHalf).Radius(theme.RadiusSmall).AlignItems(ui.Center).Label(label)
+			option := func(row ui.Element, label, sub string, weight int) {
+				row.Height(theme.ControlHeightRow).PaddingX(theme.Space2).Gap(theme.Space1 + theme.SpaceHalf).Radius(theme.RadiusSmall).AlignItems(ui.Center).Label(label)
 				if row.Highlighted() {
 					row.Background(p.Press)
 				}
@@ -135,14 +135,14 @@ func (a *App) searchField(c *ui.Context) {
 				panel.Label("最近搜索")
 				header("最近搜索")
 				for _, h := range a.searchHistory {
-					option("history:"+h, h, "", theme.WeightRegular)
+					option(cb.Item("history:"+h), h, "", theme.WeightRegular)
 				}
 				ui.Box(c).Height(theme.BorderHairline).Margin(theme.Space1, theme.Space2).Background(p.PopoverEdge)
-				option("clear", "清除最近搜索", "", theme.WeightRegular)
+				option(cb.Item("clear"), "清除最近搜索", "", theme.WeightRegular)
 				return
 			}
 			panel.Label("搜索建议")
-			option("deep:"+q, fmt.Sprintf("搜索全部消息 “%s”", q), "全文检索", theme.WeightMedium)
+			option(cb.Item("deep:"+q), fmt.Sprintf("搜索全部消息 “%s”", q), "全文检索", theme.WeightMedium)
 			if len(matches) > 0 {
 				ui.Box(c).Height(theme.BorderHairline).Margin(theme.Space1, theme.Space2).Background(p.PopoverEdge)
 				section := ""
@@ -151,7 +151,12 @@ func (a *App) searchField(c *ui.Context) {
 						section = item.Section
 						header(section)
 					}
-					option("match:"+item.ID, item.Title, item.Subtitle, theme.WeightRegular)
+					// MyGo cycles through every registered combobox item on arrow keys.
+					if item.Disabled {
+						option(ui.Row(c.Key(item.ID)).Role(ui.RoleListItem).Disabled(true), item.Title, item.Subtitle, theme.WeightRegular)
+						continue
+					}
+					option(cb.Item("match:"+item.ID), item.Title, item.Subtitle, theme.WeightRegular)
 				}
 			}
 		})
@@ -175,25 +180,45 @@ func (a *App) searchField(c *ui.Context) {
 				}
 			case strings.HasPrefix(key, "match:"):
 				targetID := strings.TrimPrefix(key, "match:")
-				a.rememberSearch(q)
-				a.sidebarQuery = ""
 				for _, item := range matches {
-					if item.ID == targetID && item.Run != nil {
-						item.Run()
-						break
+					if item.ID == targetID && a.openSidebarSuggestion(item) {
+						a.rememberSearch(q)
+						a.sidebarQuery = ""
+						return
 					}
 				}
+				// Enter can refer to the previous frame's results during a roster refresh.
+				cb.SetOpen(true)
 			}
 		} else if in.Submitted() && q != "" {
 			cb.SetOpen(false)
 			a.rememberSearch(q)
-			if len(matches) > 0 && matches[0].Run != nil {
-				a.sidebarQuery = ""
-				matches[0].Run()
-			} else if a.chat != nil {
+			for _, item := range matches {
+				if a.openSidebarSuggestion(item) {
+					a.sidebarQuery = ""
+					return
+				}
+			}
+			if a.chat != nil {
 				a.sidebarQuery = ""
 				a.chat.OpenNavigationSearch(q)
 			}
 		}
 	})
+}
+
+func (a *App) openSidebarSuggestion(item chat.NavigationSearchItem) bool {
+	if item.Disabled || item.Run == nil {
+		return false
+	}
+	switch {
+	case strings.HasPrefix(item.ID, "session:"):
+		a.sessionsCollapsed = false
+	case strings.HasPrefix(item.ID, "bot:"):
+		a.botsCollapsed = false
+	case strings.HasPrefix(item.ID, "group:"):
+		a.groupsCollapsed = false
+	}
+	item.Run()
+	return true
 }

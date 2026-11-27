@@ -56,13 +56,15 @@ func (a *App) sidebar(c *ui.Context) {
 		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).MinHeight(0).
 			Margin(0, -theme.MenuPadding).Padding(0, theme.MenuPadding).Gap(theme.SpaceHalf).Children(func() {
 			for _, rt := range coreWorkspaceRoutes() {
-				a.navItem(c, rt.icon, rt.id, rt.label)
+				if isConversationRoute(rt.id) {
+					a.navItem(c, rt.icon, rt.id, rt.label)
+				}
 			}
 
 			a.sidebarPinnedSection(c)
 			a.sidebarBotsSection(c)
-			a.sidebarGroupsSection(c)
 			a.sidebarConversationsSection(c)
+			a.sidebarGroupsSection(c)
 			a.sidebarToolsSection(c)
 		})
 

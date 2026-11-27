@@ -302,6 +302,15 @@ func (c *Coordinator) Snapshot(sessionID string) []QueuedMessage {
 	return out
 }
 
+// PendingDispatch includes the item handed to the dispatcher but not yet
+// bound to a Chat run. A draft submitted in that window must not jump the FIFO.
+func (c *Coordinator) PendingDispatch(sessionID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	st := c.sessions[sessionID]
+	return st != nil && (st.dispatching || len(st.items) > 0)
+}
+
 // Len returns the number of queued messages for sessionID.
 func (c *Coordinator) Len(sessionID string) int {
 	c.mu.Lock()

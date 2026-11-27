@@ -338,6 +338,7 @@ func (a *App) sidebarConversationsSection(c *ui.Context) {
 	}
 	if !a.sidebarDisclosure(c, "conversations", "最近对话", &a.sessionsCollapsed, newLabel, func() {
 		a.chat.NewSession()
+		a.sessionsCollapsed = false
 		a.nav = "chat"
 	}) {
 		return
@@ -345,12 +346,28 @@ func (a *App) sidebarConversationsSection(c *ui.Context) {
 	a.chat.SidebarSessions(c.Key("workspace-sessions"))
 }
 
+func isConversationRoute(id string) bool { return id == "chat" || id == "team" }
+
 func (a *App) sidebarToolsSection(c *ui.Context) {
+	// A page opened from the rail, menu or search should reveal its selected row.
+	// Only do this on arrival so the user can fold the workbench on that page.
+	previous := ui.Local(c.Root(), "sidebar-tools-route", func() string { return "" })
+	if *previous != a.nav {
+		*previous = a.nav
+		if !isConversationRoute(a.nav) {
+			a.toolsExpanded = true
+		}
+	}
 	collapsed := !a.toolsExpanded
 	a.sidebarDisclosure(c, "tools", "工作台", &collapsed, "", nil)
 	a.toolsExpanded = !collapsed
 	if collapsed {
 		return
+	}
+	for _, rt := range coreWorkspaceRoutes() {
+		if !isConversationRoute(rt.id) {
+			a.navItem(c, rt.icon, rt.id, rt.label)
+		}
 	}
 	for _, rt := range extendedWorkspaceRoutes() {
 		a.navItem(c, rt.icon, rt.id, rt.label)

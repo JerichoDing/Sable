@@ -205,7 +205,10 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 					purpose = "Main · 团队管理"
 				}
 			}
-			ui.Text(c, purpose).Margin(theme.MenuPadding, 0, 0, 0).FontSize(theme.FontCaption).FixedLineHeight(theme.ChatTimestampLineHeight).TextColor(ch.pal.Muted)
+			if ch.team != nil && !ch.isGroupConversation() && ch.team.binding.RoleTitle != "" {
+				purpose += " · " + ch.team.binding.RoleTitle
+			}
+			ui.Text(c, purpose).MaxWidthPercent(100).SingleLine().Ellipsis("…").Tooltip(purpose).Margin(theme.MenuPadding, 0, 0, 0).FontSize(theme.FontCaption).FixedLineHeight(theme.ChatTimestampLineHeight).TextColor(ch.pal.Muted)
 		})
 		if ch.team != nil && !ch.isGroupConversation() && ch.OnOpenWorkspacePanel != nil {
 			ch.botDetailTabs(c)
@@ -291,13 +294,22 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 						}
 					})
 				}
-				if ch.CanUsage() {
-					ch.detailSection(c, "用量", func() {
-						if ch.detailLink(c, "detail-usage", "查看 Bot 会话用量", "查看用量记录").Clicked() {
-							ch.openDetailUsage()
-						}
-					})
-				}
+			}
+			if ch.team != nil {
+				ch.detailSection(c, "运行上下文", func() {
+					binding := ch.team.binding
+					source := "Bot 私聊"
+					switch {
+					case binding.AutomationTask != "":
+						source = "定时任务 · " + binding.AutomationTask
+					case ch.isGroupConversation():
+						source = "群聊 · " + binding.GroupName
+					}
+					ui.Text(c, source+" · "+ch.teamRunStatus()).FillWidth().Wrap().FontSize(theme.FontSecondary).TextColor(ch.pal.Text)
+					if ch.CanUsage() && ch.detailLink(c, "detail-usage", "查看 Bot 会话用量", "查看运行与用量记录").Clicked() {
+						ch.openDetailUsage()
+					}
+				})
 				if ch.CanBotAutomations() {
 					ch.detailSection(c, "定时任务", func() {
 						if ch.detailLink(c, "detail-automation", "管理 Bot 定时任务", "管理定时任务").Clicked() {

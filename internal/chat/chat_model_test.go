@@ -1,7 +1,6 @@
 package chat
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -39,22 +38,4 @@ func TestNewSessionCarriesModelDepthSettings(t *testing.T) {
 	}
 }
 
-func TestCycleThinkingLevelUsesClientClamp(t *testing.T) {
-	ch := New("")
-	fake := newFakeClient()
-	ch.mu.Lock()
-	ch.client = fake
-	ch.sessionID = "s-model"
-	ch.mu.Unlock()
-	ch.CycleThinkingLevel()
-	deadline := time.Now().Add(time.Second)
-	for time.Now().Before(deadline) && ch.thinkingLevel == "off" {
-		time.Sleep(time.Millisecond)
-	}
-	if ch.thinkingLevel != "minimal" {
-		t.Fatalf("thinking level = %q", ch.thinkingLevel)
-	}
-}
-
 var _ Client = (*fakeClient)(nil)
-var _ = context.Background

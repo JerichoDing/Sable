@@ -2,7 +2,7 @@ package chat
 
 import (
 	"fmt"
-	"unicode/utf8"
+	"github.com/egoist/mygo/ui/richtext"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/transfer"
@@ -16,15 +16,12 @@ import (
 
 type composerState struct {
 	plusOpen, picking, refocus bool
-	editorFocused              bool
-	selectionReady             bool
+	editorFocused, composing   bool
 	menuFocus                  int
 	focusMenu                  bool
 	loading                    int
 	notice                     string
-	start, end                 int // editor selection, in runes
-	caret                      int
-	setCaret                   bool
+	document                   composerDocument
 	highlight                  int
 	dismissed                  string
 	queryKey                   string
@@ -95,35 +92,44 @@ func (ch *Chat) typedMentionOptions(trigger rune, query string) []business.Menti
 }
 
 func (ch *Chat) insertMentionTrigger() {
-	s := &ch.composer
-	a, b := s.start, s.end
-	if !s.selectionReady {
-		a = utf8.RuneCountInString(ch.input)
-		b = a
-	}
-	ch.input, s.caret = business.InsertMentionTrigger(ch.input, a, b)
-	s.setCaret, s.refocus, s.selectionReady, s.dismissed = true, true, true, ""
+	doc := ch.draftDocument()
+	a, b := doc.Selection()
+	start, end := min(a, b), max(a, b)
+	updated, next := business.InsertMentionTrigger(doc.Text().String(), start, end)
+	doc.Edit(func(e *richtext.Edit) {
+		e.ReplaceString(start, end, string([]rune(updated)[start:next]), richtext.Attributes{})
+		e.Select(next, next)
+	})
+	ch.composer.refocus, ch.composer.dismissed = true, ""
+	ch.draftDocument()
 }
 
-func (ch *Chat) completeMention(token string, caret int) {
-	ch.completeTypedMention('@', token, caret)
-}
-
-func (ch *Chat) completeTypedMention(trigger rune, token string, caret int) {
-	var (
-		text string
-		next int
-		ok   bool
-	)
-	if trigger == '@' {
-		text, next, ok = business.BuildMentionCompletion(ch.input, caret, token)
-	} else {
-		text, next, ok = business.BuildTypedMentionCompletion(ch.input, caret, trigger, token)
+func (ch *Chat) completeTypedMention(trigger rune, opt business.MentionOption, caret int) {
+	doc := ch.draftDocument()
+	text := doc.Text().String()
+	got, start, _, active := typedMentionRange(text, caret)
+	if !active || got != trigger {
+		return
 	}
-	if ok {
-		ch.input, ch.composer.caret = text, next
-		ch.composer.setCaret, ch.composer.refocus, ch.composer.dismissed = true, true, ""
+	updated, next, ok := business.BuildTypedMentionCompletion(text, caret, trigger, opt.Token)
+	if !ok {
+		return
 	}
+	end := caret
+	runes := []rune(text)
+	if end < len(runes) && runes[end] == ' ' {
+		end++
+	}
+	insert := richtext.NewText(string([]rune(updated)[start:next]))
+	if trigger == '@' && opt.Bot {
+		insert = botReference("@"+opt.Token).Append(" ", richtext.Attributes{})
+	}
+	doc.Edit(func(e *richtext.Edit) {
+		e.Replace(start, end, insert)
+		e.Select(start+insert.Len(), start+insert.Len())
+	})
+	ch.draftDocument()
+	ch.composer.refocus, ch.composer.dismissed = true, ""
 }
 
 // composerPlus mirrors the reference's 28-DIP circle and upward menu.
@@ -162,17 +168,28 @@ func (ch *Chat) composerPlus(c *ui.Context) {
 	}
 	ui.PopoverBase(c.Key("composer-add-menu"), button, &s.plusOpen, func(panel ui.Element) {
 		ch.composerAddMenuSurface(c, panel, button, theme.Space1)
+		panel.Width(theme.ComposerMenuWidth)
+		filesUnavailable := s.loading > 0 || len(ch.pending) >= maxAttachments || ch.pendingAttachmentBytes() >= maxAttachmentTotal
 		items := []struct {
-			label, title string
-			icon         *ui.SVG
-			action       func()
+			label, title, detail string
+			icon                 *ui.SVG
+			action               func()
 		}{
-			{"添加文件", "添加附件", iconComposerFile, func() { ch.chooseAttachments(false) }},
-			{"添加图片", "添加图片", iconComposerImage, func() { ch.chooseAttachments(true) }},
-			{"@bot / 引用文件", "引用助手或文件", iconComposerMention, ch.insertMentionTrigger},
+			{"添加文件", "添加附件", "UTF-8 文本 · 每个 " + attachmentSizeLabel(maxTextAttachmentBytes), iconComposerFile, func() { ch.chooseAttachments(false) }},
+			{"添加图片", "添加图片", "PNG/JPEG/GIF/WebP · " + attachmentSizeLabel(maxAttachmentBytes), iconComposerImage, func() { ch.chooseAttachments(true) }},
+			{"@bot / 引用文件", "引用助手或文件", "", iconComposerMention, ch.insertMentionTrigger},
+		}
+		if filesUnavailable {
+			s.menuFocus = len(items) - 1 // The reference action stays available at the attachment limit.
 		}
 		for i, item := range items {
-			row := ch.composerAddMenuRow(c, item.label, item.title, item.icon, s.picking)
+			var row ui.Element
+			if item.detail != "" {
+				row = ch.attachmentMenuRow(c, item.label, item.title, item.detail, item.icon, filesUnavailable || s.picking)
+			} else {
+				ui.Box(c).Height(theme.BorderHairline).FillWidth().Background(p.Hairline)
+				row = ch.composerAddMenuRow(c, item.label, item.title, item.icon, s.picking)
+			}
 			if s.focusMenu && i == s.menuFocus {
 				row.Focus()
 				s.focusMenu = false
@@ -188,6 +205,7 @@ func (ch *Chat) composerPlus(c *ui.Context) {
 				item.action()
 			}
 		}
+		ui.Text(c, fmt.Sprintf("每条最多 %d 项，合计 %s", maxAttachments, attachmentSizeLabel(maxAttachmentTotal))).PaddingX(theme.Space2).PaddingY(theme.Space1).FontSize(theme.FontCaption).TextColor(p.Muted)
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
 			s.plusOpen, s.refocus = false, true
 		}
@@ -222,23 +240,14 @@ func (ch *Chat) composerMenuRow(c *ui.Context, label string, selected bool) ui.E
 
 func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 	s := &ch.composer
-	a, b := area.TextSelection()
-	if area.Focused() {
-		s.selectionReady = true
-	}
-	s.start, s.end = a, b
-	if s.setCaret {
-		area.SetTextSelection(s.caret, s.caret)
-		a, b = s.caret, s.caret
-		s.start, s.end = a, b
-		s.selectionReady = true
-		s.setCaret = false
-	}
+	doc := ch.draftDocument()
+	a, b := doc.Selection()
+	text := doc.Text().String()
 	if s.refocus {
 		area.Focus()
 		s.refocus = false
 	}
-	trigger, _, q, active := typedMentionRange(ch.input, b)
+	trigger, _, q, active := typedMentionRange(text, b)
 	// Non-@ triggers only open when a corresponding provider is wired so plain
 	// paths or URLs never show an empty popover.
 	if active && trigger != '@' {
@@ -251,7 +260,7 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 			active = ch.MCPMentionsFor != nil
 		}
 	}
-	key := fmt.Sprintf("%s:%d", ch.input, b)
+	key := fmt.Sprintf("%s:%d", text, b)
 	if key != s.queryKey {
 		s.highlight = 0
 		s.queryKey = key
@@ -275,7 +284,7 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 					row.ScrollIntoView()
 				}
 				if row.Clicked() {
-					ch.completeTypedMention(trigger, opt.Token, b)
+					ch.completeTypedMention(trigger, opt, b)
 				}
 			}
 		})
@@ -289,13 +298,25 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 	}
 }
 
-func (ch *Chat) composerKey(k ui.TextKey) bool {
+func (ch *Chat) composerKey(keyCode ui.Key, mods ui.Modifiers) bool {
 	s := &ch.composer
-	if k.Mods != 0 {
+	doc := ch.draftDocument()
+	if keyCode == ui.KeyEnter && (mods == ui.Cmd || mods == ui.Ctrl) {
+		ch.send()
+		return true
+	}
+	if mods != 0 {
 		return false
 	}
-	text := k.Text()
-	trigger, _, q, active := typedMentionRange(text, s.end)
+	a, b := doc.Selection()
+	rich := doc.Text()
+	if keyCode == ui.KeyBackspace && a == b && b >= 2 && rich.AttributesAt(b-2).Attachment != nil && rich.Slice(b-1, b).String() == " " {
+		doc.Edit(func(e *richtext.Edit) { e.Replace(b-2, b, richtext.Text{}); e.Select(b-2, b-2) })
+		ch.draftDocument()
+		return true
+	}
+	text := rich.String()
+	trigger, _, q, active := typedMentionRange(text, b)
 	if active && trigger != '@' {
 		switch trigger {
 		case '~':
@@ -306,10 +327,10 @@ func (ch *Chat) composerKey(k ui.TextKey) bool {
 			active = ch.MCPMentionsFor != nil
 		}
 	}
-	key := fmt.Sprintf("%s:%d", text, s.end)
-	if active && s.start == s.end && s.dismissed != key && !s.plusOpen {
+	key := fmt.Sprintf("%s:%d", text, b)
+	if active && a == b && s.dismissed != key && !s.plusOpen {
 		options := ch.typedMentionOptions(trigger, q)
-		switch k.Key {
+		switch keyCode {
 		case ui.KeyEscape:
 			s.dismissed = key
 			return true
@@ -325,25 +346,13 @@ func (ch *Chat) composerKey(k ui.TextKey) bool {
 			return true
 		case ui.KeyEnter, ui.KeyTab:
 			if len(options) > 0 {
-				ch.input = text
-				ch.completeTypedMention(trigger, options[min(s.highlight, len(options)-1)].Token, s.end)
-				k.SetText(ch.input)
+				ch.completeTypedMention(trigger, options[min(s.highlight, len(options)-1)], b)
 			}
 			return true
 		}
 	}
-	if k.Key == ui.KeyEnter && !ch.displayPrefs.EnterInsertsNewline {
-		ch.input = text
-		if ch.streaming() && ch.Queue != nil && !ch.isQueuedConversation() {
-			if ch.enqueueDraft(text) {
-				k.SetText(ch.input)
-			}
-			return true
-		}
-		if ch.canSend() {
-			ch.send()
-			k.SetText(ch.input)
-		}
+	if keyCode == ui.KeyEnter && !ch.displayPrefs.EnterInsertsNewline {
+		ch.send()
 		return true
 	}
 	return false
@@ -384,16 +393,32 @@ func (ch *Chat) pasteClipboardAttachment(explicit bool) bool {
 		ch.composer.refocus = true
 		return true
 	}
+	// Format discovery does not materialize a screenshot or convert TIFF to
+	// PNG. At capacity, consume an image paste while letting text paste through.
+	if mygo.App.IsReady() {
+		for _, format := range mygo.Clipboard.Formats() {
+			switch format {
+			case transfer.PNG, "image/jpeg", "image/gif", "image/webp":
+				if !ch.attachmentIntakeReady() {
+					ch.composer.refocus = true
+					return true
+				}
+			}
+		}
+	}
 	if data, ext := readClipboardImageBytes(); len(data) > 0 {
+		ch.composer.refocus = true
+		if err := remainingAttachmentBudget(ch.pending).check(int64(len(data)), 0); err != nil {
+			ch.composer.notice = err.Error()
+			ch.invalidate()
+			return true
+		}
 		ch.composer.pasteSeq++
 		name := fmt.Sprintf("粘贴图片-%d.%s", ch.composer.pasteSeq, ext)
-		f, err := imageAttachment(name, data)
-		if err != nil {
-			ch.composer.notice = err.Error()
-		} else {
-			ch.acceptAttachments([]attachment{f}, nil)
-		}
-		ch.composer.refocus = true
+		ch.loadAttachments(1, func(_ int, b attachmentBudget) (attachment, string, error) {
+			f, err := b.image(name, data)
+			return f, name, err
+		})
 		return true
 	}
 	if explicit {

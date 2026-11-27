@@ -126,16 +126,13 @@ func (ch *Chat) messageRowView(c *ui.Context, row transcriptRow) {
 							ch.streamIndicator(c, m)
 						} else {
 							markdown.View(c, row.chunkText, &ch.md).FixedLineHeight(ch.contentLineHeight(theme.ChatAssistantLine))
-							if isLast && m.done {
-								ch.assistantMessageActions(c, body, m)
-							}
 						}
 					},
 					Sound: ch.Sound,
 				})
 			})
 			if isLast && m.done {
-				ch.messageTimestamp(c, m)
+				ch.assistantMessageFooter(c, m)
 			}
 		})
 	})
@@ -449,17 +446,50 @@ func activeTurnIndex(turns []bizcomponents.TurnRailTurn, firstVisible, lastVisib
 	return active
 }
 
-func (ch *Chat) turnRailOverlay(c *ui.Context, msgs []*message, msgFirstRow []int, chatWidth float32) {
-	if chatWidth < theme.TurnRailMinChatWidth {
-		return
+func (ch *Chat) transcriptView(c *ui.Context, paneWidth float32, msgs []*message, rows []transcriptRow, firstRows []int) {
+	var turns []bizcomponents.TurnRailTurn
+	sidePadding := float32(chatPadX)
+	if paneWidth >= theme.TurnRailMinChatWidth {
+		turns = buildTurnRailItems(msgs, firstRows)
+		if len(turns) >= 2 {
+			sidePadding = theme.TurnRailWidth + 2*theme.Space1
+		}
+	} else if paneWidth == 0 {
+		// Bounds are available after the first layout, including in a split pane.
+		c.Invalidate()
 	}
-	turns := buildTurnRailItems(msgs, msgFirstRow)
+	ui.Box(c.Key("transcript-stage")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+		ui.List(c, &ch.list, len(rows), func(i int) {
+			row := rows[i]
+			outer := ui.Column(c).FillWidth().AlignItems(ui.Center)
+			if i > 0 && row.chunkIdx == 0 {
+				outer.Margin(theme.Space3, 0, 0, 0)
+			}
+			outer.Children(func() {
+				content := ui.Column(c).FillWidth().MaxWidth(theme.ChatContentMaxWidth).MinWidth(0)
+				if ch.find.open && ch.find.index >= 0 && ch.find.index < len(ch.find.hits) && ch.find.hits[ch.find.index] == i {
+					content.Background(ch.pal.AccentTint).Radius(theme.RadiusInput).Border(theme.BorderHairline, ch.pal.AccentBorder).Label("当前查找结果")
+				}
+				content.Children(func() {
+					if row.chunkIdx == 0 {
+						ch.messageTimeSeparator(c, msgs, row.msgIdx)
+					}
+					ch.messageRowView(c, row)
+				})
+			})
+		}).Fill().Label("对话消息").Padding(0, sidePadding, theme.Space4, sidePadding).Justify(ui.Start)
+		ch.turnRailOverlay(c, turns)
+		ch.scrollToBottomOverlay(c)
+	})
+}
+
+func (ch *Chat) turnRailOverlay(c *ui.Context, turns []bizcomponents.TurnRailTurn) {
 	if len(turns) < 2 {
 		return
 	}
 	first, last := ch.list.Visible()
 	active := activeTurnIndex(turns, first, last)
-	ui.Box(c.Key("turn-rail-anchor")).Absolute().Left(theme.Space1).Top(theme.ChatHeaderHeight + theme.Space3).Children(func() {
+	ui.Box(c.Key("turn-rail-anchor")).Absolute().Left(theme.Space1).Top(theme.Space3).Children(func() {
 		bizcomponents.TurnRail(c, bizcomponents.TurnRailProps{
 			Model: bizcomponents.TurnRailModel{
 				Key:         "chat-turn-rail",

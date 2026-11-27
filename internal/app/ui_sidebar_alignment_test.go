@@ -37,6 +37,7 @@ func TestMusicSidebarGeometryAndRoutes(t *testing.T) {
 						t.Fatalf("footer drifted: %+v", r)
 					}
 				}
+				scheduleClick(t, tt, "分区 工作台")
 				if err := tt.Click("文件"); err != nil {
 					t.Fatal(err)
 				}
@@ -57,6 +58,103 @@ func TestMusicSidebarGeometryAndRoutes(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSidebarConversationTargetsReachableAtWindowMinimum(t *testing.T) {
+	a := groupConversationTestApp(t)
+	a.chat.AttachClient(nil, a.projectRoot, &sidebarFixtureClient{})
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.projectChats = make(map[string]*chat.Chat)
+	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	tt.Frame()
+	botLabel := "Bot " + a.teamUI.bots[0].Name
+	bot := foundationRect(t, tt, botLabel)
+	session := foundationRect(t, tt, "会话 代码审查")
+	footer := foundationRect(t, tt, "Agent 状态")
+	if bot.Y+bot.H > session.Y || session.Y+session.H > footer.Y {
+		t.Fatalf("minimum-height targets overlap or fall below footer: bot=%+v session=%+v footer=%+v", bot, session, footer)
+	}
+	scheduleClick(t, tt, "会话 代码审查")
+	if a.chat.SessionID() != "code" {
+		t.Fatal("recent conversation could not be opened without scrolling")
+	}
+	scheduleClick(t, tt, botLabel)
+	if row, ok := tt.Access(botLabel); !ok || !row.Checked || !a.chat.IsTeam() {
+		t.Fatal("Bot could not be opened from the same viewport")
+	}
+	scheduleClick(t, tt, "工作区工具")
+	scheduleClick(t, tt, "文件")
+	if a.nav != "files" || !a.toolsExpanded {
+		t.Fatal("workspace menu did not reveal the active file browser in the workbench")
+	}
+}
+
+func TestSidebarSearchRevealsSelectedSession(t *testing.T) {
+	a := newDialogTestApp()
+	a.chat.AttachClient(nil, t.TempDir(), &sidebarFixtureClient{})
+	tt := ui.NewTester(a.view, 1180, 880)
+	scheduleClick(t, tt, "分区 最近对话")
+	scheduleClick(t, tt, "工作区工具")
+	scheduleClick(t, tt, "文件")
+	scheduleClick(t, tt, "搜索会话")
+	tt.Type("代码审查")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	row, ok := tt.Access("会话 代码审查")
+	if !ok || !row.Checked || a.chat.SessionID() != "code" || a.nav != "chat" {
+		t.Fatalf("selected session not revealed: route=%s id=%s row=%+v", a.nav, a.chat.SessionID(), row)
+	}
+	scheduleClick(t, tt, "收起侧栏")
+	scheduleClick(t, tt, "展开侧栏")
+	if row, ok := tt.Access("会话 代码审查"); !ok || !row.Checked {
+		t.Fatal("layout toggle lost the selected session")
+	}
+	scheduleClick(t, tt, "分区 最近对话")
+	scheduleClick(t, tt, "新会话")
+	if row, ok := tt.Access("会话 界面设计"); !ok || !row.Checked {
+		t.Fatal("creating a session from a folded section left its selection hidden")
+	}
+}
+
+func TestSidebarSearchRevealsTeamSelection(t *testing.T) {
+	for _, tc := range []struct{ query, row, section string }{
+		{"Research", "Bot Research", "团队 Bot"},
+		{"Message group", "群聊 Message group", "群聊"},
+	} {
+		t.Run(tc.section, func(t *testing.T) {
+			a := groupConversationTestApp(t)
+			a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+			t.Cleanup(a.sessionManager.Close)
+			a.projectChats = make(map[string]*chat.Chat)
+			tt := ui.NewTester(a.view, 1180, 960)
+			scheduleClick(t, tt, "分区 "+tc.section)
+			scheduleClick(t, tt, "搜索会话")
+			tt.Type(tc.query)
+			a.teamUI.busy = true
+			tt.Frame()
+			if row, ok := tt.Access(tc.query); !ok || !row.Disabled {
+				t.Fatalf("busy result has no disabled feedback: %+v", row)
+			}
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
+			deepSearch, ok := tt.Access(fmt.Sprintf("搜索全部消息 “%s”", tc.query))
+			if !ok || !deepSearch.Focused {
+				t.Fatal("keyboard selection moved onto a busy result")
+			}
+			scheduleClick(t, tt, tc.query)
+			if a.sidebarQuery != tc.query || len(a.searchHistory) != 0 {
+				t.Fatal("busy result consumed the search")
+			}
+			a.teamUI.busy = false
+			tt.Frame()
+			scheduleClick(t, tt, tc.query)
+			if row, ok := tt.Access(tc.row); !ok || !row.Checked {
+				t.Fatalf("target section did not reveal the selected identity: %+v", row)
+			}
+		})
 	}
 }
 

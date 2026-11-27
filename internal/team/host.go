@@ -19,9 +19,11 @@ type Runtime interface {
 }
 
 type Prompt struct {
-	Text       string                    `json:"text"`
-	Images     []protocol.PromptImage    `json:"images,omitempty"`
-	Automation *protocol.AutomationGrant `json:"automation,omitempty"`
+	ThinkingLevel string                    `json:"thinkingLevel,omitempty"`
+	ServiceTier   string                    `json:"serviceTier,omitempty"`
+	Text          string                    `json:"text"`
+	Images        []protocol.PromptImage    `json:"images,omitempty"`
+	Automation    *protocol.AutomationGrant `json:"automation,omitempty"`
 }
 type activeRun struct {
 	run        Run
@@ -51,17 +53,18 @@ func runKey(team, id string) string { return team + "\x00" + id }
 
 func (c Context) sessionRequest(reuse bool, capabilities *protocol.BotCapabilityManifest) protocol.SessionRequest {
 	return protocol.SessionRequest{
-		ProjectRoot:       c.ProjectRoot,
-		Model:             c.Model,
-		SessionID:         c.SessionID,
-		ReuseLive:         reuse,
-		Scope:             c.scope(),
-		GroupConversation: c.Kind == "group",
-		GroupNotice:       c.GroupNotice,
-		ProtectedPaths:    c.ProtectedPaths,
-		BotSecrets:        c.BotSecrets,
-		BotConfig:         &protocol.BotConfiguration{Name: c.Name, Instructions: c.Instructions, Revision: c.BotRevision},
-		BotCapabilities:   capabilities,
+		ProjectRoot:         c.ProjectRoot,
+		Model:               c.Model,
+		SessionID:           c.SessionID,
+		ReuseLive:           reuse,
+		Scope:               c.scope(),
+		GroupConversation:   c.Kind == "group",
+		DirectModelControls: c.Kind == "direct" && c.AutomationTask == "",
+		GroupNotice:         c.GroupNotice,
+		ProtectedPaths:      c.ProtectedPaths,
+		BotSecrets:          c.BotSecrets,
+		BotConfig:           &protocol.BotConfiguration{Name: c.Name, Instructions: c.Instructions, Revision: c.BotRevision},
+		BotCapabilities:     capabilities,
 	}
 }
 
@@ -124,6 +127,10 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 	if err != nil {
 		h.mu.Unlock()
 		return Run{}, err
+	}
+	if (prompt.ThinkingLevel != "" || prompt.ServiceTier != "") && (binding.Kind != "direct" || binding.AutomationTask != "" || background || prompt.Automation != nil) {
+		h.mu.Unlock()
+		return Run{}, errors.New("仅用户发送的 Bot 私聊支持回合模型选项")
 	}
 	r, reused, err := h.store.AcceptRun(ctx, RunRequest{Team: team, Actor: actor, ID: runID, Context: contextID, Request: requestID, Payload: payload, ResumeOf: resumeOf, ExpectedBotRevision: binding.BotRevision, delivery: delivery, automationDelivery: automationDelivery})
 	if err != nil || reused {
@@ -201,7 +208,8 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 	a.dispatched = true
 	h.mu.Unlock()
 	promptCtx, stopPrompt := context.WithTimeout(work, 30*time.Second)
-	err = h.runtime.Prompt(promptCtx, protocol.PromptRequest{SessionID: binding.SessionID, RunID: r.ID, Text: prompt.Text, Images: prompt.Images, Automation: prompt.Automation})
+	err = h.runtime.Prompt(promptCtx, protocol.PromptRequest{SessionID: binding.SessionID, RunID: r.ID, Text: prompt.Text, Images: prompt.Images, Automation: prompt.Automation,
+		ThinkingLevel: prompt.ThinkingLevel, ServiceTier: prompt.ServiceTier})
 	stopPrompt()
 	if err != nil {
 		h.mu.Lock()

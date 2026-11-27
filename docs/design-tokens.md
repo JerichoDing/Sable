@@ -273,8 +273,8 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 ### 输入框添加与引用（2026-11-11）
 
-- 左侧添加按钮与发送按钮均为 `ComposerActionSize=28`，圆形；加号 `IconSmall=14`，展开旋转 `ComposerPlusOpenAngle=45°`，颜色与旋转采用 `ColorFade`。添加菜单在按钮上方，宽 `ComposerAddMenuWidth=180`，使用原生浮层和键盘焦点；`ComposerMenuWidth=240` 仅用于需要容纳路径的 @ 候选。
-- 无附件为「+ / 编辑器 / 发送」单排；有附件为「附件列表 / 编辑器 / + 与发送」三层，圆角由 22 切到 18。附件预览 `ComposerThumbnailSize=48`，附件区最多两行控件高度，余项滚动可达。
+- 左侧添加按钮与发送按钮均为 `ComposerActionSize=28`，圆形；加号 `IconSmall=14`，展开旋转 `ComposerPlusOpenAngle=45°`，颜色与旋转采用 `ColorFade`。主会话添加菜单和 @ 候选使用 `ComposerMenuWidth=240`。文件和图片操作各用两行展示名称、支持格式和单项上限，引用操作使用紧凑行。详情工具菜单使用 `ComposerAddMenuWidth=180`。
+- 无附件时编辑器与两个操作按钮同排。有附件时卡内上方显示横向滚动的附件列表，下方工具行显示已用数量、原始字节和上限。卡片宽 `ComposerAttachmentWidth=208`，图片在 `ComposerThumbnailSize=48` 的方框内等比完整展示。文件名与格式、大小分两行，移除按钮的无障碍名称包含文件名。
 - 添加按钮状态：default 中性 Hover 表面和 Hairline 边框；hover/expanded 使用 Press，expanded 另有加号旋转；press 使用 PressScaleIcon；focus 原生焦点环；文件选择器开启时 disabled。
 - 菜单行状态：default 透明，hover Hover，press/键盘高亮 Press，focus 原生环；引用候选用 Checked/ActiveDescendant 标记高亮；空结果独立展示。Escape/外部点击关闭，选择引用后焦点回到编辑器；方向键、Enter/Tab 选择，Enter 不泄漏成发送。
 - 加载期间显示进度提示并禁止发送；格式、大小、读取错误显示 Danger，合法附件与草稿保留。移除按钮保留原生 default/hover/press/focus；附件和图片的已发送预览是只读展示。
@@ -330,18 +330,18 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 - 状态矩阵：default透明行；hover中性Hover；press中性Press并缩放；focus保留原生键盘焦点环；disabled禁止操作；动作菜单无selected状态。原生Menu/MenuItem语义、方向键/Enter、Escape和外部点击保留。
 - 弹层从左下角向上4DIP/96%尺寸淡入，退出97%淡出，时长复用ColorFade。透明度和变换由MyGo transition处理，不创建自驱动重绘循环；没有模拟CSS blur退出滤镜。
 
-### 单聊主界面（2026-11-11 本轮更新）
+### 单聊主界面（2026-11-27 更新）
 
 固定 DS-Bot `styles.js:198–239,1050–1100,1139–1177,1208–1224`。此节替代前文关于欢迎标题、逐条助手头像、底部模型栏和正文气泡铺满的旧描述。
 
-- 标题浮于消息区顶部：`ChatHeaderHeight=60`、`ChatHeaderInset=10`、胶囊高 40、鲸鱼 `ChatTitleAvatarSize=24`、字重 `WeightMedium=500`。胶囊左右内边距 7.5/13.5，细边 `ChatGlassBorder=0.5`。箭头在 hover/focus/expanded 出现，展开时反向；原生 focus ring 保留。
-- 标题两侧操作区保留固定热区：默认隐藏图形，hover/键盘 focus/弹层打开时显示。目录、模型、Changes、工具的实际操作与无障碍名称不变；空闲隐藏不挤动标题。禁用仍用原生 Disabled。
-- 消息自顶部排列，列表顶部给悬浮标题留 60；左右原生可见边距 16（不套用 Web 的 5px scrollbar gutter 补偿）。消息内容列最大 `ChatContentMaxWidth=960` 并居中，消息间隔 12，长流式保留 FollowEnd 与滚动离开后的停跟行为。
+- 标题固定在消息滚动容器上方：`ChatHeaderHeight=60`、`ChatHeaderInset=10`、胶囊高 40、鲸鱼 `ChatTitleAvatarSize=24`、字重 `WeightMedium=500`。胶囊左右内边距 7.5/13.5，细边 `ChatGlassBorder=0.5`。箭头在 hover/focus/expanded 出现，展开时反向；原生 focus ring 保留。
+- 标题两侧的目录、模型、文件改动和工具按钮常显，保留原生键盘焦点和 Disabled。`⌘F` 或「会话工具 → 在对话中查找」将当前栏替换为查找栏；`⌘K` 搜索导航。设置内 `⌘F` 仍定位设置搜索。
+- 消息视口从标题下方开始，不再用列表内边距模拟悬浮标题的位置。默认左右留白 16；轮次轨可见时按实际聊天栏宽预留独立热区，避免覆盖第一列 Markdown。消息内容列最大 `ChatContentMaxWidth=960` 并居中，消息间隔 12，长流式保留 FollowEnd 与滚动离开后的停跟行为。
 - 单聊助手身份集中在标题；气泡按内容自然收宽，最大仍受 Bubble/Flat 百分比偏好约束。用户/助手圆角 18，内边距纵向 `ChatBubblePaddingY=7`、横向 12，正文 14，行高分别 22/24，段间距与列表项间距 `ChatParagraphGap=6`。工具与思考仍可展开；无正文时不渲染空灰气泡。
 - 隐藏思考内容时，回复在首段正文或工具卡片出现前持续显示当前运行状态。开启思考显示时，思考过程自动展开，正文出现、工具开始或回复结束时自动收起。用户手动展开或收起后，该条消息沿用用户的选择。Bubble 和 Flat 都保留回复完成时的正文选区。
 - 时间分隔高 28；首条上/下边距 17/12，后续 14/8；首次有效时间、跨日或间隔至少 5 分钟显示。只用已知时间，不给旧历史补造日期；新发送的用户消息记录实际发送时间。
 - 重发操作为用户气泡左侧 24 热区/15 图标，hover/focus 可见，原生键盘 focus 保留，流式中不提供。显隐不占额外消息行、不使正文跳动。
-- 输入框最大 992、下边距 `ChatComposerBottom=13`、内边距 `ChatGlassPadding=7.5`，加上 0.5 边框保持单行 44 高；附件与多行行为沿用现有组件。空态保留空白对话区域。模型移到标题栏，正常状态不再占用底部一行；真实连接失败保留重连入口。
+- 输入框最大 992、下边距 `ChatComposerBottom=13`、内边距 `ChatGlassPadding=7.5`，加上 0.5 边框保持单行 44 高；附件与多行行为沿用现有组件。空态区分普通会话、Bot 身份与只读历史；群聊/自动化执行记录不显示可发送的私聊提示。模型移到标题栏，正常状态不再占用底部一行；真实连接失败保留重连入口。
 - 发送/停止使用 `OnAccentIcon` 白色图符。自定义强调色使白色在常态或 hover 低于非文本 3:1 时，自动采用 `OnAccent`。正文按钮继续用原有 AA 文字规则。
 
 边界：原生 Card/阴影作为 CSS glass 的替代；没有语音能力时保留真实禁用发送按钮，不放不可工作的麦克风/语音按钮。团队身份、群成员与第三方品牌不由此单聊布局伪造。
@@ -410,9 +410,9 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 `BrowserPreviewHeight=320` 复用既有 320DIP 尺寸档，截图按比例 contain；`BrowserTextMaxHeight=280` 将原浏览器提取面板的高度收进 theme。导航/新建/截图/关闭均使用共享 ghost 控件的 default/hover/press/focus/disabled 状态；忙碌时禁止重复发起，失败显示 Danger。标签 selected 以图标与文字同步标记，关闭不自动选中其他标签。截图为空时不占位，生成后显示预览及路径；操作记录只显示动作与成败，不含页面或输入正文。
 
 
-### 会话消息操作（2026-11-12）
+### 会话消息操作（2026-11-27）
 
-实机核对 DS-Bot 助手消息右侧“更多 → 复制/下载”和详情面板“分享对话”。消息操作采用已有 `ChatActionSize = 24`、`ChatActionIcon = 15`、`RadiusSmall`；默认隐藏，hover/focus/菜单展开时显示，中性 hover/press 与原生焦点。助手时间使用 `ChatTimestampLineHeight = 16`、12DIP 字号和 Muted。平铺操作在末行下方 14DIP 处，避免覆盖链接/选择；气泡操作位于右侧 6DIP 间隔。共享菜单使用现有 180DIP 宽、30DIP 行高与双层阴影，保留窄窗边界及 Escape 焦点返回。流式期间不挂载完成态操作容器。
+完成的助手回复在正文下方并列显示时间、复制和下载。Bubble 与 Flat 共用同一操作行，不遮挡正文链接，100% 气泡宽度也不把操作推到屏外。采用 `ChatActionSize` / `ChatActionIcon` / `RadiusSmall`；默认常显，hover/press 为中性表面，focus 为原生环，复制成功显示勾号。系统保存对话框未返回时只禁用下载，仍可复制；错误在该回复下方说明。流式回复没有完成态操作。用户气泡仍在 hover/focus 提供复制；详情面板的“分享对话”仅复制当前可见对话文本。
 
 
 ### 会话详情概览与编辑（2026-11-12）

@@ -54,11 +54,12 @@ type toolCall struct {
 
 // attachment holds text or a validated image; binary data never enters prompt text.
 type attachment struct {
-	name    string
-	content string
-	image   *protocol.PromptImage
-	preview *ui.Bitmap
-	size    int
+	name      string
+	content   string
+	image     *protocol.PromptImage
+	preview   *ui.Bitmap
+	size      int
+	wireBytes int // JSON-encoded contribution to a prompt, including file metadata
 }
 
 // message 是一条聊天消息。assistant 含 thinking/工具卡片/markdown 三层。
@@ -76,7 +77,6 @@ type message struct {
 	expandedToolID   string
 	done             bool
 	files            []attachment
-	actionsOpen      bool
 	copyFeedback     components.CopyFeedback
 	exportBusy       bool
 	actionError      string
@@ -338,6 +338,7 @@ type Chat struct {
 	backgroundList       ui.ListState
 	toolsOpen            bool
 	turnRail             bizcomponents.TurnRailState
+	find                 transcriptFind
 	transcriptRows       []transcriptRow
 	msgFirstRow          []int
 	mdReveal             markdown.Reveal
@@ -405,7 +406,9 @@ type Chat struct {
 	OnSkillActivationClick func(slug string)
 	// Queue 是 Go 权威延迟发送队列协调器（运行中按 Enter 排队，右侧点击插队立即中断执行）。
 	Queue *queue.Coordinator
-	// thinkingLevel/efficiencyMode 是当前 Chat 的新会话模型深度配置。
+	// 当前会话由 sidecar 返回可用档位；速度按回合发送。
+	modelControls  protocol.ModelControls
+	serviceTier    string
 	thinkingLevel  string
 	efficiencyMode bool
 	// workbenchDir 是当前会话的工作台目录（PP-04；App 经
@@ -416,6 +419,7 @@ type Chat struct {
 	compactionNotice string
 	compactionKey    string
 	input            string
+	textOnlyModel    bool         // actual SDK model for this session, guarded by mu
 	pending          []attachment // 输入区待发送附件
 	composer         composerState
 	list             ui.ListState
@@ -441,9 +445,8 @@ type CompactionCheckpoint struct {
 // New 建 Chat。
 func New(model string) *Chat {
 	return &Chat{
-		model:         model,
-		thinkingLevel: "off",
-		turnRail:      bizcomponents.NewTurnRailState(),
+		model:    model,
+		turnRail: bizcomponents.NewTurnRailState(),
 	}
 }
 

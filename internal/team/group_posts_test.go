@@ -55,6 +55,35 @@ func post(t *testing.T, s *Store, id, text string) GroupPost {
 	return p
 }
 
+func TestGroupConfirmedMentionsKeepIdentitySeparateFromBody(t *testing.T) {
+	bots := []Bot{{ID: "a", Name: "Review"}, {ID: "b", Name: "Review plan"}, {ID: "c", Name: "all"}}
+	selected := GroupMention{Bot: "a", Name: "Review"}
+	for _, tt := range []struct {
+		text     string
+		mentions []GroupMention
+		want     []string
+	}{
+		{"plan", []GroupMention{selected}, []string{"a"}},
+		{"@Review plan @Review", []GroupMention{selected}, []string{"a", "b"}},
+		{"", []GroupMention{{Name: "all"}}, []string{"b", "a", "c"}},
+		{"", []GroupMention{{Bot: "c", Name: "all"}}, []string{"c"}},
+		{"plan", []GroupMention{{Bot: "removed", Name: "Review"}}, nil},
+		{"plan", []GroupMention{{Bot: "b", Name: "Review"}}, nil},
+	} {
+		targets, err := groupTargetsWithMode(tt.text, bots, "c", "everyone", nil, tt.mentions...)
+		if tt.want == nil && !errors.Is(err, ErrGroupPost) || tt.want != nil && err != nil {
+			t.Fatal(tt, err)
+		}
+		var got []string
+		for _, target := range targets {
+			got = append(got, target.ID)
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Fatalf("%+v: got %v", tt, got)
+		}
+	}
+}
+
 func TestGroupPostAtomicDedupAndACL(t *testing.T) {
 	s, g := groupFixture(t)
 	ctx := context.Background()
