@@ -25,14 +25,14 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { NativeSession } from "./native/bridge";
-import type { CompactionResult, Event, PromptImage, RolePurpose, SessionRequest, ModelControls, RunMessageRef, ExecutionCapabilities, VaultUserContext } from "./protocol";
+import type { CompactionResult, Event, PromptImage, RolePurpose, ModelControls, RunMessageRef, ExecutionCapabilities, VaultUserContext } from "./protocol";
 import { readSessionSnapshot } from "./runtime/session-snapshot";
 import type { PromptOptions } from "./prompt";
 import { PermissionGate } from "./permissions";
 import { openSessionManager } from "./runtime/store";
 import { modelControls, serviceTiers } from "./runtime/model-controls";
 import { resolveSessionModel } from "./runtime/model";
-import { assembleToolchain } from "./runtime/toolchain";
+import { assembleToolchain, type RuntimeSessionOptions } from "./runtime/toolchain";
 import { computerToolsFor } from "./runtime/computer-tools";
 import { browserToolsFor } from "./runtime/browser-tools";
 import { teamToolsFor } from "./runtime/team-tools";
@@ -92,7 +92,7 @@ export interface SessionFactoryResult {
 export interface SessionServices { native?: NativeSession }
 
 export type SessionFactory = (
-  req: SessionRequest,
+  req: RuntimeSessionOptions,
   emit: (e: Event) => void,
   services?: SessionServices,
 ) => Promise<SessionFactoryResult>;
@@ -286,7 +286,7 @@ export class PiSession implements LocalSession {
    *  （旧实现先 bridge.ensure 再解析模型；bridge 是进程级幂等单例，
    *  RPC 面无可观察差异）。 */
   static async create(
-    req: SessionRequest,
+    req: RuntimeSessionOptions,
     rawEmit: (e: Event) => void,
     services?: SessionServices,
   ): Promise<SessionFactoryResult & { session: PiSession }> {

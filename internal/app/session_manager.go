@@ -138,7 +138,7 @@ func (a *App) startSessionManager() {
 	}
 	a.sessionManager.OnResourceChanged = func(e protocol.Event) {
 		switch e.Type {
-		case "memory-changed":
+		case protocol.EventMemoryChanged:
 			if e.MemoryContext != nil {
 				for _, ch := range a.sessionManager.All() {
 					ch.TeamMemoryChanged(e)
@@ -154,11 +154,11 @@ func (a *App) startSessionManager() {
 					a.refreshMemoryAfterMutation()
 				}
 			}
-		case "planning-changed":
+		case protocol.EventPlanningChanged:
 			if a.nav == "planning" {
 				a.requestPlanning(true)
 			}
-		case "resources-changed":
+		case protocol.EventResourcesChanged:
 			a.loadSkills()
 			a.loadMCP()
 		}

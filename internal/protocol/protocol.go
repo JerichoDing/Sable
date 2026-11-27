@@ -1211,17 +1211,9 @@ type CancelRequest struct {
 type Request struct {
 	JSONRPC string `json:"jsonrpc"` // 固定 "2.0"
 	ID      int64  `json:"id"`
-	Method  string `json:"method"` // 见下方方法表
+	Method  string `json:"method"` // 正向 RPC 由 sidecar/src/rpc/index.ts 的 buildRouteTable 注册。
 	Params  any    `json:"params,omitempty"`
 }
-
-// 方法表（v1）：
-//   hello | createSession | listSessions | closeSession | deleteSession |
-//   prompt | abort | compactSession | listModels | listSkills | listMCPServers |
-//   setMCPConfig | reloadMCP | importSession | resolvePermission |
-//   listMemory | readMemory | writeMemory | archiveMemory（PP-01）|
-//   resolveQuestion（PP-02）| listDelegations | getDelegationResults |
-//   stopDelegation（PP-06）
 
 // Error 是 JSON-RPC 错误对象。
 type Error struct {
@@ -1251,6 +1243,10 @@ type Notification struct {
 
 // 事件类型常量。
 const (
+	EventMemoryChanged    = "memory-changed"
+	EventPlanningChanged  = "planning-changed"
+	EventResourcesChanged = "resources-changed"
+
 	// 消息组：message-start → message-delta* → message-end。
 	// 一条消息（user 或 assistant）的完整生命周期；MessageID 配对。
 	// 权限组：工具执行前的确认请求（RequestID 配对）。

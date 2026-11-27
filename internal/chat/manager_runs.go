@@ -45,7 +45,7 @@ func (m *Manager) drain() {
 		if !e.Replay && m.OnSessionEvent != nil {
 			m.OnSessionEvent(e)
 		}
-		if e.Type == "memory-changed" || e.Type == "planning-changed" || e.Type == "resources-changed" {
+		if e.Type == protocol.EventMemoryChanged || e.Type == protocol.EventPlanningChanged || e.Type == protocol.EventResourcesChanged {
 			if m.OnResourceChanged != nil {
 				m.OnResourceChanged(e)
 			}

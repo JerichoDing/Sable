@@ -20,7 +20,7 @@ import { allowedRootsFor, buildPermissionExtension, PermissionGate } from "../pe
 import { askUserToolFor, QuestionsGate } from "./questions";
 import { planningToolsFor } from "./planning-tools";
 import { automationToolsFor } from "./automation-tools";
-import { buildCollabBoundaryExtension } from "./delegation-tools";
+import { buildCollabBoundaryExtension, type DelegationToolsOptions } from "./delegation-tools";
 import type { NativeSession } from "../native/bridge";
 import { buildPromptExtension, readProjectContext, type PromptOptions } from "../prompt";
 import { bridge, MCPBridge } from "../mcp";
@@ -82,13 +82,15 @@ function planLoaderSettings(cwd: string, agentDir: string): SettingsManager {
   });
 }
 
+export type RuntimeSessionOptions = SessionRequest & Pick<DelegationToolsOptions, "noDelegation">;
+
 /** 组装会话工具面。返回的 options 片段与旧实现的赋值顺序逐段等价：
  *  readOnly 白名单 → MCP 工具并入 customTools（连接失败降级，不阻塞
  *  会话创建）→ 权限扩展 + 资源加载器（reload 后交给 SDK）。
  *  deps 仅供测试注入 fake bridge，生产调用缺省真 bridge 单例。 */
 export async function assembleToolchain(
   req: Pick<
-    SessionRequest,
+    RuntimeSessionOptions,
     | "projectRoot"
     | "projectTrusted"
     | "readOnly"

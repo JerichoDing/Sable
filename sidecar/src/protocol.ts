@@ -98,10 +98,8 @@ export interface SessionRequest {
   collaborationEnabled?: boolean;
   /** 定时任务受管上下文提示（如 notes.md 路径说明）。 */
   automationContext?: string;
-  /** 协作子会话工具放行策略（替代旧 noDelegation）。 */
+  /** 协作子会话工具放行策略。 */
   delegationGrant?: DelegationGrant;
-  /** 内部字段：true = 禁用委派工具。 */
-  noDelegation?: boolean;
 }
 
 export interface DelegationGrant {
@@ -767,8 +765,6 @@ export interface RunMessageRef { entryId: string; role: "user" | "assistant" | "
 // RPC 信封（JSON-RPC 2.0）
 // ---------------------------------------------------------------------------
 
-export interface CancelRequest {id: number}
-
 export interface Request {
   jsonrpc: "2.0";
   id: number;
@@ -796,7 +792,6 @@ export interface Request {
     | "importSession"
     | "inspectProvider"
     | "installSkill"
-    | "listCLIIntegrations"
     | "listIntegrationCatalog"
     | "listMCPServers"
     | "listMemory"
@@ -828,7 +823,6 @@ export interface Request {
     | "setSessionArchived"
     | "setSkillEnabled"
     | "setThinkingLevel"
-    | "startMCPOAuth"
     | "steerSession"
     | "subscriptionAuth"
     | "telemetryDiagnostics"
