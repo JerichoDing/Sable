@@ -1,12 +1,9 @@
 package gallery
 
 import (
-	"go/parser"
-	"go/token"
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -29,6 +26,7 @@ import (
 	"sable/internal/business/components/toolchips"
 	"sable/internal/components/audio"
 	"sable/internal/icons"
+	"sable/internal/testutil"
 )
 
 type spyAudio struct{ events []audio.Event }
@@ -526,44 +524,13 @@ func TestRecommendationNeverFabricatesSignalBars(t *testing.T) {
 	}
 }
 
-// TestBusinessComponentsImportBoundary enforces the one-way dependency rule:
-// internal/business/components must never import app, chat, team, services or protocol.
 func TestBusinessComponentsImportBoundary(t *testing.T) {
-	root := filepath.Join("..")
-	forbidden := []string{
-		"sable/internal/app",
-		"sable/internal/chat",
-		"sable/internal/team",
-		"sable/internal/services",
-		"sable/internal/protocol",
-		"sable/internal/business/domain",
-		"sable/internal/business/state",
-	}
-	fset := token.NewFileSet()
-	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".go") {
-			return err
-		}
-		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
-		if err != nil {
-			return err
-		}
-		for _, imp := range file.Imports {
-			pkg := strings.Trim(imp.Path.Value, `"`)
-			if pkg == "sable/internal/business" {
-				t.Errorf("%s imports the business logic facade", path)
-			}
-			for _, bad := range forbidden {
-				if pkg == bad || strings.HasPrefix(pkg, bad+"/") {
-					t.Errorf("%s imports forbidden package %s", path, pkg)
-				}
-			}
-		}
-		return nil
+	testutil.CheckImports(t, "..", true, func(pkg string) bool {
+		return pkg == "sable/internal/business" || testutil.InPackages(pkg,
+			"sable/internal/app", "sable/internal/chat", "sable/internal/team",
+			"sable/internal/services", "sable/internal/protocol",
+			"sable/internal/business/domain", "sable/internal/business/state")
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestBusinessGallerySnapshots(t *testing.T) {

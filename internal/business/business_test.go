@@ -1,15 +1,13 @@
 package business_test
 
 import (
-	"go/parser"
-	"go/token"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"sable/internal/business"
+	"sable/internal/testutil"
 )
 
 // Check transitive dependencies too: importing a UI-backed avatar or theme
@@ -34,30 +32,10 @@ func TestBusinessFacadeIsHeadless(t *testing.T) {
 
 func TestPagesUseFacades(t *testing.T) {
 	for _, layer := range []string{"app", "chat"} {
-		items, err := os.ReadDir(filepath.Join("..", layer))
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, item := range items {
-			if item.IsDir() || !strings.HasSuffix(item.Name(), ".go") || strings.HasSuffix(item.Name(), "_test.go") {
-				continue
-			}
-			f := filepath.Join("..", layer, item.Name())
-			parsed, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, s := range parsed.Imports {
-				p := strings.Trim(s.Path.Value, `"`)
-				if p == "sable/internal/uimotion" {
-					t.Errorf("%s uses the legacy motion adapter instead of the components facade", f)
-				}
-				for _, prefix := range []string{"sable/internal/components/", "sable/internal/business/components/", "sable/internal/business/domain/", "sable/internal/business/state"} {
-					if strings.HasPrefix(p, prefix) {
-						t.Errorf("%s bypasses facade: %s", f, p)
-					}
-				}
-			}
-		}
+		testutil.CheckImports(t, filepath.Join("..", layer), false, func(pkg string) bool {
+			return pkg == "sable/internal/uimotion" || strings.HasPrefix(pkg, "sable/internal/components/") ||
+				strings.HasPrefix(pkg, "sable/internal/business/components/") ||
+				testutil.InPackages(pkg, "sable/internal/business/domain", "sable/internal/business/state")
+		})
 	}
 }

@@ -2,8 +2,6 @@ package gallery
 
 import (
 	"bytes"
-	"go/parser"
-	"go/token"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -19,6 +17,7 @@ import (
 	"sable/internal/components/input"
 	"sable/internal/components/motion"
 	"sable/internal/components/overlay"
+	"sable/internal/testutil"
 	"sable/internal/theme"
 )
 
@@ -458,41 +457,12 @@ func TestParseUnifiedDiffTracksLineNumbersAndCounts(t *testing.T) {
 	}
 }
 
-// TestFoundationImportBoundary enforces the one-way dependency rule:
-// internal/components must never import app, chat, team, services, protocol or business.
 func TestFoundationImportBoundary(t *testing.T) {
-	root := filepath.Join("..")
-	forbidden := []string{
-		"sable/internal/app",
-		"sable/internal/chat",
-		"sable/internal/team",
-		"sable/internal/services",
-		"sable/internal/protocol",
-		"sable/internal/business",
-		"sable/internal/uimotion", // compatibility only: the foundation owns motion
-	}
-	fset := token.NewFileSet()
-	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil || info.IsDir() || !strings.HasSuffix(path, ".go") {
-			return err
-		}
-		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
-		if err != nil {
-			return err
-		}
-		for _, imp := range file.Imports {
-			pkg := strings.Trim(imp.Path.Value, `"`)
-			for _, bad := range forbidden {
-				if pkg == bad || strings.HasPrefix(pkg, bad+"/") {
-					t.Errorf("%s imports forbidden package %s", path, pkg)
-				}
-			}
-		}
-		return nil
+	testutil.CheckImports(t, "..", true, func(pkg string) bool {
+		return testutil.InPackages(pkg,
+			"sable/internal/app", "sable/internal/chat", "sable/internal/team",
+			"sable/internal/services", "sable/internal/protocol", "sable/internal/business", "sable/internal/uimotion")
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 }
 
 func TestFoundationGallerySnapshots(t *testing.T) {
