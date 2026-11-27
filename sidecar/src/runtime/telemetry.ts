@@ -189,29 +189,35 @@ function copyStatus(status: SpanStatus): SpanStatus {
 }
 
 function evictSettled(state: RecorderState): void {
-  const settledTraces = new Map<string, { earliest: number; active: boolean }>();
+  let remainingSpans = state.spans.length;
+  // Each trace has at least one span, so this also bounds the trace count.
+  if (remainingSpans <= state.maxSpans && remainingSpans <= state.maxTraces) return;
+
+  const traces = new Map<string, { earliest: number; active: boolean; count: number }>();
   for (const span of state.spans) {
     const traceId = span.context["pi-sable-trace"]!;
-    const current = settledTraces.get(traceId);
+    const current = traces.get(traceId);
     if (!current) {
-      settledTraces.set(traceId, { earliest: span.startedMs, active: !span.settled });
+      traces.set(traceId, { earliest: span.startedMs, active: !span.settled, count: 1 });
     } else {
+      current.count++;
       if (span.startedMs < current.earliest) current.earliest = span.startedMs;
       if (!span.settled) current.active = true;
     }
   }
-  const evictable = [...settledTraces.entries()]
+  let remainingTraces = traces.size;
+  if (remainingTraces <= state.maxTraces && remainingSpans <= state.maxSpans) return;
+
+  const evictable = [...traces.entries()]
     .filter(([, info]) => !info.active)
     .sort((a, b) => a[1].earliest - b[1].earliest);
 
   const dropTraces = new Set<string>();
-  let remainingTraces = settledTraces.size;
-  let remainingSpans = state.spans.length;
-  for (const [traceId] of evictable) {
+  for (const [traceId, trace] of evictable) {
     if (remainingTraces <= state.maxTraces && remainingSpans <= state.maxSpans) break;
     dropTraces.add(traceId);
     remainingTraces--;
-    remainingSpans -= state.spans.filter((s) => s.context["pi-sable-trace"] === traceId).length;
+    remainingSpans -= trace.count;
   }
   if (dropTraces.size > 0) {
     state.spans = state.spans.filter((s) => !dropTraces.has(s.context["pi-sable-trace"]!));

@@ -69,6 +69,19 @@ describe("BoundedTelemetryContext eviction and diagnostics export", () => {
     expect(after.traces.length).toBeLessThanOrEqual(2);
   });
 
+  test("span capacity evicts a whole settled trace and retains newer traces that still fit", async () => {
+    const telemetry = new BoundedTelemetryContext({ maxTraces: 8, maxSpans: 4 });
+    await telemetry.startSpan({ name: "old" }, (span) =>
+      span.startSpan({ name: "old.child" }, () => {}));
+    await telemetry.startSpan({ name: "middle" }, () => {});
+    await telemetry.startSpan({ name: "recent" }, async (span) => {
+      expect(telemetry.getSpans().map(s => s.name)).toEqual(["old", "old.child", "middle", "recent"]);
+      await span.startSpan({ name: "recent.child" }, (child) =>
+        child.startSpan({ name: "recent.grandchild" }, () => {}));
+      expect(telemetry.getSpans().map(s => s.name)).toEqual(["middle", "recent", "recent.child", "recent.grandchild"]);
+    });
+  });
+
   test("renders traces, computes request & TTFT summaries, and respects byte budget", async () => {
     const telemetry = new BoundedTelemetryContext();
     const reqHist = telemetry.histogram("pi.ai.request.duration", { unit: "ms" });
