@@ -102,6 +102,8 @@ go test ./internal/...
 
 ## 项目进展与资料
 
+- [架构地图与治理记录](docs/architecture-governance.md) 包含状态所有权、依赖图生成命令、决策和待确认事项。
+
 - [下一阶段开发计划](docs/plans/2026-11-25-sable-next-phase.md)：哪些流程还缺功能、哪些只差真实环境验收，以及如何判定完成。
 - [团队运行设计](docs/team-runtime-design.md) · [连接器目录与限制](docs/connector-catalog.md) · [模型订阅说明](docs/official-subscriptions.md) · [内容脱敏与调用日志](docs/transport-plugins.md)。旧设计文档中的历史路径不替代上面的 Sable 数据目录。
 - [界面与功能对齐记录](docs/ds-bot-alignment.md) · [设计规范](docs/design-tokens.md)。第三方素材来源见 [Pilot NOTICE](third_party/pilot/NOTICE) 与 [DS-Bot NOTICE](third_party/ds-bot/NOTICE)。
