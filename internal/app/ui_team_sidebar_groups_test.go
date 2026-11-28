@@ -127,7 +127,7 @@ func TestTeamSidebarGroupsFullSidebarRetainsFooter(t *testing.T) {
 		for _, label := range []string{"打开设置", "Agent 状态"} {
 			foundationInside(t, foundationRect(t, tt, label), theme.SidebarMinWidth, 580)
 		}
-		first := foundationRect(t, tt, "Bot "+a.teamUI.bots[0].Name)
+		first := foundationRect(t, tt, "分区 群聊")
 		tt.Scroll(first.X+first.W/2, first.Y+first.H/2, 0, 10000)
 		tt.Frame()
 		last := foundationRect(t, tt, "群聊 Additional group 29")

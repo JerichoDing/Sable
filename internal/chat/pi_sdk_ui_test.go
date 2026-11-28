@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,6 +27,7 @@ const (
 	uiPartial        = "Partial local model reply"
 	uiDenied         = "Local reply after denied write"
 	uiReadOnly       = "Read only tools confirmed"
+	uiTitle          = "Fixture write approval"
 	uiWritePath      = "approval-fixture.txt"
 	uiAttachmentNote = "fixture note supplied by file drop"
 )
@@ -33,7 +35,7 @@ const (
 // A real OpenAI-compatible loopback provider. The first stream cannot finish on
 // its own: the visible partial reply is the latch for clicking Stop. Only the
 // request context (not a timer) witnesses SDK cancellation at the HTTP boundary.
-func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}) http.HandlerFunc {
+func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}, releaseTitle <-chan struct{}, titleRequests *atomic.Int32) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			Model           string
@@ -59,6 +61,22 @@ func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}) http.HandlerF
 			fmt.Fprintf(w, "data: %s\n\n", data)
 		}
 		switch {
+		case strings.Contains(string(body.Messages[0].Content), "sidebar title"):
+			if strings.Contains(content, uiPlanPrompt) {
+				chunk(map[string]string{"content": "Plan tools"}, "stop")
+				break
+			}
+			titleRequests.Add(1)
+			if len(body.Tools) != 0 || len(body.Messages) != 2 || last.Role != "user" || !strings.Contains(content, uiWritePrompt) || !strings.Contains(content, uiDenied) || strings.Contains(content, "base64,") {
+				http.Error(w, "incorrect title context", http.StatusBadRequest)
+				return
+			}
+			select {
+			case <-releaseTitle:
+			case <-ctx.Done():
+				return
+			}
+			chunk(map[string]string{"content": uiTitle}, "stop")
 		case last.Role == "user" && strings.Contains(content, uiHoldPrompt):
 			if body.ReasoningEffort != "high" || body.ServiceTier != "" {
 				http.Error(w, "incorrect model options on wire", http.StatusBadRequest)
@@ -225,7 +243,9 @@ func TestPiSDKChatUI(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cancelled := make(chan struct{}, 1)
-	server := httptest.NewServer(sdkUIProvider(ctx, cancelled))
+	releaseTitle := make(chan struct{})
+	var titleRequests atomic.Int32
+	server := httptest.NewServer(sdkUIProvider(ctx, cancelled, releaseTitle, &titleRequests))
 	t.Cleanup(server.Close)
 	// The loopback model accepts both SDK content types. Declare its capabilities
 	// in the same catalog the SDK reads for custom providers.
@@ -282,6 +302,22 @@ func TestPiSDKChatUI(t *testing.T) {
 	d.wait(t, "show real write approval", func() bool { _, ok := d.view.Find("阻止"); return ok })
 	d.click(t, "阻止")
 	d.terminal(t, "succeeded", uiDenied)
+	// Drain the end-of-turn listing before releasing the provider. Only the
+	// later metadata notification can refresh the sidebar with the new name.
+	d.manager.Refresh(project)
+	d.wait(t, "unnamed directory entry", func() bool {
+		return d.manager.refreshing[project] == 0 && d.chat.currentTitle() != uiTitle
+	})
+	close(releaseTitle)
+	sidebar := ui.NewTester(func(c *ui.Context) { d.chat.SidebarSessions(c, "") }, 320, 600)
+	d.wait(t, "generated title in workspace sidebar", func() bool {
+		sidebar.Frame()
+		_, found := sidebar.Find("会话 " + uiTitle)
+		return found && d.chat.currentTitle() == uiTitle
+	})
+	if titleRequests.Load() != 1 {
+		t.Fatalf("title model calls = %d, want one", titleRequests.Load())
+	}
 	if _, err := os.Stat(filepath.Join(project, uiWritePath)); !os.IsNotExist(err) {
 		t.Fatalf("denied path should not exist: %v", err)
 	}
@@ -314,7 +350,9 @@ func TestPiSDKChatUI(t *testing.T) {
 	d.manager.Close()
 	restored, _ := dialSDKUI(t, ctx, want)
 	restored.mount(restored.manager.Inspect(project, sessionID))
-	restored.wait(t, "read persisted transcript", func() bool { return !restored.chat.history.loading })
+	restored.wait(t, "read persisted title and transcript", func() bool {
+		return !restored.chat.history.loading && restored.chat.currentTitle() == uiTitle
+	})
 	if !restored.view.HasText(uiDenied) {
 		t.Fatalf("persisted reply missing: %s", restored.chat.history.err)
 	}

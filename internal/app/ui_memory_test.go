@@ -218,6 +218,33 @@ func requireMemoryStatus(t *testing.T, tt *ui.Tester, label string) {
 	}
 }
 
+func TestProjectMemoryEventRefreshesSelectedFileAndProtectsDraft(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	const name = "project-notes.md"
+	memoryTestRead(t, a, f, q, name, "old", "rev1")
+	e := protocol.Event{ResourceScope: "project", ProjectRoot: a.projectRoot, ResourceName: name}
+	foreign := e
+	foreign.ProjectRoot = "/other"
+	a.projectMemoryChanged(foreign)
+	foreign = e
+	foreign.MemoryContext = &protocol.MemoryContext{}
+	a.projectMemoryChanged(foreign)
+	if len(q.jobs) != 0 {
+		t.Fatal("foreign event touched current editor")
+	}
+	f.read = protocol.ReadMemoryResponse{Content: "updated", Rev: "rev2"}
+	a.projectMemoryChanged(e)
+	q.complete(t)()
+	if a.memDraft.Value != "updated" || a.memRev != "rev2" {
+		t.Fatal("clean editor missed project update")
+	}
+	a.memDraft.Value = "my draft"
+	a.projectMemoryChanged(e)
+	if len(q.jobs) != 0 || a.memWarn == "" || a.memDraft.Value != "my draft" || a.memRev != "rev2" {
+		t.Fatal("external update displaced pending edit")
+	}
+}
+
 func TestMemoryAsyncListFailureIsNotEmptyAndRetainsCache(t *testing.T) {
 	a, f, q, tt := newMemoryAsyncTest(t)
 	if tt.HasText("无记忆文件") {

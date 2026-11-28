@@ -11,6 +11,7 @@ import { MemoryNotFoundError, MemoryStore } from "./store";
 export interface MemoryToolOptions {
   projectRoot: string;
   readOnly?: boolean;
+  projectChat?: boolean;
   store?: MemoryStore;
 }
 
@@ -52,14 +53,14 @@ export function memoryToolsFor(opts: MemoryToolOptions): any[] {
           if (p.scope === "global") {
             const rd = await store.read({ scope: "global", name: "user_profile.md" });
             const prefs = await store.preferences.load();
-            return ok(`${rd.content}\n\n(画像 ${rd.content.length}/${prefs.globalLimit} 字符)`);
+            return ok(`rev=${rd.rev}\n${rd.content}\n\n(画像 ${rd.content.length}/${prefs.globalLimit} 字符)`);
           }
           try {
             const rd = await store.read({ scope: "project", name: "MEMORY.md", projectRoot });
-            return ok(rd.content);
+            return ok(`rev=${rd.rev}\n${rd.content}`);
           } catch (error) {
             if (!(error instanceof MemoryNotFoundError)) throw error;
-            return ok(`（项目还没有 MEMORY.md 索引；首次写入专题时自动出现）`);
+            return ok(`（项目还没有 MEMORY.md 索引）`);
           }
         }
         const rd = await store.read({
@@ -67,7 +68,7 @@ export function memoryToolsFor(opts: MemoryToolOptions): any[] {
           name,
           projectRoot: p.scope === "project" ? projectRoot : undefined,
         });
-        return ok(rd.content);
+        return ok(`rev=${rd.rev}\n${rd.content}`);
       } catch (e) {
         return err(e instanceof Error ? e.message : String(e));
       }
@@ -84,44 +85,22 @@ export function memoryToolsFor(opts: MemoryToolOptions): any[] {
       scope: oneOf(["global", "project"]),
       name: str({ description: "目标文件名（user_profile.md / MEMORY.md / <topic>.md）" }),
       content: str({ description: "replace=完整正文；appendLine=单行条目（以 - 开头）" }),
+      rev: opt(str({ description: "replace 已有文件时必填，使用 memory_read 返回的 rev，正文不含 rev 行；新建时省略" })),
       mode: opt(oneOf(["replace", "appendLine"])),
     }),
     async execute(_id: string, params: unknown): Promise<ToolResult> {
-      const p = (params ?? {}) as { scope?: string; name?: string; content?: string; mode?: string };
-      if (!p.name || typeof p.content !== "string") return err("name 与 content 必填");
-      if (p.scope !== "global" && p.scope !== "project") return err("scope 必须是 global 或 project");
-      const mode = p.mode ?? "appendLine";
-      let content = p.content;
-      if (mode === "appendLine") {
-        // 容忍行尾空白/换行；正文内换行仍是多行内容。
-        const body = p.content.replace(/\s+$/, "");
-        if (body.includes("\n")) return err("appendLine 只接受单行条目（多行内容请用 mode=replace）");
-        if (!body) return err("content 不能为空");
-        const line = body.startsWith("- ") ? body : `- ${body}`;
-        let prev = "";
-        try {
-          prev = await store.read({
-            scope: p.scope,
-            name: p.name,
-            projectRoot: p.scope === "project" ? projectRoot : undefined,
-          }).then((r) => r.content);
-        } catch (error) {
-          if (!(error instanceof MemoryNotFoundError)) return err(error instanceof Error ? error.message : String(error));
-          // 新文件：从空开始；安全错误不能伪装成新文件。
-        }
-        content = prev ? `${prev.replace(/\n*$/, "\n")}${line}\n` : `${line}\n`;
+      const p = (params ?? {}) as { scope?: string; name?: string; content?: string; mode?: string; rev?: string };
+      if (!p.name || typeof p.content !== "string") throw new Error("name 与 content 必填");
+      if (p.scope !== "global" && p.scope !== "project") throw new Error("scope 必须是 global 或 project");
+      if (opts.projectChat && p.scope === "project" && !(await store.preferences.load()).autoUpdateProject) {
+        throw new Error("已关闭对话写入项目记忆；可在记忆页手动编辑");
       }
-      try {
-        const res = await store.write({
-          scope: p.scope,
-          name: p.name,
-          projectRoot: p.scope === "project" ? projectRoot : undefined,
-          content,
-        });
-        return ok(`已写入 ${p.scope}/${p.name}（${res.chars} 字符）${res.warn ? `\n警告：${res.warn}` : ""}`);
-      } catch (e) {
-        return err(e instanceof Error ? e.message : String(e));
-      }
+      const request = { scope: p.scope as "global" | "project", name: p.name, content: p.content,
+        projectRoot: p.scope === "project" ? projectRoot : undefined };
+      const res = p.mode === "replace"
+        ? await store.write({ ...request, rev: p.rev, createOnly: !p.rev })
+        : await store.appendLine(request);
+      return ok(`已写入 ${p.scope}/${p.name}（${res.chars} 字符）${res.warn ? `\n警告：${res.warn}` : ""}`);
     },
   };
 

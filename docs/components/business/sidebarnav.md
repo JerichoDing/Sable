@@ -8,6 +8,8 @@
 - **不适用**：页内次级标签页切换（请用 `selection.Tabs` / `selection.Segmented`）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,motion,typography,audio}`、`internal/icons` 与 `internal/theme`；路由历史栈与工作区切换逻辑留在 `internal/app`。
 
+宿主的展开侧栏将置顶与 Bot 放在同一滚动区，其内容高度上限为主导航与底栏之间空间的 `theme.SidebarBotsMaxPercent`（40%）。最近对话、群聊与工作台在下方独立滚动。选中搜索结果时，宿主展开目标分区并将对应行滚入视口，之后用户可继续手动滚动。
+
 ## 2. 文件路径与公开 Go API
 
 - 源码：`internal/business/components/sidebarnav/sidebarnav.go`

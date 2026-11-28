@@ -67,6 +67,10 @@ func (a *App) settingsDialog(c *ui.Context) {
 	if !a.settingsOpen {
 		a.settingsQuery = ""
 	} else if justOpened {
+		a.loginLoaded = false
+		if mygo.App.IsReady() {
+			a.refreshLoginStatus(mygo.App.OpenAtLogin)
+		}
 		a.ensureSettingsTabLoaded(a.settingsTab)
 	}
 	w, h := c.Size()

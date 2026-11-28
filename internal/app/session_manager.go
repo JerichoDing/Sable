@@ -145,15 +145,7 @@ func (a *App) startSessionManager() {
 				}
 				return
 			}
-			if e.ResourceScope == "global" || e.ProjectRoot == a.projectRoot {
-				a.ensureMemoryContext()
-				if a.memSelName == e.ResourceName && a.memSelScope == e.ResourceScope && !a.memDraft.Busy() {
-					a.memWarn = "记忆已更新；编辑中的内容已保留，保存时会核对版本"
-				}
-				if a.nav == "memory" {
-					a.refreshMemoryAfterMutation()
-				}
-			}
+			a.projectMemoryChanged(e)
 		case protocol.EventPlanningChanged:
 			if a.nav == "planning" {
 				a.requestPlanning(true)

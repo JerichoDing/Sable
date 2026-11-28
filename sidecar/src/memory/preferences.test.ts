@@ -17,7 +17,7 @@ async function fixture() {
 test("preferences persist atomically; dynamic budgets warn without truncating files", async () => {
   const f = await fixture();
   expect(await f.store.preferences.load()).toEqual(DEFAULT_MEMORY_PREFERENCES);
-  const next = { autoRecall: false, globalLimit: 1000, projectLimit: 2000 };
+  const next = { autoUpdateProject: false, autoRecall: false, globalLimit: 1000, projectLimit: 2000 };
   await f.store.preferences.save(next);
   expect(await new MemoryStore({ globalRoot: f.globalRoot }).preferences.load()).toEqual(next);
   expect((await stat(join(f.globalRoot, "preferences.json"))).mode & 0o777).toBe(0o600);

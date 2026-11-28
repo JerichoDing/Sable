@@ -220,6 +220,8 @@ func (ch *Chat) handleEvent(e protocol.Event) {
 		ch.onQuestionRequest(e)
 	case protocol.EventAgentEnd:
 		ch.onAgentEnd(e)
+	case protocol.EventSessionTitleChanged:
+		ch.refreshSessionsAsync()
 	case protocol.EventSessionEnd:
 		ch.onSessionEnd(e)
 	case protocol.EventCompactionStart:

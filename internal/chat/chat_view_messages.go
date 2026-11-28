@@ -10,7 +10,6 @@ import (
 	"sable/internal/business"
 	bizcomponents "sable/internal/business/components"
 	"sable/internal/components"
-	"sable/internal/icons"
 	"sable/internal/theme"
 	"sable/internal/whale"
 )
@@ -215,17 +214,9 @@ func (ch *Chat) userMessage(c *ui.Context, m *message) {
 				if m.text == "" && i == len(m.files)-1 {
 					ch.resendAction(c, row, m)
 				}
-				ui.Row(c).MinWidth(0).MaxWidthPercent(float32(ch.DisplayPreferences().BubbleWidth)).
-					Gap(theme.Space1).AlignItems(ui.Center).Label(fmt.Sprintf("message-attachment-%d-%d", m.id, i)).Children(func() {
-					if f.preview != nil {
-						ui.Image(c, f.preview).Size(theme.DetailAvatarSize, theme.DetailAvatarSize).Shrink(0).Radius(theme.RadiusSmall)
-					}
-					ui.Row(c).MinWidth(0).Shrink(1).Gap(theme.Space1).AlignItems(ui.Center).Padding(theme.Space1, theme.Space2).
-						Radius(theme.RadiusInput).Background(ch.pal.Surface).Children(func() {
-						ui.Icon(c, icons.Paperclip).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(ch.pal.Muted)
-						ui.Text(c, f.name).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").Tooltip(f.name).Shrink(1).MinWidth(0)
-					})
-				})
+				ui.Row(c.Key(i)).Width(theme.ComposerAttachmentWidth).MinWidth(0).MaxWidthPercent(float32(ch.DisplayPreferences().BubbleWidth)).
+					Padding(theme.Space1).Radius(theme.RadiusInput).Background(ch.pal.Surface).Border(theme.BorderHairline, ch.pal.Hairline).
+					Label(fmt.Sprintf("message-attachment-%d-%d", m.id, i)).Children(func() { ch.attachmentPreviewButton(c, f) })
 			})
 		}
 		// Attachments already carry the user message. Do not draw an empty

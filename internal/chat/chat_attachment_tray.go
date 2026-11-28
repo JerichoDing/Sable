@@ -2,8 +2,6 @@ package chat
 
 import (
 	"fmt"
-	"path/filepath"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -61,24 +59,7 @@ func (ch *Chat) attachmentTray(c *ui.Context) {
 					Padding(theme.Space1).Gap(theme.Space2).AlignItems(ui.Center).Radius(theme.RadiusInput).
 					Background(ch.pal.Field).Border(theme.BorderHairline, ch.pal.Hairline)
 				card.Children(func() {
-					kind := strings.ToUpper(strings.TrimPrefix(filepath.Ext(f.name), "."))
-					if kind == "" {
-						kind = "文本"
-					}
-					if f.image != nil {
-						kind = strings.ToUpper(strings.TrimPrefix(f.image.MimeType, "image/"))
-					}
-					if f.preview != nil {
-						ui.Image(c, f.preview).Size(theme.ComposerThumbnailSize, theme.ComposerThumbnailSize).Shrink(0).Fit(ui.Contain).Radius(theme.RadiusSmall).Background(ch.pal.Inset).Clip()
-					} else {
-						ui.Box(c).Size(theme.ComposerThumbnailSize, theme.ComposerThumbnailSize).Shrink(0).Radius(theme.RadiusSmall).Background(ch.pal.Inset).Center().Children(func() {
-							ui.Icon(c, icons.File).Size(theme.IconNav, theme.IconNav).TextColor(ch.pal.Muted)
-						})
-					}
-					ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
-						ui.Text(c, f.name).FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).TextColor(ch.pal.Text).SingleLine().Ellipsis("…").Tooltip(f.name)
-						ui.Text(c, kind+" · "+attachmentSizeLabel(f.size)).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…")
-					})
+					ch.attachmentPreviewButton(c, f)
 					label := "移除附件 " + f.name
 					b := components.IconButton(c, components.IconButtonOptions{Key: "remove", Label: label, Tooltip: label, Icon: icons.Close, Sound: ch.Sound, OnClick: func() { remove = i }})
 					if b.Focused() {

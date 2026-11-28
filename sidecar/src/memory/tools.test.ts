@@ -56,21 +56,17 @@ describe("memory tools", () => {
       mode: "appendLine",
     });
     expect(ok.isError).toBeFalsy();
-    const bad = await t.memory_write.execute("b", {
+    await expect(t.memory_write.execute("b", {
       scope: "project",
       name: "topic.md",
       content: "- 第一行\n- 第二行",
       mode: "appendLine",
-    });
-    expect(bad.isError).toBe(true);
-    expect(txt(bad)).toMatch(/单行/);
+    })).rejects.toThrow(/单行/);
   });
 
   test("路径穿越拒绝", async () => {
     const t = Object.fromEntries(tools().map((x) => [x.name, x]));
-    const r = await t.memory_write.execute("c", { scope: "global", name: "../evil", content: "x" });
-    expect(r.isError).toBe(true);
-    expect(txt(r)).toMatch(/非法文件名|文件名/);
+    await expect(t.memory_write.execute("c", { scope: "global", name: "../evil", content: "x" })).rejects.toThrow(/非法文件名|文件名/);
   });
 
   test("memory_search 命中 file:line", async () => {
@@ -81,6 +77,24 @@ describe("memory tools", () => {
     expect(out).toContain("深色");
   });
 
+  test("concurrent conversations merge appends, and a correction cannot overwrite a newer UI edit", async () => {
+    const tool = (name: string) => tools().find(t => t.name === name);
+    const file = { scope: "project", name: "concurrent.md" };
+    const writes = await Promise.all(["first", "second", "first"].map(content =>
+      tool("memory_write").execute("append", { ...file, content })));
+    expect(writes.every(r => !r.isError)).toBe(true);
+    const read = txt(await tool("memory_read").execute("read", file));
+    const [revision, ...lines] = read.trimEnd().split("\n");
+    expect(lines.sort()).toEqual(["- first", "- second"]);
+    const rev = revision.replace(/^rev=/, "");
+    const store = new MemoryStore({ globalRoot });
+    await store.write({ projectRoot, name: file.name, content: "manual change", rev });
+    for (const stale of [rev, undefined]) {
+      await expect(tool("memory_write").execute("replace", { ...file, content: "lost update", mode: "replace", rev: stale })).rejects.toThrow("内容冲突");
+    }
+    expect((await store.read({ scope: "project", name: file.name, projectRoot })).content).toBe("manual change");
+  });
+
   test("readOnly 只挂 read/search", () => {
     const names = tools(true).map((x) => x.name);
     expect(names).toContain("memory_read");
@@ -88,9 +102,8 @@ describe("memory tools", () => {
     expect(names).not.toContain("memory_write");
   });
 
-  test("缺必填参数报 isError", async () => {
+  test("缺必填参数报告执行失败", async () => {
     const t = Object.fromEntries(tools().map((x) => [x.name, x]));
-    const r = await t.memory_write.execute("e", { scope: "global" });
-    expect(r.isError).toBe(true);
+    await expect(t.memory_write.execute("e", { scope: "global" })).rejects.toThrow("必填");
   });
 });

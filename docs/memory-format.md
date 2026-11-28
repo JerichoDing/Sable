@@ -7,11 +7,14 @@
 
 | 层 | 路径 | 说明 |
 |---|---|---|
-| 全局画像 | `~/.pilot/memory/user_profile.md` | 跨项目个人事实（≤5000 字符） |
-| 项目索引 | `<projectRoot>/.pilot/memory/MEMORY.md` | 纯路由索引（≤3500 字符） |
-| 项目专题 | `<projectRoot>/.pilot/memory/<topic>.md` | 按需读取的正文 |
-| 归档 | `<projectRoot>/.pilot/memory/archive/<topic>-<ts>.md` | 已过期/已合并专题（可恢复） |
+| 全局画像 | `<应用数据目录>/memory/user_profile.md` | 跨项目个人事实（默认预算 5000 字符） |
+| 项目索引 | `<projectRoot>/.sable/memory/MEMORY.md` | 纯路由索引（默认预算 3500 字符） |
+| 项目对话笔记 | `<projectRoot>/.sable/memory/project-notes.md` | 普通可写对话中，Pi 通过 `memory_write` 主动维护用户确认的长期决定、约束和偏好，不存整段聊天 |
+| 项目专题 | `<projectRoot>/.sable/memory/<topic>.md` | 按需读取的正文 |
+| 归档 | `<projectRoot>/.sable/memory/archive/<topic>-<ts>.md` | 已过期/已合并专题（可恢复） |
 | 历史快照 | `<所在层>/history/<文件名去扩展名>/<yyyyMMdd-HHmmss>.md` | 每次 write 前自动落一份（同秒追加 -2/-3…） |
+
+普通项目对话每轮读取最新偏好：「随对话更新项目记忆」默认开启，关闭后项目记忆工具拒绝写入，记忆页仍可手动编辑；「自动召回」独立控制项目对话笔记与相关专题的注入。项目对话笔记的快照按项目索引容量截断，完整文件仍可手动读取或编辑。计划模式不挂写工具；群组、Bot 私聊各用独立上下文存储，不读写普通项目的笔记。更正使用 `memory_read` 返回的 `rev` 替换原条目；并发冲突后重新读、合并，不能无条件覆盖。
 
 文件名安全规则：`[a-zA-Z0-9_-]+(\.md)?`，拒绝 `..`、绝对路径、路径分隔符。
 

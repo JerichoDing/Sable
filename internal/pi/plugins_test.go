@@ -100,6 +100,7 @@ func TestTransportPluginRealSessionRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	var reply strings.Builder
+	var settled bool
 	for {
 		select {
 		case event, ok := <-c.Events():
@@ -114,20 +115,33 @@ func TestTransportPluginRealSessionRoundTrip(t *testing.T) {
 					logs, _ := c.TransportPlugins(ctx, protocol.TransportPluginsRequest{Action: "logs", SessionID: session.SessionID})
 					t.Fatalf("local model round trip failed: reply=%q; event=%+v logs=%+v", reply.String(), event, logs.Logs)
 				}
-				select {
-				case body := <-requests:
-					if strings.Contains(body, secret) {
-						t.Fatal("original reached HTTP provider")
+				settled = true
+			}
+			if event.Type == protocol.EventSessionTitleChanged {
+				if !settled {
+					t.Fatal("generated title arrived before the chat settled")
+				}
+				for range 2 { // The chat and its separate title request both use privacy masking.
+					select {
+					case body := <-requests:
+						if strings.Contains(body, secret) {
+							t.Fatal("original reached HTTP provider")
+						}
+					case <-ctx.Done():
+						t.Fatal(ctx.Err())
 					}
-				case <-ctx.Done():
-					t.Fatal(ctx.Err())
 				}
 				logs, err := c.TransportPlugins(ctx, protocol.TransportPluginsRequest{Action: "logs", SessionID: session.SessionID})
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(logs.Logs) != 1 || logs.Logs[0].Status != "success" || strings.Contains(logs.Logs[0].Data, secret) {
+				if len(logs.Logs) != 2 {
 					t.Fatalf("bad call log: count=%d", len(logs.Logs))
+				}
+				for _, log := range logs.Logs {
+					if log.Status != "success" || strings.Contains(log.Data, secret) {
+						t.Fatal("expected a successful, sanitized call log")
+					}
 				}
 				diag, err := c.TelemetryDiagnostics(ctx, protocol.TelemetryDiagnosticsRequest{Limit: 10})
 				if err != nil {

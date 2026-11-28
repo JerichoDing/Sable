@@ -211,6 +211,7 @@ func (a *App) openSidebarSuggestion(item chat.NavigationSearchItem) bool {
 	if item.Disabled || item.Run == nil {
 		return false
 	}
+	a.sidebarReveal = item.ID
 	switch {
 	case strings.HasPrefix(item.ID, "session:"):
 		a.sessionsCollapsed = false

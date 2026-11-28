@@ -126,15 +126,20 @@ func contrastRatio(fg, bg ui.Color) float64 {
 	return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 }
 
-func colorLuminance(c ui.Color) float64 {
-	linear := func(v uint8) float64 {
-		x := float64(v) / 255
+var linearSRGB = func() (values [256]float64) {
+	for i := range values {
+		x := float64(i) / 255
 		if x <= 0.04045 {
-			return x / 12.92
+			values[i] = x / 12.92
+		} else {
+			values[i] = math.Pow((x+0.055)/1.055, 2.4)
 		}
-		return math.Pow((x+0.055)/1.055, 2.4)
 	}
-	return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
+	return
+}()
+
+func colorLuminance(c ui.Color) float64 {
+	return 0.2126*linearSRGB[c.R] + 0.7152*linearSRGB[c.G] + 0.0722*linearSRGB[c.B]
 }
 
 func DefaultAccentGradient(p Palette) ui.LinearGradient {

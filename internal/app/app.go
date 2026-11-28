@@ -73,6 +73,9 @@ type App struct {
 	// settingsTab 记住上次的设置 tab。
 	settingsOpen                 bool
 	settingsWasOpen              bool
+	loginEnabled, loginLoaded    bool
+	loginGeneration              uint64
+	sidebarReveal                string
 	settingsTab                  string
 	settingsQuery                string
 	settingsSearchBox            ui.Handle

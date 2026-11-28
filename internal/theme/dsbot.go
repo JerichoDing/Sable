@@ -7,7 +7,16 @@ import "github.com/egoist/mygo/ui"
 // Dark mode is tuned independently (never naive inversion). Every readable
 // ink/feedback color satisfies WCAG AA (≥4.5:1) across normal, hovered and
 // pressed surfaces; non-text controls and focus indicators satisfy ≥3:1.
+var lightBase, darkBase = buildBeautifulPalette(false), buildBeautifulPalette(true)
+
 func beautifulPalette(dark bool) Palette {
+	if dark {
+		return darkBase
+	}
+	return lightBase
+}
+
+func buildBeautifulPalette(dark bool) Palette {
 	primarySrc := ui.Hex(BrandPrimaryHex)
 	secondarySrc := ui.Hex(BrandSecondaryHex)
 	p := Palette{

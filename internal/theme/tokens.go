@@ -392,6 +392,7 @@ const (
 	SidebarSwitcherInset    float32 = 7
 	SidebarSwitcherChevron  float32 = 11
 	SidebarSectionHeight    float32 = 26
+	SidebarBotsMaxPercent   float32 = 40 // Orca reserves the remaining navigation height for project conversations.
 	SidebarSwitcherFont     float32 = 12.5
 	SidebarSectionFont      float32 = 11.5
 	SidebarRoleFont         float32 = 10.5

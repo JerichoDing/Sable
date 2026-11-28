@@ -27,6 +27,7 @@ import { basename, join } from "node:path";
 import type { NativeSession } from "./native/bridge";
 import type { CompactionResult, Event, PromptImage, RolePurpose, ModelControls, RunMessageRef, ExecutionCapabilities, VaultUserContext } from "./protocol";
 import { readSessionSnapshot } from "./runtime/session-snapshot";
+import { SessionTitle } from "./runtime/session-title";
 import type { PromptOptions } from "./prompt";
 import { PermissionGate } from "./permissions";
 import { openSessionManager } from "./runtime/store";
@@ -70,6 +71,7 @@ export interface LocalSession {
   executionCapabilities?(): ExecutionCapabilities;
   messageEntryIDs?(): string[];
   messageEntries?(): Promise<RunMessageRef[]>;
+  readonly title?: Pick<SessionTitle, "generate">;
   readonly id: string;
   prompt(text: string, images?: PromptImage[], rolePurpose?: RolePurpose, turnContext?: PromptTurnContext): Promise<void>;
   steer?(text: string, images?: PromptImage[]): Promise<boolean>;
@@ -110,6 +112,7 @@ interface PromptTurn {
 }
 
 export class PiSession implements LocalSession {
+  title?: SessionTitle;
   readonly id: string;
   private readonly session: AgentSession;
   private readonly unsubscribe: () => void;
@@ -339,6 +342,7 @@ export class PiSession implements LocalSession {
       toolchain.permissions.bind(sid);
       toolchain.questions.bind(sid);
       const pi = new PiSession(sid, session, emit, toolchain.permissions, toolchain.questions, toolchain.promptOptions, !!req.scope, req.directModelControls === true && !!req.scope && !req.groupConversation);
+      if (!req.scope && !req.parentSessionId && (!req.triggeredBy || req.triggeredBy === "user")) pi.title = new SessionTitle(session);
       disposePlugins = pi.disposePlugins;
       pi.disposeToolchain = toolchain.dispose;
       pi.mcpToolServers = toolchain.mcpToolServers;
@@ -529,6 +533,8 @@ export class PiSession implements LocalSession {
   close(): Promise<void> {
     if (this.closing) return this.closing;
     this.closed = true;
+    this.title?.cancel();
+    this.title = undefined;
     this.permissions.close();
     this.closing = this.stop().finally(async () => {
       this.unsubscribe();

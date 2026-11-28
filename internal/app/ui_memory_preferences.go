@@ -45,6 +45,9 @@ func (a *App) memoryPreferencesRows(c *ui.Context) {
 		return
 	}
 	body := func() {
+		a.settingsRow(c, "随对话更新项目记忆", "普通项目对话可记录长期决定和偏好；关闭后仍可在记忆页手动编辑", func() {
+			a.settingsSwitch(c, &s.draft.AutoUpdateProject, "切换自动更新项目记忆", s.busy)
+		})
 		a.settingsRow(c, "自动召回相关记忆", "根据当前消息补充相关专题；画像、索引和手动读取仍可用", func() {
 			a.settingsSwitch(c, &s.draft.AutoRecall, "切换自动召回", s.busy)
 		})

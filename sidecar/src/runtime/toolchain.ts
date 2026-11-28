@@ -157,8 +157,10 @@ export async function assembleToolchain(
     }
     // 记忆工具（PP-01）：会话级 projectRoot 闭包绑定；readOnly
     // （计划模式）不挂写工具，与白名单同源。
+    const projectChat = !scoped && !req.readOnly && !req.noDelegation && (!req.triggeredBy || req.triggeredBy === "user");
     fragment.customTools = [...(fragment.customTools ?? []), ...memoryToolsFor({
       projectRoot: req.projectRoot,
+      projectChat,
       readOnly: req.readOnly,
       store: memoryStore,
     })];
@@ -267,7 +269,7 @@ export async function assembleToolchain(
       noExtensions: scoped || req.readOnly,
       extensionFactories: [
         buildPermissionExtension(permissions).factory,
-        buildMemoryExtension(req.projectRoot, memoryStore).factory,
+        buildMemoryExtension(req.projectRoot, memoryStore, projectChat).factory,
         buildSecretsExtension(botSecrets).factory,
         ...(!req.readOnly && hasDeferredMcp
           ? [

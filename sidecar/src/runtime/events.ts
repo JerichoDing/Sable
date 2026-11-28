@@ -150,6 +150,9 @@ export function createEventMapper(
           willRetry: ev.willRetry,
         });
         break;
+      case "session_info_changed":
+        emit({ type: "session-title-changed", sessionId: sid });
+        break;
       case "thinking_level_changed":
         emit({
           type: "thinking-level-changed",

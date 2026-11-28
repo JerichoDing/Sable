@@ -870,6 +870,7 @@ export interface Notification {
 
 /** 一个记忆文件（全局或项目）。 */
 export interface MemoryPreferences {
+  autoUpdateProject: boolean;
   autoRecall: boolean;
   globalLimit: number;
   projectLimit: number;
@@ -1025,6 +1026,7 @@ export type EventType =
   | "agent-end"
   | "queue-update"
   | "session-end"
+  | "session-title-changed"
   | "compaction-start"
   | "compaction-end"
   | "thinking-level-changed"

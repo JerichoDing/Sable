@@ -201,6 +201,10 @@ class SessionLifecycle {
         // Only the prompt settlement below can report a terminal run. Echo and
         // older adapters may also emit session-end; those would ring twice.
         if (event.type === "session-end") return;
+        if (event.type === "session-title-changed") {
+          if (!scope) ctx.emit({ ...event, projectRoot: project });
+          return;
+        }
         if (entry.replaying) entry.replayCount = (entry.replayCount ?? 0) + 1;
         const run = entry.run;
         if (run && event.type === "message-end" && event.role === "assistant") {
@@ -345,6 +349,9 @@ class SessionLifecycle {
                     skillMentions: req.skillMentions,
                   });
                   outcome = await settle();
+                  if (outcome === "succeeded" && !req.automation && !ctx.signal?.aborted) {
+                    void session.title?.generate(req.text).catch(() => {});
+                  }
                 } catch (error) {
                   outcome = await settle(error, true);
                 }

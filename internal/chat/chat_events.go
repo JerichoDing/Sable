@@ -265,7 +265,15 @@ func (ch *Chat) onMessageEnd(e protocol.Event) {
 		}
 	}
 	if e.Role == "user" {
-		if last := ch.lastUser(); last == nil || last.text != e.Text || e.Replay || strings.HasPrefix(e.MessageID, "hist-") {
+		last := ch.lastUser()
+		replay := e.Replay || strings.HasPrefix(e.MessageID, "hist-")
+		matches := last != nil && last.text == e.Text
+		if !replay && !matches && last != nil && len(last.files) > 0 {
+			// Pi echoes text attachments inside the prompt. Keep the local row and its previewable files.
+			prompt, _ := buildPromptPayload(last.text, last.files)
+			matches = strings.TrimSpace(prompt) == strings.TrimSpace(e.Text)
+		}
+		if replay || !matches {
 			ch.appendUser(e.Text, replayImages(e.Images))
 		}
 		if m := ch.lastUser(); m != nil {

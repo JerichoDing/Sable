@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	bizcomponents "sable/internal/business/components"
@@ -183,6 +184,9 @@ func (a *App) sidebarBotRow(c *ui.Context, key string, b team.Bot, signals map[t
 	row := ui.ButtonBase(c.Key(key)).FillWidth().Height(theme.ControlHeightNav).PaddingX(theme.Space2).Gap(theme.MenuItemGap).Radius(theme.RadiusInput).
 		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).
 		Label("Bot " + b.Name).Description(status).Tooltip(b.Name + " · " + status).Checked(selected).Disabled(a.teamUI.busy)
+	if a.sidebarReveal == "bot:"+b.Team+":"+b.ID && !strings.HasPrefix(key, "pin-") {
+		row.ScrollIntoView()
+	}
 	if selected {
 		row.Background(p.Press)
 	} else {
@@ -283,6 +287,9 @@ func (a *App) sidebarGroupRow(c *ui.Context, key string, g team.Group) {
 	row := ui.ButtonBase(c.Key(key)).FillWidth().Height(theme.ControlHeightNav).PaddingX(theme.Space2).Gap(theme.MenuItemGap).Radius(theme.RadiusInput).
 		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).
 		Label("群聊 " + g.Name).Description(subtitle).Tooltip(g.Name + " · " + subtitle).Checked(selected).Disabled(u.busy)
+	if a.sidebarReveal == "group:"+g.Team+":"+g.ID && !strings.HasPrefix(key, "pin-") {
+		row.ScrollIntoView()
+	}
 	if selected {
 		row.Background(p.Press)
 	} else {
@@ -343,7 +350,11 @@ func (a *App) sidebarConversationsSection(c *ui.Context) {
 	}) {
 		return
 	}
-	a.chat.SidebarSessions(c.Key("workspace-sessions"))
+	var revealID string
+	if strings.HasPrefix(a.sidebarReveal, "session:") {
+		revealID = strings.TrimPrefix(a.sidebarReveal, "session:")
+	}
+	a.chat.SidebarSessions(c.Key("workspace-sessions"), revealID)
 }
 
 func isConversationRoute(id string) bool { return id == "chat" || id == "team" }

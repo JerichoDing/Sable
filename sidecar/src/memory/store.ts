@@ -8,7 +8,7 @@ import { resourceChanged } from "../resource-events";
 // 落 history/<name>/<ts>.md；归档 = 移动 + 索引行移除（幂等）。
 import { createHash } from "node:crypto";
 import { pilotDataContainer, pilotHome, projectDataContainer } from "../home";
-import { readdir, readFile, rename, writeFile, mkdir } from "node:fs/promises";
+import { readdir, readFile, rename, rm, writeFile, mkdir } from "node:fs/promises";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
 import { isMissing, MemoryBoundary } from "./paths";
 import { MemoryPreferencesStore } from "./preferences";
@@ -30,7 +30,7 @@ const INDEX_LINE_MAX = 120;
 
 export class MemoryConflictError extends Error {
   constructor(currentRev: string) {
-    super(`内容冲突：文件已被修改（当前 rev=${currentRev}）；覆盖请省略 rev 重写`);
+    super(`内容冲突：文件已被修改（当前 rev=${currentRev}），请重新读取并合并修改`);
     this.name = "MemoryConflictError";
   }
 }
@@ -262,6 +262,23 @@ export class MemoryStore {
     return "";
   }
 
+  async appendLine(req: WriteMemoryRequest & { scope: "global" | "project" }): Promise<WriteMemoryResponse> {
+    const p = this.resolve(req.scope, req.name, req.projectRoot);
+    const body = req.content.trimEnd();
+    if (!body || /[\r\n]/.test(body)) throw new Error("appendLine 只接受非空单行条目");
+    const line = body.startsWith("- ") ? body : `- ${body}`;
+    return mutate(p.boundary.path(), async () => {
+      let current = "";
+      try { current = await readFile(p.boundary.path(p.name), "utf8"); }
+      catch (error) { if (!isMissing(error)) throw error; }
+      if (current.split(/\r?\n/).includes(line)) {
+        return { rev: this.rev(current), chars: current.length, warn: await this.warnFor(p.name, current) };
+      }
+      const content = (current ? current.replace(/\n*$/, "\n") : "") + line + "\n";
+      return this.writeLocked({ ...req, content });
+    });
+  }
+
   async write(req: WriteMemoryRequest & { scope?: "global" | "project" }): Promise<WriteMemoryResponse> {
     const scope = req.scope ?? (req.projectRoot ? "project" : "global");
     const p = this.resolve(scope, req.name, req.projectRoot);
@@ -286,8 +303,14 @@ export class MemoryStore {
     const warn = await this.warnFor(p.name, req.content);
     await this.snapshot(p);
     await mkdir(p.boundary.path(), { recursive: true });
-    await writeFile(p.boundary.path(p.name), req.content, "utf8");
-    resourceChanged("memory-changed", { projectRoot: req.projectRoot, resourceScope: scope, resourceName: req.name, memoryContext: this.context });
+    const temporary = p.boundary.path(`.memory-${crypto.randomUUID()}.tmp`);
+    try {
+      await writeFile(temporary, req.content, { mode: 0o600, flag: "wx" });
+      await rename(temporary, p.boundary.path(p.name));
+    } finally {
+      await rm(temporary, { force: true });
+    }
+    resourceChanged("memory-changed", { projectRoot: req.projectRoot, resourceScope: scope, resourceName: p.name, memoryContext: this.context });
     return { rev: this.rev(req.content), chars: req.content.length, warn };
   }
 

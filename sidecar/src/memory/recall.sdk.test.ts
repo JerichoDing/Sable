@@ -20,7 +20,7 @@ test("real SDK delivers memory to the provider and reads changed recall prefs on
   await loader.reload();
   const captured: string[] = [];
   const faux = fauxProvider({ provider: "offline-memory", models: [{ id: "fixture" }] });
-  faux.setResponses(Array.from({ length: 4 }, () => (context) => {
+  faux.setResponses(Array.from({ length: 7 }, () => (context) => {
     captured.push(JSON.stringify(context.messages));
     return fauxAssistantMessage("ok");
   }));
@@ -49,6 +49,17 @@ test("real SDK delivers memory to the provider and reads changed recall prefs on
     await session.prompt("deployment procedure latest");
     expect(captured[3]).toContain("UPDATED_TOPIC_MARKER");
     expect(memories()).toHaveLength(2);
+    const notes = { projectRoot: root, name: "project-notes.md" };
+    await store.write({ ...notes, content: "- original decision" });
+    await session.prompt("continue");
+    expect(JSON.stringify(memories().at(-1))).toContain("original decision");
+    await store.archive(notes);
+    await session.prompt("continue");
+    expect(JSON.stringify(memories().at(-1))).toContain("当前文件为空或已移除");
+    // A restored revision previously seen in history must supersede the removal.
+    await store.write({ ...notes, content: "- original decision" });
+    await session.prompt("continue");
+    expect(JSON.stringify(memories().at(-1))).toContain("original decision");
   } finally {
     session.dispose();
     await rm(root, { recursive: true, force: true });

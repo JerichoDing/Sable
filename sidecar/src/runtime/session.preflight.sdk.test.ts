@@ -15,6 +15,7 @@ import { buildPromptExtension, type PromptOptions } from "../prompt";
 import { PiSession } from "../session";
 import { buildPermissionExtension, PermissionGate } from "../permissions";
 import { QuestionsGate } from "./questions";
+import { SessionTitle } from "./session-title";
 
 const dirs: string[] = [];
 const sessions: AgentSession[] = [];
@@ -108,6 +109,51 @@ test("real prompt positive control: offline auth and before_agent_start reach th
   f.release.resolve(); await run;
   expect(f.faux.state.callCount).toBe(1);
   expect(f.session.messages.some(m => m.role === "assistant")).toBe(true);
+  await f.pi.close();
+});
+
+for (const race of ["rename", "close", "complete"] as const) {
+  test(`session title deduplicates requests and respects ${race} while the model is busy`, async () => {
+    const f = await setup();
+    f.release.resolve();
+    await f.pi.prompt("Improve indexing");
+    const title = f.pi.title = new SessionTitle(f.session);
+    const entered = deferred(), release = deferred();
+    f.faux.appendResponses([async () => {
+      entered.resolve();
+      await release.promise;
+      return fauxAssistantMessage("Indexing performance");
+    }]);
+    const task = title.generate("Improve indexing");
+    try {
+      await entered.promise;
+      await title.generate("another turn");
+      if (race === "rename") f.session.setSessionName("My title");
+      if (race === "close") await f.pi.close();
+    } finally {
+      release.resolve();
+      await task;
+    }
+    if (race !== "close") await title.generate("subsequent turn");
+    expect(f.faux.state.callCount).toBe(2);
+    const names = f.session.sessionManager.getEntries().filter(e => e.type === "session_info").map(e => e.name);
+    expect(names).toEqual(race === "close" ? [] : [race === "rename" ? "My title" : "Indexing performance"]);
+    await f.pi.close();
+  });
+}
+
+test("a failed title request leaves chat messages intact and the next turn can retry", async () => {
+  const f = await setup();
+  f.release.resolve();
+  await f.pi.prompt("Improve indexing");
+  const title = new SessionTitle(f.session);
+  f.faux.appendResponses([fauxAssistantMessage("", { stopReason: "error" }), fauxAssistantMessage("Indexing performance")]);
+  const before = structuredClone(f.session.messages);
+  await title.generate("Improve indexing");
+  expect(f.session.sessionName).toBeUndefined();
+  await title.generate("Improve indexing");
+  expect(f.session.sessionName).toBe("Indexing performance");
+  expect(f.session.messages).toEqual(before);
   await f.pi.close();
 });
 

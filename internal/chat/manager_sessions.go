@@ -263,11 +263,12 @@ func (m *Manager) updateDirectory(root string) {
 			continue
 		}
 		i := slices.IndexFunc(metas, func(s sessionMeta) bool { return s.id == ch.sessionID })
-		if i < 0 {
+		placeholder := i < 0
+		if placeholder {
 			if ch.history.only {
 				continue
 			}
-			metas = append([]sessionMeta{{id: ch.sessionID, name: "新会话", archived: ch.archived}}, metas...)
+			metas = append([]sessionMeta{{id: ch.sessionID, archived: ch.archived}}, metas...)
 			i = 0
 		}
 		s := &metas[i]
@@ -279,10 +280,13 @@ func (m *Manager) updateDirectory(root string) {
 		if s.firstMessage == "" {
 			for _, msg := range ch.messages {
 				if msg.mine {
-					s.firstMessage, s.name = sessionPreview(msg.text), ""
+					s.firstMessage = sessionPreview(msg.text)
 					break
 				}
 			}
+		}
+		if placeholder && s.firstMessage == "" {
+			s.name = "新会话"
 		}
 	}
 	slices.SortStableFunc(metas, func(a, b sessionMeta) int {

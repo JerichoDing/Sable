@@ -415,17 +415,18 @@ type Chat struct {
 	// SetWorkbench 注入，头部展示/打开）。
 	workbenchDir string
 	// compaction 状态只影响 Chat UI；恢复真相源仍是 SDK session entry。
-	compacting       bool
-	compactionNotice string
-	compactionKey    string
-	input            string
-	textOnlyModel    bool         // actual SDK model for this session, guarded by mu
-	pending          []attachment // 输入区待发送附件
-	composer         composerState
-	list             ui.ListState
-	sessList         ui.ListState
-	md               markdown.Options
-	nextID           int
+	compacting        bool
+	compactionNotice  string
+	compactionKey     string
+	input             string
+	textOnlyModel     bool         // actual SDK model for this session, guarded by mu
+	pending           []attachment // 输入区待发送附件
+	attachmentPreview *attachmentPreview
+	composer          composerState
+	list              ui.ListState
+	sessList          ui.ListState
+	md                markdown.Options
+	nextID            int
 }
 
 // CompactionCheckpoint 是 App/Workbench 之间的稳定交接载荷。

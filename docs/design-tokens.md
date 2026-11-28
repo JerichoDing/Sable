@@ -98,6 +98,7 @@ Turn Rail 与记忆健康条令牌（`internal/theme/tokens.go`）：`TurnRailWi
 | Token | 值（DIP） | 说明 |
 |---|---|---|
 | `SidebarWidth` | 224 | 展开侧栏默认宽度（旧版保存的宽度经 `sidebarLayout` 版本号一次性重置） |
+| `SidebarBotsMaxPercent` | 40% | 置顶与 Bot 列表占可滚动导航总高度的上限，余量用于最近对话、群聊与工作台 |
 | `SidebarMinWidth` / `SidebarMaxWidth` | 200 / 288 | 拖拽和方向键的共同限制 |
 | `SidebarRailWidth` | 56 | 收起后的单列图标轨：与展开侧栏一一对应（工作区工具 → 搜索/新会话 → 六个主路由 → Bot → 会话头像 → 状态/任务/归档/设置），全部为 36 方格 + `RadiusControl`，选中态与 NavRow 同为 AccentTint + AccentInk |
 | `SidebarResizeWidth` | 4 | 可聚焦的拖拽热区 |

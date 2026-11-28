@@ -53,21 +53,26 @@ func (a *App) sidebar(c *ui.Context) {
 		a.sidebarTopBar(c)
 		a.searchField(c)
 
-		ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).Grow(1).MinHeight(0).
-			Margin(0, -theme.MenuPadding).Padding(0, theme.MenuPadding).Gap(theme.SpaceHalf).Children(func() {
-			for _, rt := range coreWorkspaceRoutes() {
-				if isConversationRoute(rt.id) {
-					a.navItem(c, rt.icon, rt.id, rt.label)
-				}
+		for _, rt := range coreWorkspaceRoutes() {
+			if isConversationRoute(rt.id) {
+				a.navItem(c, rt.icon, rt.id, rt.label)
 			}
-
-			a.sidebarPinnedSection(c)
-			a.sidebarBotsSection(c)
-			a.sidebarConversationsSection(c)
-			a.sidebarGroupsSection(c)
-			a.sidebarToolsSection(c)
+		}
+		ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("bot-list")).FillWidth().MaxHeightPercent(theme.SidebarBotsMaxPercent).
+				Gap(theme.SpaceHalf).Children(func() {
+				a.sidebarPinnedSection(c)
+				a.sidebarBotsSection(c)
+			})
+			ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).FillWidth().Grow(1).MinHeight(0).
+				Gap(theme.SpaceHalf).Children(func() {
+				a.sidebarConversationsSection(c)
+				a.sidebarGroupsSection(c)
+				a.sidebarToolsSection(c)
+			})
 		})
 
+		a.sidebarReveal = ""
 		a.accountRow(c)
 	})
 	if a.chat != nil {

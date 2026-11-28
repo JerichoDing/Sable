@@ -29,7 +29,7 @@ func (f *memoryPrefsFake) SetMemoryPreferences(_ context.Context, p protocol.Mem
 
 func TestMemoryPreferencesReadSaveAndFailureRetainsDraft(t *testing.T) {
 	a := newDialogTestApp()
-	f := &memoryPrefsFake{prefs: protocol.MemoryPreferences{AutoRecall: true, GlobalLimit: 5000, ProjectLimit: 3500}}
+	f := &memoryPrefsFake{prefs: protocol.MemoryPreferences{AutoUpdateProject: true, AutoRecall: true, GlobalLimit: 5000, ProjectLimit: 3500}}
 	q := &memoryAsyncQueue{}
 	oldClient := memoryPreferencesClientFor
 	memoryPreferencesClientFor = func(*App) memoryPreferencesAPI { return f }
@@ -45,6 +45,12 @@ func TestMemoryPreferencesReadSaveAndFailureRetainsDraft(t *testing.T) {
 	}
 	q.complete(t)()
 	tt.Frame()
+	if err := tt.Click("切换自动更新项目记忆"); err != nil {
+		t.Fatal(err)
+	}
+	if a.memoryPrefs.draft.AutoUpdateProject || !a.memoryPrefs.draft.AutoRecall {
+		t.Fatal("saving decisions and recalling related notes must be independent")
+	}
 	if err := tt.Click("切换自动召回"); err != nil {
 		t.Fatal(err)
 	}

@@ -74,6 +74,20 @@ func TestComposerAttachmentSendResendAndReplay(t *testing.T) {
 	if len(req.Images) != 1 || req.Images[0].MimeType != "image/png" || req.Images[0].Data != base64.StdEncoding.EncodeToString(data) || !strings.Contains(req.Text, "你好") || strings.Contains(req.Text, req.Images[0].Data) {
 		t.Fatalf("image/text split failed: %+v", req)
 	}
+	ch.onMessageEnd(protocol.Event{Role: "user", Text: req.Text})
+	if len(ch.messages) != 2 || len(ch.lastUser().files) != 2 {
+		t.Fatal("text-file echo duplicated the user row or lost its attachments")
+	}
+	tt := ui.NewTester(ch.ViewCompact, 360, 580)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if err := tt.Click("预览附件 note.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("复制附件全文"); err != nil || tt.Clipboard() != "你好" {
+		t.Fatal("could not copy sent file", err)
+	}
+	tt.Key(0, ui.KeyEscape)
 	ch.applyEnd("s", "")
 	ch.resend()
 	select {
@@ -452,6 +466,87 @@ func TestComposerAttachmentLayout(t *testing.T) {
 				file.Close()
 			}
 		}
+	}
+}
+
+func TestAttachmentPreviewDraftKeyboardAndCopy(t *testing.T) {
+	text := "交接记录\n" + strings.Repeat("请核对附件清单。\n", 640)
+	file := attachment{name: "交接记录.txt", content: text, size: len(text)}
+	ch := New("")
+	ch.pending = []attachment{file}
+	tt := ui.NewTester(ch.ViewCompact, 280, 580)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.SetDark(true)
+	tt.Frame()
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("甲乙")
+	tt.Key(0, ui.KeyLeft)
+	for range 2 {
+		tt.Key(ui.Shift, ui.KeyTab)
+		tt.Frame()
+	}
+	label := "预览附件 " + file.name
+	if !tt.Focused(label) {
+		t.Fatal("keyboard did not reach draft preview")
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	auditInside(t, tt, "关闭弹窗", 280, 580)
+	if ch.attachmentPreview == nil || !strings.HasSuffix(ch.attachmentPreview.text, "…（截断）") {
+		t.Fatal("missing bounded text preview")
+	}
+	if err := tt.Click("复制附件全文"); err != nil || tt.Clipboard() != text {
+		t.Fatal("copy lost text beyond the preview", err)
+	}
+	saveChatMainPreview(t, tt, "draft-text-dark.png")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if ch.attachmentPreview != nil || !tt.Focused(label) {
+		t.Fatal("Escape did not return focus to draft attachment")
+	}
+	if err := tt.Click("移除附件 " + file.name); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	tt.Type("中")
+	if ch.input != "甲中乙" || len(ch.pending) != 0 || len(ch.messages) != 0 {
+		t.Fatalf("preview changed draft or caret: %q", ch.input)
+	}
+}
+
+func TestAttachmentPreviewSentAndReplayed(t *testing.T) {
+	ch := New("")
+	img, err := readAttachment("../../website/assets/icon-256.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch.onMessageEnd(protocol.Event{Role: "user", Images: []protocol.PromptImage{*img.image}})
+	ch.history.only = true
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
+	if err := tt.Click("预览附件 " + img.name); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	p := ch.attachmentPreview
+	if p == nil || p.bitmap == nil {
+		t.Fatal("missing replay image preview")
+	}
+	w, _ := p.bitmap.Size()
+	thumb, _ := img.preview.Size()
+	if w <= thumb {
+		t.Fatalf("showing the %d pixel thumbnail instead of the original image", w)
+	}
+	saveChatMainPreview(t, tt, "sent-image-light.png")
+	if err := tt.Click("关闭弹窗"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if ch.attachmentPreview != nil || len(ch.messages) != 1 || len(ch.messages[0].files) != 1 {
+		t.Fatal("dismissing preview changed read-only history")
 	}
 }
 

@@ -92,7 +92,7 @@ func (ch *Chat) SidebarOverlays(c *ui.Context) {
 
 // SidebarSessions renders compact mygo-music 36-DIP session rows inside the
 // unified sidebar scroll container.
-func (ch *Chat) SidebarSessions(c *ui.Context) {
+func (ch *Chat) SidebarSessions(c *ui.Context, revealID string) {
 	ch.pal = theme.PaletteFor(c.Theme())
 	sessions := ch.sessions
 	disabled := ch.manager == nil && (ch.streaming() || ch.compacting)
@@ -106,6 +106,9 @@ func (ch *Chat) SidebarSessions(c *ui.Context) {
 		row := ui.ButtonBase(c.Key("sidebar-sess-" + s.id)).FillWidth().MinWidth(0).Height(theme.ControlHeightPill).
 			PaddingX(theme.Space2).Gap(theme.SidebarNavPadX).Radius(theme.RadiusInput).AlignItems(ui.Center).Justify(ui.Start).
 			FocusRing(false).Label("会话 " + title).Tooltip(tip).Checked(s.current).Disabled(disabled)
+		if revealID == s.id {
+			row.ScrollIntoView()
+		}
 		bg := ui.Transparent
 		switch {
 		case s.current || (!disabled && row.Pressed()):

@@ -51,6 +51,10 @@ func (m *Manager) drain() {
 			}
 			continue
 		}
+		if e.Type == protocol.EventSessionTitleChanged {
+			m.Refresh(e.ProjectRoot)
+			continue
+		}
 		ch := m.views[e.SessionID]
 		if ch == nil {
 			if !e.Replay && e.Type == protocol.EventSessionEnd {

@@ -271,17 +271,31 @@ func (a *App) sidecarPathRow(c *ui.Context) {
 	})
 }
 
-// loginRow 开机自启开关（App.SetOpenAtLogin）。系统状态仅在应用
-// 主循环就绪后可查（headless 测试无主循环，直接查会阻塞在派发）。
+func (a *App) refreshLoginStatus(read func() bool) {
+	a.loginGeneration++
+	generation := a.loginGeneration
+	a.loginLoaded = false
+	a.launchWorkspaceIO(func() func() {
+		enabled := read()
+		return func() {
+			if generation == a.loginGeneration && a.settingsOpen {
+				a.loginEnabled, a.loginLoaded = enabled, true
+				a.invalidate()
+			}
+		}
+	})
+}
+
 func (a *App) loginRow(c *ui.Context) {
-	on := mygo.App.IsReady() && mygo.App.OpenAtLogin()
+	on := a.loginEnabled
 	a.settingsRow(c, "开机自启", "登录时启动 Sable（打包安装后生效）", func() {
-		if a.settingsSwitch(c, &on, "开机自启", !mygo.App.IsReady()).Changed() && mygo.App.IsReady() {
+		if a.settingsSwitch(c, &on, "开机自启", !a.loginLoaded).Changed() {
 			if err := mygo.App.SetOpenAtLogin(on); err != nil {
 				a.setSettingsFeedback("login", "修改开机自启失败："+err.Error(), true)
 			} else {
 				a.setSettingsFeedback("login", "", false)
 			}
+			a.refreshLoginStatus(mygo.App.OpenAtLogin)
 		}
 	})
 	if a.settingsFeedback["login"].message != "" {

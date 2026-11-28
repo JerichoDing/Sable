@@ -91,6 +91,44 @@ func TestSidebarConversationTargetsReachableAtWindowMinimum(t *testing.T) {
 	}
 }
 
+func TestLongBotListLeavesSessionVisibleAndRevealsSearchMatch(t *testing.T) {
+	a := groupConversationTestApp(t)
+	a.chat.AttachClient(nil, a.projectRoot, &sidebarFixtureClient{})
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.projectChats = make(map[string]*chat.Chat)
+	bots := a.teamUI.bots
+	for i := range 50 {
+		b := bots[0]
+		b.ID = fmt.Sprintf("filler-%d", i)
+		b.Name, b.Pinned = b.ID, i%2 == 0
+		a.teamUI.bots = append(a.teamUI.bots, b)
+	}
+	// Put a real, openable Bot after both the pins and the filler rows.
+	a.teamUI.bots = append(a.teamUI.bots[len(bots):], bots...)
+	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	tt.Frame()
+	session := foundationRect(t, tt, "会话 代码审查")
+	footer := foundationRect(t, tt, "Agent 状态")
+	if session.Y+session.H > footer.Y || session.H == 0 {
+		t.Fatalf("recent session below footer: session=%+v footer=%+v", session, footer)
+	}
+	scheduleClick(t, tt, "会话 代码审查")
+	if a.chat.SessionID() != "code" {
+		t.Fatal("long Bot list prevented opening a recent session")
+	}
+	scheduleClick(t, tt, "搜索会话")
+	tt.Type("Research")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	bot := foundationRect(t, tt, "Bot Research")
+	row, ok := tt.Access("Bot Research")
+	if !ok || !row.Checked || bot.H <= 0 || bot.Y < foundationRect(t, tt, "搜索会话").Y || bot.Y+bot.H > session.Y {
+		t.Fatalf("search failed to reveal selected Bot: rect=%+v session=%+v row=%+v", bot, session, row)
+	}
+}
+
 func TestSidebarSearchRevealsSelectedSession(t *testing.T) {
 	a := newDialogTestApp()
 	a.chat.AttachClient(nil, t.TempDir(), &sidebarFixtureClient{})
@@ -155,6 +193,33 @@ func TestSidebarSearchRevealsTeamSelection(t *testing.T) {
 				t.Fatalf("target section did not reveal the selected identity: %+v", row)
 			}
 		})
+	}
+}
+
+type longSessionDirectory struct{ sidebarFixtureClient }
+
+func (*longSessionDirectory) ListSessions(context.Context, protocol.ListSessionsRequest) (protocol.ListSessionsResponse, error) {
+	var result protocol.ListSessionsResponse
+	for i := range 60 {
+		id := fmt.Sprintf("session-%02d", i)
+		result.Sessions = append(result.Sessions, protocol.SessionInfo{ID: id, Name: id})
+	}
+	return result, nil
+}
+
+func TestSearchScrollsToDistantSession(t *testing.T) {
+	a := newDialogTestApp()
+	a.chat.AttachClient(nil, t.TempDir(), &longSessionDirectory{})
+	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	scheduleClick(t, tt, "分区 最近对话")
+	scheduleClick(t, tt, "搜索会话")
+	tt.Type("session-59")
+	tt.Key(0, ui.KeyDown)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	r := foundationRect(t, tt, "会话 session-59")
+	if r.H <= 0 || r.Y < foundationRect(t, tt, "搜索会话").Y || r.Y+r.H > foundationRect(t, tt, "Agent 状态").Y || a.chat.SessionID() != "session-59" {
+		t.Fatalf("session outside navigation viewport after search: row=%+v active=%s", r, a.chat.SessionID())
 	}
 }
 

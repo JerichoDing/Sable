@@ -507,6 +507,24 @@ func memScopeLabel(scope string) string {
 	}
 }
 
+func (a *App) projectMemoryChanged(e protocol.Event) {
+	if e.MemoryContext != nil || (e.ResourceScope != "global" && e.ProjectRoot != a.projectRoot) {
+		return
+	}
+	a.ensureMemoryContext()
+	if a.memSelName == e.ResourceName && a.memSelScope == e.ResourceScope && !a.memDraft.Busy() && !a.memArchive.Busy() {
+		if a.memDraft.Dirty() || a.memViewVersion != "" {
+			a.memWarn = "记忆已更新；编辑中的内容已保留，保存时会核对版本"
+		} else {
+			a.memVersions.Invalidate()
+			a.openMemFile(e.ResourceScope, e.ResourceName)
+		}
+	}
+	if a.nav == "memory" {
+		a.refreshMemoryAfterMutation()
+	}
+}
+
 func (a *App) loadMemoryList()             { a.requestMemoryList(false) }
 func (a *App) refreshMemoryAfterMutation() { a.requestMemoryList(true) }
 func (a *App) requestMemoryList(replace bool) {

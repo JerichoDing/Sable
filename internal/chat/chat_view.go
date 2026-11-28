@@ -150,6 +150,7 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 		}
 	})
 	ch.compactPanels(c)
+	ch.attachmentPreviewDialog(c)
 	ch.worktreeModal(c)
 	ch.permissionModal(c)
 	ch.questionModal(c)

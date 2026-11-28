@@ -6,16 +6,17 @@ import { isMissing } from "./paths";
 export const MEMORY_LIMIT_MIN = 1000;
 export const MEMORY_LIMIT_MAX = 200000;
 export const DEFAULT_MEMORY_PREFERENCES: Readonly<MemoryPreferences> = {
-  autoRecall: true, globalLimit: 5000, projectLimit: 3500,
+  autoUpdateProject: true, autoRecall: true, globalLimit: 5000, projectLimit: 3500,
 };
 
 function validated(value: unknown): MemoryPreferences {
   const p = value as MemoryPreferences | null;
-  if (!p || typeof p.autoRecall !== "boolean" ||
+  const autoUpdateProject = p?.autoUpdateProject === undefined ? DEFAULT_MEMORY_PREFERENCES.autoUpdateProject : p.autoUpdateProject;
+  if (!p || typeof p.autoRecall !== "boolean" || typeof autoUpdateProject !== "boolean" ||
     ![p.globalLimit, p.projectLimit].every(n => Number.isInteger(n) && n >= MEMORY_LIMIT_MIN && n <= MEMORY_LIMIT_MAX)) {
     throw new Error("记忆设置无效：容量必须为 1000–200000 的整数");
   }
-  return { autoRecall: p.autoRecall, globalLimit: p.globalLimit, projectLimit: p.projectLimit };
+  return { autoUpdateProject, autoRecall: p.autoRecall, globalLimit: p.globalLimit, projectLimit: p.projectLimit };
 }
 
 export class MemoryPreferencesStore {

@@ -166,6 +166,18 @@ func (h *managerHarness) prompt(t *testing.T) protocol.PromptRequest {
 	return protocol.PromptRequest{}
 }
 
+func TestLivePreviewPreservesPersistedSessionName(t *testing.T) {
+	h := managerFixture(t)
+	root := t.TempDir()
+	ch := h.manager.Open(root, "named", nil)
+	ch.appendUser("Local preview", nil)
+	h.manager.directory[root] = []sessionMeta{{id: "named", name: "Chosen name"}}
+	h.manager.updateDirectory(root)
+	if ch.currentTitle() != "Chosen name" || len(ch.sessions) != 1 || ch.sessions[0].firstMessage != "Local preview" {
+		t.Fatalf("live preview replaced the persisted name: %+v", ch.sessions)
+	}
+}
+
 func TestManagerRestorationRegistersBeforeEarlyReplay(t *testing.T) {
 	h := managerFixture(t)
 	h.client.replay = true

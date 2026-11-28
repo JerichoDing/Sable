@@ -997,9 +997,10 @@ type SetModelsConfigRequest struct {
 // MemoryPreferences applies to the existing global/project memory scopes.
 // Limits are UTF-16 code units, advisory for writes; existing content is retained.
 type MemoryPreferences struct {
-	AutoRecall   bool `json:"autoRecall"`
-	GlobalLimit  int  `json:"globalLimit"`
-	ProjectLimit int  `json:"projectLimit"`
+	AutoUpdateProject bool `json:"autoUpdateProject"`
+	AutoRecall        bool `json:"autoRecall"`
+	GlobalLimit       int  `json:"globalLimit"`
+	ProjectLimit      int  `json:"projectLimit"`
 }
 
 const (
@@ -1273,8 +1274,9 @@ const (
 	// 队列组：queue-update 报告 steering（插队）与 followUp（排队）
 	// 消息数（AskUser/追问场景）。
 	EventQueueUpdate = "queue-update"
-	// 会话终态：错误结束或正常关闭。此后该会话不再有事件。
-	EventSessionEnd = "session-end"
+	// SessionEnd settles the run. Session metadata can change independently.
+	EventSessionEnd          = "session-end"
+	EventSessionTitleChanged = "session-title-changed"
 	// 压缩组（PP-11）：SDK 原生手动/自动 compaction 生命周期。
 	EventCompactionStart      = "compaction-start"
 	EventCompactionEnd        = "compaction-end"
