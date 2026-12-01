@@ -24,8 +24,8 @@ go tool mygo build
 ## 正式签名与公证（有 Apple Developer 证书后）
 
 1. **证书**：Developer ID Application 证书（分发 .app 外部机器必需）。
-2. **mygo.json 签名配置**：查 `mygo build` 的签名参数（`mygo build -h`；
-   大概率有 `--sign`/identity 相关 flag 或 mygo.json `macos.signingIdentity`
+2. **mygo.config.ts 签名配置**：查 `mygo build` 的签名参数（`mygo build -h`；
+   大概率有 `--sign`/identity 相关 flag 或 mygo.config.ts `macos.signingIdentity`
    字段），把 ad-hoc 换成 Developer ID。
 3. **公证**：
 
@@ -46,10 +46,10 @@ go tool mygo build
 - Windows/Linux 产物本机只能构建不能跑；冒烟按 R-M1.2 交接的三平台清单交 QA。
 - sidecar 平台差异：bun compile 产物按构建平台；三平台分发需在对应平台
   （或 CI matrix）各构建一次 sidecar 并经 `resources/<platform>-<arch>/`
-  目录按平台分发（mygo.json resources 的平台目录机制）。
+  目录按平台分发（mygo.config.ts resources 的平台目录机制）。
 
 ## 版本与更新
 
-仓库使用本地开发构建配置，版本取自 `mygo.json.version`。自动更新默认关闭。先在 sidecar 目录运行 `bun run build`，再在仓库根目录运行 `go tool mygo build -skip-dmg` 可验证本机应用包。
+仓库使用本地开发构建配置，版本取自 `mygo.config.ts.version`。自动更新默认关闭。先在 sidecar 目录运行 `bun run build`，再在仓库根目录运行 `go tool mygo build -skip-dmg` 可验证本机应用包。
 
 正式启用更新前，发行负责人需提供实际 HTTPS feed、与发布私钥匹配的公钥，并在受控构建环境中配置私钥。发行验收需覆盖签名、公证、签名清单和从前一版本升级。

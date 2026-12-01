@@ -1,84 +1,67 @@
 package chat
 
 import (
-	"fmt"
+	"encoding/json"
 	"testing"
 
-	"github.com/egoist/mygo/ui"
-	"sable/internal/theme"
+	"sable/internal/protocol"
 )
 
-func TestUIMessageStylePreservesConversation(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			ch := New("provider/model")
-			ch.sessionID, ch.input = "existing-session", "未发送草稿"
-			user := &message{id: 1, mine: true, text: "用户消息", done: true}
-			assistant := &message{id: 2, text: "助手正文", done: false}
-			ch.messages = []*message{user, assistant}
-			tt := ui.NewTester(func(c *ui.Context) {
-				c.Root().Background(theme.PaletteFor(c.Theme()).Bg)
-				ch.ViewCompact(c)
-			}, 640, 580)
-			tt.SetDark(dark)
-			tt.Frame()
-			checkFill := func(label string, color ui.Color) {
-				t.Helper()
-				r := auditInside(t, tt, label, 640, 580)
-				pixel := tt.Image().RGBAAt(int(r.X+r.W/2), int(r.Y+2))
-				if pixel.R != color.R || pixel.G != color.G || pixel.B != color.B {
-					t.Fatalf("%s fill=%+v want %+v", label, pixel, color)
-				}
-			}
-			checkFill("user-body-1", ch.pal.UserBubble)
-			checkFill("assistant-body-2", ch.pal.AssistantBubble)
-			ch.SetMessageStyle("flat")
-			tt.Frame()
-			checkFill("user-body-1", ch.pal.UserBubble)
-			checkFill("assistant-body-2", ch.pal.Bg)
-			assistant.text += "，流式继续"
-			tt.Frame()
-			if !tt.HasText(assistant.text) || ch.input != "未发送草稿" || ch.sessionID != "existing-session" || ch.messages[1] != assistant || !ch.streaming() {
-				t.Fatal("style change reset conversation")
-			}
-			ch.SetMessageStyle("unknown")
-			tt.Frame()
-			checkFill("assistant-body-2", ch.pal.AssistantBubble)
-		})
+func TestImageOnlyPresentationCarriesNames(t *testing.T) {
+	files := []attachment{{name: "docs/screen.png", image: &protocol.PromptImage{MimeType: "image/png", Data: "AA=="}}}
+	p := messagePresentation("问题", files)
+	if p == nil || len(p.ImageNames) != 1 || p.ImageNames[0] != "docs/screen.png" {
+		t.Fatalf("image metadata missing: %+v", p)
+	}
+	data, err := json.Marshal(p)
+	if err != nil || string(data) != `{"text":"问题","attachments":[],"imageNames":["docs/screen.png"]}` {
+		t.Fatalf("presentation JSON = %s, err = %v", data, err)
 	}
 }
 
-func TestUIChatPanelsAreExclusive(t *testing.T) {
+func TestPresentationRestoresWorkspaceSelectionAndAttachmentBudget(t *testing.T) {
+	image, err := imageAttachment("docs/screen.png", composerPNG(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	image.workspacePath = image.name
+	workspaceText := textAttachment("docs/note.txt", "内容\n带引号\"")
+	workspaceText.workspacePath = workspaceText.name
+	ordinary := textAttachment("docs/note.txt", "不同内容")
+	files := []attachment{ordinary, image, workspaceText}
+	presentation := messagePresentation("问题", files)
+	_, images := buildPromptPayload("问题", files)
+	restored := presentationFiles(presentation, images)
+	if len(restored) != 3 || restored[0].workspacePath != image.name || restored[1].workspacePath != "" || restored[2].workspacePath != workspaceText.name {
+		t.Fatalf("workspace identities lost: %+v", restored)
+	}
+	if restored[1].wireBytes != ordinary.wireBytes || restored[2].wireBytes != workspaceText.wireBytes {
+		t.Fatal("restored attachments changed the available wire budget")
+	}
 	ch := New("")
-	ch.projectRoot = t.TempDir()
-	ch.input = "保留草稿"
-	tt := ui.NewTester(func(c *ui.Context) { ch.ViewInShell(c, true) }, 1000, 580)
-	tt.Frame()
-	if err := tt.Click("会话详情"); err != nil {
-		t.Fatal(err)
+	ch.sessionID, ch.pending = "session", restored
+	ch.openWorkspaceContext()
+	if !ch.composer.workspace.selected[image.name] || !ch.composer.workspace.selected[workspaceText.name] || len(ch.composer.workspace.selected) != 2 {
+		t.Fatalf("restored selection: %+v", ch.composer.workspace.selected)
 	}
-	tt.Frame()
-	auditInside(t, tt, "session-details-panel", 1000, 580)
-	if err := tt.Click("changes-toggle"); err != nil {
-		t.Fatal(err)
+	ch.closeWorkspaceContext()
+}
+
+func TestPresentedAttachmentsReplayAndRepeatedLiveMessages(t *testing.T) {
+	p := &protocol.MessagePresentation{Text: "相同草稿", Attachments: []protocol.TextAttachment{{Name: "说明.md", Content: "内容\n```\n尾部"}}}
+	ch := New("")
+	ch.onMessageEnd(protocol.Event{Role: "user", EntryID: "first", Text: p.Text, Quote: "引用", Presentation: p})
+	ch.onMessageEnd(protocol.Event{Role: "user", EntryID: "second", Text: p.Text, Quote: "引用", Presentation: p})
+	if len(ch.messages) != 2 {
+		t.Fatalf("distinct messages collapsed: %d", len(ch.messages))
 	}
-	tt.Frame()
-	if ch.rightPanel != panelChanges {
-		t.Fatal("Changes did not replace details")
+	for _, msg := range ch.messages {
+		if msg.text != p.Text || msg.quote != "引用" || len(msg.files) != 1 || msg.files[0].content != p.Attachments[0].Content {
+			t.Fatalf("message: %+v", msg)
+		}
 	}
-	if _, ok := tt.Find("session-details-panel"); ok {
-		t.Fatal("both panels rendered")
-	}
-	if err := tt.Click("打开会话目录"); err != nil {
-		t.Fatal(err)
-	}
-	tt.Frame()
-	if ch.PanelOpen() || !ch.sessionDrawer {
-		t.Fatal("directory stacked on right panel")
-	}
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if ch.sessionDrawer || ch.input != "保留草稿" {
-		t.Fatal("drawer dismissal lost draft or remained open")
+	ch.onMessageEnd(protocol.Event{Role: "user", EntryID: "third", MessageID: "hist-user-3", Text: p.Text, Quote: "引用", Presentation: p, Replay: true})
+	if len(ch.messages) != 3 || ch.lastUser().entryID != "third" {
+		t.Fatal("replay lost the distinct message")
 	}
 }

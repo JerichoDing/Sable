@@ -19,6 +19,7 @@ import (
 func (a *App) startSessionManager() {
 	a.projectChats = make(map[string]*chat.Chat)
 	a.sessionManager = chat.NewManager(a.win, a.newChat, a.onMain)
+	a.sessionManager.SetSidebarPreview(a.sidebarSessionPreview)
 	a.sessionManager.OnSelect = a.showManagedSession
 	a.sessionManager.OnGroupSelect = a.openTeamGroupFromChat
 	a.sessionManager.OnBotAutomationSelect = a.openBotAutomationsFromChat
@@ -32,10 +33,13 @@ func (a *App) startSessionManager() {
 		return a.teamRuntime.ForRuntime(c)
 	}
 	a.sessionManager.OnTeamChanged = a.refreshTeamAfterRun
-	a.sessionManager.OnConnected = a.loadConnectedResources
+	a.sessionManager.OnProjectArchiveChanged = a.projectArchiveChanged
+	a.sessionManager.OnProjectStateUncertain = a.refreshUncertainProjectSession
+	a.sessionManager.OnConnected = func() { a.loadConnectedResources(); a.dispatchMessageLink() }
 	a.sessionManager.OnRunFinished = a.runFinished
 	a.sessionManager.OnDisconnected = func() {
 		a.invalidateConnectionCapabilities()
+		a.disconnectProjectSidebar()
 		a.computerHost().Stop()
 	}
 	a.sessionManager.OnSessionDeleted = a.forgetDeletedSession
@@ -67,7 +71,10 @@ func (a *App) startSessionManager() {
 		return h, nil
 	}
 	a.sessionManager.OnObserverError = a.reportTeamError
-	a.sessionManager.OnSessionEvent = a.handleCollabSessionEvent
+	a.sessionManager.OnSessionEvent = func(e protocol.Event) {
+		a.handleCollabSessionEvent(e)
+		a.refreshProjectPreviewOnEvent(e)
+	}
 	host := a.browserHost()
 	desktop := a.computerHost()
 	a.sessionManager.ConfigureClient = func(ctx context.Context, c chat.Client) error {
@@ -156,8 +163,14 @@ func (a *App) startSessionManager() {
 		}
 	}
 	a.chat = a.sessionManager.Open(a.projectRoot, "", nil)
+	if a.messageLink.registrationErr != nil {
+		a.chat.SetStatusError(fmt.Errorf("消息链接注册失败：%w", a.messageLink.registrationErr))
+	}
 	a.chats[0], a.projectChats[a.projectRoot] = a.chat, a.chat
 	a.sessionManager.Show(a.chat)
+	if a.messageLink.pending != nil {
+		a.messageLink.pending.origin = a.teamNavigationOrigin()
+	}
 	a.sessionManager.Connect()
 }
 
@@ -172,6 +185,7 @@ func (a *App) reportTeamError(err error) {
 // Connection readiness, rather than a startup deadline, owns resource loading.
 // A reconnect must not overwrite an unsaved memory-preferences draft.
 func (a *App) loadConnectedResources() {
+	a.projectSidebar = nil
 	if _, h, err := a.teamRuntime.Snapshot(); err == nil && h != nil {
 		h.StartDeliveries(func(err error) {
 			a.onMain(func() {
@@ -248,6 +262,7 @@ func (a *App) showExistingOrManagedSession(target *chat.Chat) {
 	if target == nil {
 		return
 	}
+	a.projectOpenEpoch++
 	if target != a.chat && (!a.split || target != a.chats[1]) {
 		a.showManagedSession(nil, target)
 		return
@@ -270,6 +285,10 @@ func (a *App) showExistingOrManagedSession(target *chat.Chat) {
 func (a *App) showManagedSession(source, target *chat.Chat) {
 	if target == nil {
 		return
+	}
+	a.projectOpenEpoch++
+	if a.nav == "project" {
+		a.navigation.Push(a.currentRoute())
 	}
 	a.clearTrayUnread()
 	root := target.ProjectRoot()

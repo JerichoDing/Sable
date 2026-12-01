@@ -103,13 +103,6 @@ func (ch *Chat) onConnected(c Client) {
 	ch.refreshSessions()
 }
 
-// ensureFileIndex 懒构建文件索引。
-func (ch *Chat) ensureFileIndex() {
-	if ch.files == nil && ch.projectRoot != "" {
-		ch.files = buildFileIndex(ch.projectRoot)
-	}
-}
-
 // ConnErr 返回连接失败的终态错误（重试耗尽后非空；成功连接会被
 // 清空）。侧栏状态行据此区分「连接中」与「连接失败」。
 func (ch *Chat) ConnErr() string {
@@ -270,6 +263,7 @@ func (ch *Chat) Close() {
 	if ch.manager != nil {
 		return
 	} // Pane disposal is not conversation disposal.
+	ch.stopMentionFiles()
 	ch.mu.Lock()
 	ch.closed = true
 	c, owner := ch.client, ch.owner

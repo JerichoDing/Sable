@@ -201,12 +201,16 @@ func (a *App) sidebarRail(c *ui.Context) {
 	a.railDivider(c)
 	for _, r := range coreWorkspaceRoutes() {
 		r := r
-		components.IconButton(c, components.IconButtonOptions{
+		anchor := components.IconButton(c, components.IconButtonOptions{
 			Key: "rail-nav-" + r.id, Icon: r.icon, Label: r.label,
 			Size: theme.SidebarRailRow, IconSize: theme.IconNav,
 			Selected: a.navSelected(r.id), Sound: a.clickAudioService(), SoundEvent: components.EventPage,
 			OnClick: func() { a.navigate(r.id) },
 		})
+		if r.id == "planning" {
+			a.planningQuickCapturePopover(c, anchor, "sidebar")
+			a.planningQuickErrorAction(c, true)
+		}
 	}
 	if len(a.teamUI.bots) > 0 {
 		a.railDivider(c)

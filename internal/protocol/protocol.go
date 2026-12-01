@@ -229,6 +229,21 @@ type SetThinkingLevelRequest struct {
 	Level     string `json:"level"`
 }
 
+// SetSessionModel switches a session without replacing its history.
+type SetSessionModelRequest struct {
+	SessionID   string        `json:"sessionId"`
+	Model       string        `json:"model"`
+	ProjectRoot string        `json:"projectRoot,omitempty"`
+	Scope       *SessionScope `json:"scope,omitempty"`
+}
+
+type SetSessionModelResponse struct {
+	SessionID     string         `json:"sessionId"`
+	ResolvedModel string         `json:"resolvedModel"`
+	TextOnlyModel bool           `json:"textOnlyModel,omitempty"`
+	ModelControls *ModelControls `json:"modelControls,omitempty"`
+}
+
 // SetThinkingLevelResponse 是 SDK clamp 后的实际档位。
 type SetThinkingLevelResponse struct {
 	Level     string   `json:"level"`
@@ -256,7 +271,8 @@ type ListSessionsRequest struct {
 	Scope       *SessionScope `json:"scope,omitempty"`
 	ProjectRoot string        `json:"projectRoot"`
 	// Archive: active (default), archived, all.
-	Archive string `json:"archive,omitempty"`
+	Archive        string `json:"archive,omitempty"`
+	IncludePreview bool   `json:"includePreview,omitempty"`
 }
 
 // SetSessionArchivedRequest changes visibility only, never the SDK transcript.
@@ -265,6 +281,96 @@ type SetSessionArchivedRequest struct {
 	ProjectRoot string        `json:"projectRoot"`
 	SessionID   string        `json:"sessionId"`
 	Archived    bool          `json:"archived"`
+}
+
+type GetSessionArchivedRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+}
+
+type GetSessionArchivedResponse struct {
+	Archived  bool    `json:"archived"`
+	Pinned    bool    `json:"pinned"`
+	Name      string  `json:"name,omitempty"`
+	GroupRoot *string `json:"groupRoot,omitempty"`
+}
+
+// SessionTopic keeps a snapshot of a selected message without changing Pi history.
+type SessionTopic struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Text string `json:"text"`
+}
+
+type SessionTopicsRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+}
+
+type CreateSessionTopicRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+	Name        string        `json:"name"`
+	Text        string        `json:"text"`
+}
+
+type DeleteSessionTopicRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+	TopicID     string        `json:"topicId"`
+}
+
+type CreateSessionTopicResponse struct {
+	Topic SessionTopic `json:"topic"`
+}
+
+type SessionTopicsResponse struct {
+	Topics []SessionTopic `json:"topics"`
+}
+
+// DeleteSessionMessageRequest identifies one persisted conversation entry.
+type DeleteSessionMessageRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+	EntryID     string        `json:"entryId"`
+}
+
+// EditSessionMessageRequest updates a user message only if its visible text
+// still matches the value the editor opened with.
+type EditSessionMessageRequest struct {
+	Scope        *SessionScope `json:"scope,omitempty"`
+	ProjectRoot  string        `json:"projectRoot"`
+	SessionID    string        `json:"sessionId"`
+	EntryID      string        `json:"entryId"`
+	ExpectedText string        `json:"expectedText"`
+	Text         string        `json:"text"`
+}
+
+type SetSessionPinnedRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+	Pinned      bool          `json:"pinned"`
+}
+
+type RenameSessionRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+	Name        string        `json:"name"`
+}
+
+// MoveSessionRequest changes the sidebar project grouping, not the execution directory.
+type MoveSessionRequest struct {
+	Scope       *SessionScope `json:"scope,omitempty"`
+	ProjectRoot string        `json:"projectRoot"`
+	SessionID   string        `json:"sessionId"`
+	GroupRoot   string        `json:"groupRoot"`
 }
 
 // SessionInfo 是会话列表项（对应 SDK SessionManager 的 SessionInfo）。
@@ -276,8 +382,11 @@ type SessionInfo struct {
 	ModifiedMS   int64  `json:"modifiedMs"`
 	MessageCount int    `json:"messageCount"`
 	// FirstMessage 是首条用户消息的截断预览（会话列表展示用）。
-	FirstMessage string `json:"firstMessage,omitempty"`
-	Archived     bool   `json:"archived,omitempty"`
+	FirstMessage string  `json:"firstMessage,omitempty"`
+	LastMessage  string  `json:"lastMessage,omitempty"`
+	Archived     bool    `json:"archived,omitempty"`
+	Pinned       bool    `json:"pinned,omitempty"`
+	GroupRoot    *string `json:"groupRoot,omitempty"`
 }
 
 // ListSessionsResponse 是会话列表。
@@ -1105,10 +1214,12 @@ const ErrCodeRunNotActive = "run_not_active"
 
 // SteerSessionRequest injects a live steering message into an active run (Plan 05).
 type SteerSessionRequest struct {
-	SessionID string        `json:"sessionId"`
-	RunID     string        `json:"runId,omitempty"`
-	Text      string        `json:"text"`
-	Images    []PromptImage `json:"images,omitempty"`
+	SessionID    string               `json:"sessionId"`
+	RunID        string               `json:"runId,omitempty"`
+	Text         string               `json:"text"`
+	Quote        string               `json:"quote,omitempty"`
+	Images       []PromptImage        `json:"images,omitempty"`
+	Presentation *MessagePresentation `json:"presentation,omitempty"`
 }
 
 // SteerSessionResponse reports whether steerSession was accepted by the live run.
@@ -1126,6 +1237,21 @@ type PromptImage struct {
 	Name     string `json:"name,omitempty"`
 	MimeType string `json:"mimeType"`
 	Data     string `json:"data"` // base64
+}
+
+// MessagePresentation records the user's draft and attachment details separately
+// from the expanded content sent to the model.
+type MessagePresentation struct {
+	Text           string           `json:"text"`
+	Attachments    []TextAttachment `json:"attachments"`
+	ImageNames     []string         `json:"imageNames,omitempty"`
+	ImageWorkspace []bool           `json:"imageWorkspace,omitempty"`
+}
+
+type TextAttachment struct {
+	Name      string `json:"name"`
+	Content   string `json:"content"`
+	Workspace bool   `json:"workspace,omitempty"`
 }
 
 // PromptRequest 向会话发送一条用户消息。
@@ -1148,14 +1274,16 @@ type PromptRequest struct {
 	// RolePurpose is an explicit user choice; empty means general. Never inferred from a name.
 	RolePurpose string `json:"rolePurpose,omitempty"` // "" | coding | research | writing | planning
 	// RunID is supplied before dispatch so early events can be routed safely.
-	RunID           string              `json:"runId,omitempty"`
-	SessionID       string              `json:"sessionId"`
-	Text            string              `json:"text"`
-	Images          []PromptImage       `json:"images,omitempty"`
-	PlanningContext string              `json:"planningContext,omitempty"`
-	VaultContext    *VaultUserContext   `json:"vaultContext,omitempty"`
-	BrowserContext  *BrowserUserContext `json:"browserContext,omitempty"`
-	SkillMentions   []string            `json:"skillMentions,omitempty"`
+	RunID           string               `json:"runId,omitempty"`
+	SessionID       string               `json:"sessionId"`
+	Text            string               `json:"text"`
+	Quote           string               `json:"quote,omitempty"`
+	Images          []PromptImage        `json:"images,omitempty"`
+	Presentation    *MessagePresentation `json:"presentation,omitempty"`
+	PlanningContext string               `json:"planningContext,omitempty"`
+	VaultContext    *VaultUserContext    `json:"vaultContext,omitempty"`
+	BrowserContext  *BrowserUserContext  `json:"browserContext,omitempty"`
+	SkillMentions   []string             `json:"skillMentions,omitempty"`
 }
 
 // AbortRequest 停止会话当前回合（Agent 跑到一半的「停止」按钮）。
@@ -1368,12 +1496,16 @@ type Event struct {
 	// --- 消息组 ---
 	// MessageID 配对 message-start/delta/end（同一消息相同）。
 	MessageID string `json:"messageId,omitempty"`
+	// EntryID identifies the persisted Pi message across live delivery and replay.
+	EntryID string `json:"entryId,omitempty"`
 	// Role 是消息角色："user" | "assistant"。
 	Role string `json:"role,omitempty"`
 	// Text 是 message-delta/thinking-delta 的增量文本；message-end
 	// 时是该消息的完整文本（方便 UI 兜底重放）。
-	Text   string        `json:"text,omitempty"`
-	Images []PromptImage `json:"images,omitempty"`
+	Text         string               `json:"text,omitempty"`
+	Quote        string               `json:"quote,omitempty"`
+	Images       []PromptImage        `json:"images,omitempty"`
+	Presentation *MessagePresentation `json:"presentation,omitempty"`
 
 	// --- 工具组 ---
 	// ToolCallID 配对 tool-start/update/end。

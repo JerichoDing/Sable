@@ -29,7 +29,7 @@ type readyLine struct {
 }
 
 // sidecarBinPath 按 MYGO_PI_SIDECAR 环境变量 → app 资源目录
-// （mygo build 把 mygo.json resources 打进 Resources/）→ 可执行文件
+// （mygo build 把 mygo.config.ts resources 打进 Resources/）→ 可执行文件
 // 旁 → 开发仓相对路径的顺序定位 sidecar 二进制。
 func sidecarBinPath() (string, error) {
 	if p := os.Getenv("MYGO_PI_SIDECAR"); p != "" {

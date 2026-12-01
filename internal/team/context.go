@@ -67,6 +67,8 @@ func (s *Store) LatestContextRun(ctx context.Context, team, actor, id string) (R
 }
 
 type Context struct {
+	ProjectConversation                          bool
+	ProjectTitle                                 string
 	AutomationTask                               string
 	GroupName, GroupNotice                       string
 	Conversation, Kind                           string
@@ -118,6 +120,16 @@ func (s *Store) bindContext(ctx context.Context, team, actor, id, delivery strin
 				return err
 			}
 		} else if err := authorizeDeliveryContext(ctx, tx, team, actor, id, delivery, false); err != nil {
+			return err
+		}
+		var projectRoot string
+		if err := tx.QueryRowContext(ctx, "SELECT project_root FROM project_contexts WHERE team_id=? AND context_id=?", team, id).Scan(&projectRoot); err == nil {
+			root, err := s.groupDirectory(ctx, tx, team, projectRoot)
+			if err != nil {
+				return err
+			}
+			out.ProjectRoot, out.ProjectConversation = root, true
+		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if out.Kind == "group" {

@@ -43,7 +43,7 @@ func Tabs(c *ui.Context, opts TabsOptions) ui.Element {
 		for _, item := range opts.Items {
 			item := item
 			selected := item.ID == opts.ActiveID
-			btn := ui.ButtonBase(c.Key("tab-"+item.ID)).Role(ui.RoleTab).
+			btn := ui.ButtonBase(c.Key("tab-" + item.ID)).Role(ui.RoleTab).
 				Height(theme.SettingsActionHeight - theme.Space1).PaddingX(theme.Space2 + theme.SpaceHalf).
 				Gap(theme.Space1).Radius(theme.RadiusChip).AlignItems(ui.Center).
 				Label(item.Label).Checked(selected).Disabled(item.Disabled)
@@ -365,6 +365,7 @@ type CheckboxOptions struct {
 	Key      string
 	Label    string
 	Subtitle string
+	IconOnly bool // retain the accessible label while omitting visible text
 	Disabled bool
 	Sound    *audio.Service
 	OnChange func(bool)
@@ -395,7 +396,7 @@ func Checkbox(c *ui.Context, checked *bool, opts CheckboxOptions) ui.Element {
 		row.Opacity(0.5)
 	}
 	row.Children(func() {
-		box := ui.Box(c).Size(theme.IconBody, theme.IconBody).Shrink(0).Radius(theme.RadiusChip - 2).
+		box := ui.Box(c).Size(theme.IconBody, theme.IconBody).Shrink(0).Radius(theme.RadiusChip-2).
 			Background(p.Card).Border(theme.BorderHairline, p.LineStrong)
 		if (row.Hovered() || row.Focused()) && !opts.Disabled {
 			box.BorderColor(p.FocusRing)
@@ -405,12 +406,14 @@ func Checkbox(c *ui.Context, checked *bool, opts CheckboxOptions) ui.Element {
 				ui.Icon(c, icons.Check).Size(theme.IconXS, theme.IconXS).TextColor(p.OnAccent)
 			})
 		}
-		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
-			ui.Text(c, opts.Label).FontSize(theme.FontSecondary).TextColor(p.Text).SingleLine().Ellipsis("…")
-			if opts.Subtitle != "" {
-				ui.Text(c, opts.Subtitle).FontSize(theme.FontCaption).TextColor(p.Muted).Wrap()
-			}
-		})
+		if !opts.IconOnly {
+			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
+				ui.Text(c, opts.Label).FontSize(theme.FontSecondary).TextColor(p.Text).SingleLine().Ellipsis("…")
+				if opts.Subtitle != "" {
+					ui.Text(c, opts.Subtitle).FontSize(theme.FontCaption).TextColor(p.Muted).Wrap()
+				}
+			})
+		}
 	})
 	if row.Changed() && !opts.Disabled {
 		audio.Emit(opts.Sound, audio.EventTick)
@@ -434,8 +437,8 @@ type RadioOption struct {
 	Value       string
 	Label       string
 	Description string
-	Badge       string   // Optional trailing badge or shortcut index
-	Icon        *ui.SVG  // Optional leading icon (used in Card and Tile styles)
+	Badge       string  // Optional trailing badge or shortcut index
+	Icon        *ui.SVG // Optional leading icon (used in Card and Tile styles)
 	Disabled    bool
 }
 
@@ -634,7 +637,7 @@ func RadioTiles(c *ui.Context, value *string, opts RadioTilesOptions) ui.Element
 			opt := opt
 			selected := *value == opt.Value
 			dis := opts.Disabled || opt.Disabled
-			tile := ui.ButtonBase(c.Key("rt-"+opt.Value)).Role(ui.RoleRadio).
+			tile := ui.ButtonBase(c.Key("rt-" + opt.Value)).Role(ui.RoleRadio).
 				Grow(1).Basis(0).MinWidth(0).Height(theme.SettingsActionHeight).PaddingX(theme.Space2).
 				Gap(theme.Space1 + 1).Radius(theme.RadiusChip).
 				AlignItems(ui.Center).Justify(ui.Center).

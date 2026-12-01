@@ -32,14 +32,18 @@ type channelController struct {
 	channelLoading, channelSaving, channelRefreshPending bool
 	channelModelsError, channelSaveError, channelSearch  string
 
-	modelDraft                                             customModelDraft
-	providerDraft                                          providerFormDraft
-	customAPIKey, providerDeleteID, providerEditing        string
-	providerEditEpoch                                      int
-	providerExpanded                                       map[string]bool
-	providerFormOpen, providerFormInline, providerAdvanced bool
-	modelDefaultsOpen                                      bool
-	providerInspection                                     providerInspectionState
+	modelDraft                                                    customModelDraft
+	providerDraft                                                 providerFormDraft
+	providerDrafts                                                map[string]providerSessionDraft
+	customAPIKey, providerDeleteID, providerEditing               string
+	providerEditEpoch                                             int
+	providerExpanded                                              map[string]bool
+	providerOverview, providerOverviewFocus, providerSummaryFocus string
+	providerFormOpen, providerFormInline, providerAdvanced        bool
+	providerEditorFromAdd, providerAddFocus, providerEditorFocus  bool
+	providerSelectorFocus                                         bool
+	modelDefaultsOpen                                             bool
+	providerInspection                                            providerInspectionState
 
 	subscription  subscriptionUIState
 	subscriptions []protocol.SubscriptionInfo
@@ -67,13 +71,25 @@ func (a *App) modelSettingsContent(c *ui.Context) {
 		a.settingsNote(c, a.channelModelsError, a.pal.Danger)
 	}
 	ui.Row(c).FillWidth().Children(func() {
-		if !a.providerFormOpen && a.settingsAction(c, "添加服务商", "添加服务商", settingsNeutral, a.channelLoading || a.channelSaving).Clicked() {
-			a.providerFormOpen = true
-			a.providerAdvanced = false
-			a.providerEditing = ""
-			a.providerDraft = providerFormDraft{}
-			a.customAPIKey = ""
-			a.resetProviderInspection()
+		if !a.providerFormOpen {
+			add := a.settingsAction(c, "添加服务商", "添加服务商", settingsNeutral, a.channelLoading || a.channelSaving)
+			if a.providerAddFocus {
+				add.Focus().ScrollIntoView()
+				a.providerAddFocus = false
+			}
+			if add.Clicked() {
+				a.providerFormOpen = true
+				a.providerEditorFromAdd = true
+				a.providerEditorFocus = true
+				a.providerEditEpoch++
+				a.providerDrafts = nil
+				a.providerAdvanced = false
+				a.providerEditing = ""
+				a.providerDraft = providerFormDraft{}
+				a.modelDraft = customModelDraft{}
+				a.customAPIKey = ""
+				a.resetProviderInspection()
+			}
 		}
 		ui.Box(c).Grow(1)
 		a.modelRefreshAction(c)
@@ -163,7 +179,10 @@ func (a *App) customModelForm(c *ui.Context) {
 			})
 		}
 		pair(func() {
-			a.settingsField(c, &a.modelDraft.providerID, "provider-id", "厂商 ID", "例如 my-provider", false)
+			field := a.settingsField(c, &a.modelDraft.providerID, "provider-id", "厂商 ID", "例如 my-provider", false)
+			if a.providerFormOpen && a.providerEditorFocus {
+				a.focusProviderEditor(field, &a.providerEditorFocus)
+			}
 		},
 			func() {
 				a.settingsField(c, &a.modelDraft.providerName, "provider-name", "厂商名称", "显示名称（选填）", false)
@@ -253,9 +272,14 @@ func (a *App) addModel() {
 	}
 
 	a.submitModelConfig(client, req, func() {
-		a.customAPIKey = ""
-		a.modelDraft = customModelDraft{}
-		a.resetProviderInspection()
+		if a.providerFormOpen {
+			a.finishProviderSave(req.ProviderID)
+		} else {
+			a.customAPIKey = ""
+			a.modelDraft = customModelDraft{}
+			a.resetProviderInspection()
+		}
+		a.useFirstProviderModel(req.ProviderID)
 	})
 }
 
@@ -273,7 +297,7 @@ func (a *App) submitModelConfig(client piClientRef, req protocol.SetModelsConfig
 	a.channelSaving, a.channelSaveError = true, ""
 	provider, custom, key := a.providerDraft, a.modelDraft, a.customAPIKey
 	open, editing, deleting := a.providerFormOpen, a.providerEditing, a.providerDeleteID
-	epoch, models := a.providerInspection.epoch, slices.Clone(a.providerInspection.models)
+	epoch, models, editorEpoch := a.providerInspection.epoch, slices.Clone(a.providerInspection.models), a.providerEditEpoch
 	a.invalidate()
 	a.runCapabilityWork(func() {
 		res, err := client.SetModelsConfig(context.Background(), req)
@@ -289,7 +313,7 @@ func (a *App) submitModelConfig(client piClientRef, req protocol.SetModelsConfig
 			}
 			same := open == a.providerFormOpen && editing == a.providerEditing && deleting == a.providerDeleteID &&
 				provider == a.providerDraft && custom == a.modelDraft && key == a.customAPIKey &&
-				epoch == a.providerInspection.epoch && slices.Equal(models, a.providerInspection.models)
+				epoch == a.providerInspection.epoch && editorEpoch == a.providerEditEpoch && slices.Equal(models, a.providerInspection.models)
 			if err != nil {
 				if same {
 					a.channelSaveError = err.Error()

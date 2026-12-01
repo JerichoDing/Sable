@@ -21,6 +21,7 @@ var (
 	UpDown      = strokeIcon(`<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>`)
 	Lock        = strokeIcon(`<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>`)
 	Pin         = strokeIcon(`<path d="M12 17v5M8 4h8l-1.5 6 2.5 3v2H7v-2l2.5-3z"/>`)
+	Quote       = strokeIcon(`<path d="M10 5H5v6h5v2c0 3-2 5-5 6M19 5h-5v6h5v2c0 3-2 5-5 6"/>`)
 	Flask       = strokeIcon(`<path d="M9 3h6M10 3v6.5L4.6 18.2A2 2 0 0 0 6.3 21h11.4a2 2 0 0 0 1.7-2.8L14 9.5V3M7.5 15h9"/>`)
 	File        = strokeIcon(`<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>`)
 	FileText    = strokeIcon(`<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>`)

@@ -15,16 +15,18 @@ import (
 )
 
 type teamConversation struct {
-	binding                                team.Context
-	actor                                  string
-	run                                    team.Run
-	resumeOf, reason, err                  string
-	busy                                   bool
-	draft                                  richtext.Text
-	draftFiles                             []attachment
-	memory                                 teamMemoryState
-	mainActor, resolutionID, resolutionRun string
-	resolutionOpen                         bool
+	binding                     team.Context
+	actor                       string
+	run                         team.Run
+	resumeOf, reason, err       string
+	busy                        bool
+	draft                       richtext.Text
+	draftFiles                  []attachment
+	draftQuote                  string
+	memory                      teamMemoryState
+	mainActor, projectViewer    string
+	resolutionID, resolutionRun string
+	resolutionOpen              bool
 }
 
 func teamUnresolved(state string) bool {
@@ -47,6 +49,11 @@ func (ch *Chat) TeamContextID() string {
 		return ""
 	}
 	return ch.team.binding.ID
+}
+
+// Project session presentation must not reuse a live view owned by another actor.
+func (ch *Chat) MatchesProjectContext(teamID, actor, contextID string) bool {
+	return ch.team != nil && ch.team.binding.ProjectConversation && ch.team.binding.Team == teamID && ch.team.projectViewer == actor && actor != "" && ch.team.binding.ID == contextID
 }
 
 // TeamGroupID is empty for direct and automation contexts.
@@ -88,7 +95,13 @@ func (ch *Chat) OpenBotAutomations() {
 	}
 }
 
-func (ch *Chat) IsTeam() bool              { return ch.team != nil }
+func (ch *Chat) IsTeam() bool { return ch.team != nil }
+func (ch *Chat) IsProjectConversation() bool {
+	return ch.team != nil && ch.team.binding.ProjectConversation
+}
+func (ch *Chat) IsPersonalBotConversation() bool {
+	return ch.team != nil && ch.team.binding.Kind == "direct" && !ch.team.binding.ProjectConversation && ch.team.binding.AutomationTask == ""
+}
 func (ch *Chat) isGroupConversation() bool { return ch.team != nil && ch.team.binding.Kind == "group" }
 func (ch *Chat) isQueuedConversation() bool {
 	return ch.isGroupConversation() || ch.team != nil && ch.team.binding.AutomationTask != ""
@@ -157,6 +170,13 @@ func (m *Manager) TrackQueuedRun(binding team.Context, r team.Run, response *pro
 func (ch *Chat) SetTeamMainActor(teamID, actor string) {
 	if ch.team != nil && ch.team.binding.Team == teamID {
 		ch.team.mainActor = actor
+	}
+}
+
+// The shell calls this after authorizing the viewer's project route.
+func (ch *Chat) SetProjectViewer(teamID, actor string) {
+	if ch.team != nil && ch.team.binding.ProjectConversation && ch.team.binding.Team == teamID {
+		ch.team.projectViewer = actor
 	}
 }
 
@@ -255,6 +275,9 @@ func (ch *Chat) applyTeamRun(r team.Run) {
 
 func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.Context) {
 	ready, c, target := ch.ready, m.Client(), *ch.team
+	readOnly := ch.planMode
+	accepted, archiveDone := m.trackPromptAcceptance(req.SessionID)
+	restoreArchived, archiveRevision := ch.ProjectArchived() || archiveDone != nil, m.archiveRevision[req.SessionID]
 	go func() {
 		var r team.Run
 		var err error
@@ -268,11 +291,14 @@ func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.C
 			err = ctx.Err()
 		}
 		if err == nil {
+			err = waitArchiveAcceptance(ctx, archiveDone)
+		}
+		if err == nil {
 			_, h, connectionErr := m.teamConnection(c)
 			err = connectionErr
 			if err == nil {
 				b := target.binding
-				prompt := team.Prompt{Text: req.Text, Images: req.Images, ThinkingLevel: req.ThinkingLevel, ServiceTier: req.ServiceTier}
+				prompt := team.Prompt{Text: req.Text, Quote: req.Quote, Images: req.Images, Presentation: req.Presentation, ThinkingLevel: req.ThinkingLevel, ServiceTier: req.ServiceTier, ReadOnly: readOnly}
 				if target.resumeOf != "" {
 					r, err = h.Resume(ctx, b.Team, target.actor, b.ID, req.RunID, req.RunID, target.resumeOf, prompt)
 				} else {
@@ -280,6 +306,7 @@ func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.C
 				}
 			}
 		}
+		m.finishPromptAcceptance(req.SessionID, accepted)
 		m.dispatch(func() {
 			if m.Client() != c || ch.runID != req.RunID {
 				return
@@ -300,6 +327,9 @@ func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.C
 				}
 				ch.restoreDraft(target.draft)
 				ch.pending = append(slices.Clone(target.draftFiles), ch.pending...)
+				if ch.composer.quote == "" {
+					ch.composer.quote = target.draftQuote
+				}
 				ch.runActive = false
 				if ch.runCancel != nil {
 					ch.runCancel()
@@ -309,6 +339,13 @@ func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.C
 					ch.team.err = "已取消，消息未发出。"
 				}
 			} else {
+				if err == nil && restoreArchived && ch.ProjectArchived() && !m.archiving[req.SessionID] && m.archiveRevision[req.SessionID] == archiveRevision {
+					m.SetProjectArchived(target.binding, target.projectViewer, false, func(err error) {
+						if err != nil {
+							ch.SetStatusError(err)
+						}
+					})
+				}
 				if r.State != "accepted" && r.State != "running" && r.State != "cancelling" {
 					message := ""
 					if err != nil {

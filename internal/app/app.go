@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"sync"
 	"time"
@@ -9,11 +10,13 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"sable/internal/appenv"
 	"sable/internal/browser"
 	"sable/internal/business"
 	"sable/internal/chat"
 	"sable/internal/components"
 	"sable/internal/computer"
+	"sable/internal/messagelink"
 	"sable/internal/notification"
 	"sable/internal/orchestration/automation"
 	"sable/internal/orchestration/collab"
@@ -38,6 +41,7 @@ const defaultModel = ""
 // Go 原生 UI + 业务层在本进程，Pi Agent 经 sidecar（sidecar/）以
 // JSON-RPC 提供。Chat 页在 R-M0.4 接入；渠道/设置在 R-M1。
 type App struct {
+	messageLink messageLinkDispatch
 	capabilityController
 	plugins                 transportPluginsState
 	transportLogs           *sessionTransportLogsState
@@ -69,7 +73,7 @@ type App struct {
 	workspacePicking    bool
 	workspacePicker     func(mygo.OpenDialogOptions) ([]string, error)
 
-	// settingsOpen 是设置弹窗（盖在整个窗口上，见 ui_settings_dialog.go）；
+	// settingsOpen 显示主内容区中的设置页（见 ui_settings_dialog.go）；
 	// settingsTab 记住上次的设置 tab。
 	settingsOpen                 bool
 	settingsWasOpen              bool
@@ -87,9 +91,11 @@ type App struct {
 	frame                        frameState
 	frameLayout                  frameLayout
 	workspaceMenu                bool
+	sidebarMoreOpen              bool
 	accountOpen                  bool
 	navScroll                    ui.ScrollState
 	sidebarQuery                 string
+	fileSearch                   fileSearchState
 	sidebarSearchBox             ui.Handle
 	searchHistory                business.HistoryQueue
 	searchSave                   business.MutationGuard
@@ -101,8 +107,18 @@ type App struct {
 	underTop                     bool
 	pinnedCollapsed              bool
 	botsCollapsed                bool
+	sidebarBotIcons              bool
+	sidebarBotHideCollapsed      bool
+	sidebarBotDisplayOpen        bool
+	sidebarBotDisplayFocus       bool
 	groupsCollapsed              bool
 	sessionsCollapsed            bool
+	sidebarSessionStatus         string
+	sidebarSessionPreview        bool
+	sidebarDisplayOpen           bool
+	sidebarDisplayFocus          bool
+	sidebarDisplayRefocus        bool
+	actionError                  string
 	toolsExpanded                bool
 	completionSound              *notification.Preferences
 	sounds                       *notification.Sounds
@@ -176,10 +192,10 @@ type App struct {
 	vaultUnsub      func()
 	vaultUI         vaultPageState
 
-	computerMu       sync.Mutex
-	desktop          *computer.Service
-	computerUI       computerPageState
-	computerHUD      *mygo.Window
+	computerMu     sync.Mutex
+	desktop        *computer.Service
+	computerUI     computerPageState
+	computerHUD    *mygo.Window
 	browserMu      sync.Mutex
 	managedBrowser *browser.Service
 	// activeBrowserTab 是右侧浏览器面板激活 tab id。
@@ -194,6 +210,13 @@ type App struct {
 	vaultPathOverride string
 	// projectRoots 是用户维护的多工作区根目录（PP-16）。
 	projectRoots        []string
+	projectCollapsed    map[string]bool
+	projectSelectionKey string
+	projectDetailRoot   string
+	projectOpenEpoch    uint64
+	projectPage         projectPageState
+	projectSidebar      map[string]*projectSidebarState
+	projectArchive      projectArchiveState
 	tray                *mygo.Tray
 	trayStatus          trayStatusController
 	trayCompletedUnread bool
@@ -233,6 +256,7 @@ func Run() error {
 	}
 	lastRoot := ""
 	a := &App{nav: "chat", workbench: workspace.New("")}
+	a.memoryEditorState = &memoryEditorState{}
 	defer func() {
 		if a.teamRuntime != nil {
 			_ = a.teamRuntime.Close()
@@ -254,6 +278,9 @@ func Run() error {
 			a.avatarLook, _ = whale.NormalizeLook(whale.Look{Shape: s.AvatarShape, Color: s.AvatarColor})
 			a.botMotion = whale.MotionPreference(s.BotMotion)
 			a.frame.width, a.frame.rail = savedSidebarWidth(s.SidebarWidth, s.SidebarLayout), s.SidebarRail
+			a.sidebarSessionStatus = normalizeSidebarSessionStatus(s.SidebarSessionStatus)
+			a.sidebarSessionPreview = s.SidebarSessionPreview
+			a.sidebarBotIcons, a.sidebarBotHideCollapsed = s.SidebarBotIcons, s.SidebarBotHideCollapsed
 			a.detailWidth = s.DetailPanelWidth
 			a.workspaceWidth = workspaceWidthPreference(s.WorkspacePanelWidth)
 			if s.DefaultModel != "" {
@@ -284,6 +311,12 @@ func Run() error {
 	a.chat = a.newChat()
 	a.chat.OnToggleSplit = a.toggleSplit
 	a.chat.OnFork = a.forkToSplit
+	if err := mygo.App.RegisterURLScheme(messagelink.Scheme(appenv.Current())); err != nil {
+		a.messageLink.registrationErr = err
+		a.chat.SetStatusError(fmt.Errorf("消息链接注册失败：%w", err))
+	}
+	offMessageLink := mygo.App.OnOpenURL(func(raw string) { a.onMain(func() { a.receiveMessageLink(raw) }) })
+	defer offMessageLink()
 	mygo.App.WhenReady(func() {
 		a.startPlanningServices()
 		a.win = mygo.NewWindow(mygo.WindowOptions{
@@ -338,6 +371,7 @@ func (a *App) view(c *ui.Context) {
 		d.open = false
 	}
 	if a.sessionManager != nil {
+		a.sessionManager.SetProjectPagePreview(a.nav == "project")
 		for ch, d := range a.conversationDocks {
 			if !a.sessionManager.Contains(ch) {
 				d.close()
@@ -377,6 +411,12 @@ func (a *App) view(c *ui.Context) {
 	// width decision after sidebar, divider and panel budgets are deducted.
 	width, _ := c.Size()
 	a.frameLayout = a.resolveWindowFrame(width)
+	if a.planQuickOpen && a.planQuickSource == "page" && (a.nav != "planning" || a.settingsOpen) {
+		a.planQuickOpen = false
+	}
+	if (a.nav != "planning" || a.settingsOpen) && a.planEdit != nil && a.planEdit.entity == "group" && !a.planEditorSave.Busy() {
+		a.openPlanningEditor(nil)
+	}
 	if a.sessionManager != nil {
 		if a.nav != "chat" || a.settingsOpen {
 			a.sessionManager.Show()
@@ -408,7 +448,14 @@ func (a *App) view(c *ui.Context) {
 		// 主区：左边框 hairline（cloudmusic 同款，替代独立分隔线）。
 		ui.Box(c.Key("main")).Grow(1).Basis(0).MinWidth(0).Fill().Background(p.Bg).
 			BorderWidth(0, 0, 0, 1).BorderColor(p.Hairline).Children(func() {
+			if a.settingsOpen {
+				a.settingsDialog(c)
+				return
+			}
+			a.settingsWasOpen = false
 			switch a.nav {
+			case "project":
+				a.projectView(c)
 			case "terminal":
 				a.term.View(c)
 			case "computer":
@@ -435,11 +482,8 @@ func (a *App) view(c *ui.Context) {
 			a.pageTop(c)
 		})
 	})
-	// 设置弹窗盖在主界面之上（pilot 的全窗口覆盖层同构）。
-	a.settingsDialog(c)
-	a.providerDeleteDialog(c)
+	a.actionErrorNotice(c)
 	a.sessionTransportLogsDialog(c)
-	a.planningQuickCaptureDialog(c)
 	a.syncTrayStatusEndOfFrame()
 }
 

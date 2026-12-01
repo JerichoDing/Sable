@@ -371,7 +371,7 @@ func (a *App) checkUpdate() {
 		return
 	}
 	if !mygo.Updater.Enabled() {
-		updateState.message = "当前构建未启用更新（mygo.json updates 需正式构建注入）"
+		updateState.message = "当前构建未启用自动更新"
 		a.invalidate()
 		return
 	}

@@ -10,6 +10,7 @@ import (
 
 	"sable/internal/business"
 	"sable/internal/components"
+	"sable/internal/icons"
 	"sable/internal/planning"
 	"sable/internal/theme"
 )
@@ -152,83 +153,148 @@ func (a *App) planningContextFor(prompt string) string {
 	return planning.BuildReferencedPlanningPrompt(todos, events, true)
 }
 
-// openPlanningQuickCapture toggles the ⌘⇧T floating quick-capture sheet.
-func (a *App) openPlanningQuickCapture() {
-	a.planQuickOpen = !a.planQuickOpen
-	if a.planQuickOpen {
-		a.planQuickErr = ""
+// Each workspace owns its draft and in-flight save; switching workspaces does
+// not invalidate the ticket or expose another workspace's input.
+func (a *App) planningQuickDraft() *planningQuickDraft {
+	if a.planQuickDrafts == nil {
+		a.planQuickDrafts = make(map[string]*planningQuickDraft)
+	}
+	if a.planQuickDrafts[a.projectRoot] == nil {
+		a.planQuickDrafts[a.projectRoot] = &planningQuickDraft{}
+	}
+	return a.planQuickDrafts[a.projectRoot]
+}
+
+// A dismissed quick-capture error remains reachable even when the user is on
+// another page. The action reopens the same draft beside the planning entry.
+func (a *App) planningQuickErrorAction(c *ui.Context, rail bool) {
+	draft := a.planningQuickDraft()
+	if draft.err == "" || a.planQuickOpen || draft.save.Busy() || (a.nav == "planning" && !a.settingsOpen) {
+		return
+	}
+	var button ui.Element
+	if rail {
+		button = a.iconButton(c.Key("planning-quick-error"), icons.AlertCircle, theme.IconNav, a.pal.Danger, "任务未保存，继续编辑").Size(theme.SidebarRailRow, theme.SidebarRailRow)
+	} else {
+		button = a.settingsAction(c, "planning-quick-error", "任务未保存 · 继续编辑", settingsDanger, false).Label("任务未保存，继续编辑")
+	}
+	button.Description(draft.err).Tooltip(draft.err)
+	if button.Clicked() {
+		a.togglePlanningQuickCapture("sidebar")
+	}
+}
+
+// The keyboard shortcut anchors quick capture to the persistent planning entry.
+func (a *App) openPlanningQuickCapture() { a.togglePlanningQuickCapture("sidebar") }
+
+func (a *App) togglePlanningQuickCapture(source string) {
+	draft := a.planningQuickDraft()
+	if a.planQuickOpen && a.planQuickSource == source {
+		a.planQuickOpen = false
+	} else {
+		a.planQuickOpen, a.planQuickSource = true, source
+		a.planQuickEpoch++
+		if !draft.save.Busy() {
+			draft.err = ""
+		}
 	}
 	a.invalidate()
 }
 
-// planningQuickCaptureDialog renders the ⌘⇧T floating quick-capture modal for
-// instant Todo creation from any page.
-func (a *App) planningQuickCaptureDialog(c *ui.Context) {
-	if !a.planQuickOpen {
+func (a *App) planningQuickCapturePopover(c *ui.Context, anchor ui.Element, source string) {
+	if a.planQuickRefocus && a.planQuickSource == source {
+		anchor.Focus()
+		a.planQuickRefocus = false
+	}
+	if !a.planQuickOpen || a.planQuickSource != source {
 		return
 	}
-	p := a.pal
-	ui.DialogBase(c.Key("planning-quick-capture"), &a.planQuickOpen, func(backdrop, panel ui.Element) {
-		backdrop.Background(p.SettingsScrim)
-		components.DialogEntrance(c, panel, theme.Space3)
-		panel.Width(440).Padding(theme.Space4).Gap(theme.Space3).
-			Background(p.Bg).Radius(theme.RadiusCard).Border(theme.BorderHairline, p.Hairline).
-			Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-					ui.Text(c, "快速记录任务").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(p.Text)
-					ui.Text(c, "⌘⇧T").FontSize(theme.FontCaption).TextColor(p.Muted)
-				})
-				titleIn := ui.TextInput(c, &a.planQuickTitle).Label("quick-todo-title").
-					Placeholder("输入任务标题，回车立即保存…").FillWidth().AutoFocus()
-				ui.TextInput(c, &a.planQuickDue).Label("quick-todo-due").
-					Placeholder("截止时间（可选）：YYYY-MM-DD HH:MM").FillWidth()
-				if a.planQuickErr != "" {
-					ui.Text(c, a.planQuickErr).FontSize(theme.FontCaption).TextColor(p.Danger).Wrap()
-				}
-				submit := func() {
-					title := strings.TrimSpace(a.planQuickTitle)
-					if title == "" {
-						a.planQuickErr = "请输入任务标题"
+	draft := a.planningQuickDraft()
+	busy := draft.save.Busy()
+	components.Popover(c, anchor, &a.planQuickOpen, components.PopoverOptions{Key: "planning-quick-capture-popover", Width: theme.QuickCaptureWidth, Label: "新建任务"}, func(panel ui.Element) {
+		if source == "sidebar" {
+			panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorTopStart)
+		} else {
+			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+		}
+		panel.Gap(theme.Space3)
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+			ui.Text(c, "新建任务").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+			ui.Text(c, "⌘⇧T").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+		})
+		titleIn := ui.TextInput(c, &draft.title).Label("quick-todo-title").Placeholder("输入任务标题，回车立即保存…").FillWidth().Disabled(busy).AutoFocus()
+		protectIMEEscape(titleIn)
+		notesIn := ui.TextArea(c, &draft.notes).Label("quick-todo-notes").Placeholder("任务说明（可选）").FillWidth().Height(theme.ControlHeightRow * 3).Disabled(busy)
+		protectIMEEscape(notesIn)
+		dueIn := ui.TextInput(c, &draft.due).Label("quick-todo-due").Placeholder("截止时间（可选）：YYYY-MM-DD HH:MM").FillWidth().Disabled(busy)
+		protectIMEEscape(dueIn)
+		if draft.err != "" {
+			ui.Text(c, draft.err).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+		}
+		if busy {
+			ui.Text(c, "正在保存任务…").Label("任务保存中").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+		}
+		submit := func() {
+			title := strings.TrimSpace(draft.title)
+			if title == "" {
+				draft.err = "请输入任务标题"
+				return
+			}
+			req, err := business.BuildCreateTodoRequest(title, draft.due)
+			if err != nil {
+				draft.err = err.Error()
+				return
+			}
+			svc, _, _ := a.planningHost()
+			if svc == nil {
+				draft.err = "规划数据库未就绪"
+				return
+			}
+			ticket, ok := draft.save.Start(a.projectRoot)
+			if !ok {
+				return
+			}
+			root, notes, openEpoch := a.projectRoot, draft.notes, a.planQuickEpoch
+			var group *string
+			if source == "page" && a.planSelectedGroupID != "" {
+				id := a.planSelectedGroupID
+				group = &id
+			}
+			draft.err = ""
+			a.launchWorkspaceIO(func() func() {
+				_, err := svc.CreateTodo(context.Background(), planning.CreateTodoInput{Title: req.Title, Notes: notes, DueAt: req.DueAt, WorkspaceID: root, GroupID: group})
+				return func() {
+					if !draft.save.Finish(ticket) {
 						return
 					}
-					req, err := business.BuildCreateTodoRequest(title, a.planQuickDue)
 					if err != nil {
-						a.planQuickErr = err.Error()
-						return
+						draft.err = fmt.Sprintf("保存失败：%v", err)
+					} else {
+						draft.title, draft.notes, draft.due, draft.err = "", "", "", ""
+						if a.projectRoot == root {
+							if a.planQuickEpoch == openEpoch {
+								a.planQuickRefocus = a.planQuickOpen && a.planQuickSource == source
+								a.planQuickOpen = false
+							}
+							a.requestPlanning(true)
+						}
 					}
-					svc, _, _ := a.planningHost()
-					if svc == nil {
-						a.planQuickErr = "规划数据库未就绪"
-						return
-					}
-					_, err = svc.CreateTodo(context.Background(), planning.CreateTodoInput{
-						Title:       req.Title,
-						DueAt:       req.DueAt,
-						WorkspaceID: a.projectRoot,
-					})
-					if err != nil {
-						a.planQuickErr = fmt.Sprintf("保存失败：%v", err)
-						return
-					}
-					a.planQuickTitle = ""
-					a.planQuickDue = ""
-					a.planQuickErr = ""
-					a.planQuickOpen = false
-					a.requestPlanning(true)
 					a.invalidate()
 				}
-				if titleIn.Submitted() {
-					submit()
-				}
-				ui.Row(c).FillWidth().Justify(ui.End).Gap(theme.Space2).Children(func() {
-					a.namedGhostButton(c, "quick-todo-cancel", "取消", false, func() {
-						a.planQuickOpen = false
-						a.planQuickErr = ""
-					})
-					if a.settingsAction(c, "quick-todo-save", "保存任务", settingsPrimary, strings.TrimSpace(a.planQuickTitle) == "").Clicked() {
-						submit()
-					}
-				})
 			})
+		}
+		if titleIn.Submitted() {
+			submit()
+		}
+		ui.Row(c).FillWidth().Justify(ui.End).Gap(theme.Space2).Children(func() {
+			if a.settingsAction(c, "quick-todo-cancel", "取消", settingsNeutral, busy).Clicked() {
+				a.planQuickOpen = false
+				draft.err = ""
+				anchor.Focus()
+			}
+			if a.settingsAction(c, "quick-todo-save", "保存任务", settingsPrimary, busy || strings.TrimSpace(draft.title) == "").Clicked() {
+				submit()
+			}
+		})
 	})
 }

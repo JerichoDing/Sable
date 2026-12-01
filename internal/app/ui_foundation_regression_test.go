@@ -270,6 +270,7 @@ func TestFoundationSegmentedImmediateSelection(t *testing.T) {
 
 func TestFoundationMemorySelectionClearsPreviousPreview(t *testing.T) {
 	a := &App{}
+	a.memoryEditorState = &memoryEditorState{}
 	a.memSelScope, a.memSelName = "project", "old.md"
 	a.memDraft.Value, a.memRev, a.memViewVersion = "old text", "old rev", "old snapshot"
 	seedWorkspaceResult(t, &a.memViewContent, a.memViewVersion, "old snapshot text")

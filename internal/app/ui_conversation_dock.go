@@ -25,6 +25,7 @@ type conversationDock struct {
 	active, next         int
 	open, full           bool
 	returnToDetails      bool
+	returnDetailFocus    string
 	width                float32
 	shell                string
 	shells               []workspaceShell
@@ -73,11 +74,14 @@ func (a *App) openConversationDock(ch *chat.Chat, kind string) {
 		return
 	}
 	newSide := kind == "detail-side"
-	fromDetails := kind == "detail-usage" || kind == "detail-browser" || newSide
+	fromDetails := kind == "detail-usage" || kind == "detail-files" || kind == "detail-terminal" || newSide
+	returnFocus := kind
 	if kind == "detail-usage" {
 		kind = "usage"
-	} else if kind == "detail-browser" {
-		kind = "browser"
+	} else if kind == "detail-files" {
+		kind = "files"
+	} else if kind == "detail-terminal" {
+		kind = "terminal"
 	} else if kind == "detail-side" {
 		kind = "side"
 	}
@@ -112,6 +116,7 @@ func (a *App) openConversationDock(ch *chat.Chat, kind string) {
 	ch.ClosePanel()
 	d.open = true
 	d.returnToDetails = fromDetails
+	d.returnDetailFocus = returnFocus
 	// Reopening the file tree restores its expansion state, not a duplicate tab.
 	if kind == "files" || kind == "vault" || kind == "start" || kind == "usage" || (fromDetails && kind == "browser") {
 		for i, tab := range d.tabs {
@@ -364,6 +369,9 @@ func (a *App) conversationDockView(c *ui.Context, d *conversationDock) {
 			hideLabel := "收起工作面板"
 			if d.returnToDetails {
 				hideLabel = "返回 Bot 详情"
+				if d.returnDetailFocus == "detail-files" || d.returnDetailFocus == "detail-terminal" {
+					hideLabel = "返回会话详情"
+				}
 			}
 			if a.iconButton(c.Key("hide"), icons.ChevronRight, theme.IconSmall, a.pal.Text, hideLabel).Clicked() {
 				a.hideConversationDock(d)
@@ -411,11 +419,13 @@ func (a *App) hideConversationDock(d *conversationDock) {
 	if a.dockOwner != nil {
 		if d.returnToDetails {
 			a.dockOwner.RestoreDetails()
+			a.dockOwner.RefocusDetailEntry(d.returnDetailFocus)
 		} else {
 			a.dockOwner.FocusComposer()
 		}
 	}
 	d.returnToDetails = false
+	d.returnDetailFocus = ""
 }
 
 func workspaceWidthPreference(width float32) float32 {
@@ -523,7 +533,7 @@ func (a *App) conversationFileTree(c *ui.Context, d *conversationDock, tab *conv
 			return
 		}
 		for i := range tab.tree.children {
-			a.fileTreeRow(c, &tab.tree.children[i], 0, "", func(path string) { a.openDockPreview(d, path) })
+			a.fileTreeRow(c, &tab.tree.children[i], 0, "", func(path string) { a.openDockPreview(d, path) }, nil)
 		}
 	})
 }

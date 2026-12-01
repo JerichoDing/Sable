@@ -6,6 +6,7 @@ import { validatePromptImages } from "../runtime/prompt-images";
 // case 逐字段等价（Go 侧 internal/pi/client_test.go 的 e2e 依赖这些
 // 行为，改动前先对照该测试）。
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { createHash } from "node:crypto";
 import { rm } from "node:fs/promises";
 import { PROTOCOL_VERSION } from "../protocol";
 import type {
@@ -22,16 +23,42 @@ import type {
   PromptRequest,
   SessionInfo,
   SessionRequest,
+  SessionTopicsRequest,
+  CreateSessionTopicRequest,
+  DeleteSessionTopicRequest,
+  DeleteSessionMessageRequest,
+  EditSessionMessageRequest,
   SetSessionArchivedRequest,
+  GetSessionArchivedRequest,
+  SetSessionPinnedRequest,
+  RenameSessionRequest,
+  MoveSessionRequest,
   DeleteSessionRequest,
 } from "../protocol";
 import type { RpcContext, RpcHandler } from "./index";
 import { sessionDirFor, scopeKey, scopedAgentRoot } from "../runtime/store";
 import { SIDECAR_VERSION, sdkVersion } from "./version";
 import { lifecycleFor } from "../runtime/session-lifecycle";
-import { projectKey, SessionMetadataStore } from "../runtime/session-metadata";
+import { projectKey, SessionMetadataStore, sessionDisplayName, validSessionName } from "../runtime/session-metadata";
 import { RunReceipts } from "../runtime/run-receipts";
+import { readSessionSnapshot } from "../runtime/session-snapshot";
+import { replayRowText, visibleReplayRows } from "../runtime/replay";
 import type { RunStatusRequest } from "../protocol";
+
+async function metadataProject(p: SessionTopicsRequest, ctx: RpcContext): Promise<{ project: string; root: string }> {
+  lifecycleFor(ctx).assertScope(ctx, p.sessionId, p.scope);
+  const project = projectKey(p.projectRoot);
+  const root = scopedAgentRoot({ projectRoot: project, scope: p.scope });
+  if (typeof p.sessionId !== "string" || !p.sessionId) throw new Error("invalid session id");
+  const liveProject = lifecycleFor(ctx).project(ctx, p.sessionId);
+  if (liveProject && liveProject !== project) throw new Error("session project mismatch");
+  if (!liveProject) {
+    const infos = await SessionManager.list(project, sessionDirFor(project, root));
+    const scopedID = p.scope && `team-${createHash("sha256").update(`${p.scope.teamId}\0${p.scope.contextId}`).digest("hex")}`;
+    if (!infos.some(i => i.id === p.sessionId && projectKey(i.cwd) === project) && scopedID !== p.sessionId) throw new Error(`unknown session: ${p.sessionId}`);
+  }
+  return { project, root };
+}
 
 export const sessionRoutes: Record<string, RpcHandler> = {
   async hello(): Promise<Hello> {
@@ -68,36 +95,119 @@ export const sessionRoutes: Record<string, RpcHandler> = {
     const dir = sessionDirFor(project,root);
     const metadata = await new SessionMetadataStore(root).read(project);
     const infos = await SessionManager.list(project, dir);
-    const out: SessionInfo[] = infos.filter(i => projectKey(i.cwd) === project).map((i) => ({
+    const eligible = infos.filter(i => projectKey(i.cwd) === project && (filter === "all" || (metadata.archived[i.id] === true) === (filter === "archived")));
+    const out: SessionInfo[] = [];
+    for (const i of eligible) {
+      let firstMessage: string | undefined;
+      let lastMessage: string | undefined;
+      let messageCount = i.messageCount;
+      try {
+        const rows = visibleReplayRows(await readSessionSnapshot(i));
+        messageCount = rows.length;
+        const first = rows.find(row => row.entry.message.role === "user" && replayRowText(row).trim());
+        if (first) firstMessage = [...replayRowText(first).trim()].slice(0, 200).join("");
+        if (p.includePreview === true) {
+          for (let n = rows.length - 1; n >= 0; n--) {
+            const value = replayRowText(rows[n]).trim();
+            if (value) { lastMessage = [...value].slice(0, 200).join(""); break; }
+          }
+        }
+      } catch { if (p.includePreview === true) lastMessage = "预览暂不可用"; }
+      out.push({
       id: i.id,
       path: i.path,
-      name: i.name,
+      name: sessionDisplayName(metadata, i.id, i.name),
       cwd: i.cwd,
       modifiedMs: i.modified.getTime(),
-      messageCount: i.messageCount,
-      firstMessage: i.firstMessage?.slice(0, 200),
+      messageCount,
+      ...(firstMessage ? { firstMessage } : {}),
+      ...(lastMessage ? { lastMessage } : {}),
       ...(metadata.archived[i.id] === true ? { archived: true } : {}),
-    })).filter(i => filter === "all" || !!i.archived === (filter === "archived"));
+      ...(metadata.pinned?.[i.id] === true ? { pinned: true } : {}),
+      ...(metadata.groups && Object.hasOwn(metadata.groups, i.id) ? { groupRoot: metadata.groups[i.id] } : {}),
+      });
+    }
     return { sessions: out };
   },
 
   async setSessionArchived(params, ctx: RpcContext | undefined) {
     const p = (params ?? {}) as SetSessionArchivedRequest;
-    lifecycleFor(ctx!).assertScope(ctx!, p.sessionId,p.scope);
-    const project = projectKey(p.projectRoot);
-    const root=scopedAgentRoot({projectRoot:project,scope:p.scope});
     if (typeof p.sessionId !== "string" || !p.sessionId || typeof p.archived !== "boolean") {
       throw new Error("invalid archive request");
     }
+    const { project, root } = await metadataProject(p, ctx!);
+    await new SessionMetadataStore(root).setArchived(project, p.sessionId, p.archived);
+    return {};
+  },
+
+  async getSessionArchived(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as GetSessionArchivedRequest;
+    if (typeof p.sessionId !== "string" || !p.sessionId || p.sessionId.length > 128 || p.sessionId.includes("\0")) throw new Error("invalid session id");
+    lifecycleFor(ctx!).assertScope(ctx!, p.sessionId, p.scope);
+    const project = projectKey(p.projectRoot);
     const liveProject = lifecycleFor(ctx!).project(ctx!, p.sessionId);
     if (liveProject && liveProject !== project) throw new Error("session project mismatch");
-    if (!liveProject) {
-      const infos = await SessionManager.list(project, sessionDirFor(project,root));
-      if (!infos.some(i => i.id === p.sessionId && projectKey(i.cwd) === project)) {
-        throw new Error(`unknown session: ${p.sessionId}`);
-      }
-    }
-    await new SessionMetadataStore(root).setArchived(project, p.sessionId, p.archived);
+    const root = scopedAgentRoot({ projectRoot: project, scope: p.scope });
+    const metadata = await new SessionMetadataStore(root).read(project);
+    const name = sessionDisplayName(metadata, p.sessionId);
+    return { archived: metadata.archived[p.sessionId] === true, pinned: metadata.pinned?.[p.sessionId] === true, ...(name ? { name } : {}), ...(metadata.groups && Object.hasOwn(metadata.groups, p.sessionId) ? { groupRoot: metadata.groups[p.sessionId] } : {}) };
+  },
+
+  async listSessionTopics(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as SessionTopicsRequest;
+    const { project, root } = await metadataProject(p, ctx!);
+    const topics = (await new SessionMetadataStore(root).read(project)).topics;
+    return { topics: topics && Object.hasOwn(topics, p.sessionId) ? topics[p.sessionId] : [] };
+  },
+
+  async createSessionTopic(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as CreateSessionTopicRequest;
+    const { project, root } = await metadataProject(p, ctx!);
+    return { topic: await new SessionMetadataStore(root).createTopic(project, p.sessionId, p.name, p.text) };
+  },
+
+  async deleteSessionTopic(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as DeleteSessionTopicRequest;
+    const { project, root } = await metadataProject(p, ctx!);
+    await new SessionMetadataStore(root).deleteTopic(project, p.sessionId, p.topicId);
+    return {};
+  },
+
+  async deleteSessionMessage(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as DeleteSessionMessageRequest;
+    if (typeof p.entryId !== "string" || !p.entryId || p.entryId.length > 128 || p.entryId.includes("\0")) throw new Error("invalid message entry");
+    await lifecycleFor(ctx!).deleteMessage(p, ctx!);
+    return {};
+  },
+
+  async editSessionMessage(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as EditSessionMessageRequest;
+    if (typeof p.entryId !== "string" || !p.entryId || p.entryId.length > 128 || p.entryId.includes("\0") || typeof p.expectedText !== "string" || typeof p.text !== "string") throw new Error("invalid message edit");
+    await lifecycleFor(ctx!).editMessage(p, ctx!);
+    return {};
+  },
+
+  async setSessionPinned(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as SetSessionPinnedRequest;
+    if (typeof p.sessionId !== "string" || !p.sessionId || typeof p.pinned !== "boolean") throw new Error("invalid pin request");
+    const { project, root } = await metadataProject(p, ctx!);
+    await new SessionMetadataStore(root).setPinned(project, p.sessionId, p.pinned);
+    return {};
+  },
+
+  async renameSession(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as RenameSessionRequest;
+    if (typeof p.sessionId !== "string" || !p.sessionId || !validSessionName(p.name)) throw new Error("invalid session name");
+    const { project, root } = await metadataProject(p, ctx!);
+    await new SessionMetadataStore(root).rename(project, p.sessionId, p.name);
+    return {};
+  },
+
+  async moveSession(params, ctx: RpcContext | undefined) {
+    const p = (params ?? {}) as MoveSessionRequest;
+    if (typeof p.sessionId !== "string" || !p.sessionId || typeof p.groupRoot !== "string") throw new Error("invalid move request");
+    const { project, root } = await metadataProject(p, ctx!);
+    await new SessionMetadataStore(root).move(project, p.sessionId, p.groupRoot);
     return {};
   },
 
@@ -106,32 +216,37 @@ export const sessionRoutes: Record<string, RpcHandler> = {
     const p = (params ?? {}) as DeleteSessionRequest;
     const s = ctx!.sessions.get(p.sessionId);
     const lifecycle = lifecycleFor(ctx!);
-    lifecycle.assertScope(ctx!, p.sessionId,p.scope);
-    if(scopeKey(p.scope) && (!p.projectRoot || lifecycle.running(ctx!,p.sessionId))) throw new Error("scoped deletion requires a project and an idle session");
-    const liveProject = lifecycle.project(ctx!, p.sessionId);
-    const root = projectKey(p.projectRoot ?? liveProject ?? process.cwd());
-    const agentRoot=scopedAgentRoot({projectRoot:root,scope:p.scope});
-    if (liveProject && liveProject !== root) throw new Error("session project mismatch");
-    lifecycle.cancel(ctx!, p.sessionId);
-    if (s) {
-      // Remove before awaiting close: no new RPC prompt can reopen a dying run.
-      ctx!.sessions.delete(p.sessionId);
-      s.permissions?.flush("会话已删除，未授权操作已阻止");
-      s.questions?.flush();
-      await s.close().catch(() => {});
-    }
-    const dir = sessionDirFor(root,agentRoot);
-    const infos = await SessionManager.list(root, dir);
-    const hit = infos.find((i) => i.id === p.sessionId && projectKey(i.cwd) === root);
-    if (hit) {
-      await rm(hit.path, { force: true });
-    }
-    await new SessionMetadataStore(agentRoot).setArchived(root, p.sessionId, false);
+    const release = lifecycle.reserveMutation(p.sessionId);
+    try {
+      lifecycle.discardPending(ctx!, p.sessionId, p.projectRoot, p.scope);
+      lifecycle.assertScope(ctx!, p.sessionId,p.scope);
+      if(scopeKey(p.scope) && (!p.projectRoot || lifecycle.running(ctx!,p.sessionId))) throw new Error("scoped deletion requires a project and an idle session");
+      const liveProject = lifecycle.project(ctx!, p.sessionId);
+      const root = projectKey(p.projectRoot ?? liveProject ?? process.cwd());
+      const agentRoot=scopedAgentRoot({projectRoot:root,scope:p.scope});
+      if (liveProject && liveProject !== root) throw new Error("session project mismatch");
+      lifecycle.cancel(ctx!, p.sessionId);
+      if (s) {
+        // Remove before awaiting close: no new RPC prompt can reopen a dying run.
+        ctx!.sessions.delete(p.sessionId);
+        s.permissions?.flush("会话已删除，未授权操作已阻止");
+        s.questions?.flush();
+        await s.close().catch(() => {});
+      }
+      const dir = sessionDirFor(root,agentRoot);
+      const infos = await SessionManager.list(root, dir);
+      const hit = infos.find((i) => i.id === p.sessionId && projectKey(i.cwd) === root);
+      if (hit) {
+        await rm(hit.path, { force: true });
+      }
+      await new SessionMetadataStore(agentRoot).remove(root, p.sessionId);
+    } finally { release(); }
     return {};
   },
 
   async closeSession(params, ctx: RpcContext | undefined) {
     const p = (params ?? {}) as CloseSessionRequest;
+    lifecycleFor(ctx!).discardPending(ctx!, p.sessionId);
     const s = ctx!.sessions.get(p.sessionId);
     lifecycleFor(ctx!).cancel(ctx!, p.sessionId);
     if (s) {
@@ -176,6 +291,10 @@ export const sessionRoutes: Record<string, RpcHandler> = {
     if (!p.level) throw new Error("level is required");
     const session = lifecycleFor(ctx!).session(ctx!, p.sessionId);
     return session.setThinkingLevel(p.level);
+  },
+
+  async setSessionModel(params, ctx: RpcContext | undefined) {
+    return lifecycleFor(ctx!).setSessionModel((params ?? {}) as import("../protocol").SetSessionModelRequest, ctx!);
   },
 
   async compactSession(params, ctx: RpcContext | undefined): Promise<CompactionResult> {

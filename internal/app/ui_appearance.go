@@ -10,9 +10,9 @@ import (
 
 func (a *App) messageStyleRow(c *ui.Context) {
 	a.settingsRow(c, "消息布局", "", func() {
-		selected := 0
-		if a.messageStyle == "flat" {
-			selected = 1
+		selected := 1
+		if a.messageStyle == "bubble" {
+			selected = 0
 		}
 		if segmented(c.Key("message-style"), &selected, "气泡", "平铺") {
 			style := "bubble"
@@ -25,8 +25,8 @@ func (a *App) messageStyleRow(c *ui.Context) {
 }
 
 func (a *App) setMessageStyle(style string) {
-	if style != "flat" {
-		style = "bubble"
+	if style != "bubble" {
+		style = "flat"
 	}
 	if !a.saveAppearance(func(s *settings.Settings) { s.MessageStyle = style }) {
 		return
@@ -47,7 +47,7 @@ func (a *App) setMessageStyle(style string) {
 func (a *App) messagePreferencesRows(c *ui.Context) {
 	p := a.displayPrefs.Normalized()
 	a.messageWidthRow(c, "气泡宽度", p.BubbleWidth, func(value int) { p.BubbleWidth = value; a.setDisplayPreferences(p) })
-	if a.messageStyle == "flat" {
+	if a.messageStyle != "bubble" {
 		a.messageWidthRow(c, "正文宽度", p.FlatWidth, func(value int) { p.FlatWidth = value; a.setDisplayPreferences(p) })
 	}
 	a.settingsRow(c, "显示思考过程", "", func() {

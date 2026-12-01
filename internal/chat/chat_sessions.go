@@ -19,6 +19,7 @@ func (ch *Chat) newSessionWithDraft() {
 	ch.draftDocument()
 	target.composer.document, ch.composer.document = ch.composer.document, composerDocument{}
 	target.input, target.pending = ch.input, ch.pending
+	target.composer.quote, ch.composer.quote = ch.composer.quote, ""
 	ch.input, ch.pending = "", nil
 	if ch.manager.OnSelect != nil {
 		ch.manager.OnSelect(ch, target)
@@ -29,6 +30,7 @@ func (ch *Chat) newSessionWithDraft() {
 func (ch *Chat) NewSession() {
 	if ch.manager != nil {
 		target := ch.manager.Open(ch.projectRoot, "", ch)
+		target.FocusComposer()
 		if ch.manager.OnSelect != nil {
 			ch.manager.OnSelect(ch, target)
 		}
@@ -63,12 +65,33 @@ func (ch *Chat) NewSession() {
 	ch.bindSessionLocked(res)
 	ch.mu.Unlock()
 	ch.messages = nil
+	ch.FocusComposer()
 	ch.shareFeedback = components.CopyFeedback{}
 	ch.markCurrent(res.SessionID, true)
 	if ch.OnSessionStarted != nil {
 		ch.OnSessionStarted(ch.projectRoot, res.SessionID)
 	}
 	ch.invalidate()
+}
+
+// NewIndependentSession creates a normal conversation in the current working
+// directory while keeping it outside project groups in the sidebar.
+func (ch *Chat) NewIndependentSession() {
+	if ch.manager == nil {
+		ch.NewSession()
+		return
+	}
+	target := ch.manager.openModel(ch.projectRoot, "", ch, nil, false)
+	group := ""
+	target.groupRoot, target.initialGroupPending = &group, true
+	ch.manager.updateDirectory(target.projectRoot)
+	if ch.manager.Client() != nil {
+		ch.manager.prepare(target)
+	}
+	target.FocusComposer()
+	if ch.manager.OnSelect != nil {
+		ch.manager.OnSelect(ch, target)
+	}
 }
 
 // ForkFrom 分叉（R-M2.7）：把 parent 最近上下文（最后一条 user 与
@@ -144,7 +167,11 @@ func (ch *Chat) deleteSession(id string) {
 }
 func (ch *Chat) openSession(id string) {
 	if ch.manager != nil {
-		target := ch.manager.Inspect(ch.projectRoot, id)
+		target := ch.manager.OpenConversation(ch.projectRoot, id)
+		if target == nil {
+			ch.SetStatusError(errors.New("会话项目不匹配"))
+			return
+		}
 		if ch.manager.OnSelect != nil {
 			ch.manager.OnSelect(ch, target)
 		}

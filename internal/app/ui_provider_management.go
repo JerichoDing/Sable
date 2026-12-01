@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/components"
+	"sable/internal/icons"
 	"sable/internal/protocol"
 	"sable/internal/theme"
 )
@@ -31,9 +32,13 @@ func (a *App) providerManagement(c *ui.Context) {
 	a.settingsListSection(c, fmt.Sprintf("模型服务商 · %d", len(providers)), func() {
 		for _, p := range providers {
 			a.settingsGroupedRow(c, func() {
-				button := ui.ButtonBase(c.Key("provider-summary-" + p.ID)).Label("编辑厂商 " + p.ID).
+				button := ui.ButtonBase(c.Key("provider-summary-" + p.ID)).Label("查看服务商 " + p.ID).Expanded(a.providerOverview == p.ID).
 					Disabled(a.channelSaving || a.subscription.busy).FillWidth().MinHeight(theme.SettingsControlHeight).Gap(theme.Space3).AlignItems(ui.Center).Justify(ui.Start).Radius(theme.RadiusInput)
-				a.settingsControlFeedback(c, button, ui.Transparent, a.providerEditing == p.ID, a.channelSaving || a.subscription.busy)
+				a.settingsControlFeedback(c, button, ui.Transparent, a.providerOverview == p.ID, a.channelSaving || a.subscription.busy)
+				if a.providerSummaryFocus == p.ID {
+					button.Focus().ScrollIntoView()
+					a.providerSummaryFocus = ""
+				}
 				button.Children(func() {
 					ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
 						ui.Text(c, p.Name+"  "+p.ID).FontSize(theme.FontSecondary).FontWeight(theme.WeightRegular).TextColor(a.pal.Text).SingleLine().Ellipsis("…")
@@ -53,36 +58,194 @@ func (a *App) providerManagement(c *ui.Context) {
 						status = "已登录"
 					}
 					ui.Text(c, status).FontSize(theme.FontSecondary).FontWeight(theme.WeightRegular).TextColor(a.pal.Text).Shrink(0)
+					chevron := ui.Icon(c, icons.ChevronDown).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted).Shrink(0)
+					if a.providerOverview == p.ID {
+						chevron.Rotate(180)
+					}
 				})
 				if button.Clicked() {
-					if a.providerFormOpen && a.providerEditing == p.ID {
-						a.cancelSelectedSubscription()
-						a.providerFormOpen, a.providerEditing = false, ""
-						a.providerDraft.apiKey, a.customAPIKey = "", ""
-						a.resetProviderInspection()
-						return
-					}
-					a.providerFormOpen = true
-					a.providerEditing = p.ID
-					if p.API == "oauth" {
-						a.selectModelProvider(c, p.ID)
+					if a.providerOverview == p.ID {
+						a.providerOverview = ""
 					} else {
-						a.cancelSelectedSubscription()
-						a.editProvider(p)
+						a.providerOverview = p.ID
 					}
 				}
+				if a.providerOverview == p.ID {
+					a.providerOverviewDetail(c, p)
+				}
 			})
-			if a.providerFormOpen && a.providerEditing == p.ID {
-				a.providerEditor(c, &p)
-			}
-		}
-		if a.providerFormOpen && a.providerEditing == "" {
-			a.providerEditor(c, nil)
 		}
 		if len(providers) == 0 && !a.providerFormOpen {
 			a.settingsGroupedRow(c, func() { a.settingsNote(c, "尚未配置模型服务商", a.pal.Muted) })
 		}
 	})
+	if a.providerFormOpen {
+		var selected *protocol.ModelProviderInfo
+		for i := range providers {
+			if providers[i].ID == a.providerEditing {
+				selected = &providers[i]
+				break
+			}
+		}
+		a.providerEditorDrawer(c, selected)
+	}
+}
+
+// Read-only provider details use saved catalog data; configuration stays in the drawer.
+func (a *App) providerOverviewDetail(c *ui.Context, p protocol.ModelProviderInfo) {
+	root := ui.Column(c.Key("provider-overview-"+p.ID)).FillWidth().Padding(theme.Space2, theme.Space3).Gap(theme.Space2)
+	root.Children(func() {
+		if p.API != "oauth" {
+			endpoint := p.BaseURL
+			if endpoint == "" {
+				endpoint = "尚未配置"
+			}
+			ui.Text(c, "服务地址 · "+endpoint).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
+		}
+		var names []string
+		for _, m := range p.Models {
+			if m.Enabled {
+				names = append(names, m.ID)
+			}
+		}
+		models := "尚未启用模型"
+		if len(names) > 0 {
+			models = strings.Join(names, "、")
+		}
+		ui.Text(c, "模型 · "+models).FontSize(theme.FontSecondary).TextColor(a.pal.Text).Wrap()
+		ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
+			edit := a.settingsAction(c, "编辑厂商 "+p.ID, "编辑配置", settingsNeutral, a.channelSaving || a.subscription.busy)
+			if a.providerOverviewFocus == p.ID {
+				edit.Focus().ScrollIntoView()
+				a.providerOverviewFocus = ""
+			}
+			if edit.Clicked() {
+				a.providerEditorFromAdd = false
+				a.providerEditorFocus = true
+				a.providerDrafts = nil
+				a.providerDraft, a.modelDraft, a.customAPIKey = providerFormDraft{}, customModelDraft{}, ""
+				a.providerFormOpen, a.providerEditing = true, p.ID
+				if p.API == "oauth" {
+					a.selectModelProvider(c, p.ID)
+				} else {
+					a.cancelSelectedSubscription()
+					a.editProvider(p)
+				}
+			}
+			if p.API != "oauth" {
+				anchor := a.settingsAction(c, "移除服务商 "+p.ID, "移除", settingsQuiet, a.channelSaving)
+				if anchor.Clicked() {
+					a.providerDeleteID = p.ID
+					a.channelSaveError = ""
+				}
+				open := a.providerDeleteID == p.ID
+				components.Popover(c, anchor, &open, components.PopoverOptions{Key: "remove-provider-overview", Width: theme.ComposerMenuWidth, Label: "移除服务商确认"}, func(panel ui.Element) {
+					panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Gap(theme.Space2)
+					ui.Text(c, "移除厂商配置？").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+					a.settingsNote(c, "将删除此厂商的本机配置和密钥。已开始的会话不会被终止。", a.pal.Muted)
+					if a.channelSaveError != "" {
+						a.settingsNote(c, a.channelSaveError, a.pal.Danger)
+					}
+					ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+						if a.settingsAction(c, "取消移除服务商", "取消", settingsNeutral, a.channelSaving).Clicked() {
+							open = false
+							anchor.Focus()
+						}
+						if a.settingsAction(c, "确认移除服务商", "移除", settingsDanger, a.channelSaving).Clicked() {
+							a.changeProvider(protocol.SetModelsConfigRequest{Action: "delete-provider", ProviderID: p.ID})
+						}
+					})
+				})
+				if !open && a.providerDeleteID == p.ID {
+					a.providerDeleteID = ""
+				}
+			}
+		})
+	})
+	if !a.providerFormOpen && a.providerDeleteID == "" && root.FocusWithin() && root.OverlayShortcut(0, ui.KeyEscape) {
+		a.providerOverview, a.providerSummaryFocus = "", p.ID
+	}
+}
+
+func (a *App) closeProviderEditor() {
+	r := a.subscription.response
+	if r.Status == "pending" {
+		a.runSubscription(protocol.SubscriptionAuthRequest{Action: "cancel", ProviderID: r.ProviderID, FlowID: r.FlowID})
+	}
+	if a.providerEditorFromAdd {
+		a.providerAddFocus = true
+	} else if a.providerOverview == a.providerEditing && a.providerEditing != "" {
+		a.providerOverviewFocus = a.providerEditing
+	}
+	a.providerEditorFromAdd = false
+	a.providerEditorFocus = false
+	a.providerSelectorFocus = false
+	a.providerFormOpen, a.providerEditing, a.providerDrafts = false, "", nil
+	a.providerDraft, a.customAPIKey = providerFormDraft{}, ""
+	a.modelDraft = customModelDraft{}
+	a.resetProviderInspection()
+}
+
+// Reveal the saved configuration only when it is present in the authoritative
+// response. Otherwise keep the normal return focus from the editor.
+func (a *App) finishProviderSave(id string) {
+	a.closeProviderEditor()
+	for _, provider := range a.channelProviders {
+		if provider.ID == id {
+			a.providerOverview, a.providerSummaryFocus = id, id
+			a.providerOverviewFocus, a.providerAddFocus = "", false
+			return
+		}
+	}
+}
+
+func (a *App) focusProviderEditor(field ui.Element, pending *bool) {
+	if a.channelSaving || a.subscription.busy {
+		return
+	}
+	if field.Focused() {
+		*pending = false
+		return
+	}
+	field.Focus()
+	a.invalidate()
+}
+
+// Provider configuration has several editable fields, so it uses the same
+// right-side drawer throughout settings and the channel management page.
+func (a *App) providerEditorDrawer(c *ui.Context, provider *protocol.ModelProviderInfo) {
+	open := true
+	width, height := c.Size()
+	ui.DialogBase(c.Key("provider-drawer"), &open, func(backdrop, panel ui.Element) {
+		backdrop.Background(a.pal.SettingsScrim).AlignItems(ui.End).Justify(ui.Start)
+		panel.Width(min(theme.ProviderConfirmWidth, width-theme.Space4)).Height(height).
+			Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4).
+			Background(a.pal.Bg).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).
+			Label("模型服务商配置")
+		ui.Column(c).Fill().Gap(theme.Space3).Children(func() {
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				title := "添加模型服务商"
+				if provider != nil {
+					title = provider.Name
+				}
+				ui.Text(c, title).FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(a.pal.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
+				if a.iconButton(c.Key("provider-close"), icons.Close, theme.IconMenu, a.pal.Muted, "关闭模型服务商配置").Disabled(a.channelSaving || a.subscription.busy).Clicked() {
+					a.closeProviderEditor()
+				}
+			})
+			ui.Scroll(c.Key("provider-drawer-body")).TrackScroll(a.settingsScroll("provider-drawer")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+				a.providerEditor(c, provider)
+			})
+			ui.Row(c).FillWidth().Shrink(0).Justify(ui.End).Children(func() {
+				if a.settingsAction(c, "取消服务商编辑", "取消", settingsNeutral, a.channelSaving || a.subscription.busy).Clicked() {
+					a.closeProviderEditor()
+				}
+			})
+		})
+	})
+	if !open && !a.channelSaving && !a.subscription.busy {
+		a.closeProviderEditor()
+	}
 }
 
 func (a *App) providerEditor(c *ui.Context, provider *protocol.ModelProviderInfo) {
@@ -127,17 +290,32 @@ func (a *App) providerEditor(c *ui.Context, provider *protocol.ModelProviderInfo
 					}
 				}
 				ui.Box(c).Grow(1)
-				if provider != nil && provider.API != "oauth" && a.settingsAction(c, "移除厂商 "+provider.ID, "移除", settingsDanger, a.channelSaving).Clicked() {
-					a.providerDeleteID = provider.ID
-				}
-				if a.settingsAction(c, "取消服务商编辑", "取消", settingsNeutral, a.channelSaving || a.subscription.busy).Clicked() {
-					r := a.subscription.response
-					if r.Status == "pending" {
-						a.runSubscription(protocol.SubscriptionAuthRequest{Action: "cancel", ProviderID: r.ProviderID, FlowID: r.FlowID})
+				if provider != nil && provider.API != "oauth" {
+					anchor := a.settingsAction(c, "移除厂商 "+provider.ID, "移除", settingsDanger, a.channelSaving)
+					if anchor.Clicked() {
+						a.providerDeleteID = provider.ID
 					}
-					a.providerFormOpen, a.providerEditing = false, ""
-					a.providerDraft.apiKey, a.customAPIKey = "", ""
-					a.resetProviderInspection()
+					open := a.providerDeleteID == provider.ID
+					components.Popover(c, anchor, &open, components.PopoverOptions{Key: "remove-provider", Width: theme.ComposerMenuWidth, Label: "移除厂商面板"}, func(panel ui.Element) {
+						panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Gap(theme.Space2)
+						ui.Text(c, "移除厂商配置？").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+						a.settingsNote(c, "将删除此厂商的本机配置和密钥。已开始的会话不会被终止。", a.pal.Muted)
+						if a.channelSaveError != "" {
+							a.settingsNote(c, a.channelSaveError, a.pal.Danger)
+						}
+						ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+							if a.settingsAction(c, "取消移除厂商", "取消", settingsNeutral, a.channelSaving).Clicked() {
+								open = false
+								anchor.Focus()
+							}
+							if a.settingsAction(c, "确认移除厂商", "移除", settingsDanger, a.channelSaving).Clicked() {
+								a.changeProvider(protocol.SetModelsConfigRequest{Action: "delete-provider", ProviderID: provider.ID})
+							}
+						})
+					})
+					if !open && a.providerDeleteID == provider.ID {
+						a.providerDeleteID = ""
+					}
 				}
 			})
 		})
@@ -149,7 +327,12 @@ func (a *App) providerEditor(c *ui.Context, provider *protocol.ModelProviderInfo
 func (a *App) savedProviderForm(c *ui.Context, p protocol.ModelProviderInfo) {
 	ui.Text(c, "更换 API key").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted)
 	ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-		a.settingsInput(c, &a.providerDraft.apiKey, "厂商 API Key", p.Name+" API key", a.channelSaving).Password().Grow(1).Basis(0)
+		key := a.settingsInput(c, &a.providerDraft.apiKey, "厂商 API Key", p.Name+" API key", a.channelSaving).Password().Grow(1).Basis(0)
+		if a.providerEditorFocus {
+			a.focusProviderEditor(key, &a.providerEditorFocus)
+		} else if a.providerSelectorFocus {
+			a.focusProviderEditor(key, &a.providerSelectorFocus)
+		}
 		if a.settingsAction(c, "保存模型厂商", "保存", settingsNeutral, a.channelSaving || strings.TrimSpace(a.providerDraft.apiKey) == "").Clicked() {
 			a.saveProvider()
 		}
@@ -185,6 +368,7 @@ func (a *App) providerModelsEditor(c *ui.Context, p protocol.ModelProviderInfo) 
 }
 
 func (a *App) editProvider(provider protocol.ModelProviderInfo) {
+	a.providerDrafts = nil
 	a.providerFormOpen, a.providerEditing, a.providerAdvanced = true, provider.ID, false
 	defer a.resetProviderInspection()
 	for _, p := range a.channelPresets {
@@ -219,47 +403,13 @@ func (a *App) changeProvider(req protocol.SetModelsConfigRequest) {
 	}
 	a.submitModelConfig(client, req, func() {
 		if req.Action == "delete-provider" {
-			a.providerDeleteID = ""
-			a.providerFormOpen, a.providerEditing = false, ""
-			if a.providerDraft.presetID == req.ProviderID {
-				a.providerDraft.apiKey, a.providerDraft.message = "", ""
+			if a.providerOverview == req.ProviderID {
+				a.providerOverview = ""
 			}
+			a.providerDeleteID = ""
+			a.providerFormOpen, a.providerEditing, a.providerDrafts = false, "", nil
+			a.providerDraft, a.modelDraft, a.customAPIKey = providerFormDraft{}, customModelDraft{}, ""
+			a.resetProviderInspection()
 		}
 	})
-}
-
-func (a *App) providerDeleteDialog(c *ui.Context) {
-	if a.providerDeleteID == "" {
-		return
-	}
-	open := true
-	w, h := c.Size()
-	ui.DialogBase(c.Key("remove-provider"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(a.pal.CardShade)
-		components.DialogEntrance(c, panel, theme.Space3)
-		panel.Width(min(theme.ProviderConfirmWidth, w-2*theme.Space6)).MaxHeight(h-2*theme.Space6).
-			Padding(theme.Space5).Gap(theme.Space4).Radius(theme.RadiusCard).Background(a.pal.Bg).
-			Label("移除厂商面板").Border(theme.BorderHairline, a.pal.Hairline)
-		ui.Text(c, "移除厂商配置？").FontSize(theme.FontTitle).FontWeight(theme.WeightMedium).TextColor(a.pal.Text)
-		ui.Scroll(c.Key("provider-delete-message")).FillWidth().MaxHeight(h / 2).Children(func() {
-			ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
-				ui.Text(c, "将删除此厂商的本机配置和密钥。已开始的会话不会被终止。").FontSize(theme.FontSecondary).
-					FontWeight(theme.WeightRegular).FixedLineHeight(theme.MenuLineHeight).TextColor(a.pal.Muted).Wrap()
-				if a.channelSaveError != "" {
-					a.settingsNote(c, a.channelSaveError, a.pal.Danger)
-				}
-			})
-		})
-		ui.Row(c).Gap(theme.Space2).Justify(ui.End).Children(func() {
-			if a.settingsAction(c, "取消移除厂商", "取消", settingsNeutral, a.channelSaving).Clicked() {
-				open = false
-			}
-			if a.settingsAction(c, "确认移除厂商", "移除", settingsDanger, a.channelSaving).Clicked() {
-				a.changeProvider(protocol.SetModelsConfigRequest{Action: "delete-provider", ProviderID: a.providerDeleteID})
-			}
-		})
-	})
-	if !open {
-		a.providerDeleteID = ""
-	}
 }

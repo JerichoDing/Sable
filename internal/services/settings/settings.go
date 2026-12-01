@@ -60,10 +60,14 @@ type Settings struct {
 	MessageStyle        string  `json:"messageStyle,omitempty"`
 	SidebarWidth        float32 `json:"sidebarWidth,omitempty"`
 	// SidebarLayout 是保存 SidebarWidth 时的侧栏宽度方案版本；旧版本宽度不再沿用。
-	SidebarLayout       int     `json:"sidebarLayout,omitempty"`
-	SidebarRail         bool    `json:"sidebarRail,omitempty"`
-	DetailPanelWidth    float32 `json:"detailPanelWidth,omitempty"`
-	WorkspacePanelWidth float32 `json:"workspacePanelWidth,omitempty"`
+	SidebarLayout           int     `json:"sidebarLayout,omitempty"`
+	SidebarRail             bool    `json:"sidebarRail,omitempty"`
+	SidebarSessionStatus    string  `json:"sidebarSessionStatus,omitempty"`
+	SidebarSessionPreview   bool    `json:"sidebarSessionPreview,omitempty"`
+	SidebarBotIcons         bool    `json:"sidebarBotIcons,omitempty"`
+	SidebarBotHideCollapsed bool    `json:"sidebarBotHideCollapsed,omitempty"`
+	DetailPanelWidth        float32 `json:"detailPanelWidth,omitempty"`
+	WorkspacePanelWidth     float32 `json:"workspacePanelWidth,omitempty"`
 	// DefaultModel 是新会话的默认模型（"provider/model"）。
 	DefaultModel string `json:"defaultModel,omitempty"`
 	// Appearance 是外观："system"（默认跟随）| "light" | "dark"。

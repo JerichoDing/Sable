@@ -33,7 +33,7 @@ func TestTeamHandoffUIReasonDraftCancelAndReload(t *testing.T) {
 		tt := foundationTester(a, 880, 580, a.teamView)
 		tt.SetDark(dark)
 		tt.Frame()
-		scheduleClick(t, tt, "team-group-open-messages")
+		selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 		scheduleClick(t, tt, "group-handoffs")
 		scheduleClick(t, tt, "handoff-cancel-"+work.ID)
 		scheduleClick(t, tt, "handoff-cancel-confirm")

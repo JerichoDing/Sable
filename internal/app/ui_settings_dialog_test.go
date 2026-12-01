@@ -14,6 +14,7 @@ import (
 // newDialogTestApp 构造可直接渲染主 view 的最小 App（会话页 + 空状态）。
 func newDialogTestApp() *App {
 	a := &App{nav: "chat"}
+	a.memoryEditorState = &memoryEditorState{}
 	a.chat = chat.New("")
 	a.chat.OnToggleSidebar = a.toggleSidebar
 	a.chat.SidebarCollapsed = func() bool { return a.frameLayout.rail }

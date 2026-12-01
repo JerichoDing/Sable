@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/chat"
+	"sable/internal/components"
 	"sable/internal/protocol"
 	"sable/internal/team"
 	"sable/internal/theme"
@@ -198,6 +199,7 @@ func (a *App) teamCapabilities(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(u.busy).Children(func() {
 		if p.editor {
 			a.capabilityEditor(c, p)
+			a.capabilityEditorActions(c, p)
 			return
 		}
 		ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
@@ -268,30 +270,38 @@ func (a *App) teamCapabilities(c *ui.Context) {
 								p.archiveID = item.Name
 								u.err = ""
 							}
+							open := p.archiveID == item.Name
+							components.Popover(c, archive, &open, components.PopoverOptions{Key: "capability-archive-" + item.Name, Width: theme.ComposerMenuWidth, Label: "归档能力确认"}, func(panel ui.Element) {
+								panel.AttachTo(archive, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+								a.settingsNote(c, "归档保留历史且不可重新启用。请先解除 Bot 分配和 Pack 引用。", a.pal.Muted)
+								if u.err != "" {
+									a.settingsError(c, "能力归档错误", u.err)
+								}
+								ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+									if a.settingsAction(c, "capability-archive-cancel", "保留能力", settingsNeutral, u.busy).Clicked() {
+										open = false
+										archive.Focus()
+									}
+									if a.teamAsyncAction(c, "capability-archive-confirm", "确认归档", settingsDanger, u.busy).Clicked() {
+										actor := u.actor
+										a.teamJob(item.Team, func(ctx context.Context, s *team.Store) error {
+											return s.ArchiveCapability(ctx, item.Team, actor, item.Name, item.Revision)
+										}, func() {
+											p.archiveID = ""
+											key := "capability-new"
+											if p.archived {
+												key = "capability-edit-" + item.Name
+											}
+											a.finishTeamAsyncFocus(key)
+										})
+									}
+								})
+							})
+							if !open && !u.busy && p.archiveID == item.Name {
+								p.archiveID = ""
+							}
 						}
 					})
-					if p.archiveID == item.Name {
-						a.settingsNote(c, "归档保留历史且不可重新启用。请先解除 Bot 分配和 Pack 引用。", a.pal.Muted)
-						ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-							if a.settingsAction(c, "capability-archive-cancel", "保留能力", settingsNeutral, false).Clicked() {
-								p.archiveID = ""
-								u.recordFocus = "capability-archive-" + item.Name
-							}
-							if a.teamAsyncAction(c, "capability-archive-confirm", "确认归档", settingsDanger, false).Clicked() {
-								actor := u.actor
-								a.teamJob(item.Team, func(ctx context.Context, s *team.Store) error {
-									return s.ArchiveCapability(ctx, item.Team, actor, item.Name, item.Revision)
-								}, func() {
-									p.archiveID = ""
-									key := "capability-new"
-									if p.archived {
-										key = "capability-edit-" + item.Name
-									}
-									a.finishTeamAsyncFocus(key)
-								})
-							}
-						})
-					}
 				})
 			})
 		}
@@ -383,23 +393,32 @@ func (a *App) capabilityEditor(c *ui.Context, p *capabilityPage) {
 					}
 				}
 			})
-			ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-				if a.settingsAction(c, "capability-editor-back", "返回能力库", settingsNeutral, false).Clicked() {
-					a.leaveCapabilityEditor(p)
-				}
-				if p.mode == "approve" {
-					if a.teamFormAction(c, "capability-approve", "批准此修订", settingsPrimary, a.teamUI.actor == "") {
-						actor := a.teamUI.actor
-						in := d.input
-						a.teamJob(in.Team, func(ctx context.Context, s *team.Store) error {
-							return s.ApproveCapability(ctx, in.Team, actor, in.Name, in.Revision)
-						}, func() { a.finishCapabilityForm(p, in) })
-					}
-				} else if !readOnly && a.teamFormAction(c, "capability-save", "保存能力", settingsPrimary, strings.TrimSpace(d.input.Name) == "" || a.teamUI.actor == "") {
-					a.saveCapability(p)
-				}
-			})
 		})
+	})
+}
+
+func (a *App) capabilityEditorActions(c *ui.Context, p *capabilityPage) {
+	d := p.draft
+	if d == nil {
+		return
+	}
+	readOnly := p.mode != "edit"
+
+	ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
+		if a.settingsAction(c, "capability-editor-back", "返回能力库", settingsNeutral, false).Clicked() {
+			a.leaveCapabilityEditor(p)
+		}
+		if p.mode == "approve" {
+			if a.teamFormAction(c, "capability-approve", "批准此修订", settingsPrimary, a.teamUI.actor == "") {
+				actor := a.teamUI.actor
+				in := d.input
+				a.teamJob(in.Team, func(ctx context.Context, s *team.Store) error {
+					return s.ApproveCapability(ctx, in.Team, actor, in.Name, in.Revision)
+				}, func() { a.finishCapabilityForm(p, in) })
+			}
+		} else if !readOnly && a.teamFormAction(c, "capability-save", "保存能力", settingsPrimary, strings.TrimSpace(d.input.Name) == "" || a.teamUI.actor == "") {
+			a.saveCapability(p)
+		}
 	})
 }
 
@@ -490,6 +509,7 @@ func (a *App) openBotCapabilities(bot team.Bot, reload bool) {
 	if a.teamUI.busy {
 		return
 	}
+	a.teamUI.selected = bot.ID
 	if !reload {
 		a.pushTeamRoute()
 		a.teamUI.capabilityReturnChat = nil

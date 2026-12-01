@@ -11,7 +11,6 @@ func TestPlanningNavInteractions(t *testing.T) {
 	var selectedGroup string
 	var selectedTag string
 	var deletedGroup string
-	var createdGroup string
 
 	m := Model{
 		ActiveFilter: FilterAll,
@@ -22,18 +21,15 @@ func TestPlanningNavInteractions(t *testing.T) {
 		Tags: []TagItem{
 			{ID: "t1", Name: "紧急", Count: 2},
 		},
-		AddingGroup:  true,
-		NewGroupName: "生活",
 	}
 
 	tester := ui.NewTester(func(c *ui.Context) {
 		View(c, Props{
-			Model:           m,
-			OnSelectFilter:  func(f SmartFilter) { selectedFilter = f },
-			OnSelectGroup:   func(id string) { selectedGroup = id },
-			OnSelectTag:     func(id string) { selectedTag = id },
-			OnCommitGroup:   func(name string) { createdGroup = name },
-			OnDeleteGroup:   func(id string) { deletedGroup = id },
+			Model:          m,
+			OnSelectFilter: func(f SmartFilter) { selectedFilter = f },
+			OnSelectGroup:  func(id string) { selectedGroup = id },
+			OnSelectTag:    func(id string) { selectedTag = id },
+			OnDeleteGroup:  func(id string) { deletedGroup = id },
 		})
 	}, 1024, 768)
 	tester.Frame()
@@ -57,13 +53,6 @@ func TestPlanningNavInteractions(t *testing.T) {
 	}
 	if selectedTag != "t1" {
 		t.Fatalf("selectedTag = %q, want t1", selectedTag)
-	}
-
-	if err := tester.Click("创建"); err != nil {
-		t.Fatalf("%s: %v", "failed to click 创建", err)
-	}
-	if createdGroup != "生活" {
-		t.Fatalf("createdGroup = %q, want 生活", createdGroup)
 	}
 
 	if err := tester.Click("删除分组 工作"); err != nil {

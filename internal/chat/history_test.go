@@ -15,11 +15,33 @@ import (
 type historyTestClient struct {
 	failRestore bool
 	*managerClient
-	lock     sync.Mutex
-	archived bool
-	readErr  error
-	reads    []protocol.ReadSessionRequest
-	searches []protocol.SearchSessionsRequest
+	lock        sync.Mutex
+	archived    bool
+	archiveErr  error
+	archiveGate <-chan struct{}
+	pinned      bool
+	pinErr      error
+	pinGate     <-chan struct{}
+	name        string
+	renameErr   error
+	renameGate  <-chan struct{}
+	promptErr   error
+	readErr     error
+	reads       []protocol.ReadSessionRequest
+	searches    []protocol.SearchSessionsRequest
+}
+
+func (c *historyTestClient) Prompt(ctx context.Context, r protocol.PromptRequest) error {
+	c.lock.Lock()
+	err := c.promptErr
+	c.lock.Unlock()
+	if err != nil {
+		return err
+	}
+	if err := c.managerClient.Prompt(ctx, r); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (c *historyTestClient) CreateSession(ctx context.Context, r protocol.SessionRequest) (protocol.SessionResponse, error) {
@@ -30,21 +52,57 @@ func (c *historyTestClient) CreateSession(ctx context.Context, r protocol.Sessio
 }
 
 func (c *historyTestClient) SetSessionArchived(_ context.Context, r protocol.SetSessionArchivedRequest) error {
+	if c.archiveGate != nil {
+		<-c.archiveGate
+	}
 	c.lock.Lock()
 	defer c.lock.Unlock()
+	if c.archiveErr != nil {
+		return c.archiveErr
+	}
 	c.archived = r.Archived
+	if r.Archived {
+		c.pinned = false
+	}
+	return nil
+}
+func (c *historyTestClient) SetSessionPinned(_ context.Context, r protocol.SetSessionPinnedRequest) error {
+	if c.pinGate != nil {
+		<-c.pinGate
+	}
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.pinErr != nil {
+		return c.pinErr
+	}
+	if c.archived && r.Pinned {
+		return errors.New("archived session cannot be pinned")
+	}
+	c.pinned = r.Pinned
+	return nil
+}
+func (c *historyTestClient) RenameSession(_ context.Context, r protocol.RenameSessionRequest) error {
+	if c.renameGate != nil {
+		<-c.renameGate
+	}
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	if c.renameErr != nil {
+		return c.renameErr
+	}
+	c.name = r.Name
 	return nil
 }
 func (c *historyTestClient) ListSessions(_ context.Context, r protocol.ListSessionsRequest) (protocol.ListSessionsResponse, error) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
-	return protocol.ListSessionsResponse{Sessions: []protocol.SessionInfo{{ID: "stored", Cwd: r.ProjectRoot, FirstMessage: "history", Archived: c.archived}}}, nil
+	return protocol.ListSessionsResponse{Sessions: []protocol.SessionInfo{{ID: "stored", Cwd: r.ProjectRoot, Name: c.name, FirstMessage: "history", Archived: c.archived, Pinned: c.pinned}}}, nil
 }
 func (c *historyTestClient) SearchSessions(_ context.Context, r protocol.SearchSessionsRequest) (protocol.SearchSessionsResponse, error) {
 	c.lock.Lock()
 	defer c.lock.Unlock()
 	c.searches = append(c.searches, r)
-	return protocol.SearchSessionsResponse{Sessions: []protocol.SessionInfo{{ID: "stored", Cwd: r.ProjectRoots[0], FirstMessage: "history", Archived: c.archived}}, Total: 1, NextOffset: -1}, nil
+	return protocol.SearchSessionsResponse{Sessions: []protocol.SessionInfo{{ID: "stored", Cwd: r.ProjectRoots[0], Name: c.name, FirstMessage: "history", Archived: c.archived}}, Total: 1, NextOffset: -1}, nil
 }
 func (c *historyTestClient) ReadSession(_ context.Context, r protocol.ReadSessionRequest) (protocol.ReadSessionResponse, error) {
 	c.lock.Lock()
@@ -159,7 +217,7 @@ func TestArchiveRunningSessionHidesWithoutCancellingOrDiscardingDraft(t *testing
 	ch.SendPrompt("running")
 	req := h.prompt(t)
 	ch.input = "retained"
-	h.manager.archiveSession(ch, root, "stored", true)
+	h.manager.archiveSession(ch, root, "stored", true, nil)
 	h.until(t, func() bool { return !h.manager.archiving["stored"] })
 	if !ch.runActive || ch.input != "retained" || len(ch.sessions) != 0 || len(h.manager.backgroundRows()) != 1 {
 		t.Fatal("archive did more than hide")
@@ -195,6 +253,129 @@ func TestArchiveRunningSessionHidesWithoutCancellingOrDiscardingDraft(t *testing
 	h.until(t, func() bool { return !h.manager.archiving["stored"] })
 	if len(ch.sessions) != 1 || len(ch.archivedSessions) != 0 {
 		t.Fatal("explicit restore did not show session")
+	}
+}
+
+func TestSendingArchivedSessionRestoresOnlyAfterAcceptedPrompt(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		t.Run(map[bool]string{false: "accepted", true: "failed"}[fail], func(t *testing.T) {
+			h, c := historyFixture(t)
+			root := t.TempDir()
+			ch := h.manager.Open(root, "stored", nil)
+			h.ready(t, ch)
+			h.manager.archiveSession(ch, root, "stored", true, nil)
+			h.until(t, func() bool { return !h.manager.archiving["stored"] && ch.archived })
+			if fail {
+				c.lock.Lock()
+				c.promptErr = errors.New("prompt rejected")
+				c.lock.Unlock()
+			}
+			ch.input = "继续讨论"
+			ch.send()
+			if fail {
+				h.until(t, func() bool { return !ch.runActive })
+			} else {
+				h.prompt(t)
+				h.until(t, func() bool { return !ch.archived && !h.manager.archiving["stored"] })
+			}
+			c.lock.Lock()
+			archived := c.archived
+			c.lock.Unlock()
+			if archived != fail {
+				t.Fatalf("archived = %v after prompt failure = %v", archived, fail)
+			}
+		})
+	}
+}
+
+type delayedAutoRestoreClient struct {
+	*historyTestClient
+	gate chan struct{}
+}
+
+func (c *delayedAutoRestoreClient) Prompt(ctx context.Context, req protocol.PromptRequest) error {
+	if err := c.managerClient.Prompt(ctx, req); err != nil {
+		return err
+	}
+	<-c.gate
+	c.lock.Lock()
+	c.archived = false // The real sidecar restores on prompt acceptance.
+	c.lock.Unlock()
+	return nil
+}
+
+func TestLatePromptDoesNotUndoNewArchiveChoice(t *testing.T) {
+	h := managerFixture(t)
+	c := &delayedAutoRestoreClient{historyTestClient: &historyTestClient{managerClient: h.client}, gate: make(chan struct{})}
+	h.manager.UseClient(c)
+	root := t.TempDir()
+	ch := h.manager.Open(root, "stored", nil)
+	h.ready(t, ch)
+	ch.input = "继续讨论"
+	ch.send()
+	h.prompt(t)
+	h.manager.archiveSession(ch, root, "stored", true, nil)
+	if !h.manager.archiving["stored"] || h.manager.promptAcceptance["stored"] == nil {
+		t.Fatal("archive did not wait for prompt acceptance")
+	}
+	close(c.gate)
+	h.until(t, func() bool { return !h.manager.archiving["stored"] && ch.archived })
+	h.until(t, func() bool { return h.manager.refreshing[root] == 0 })
+	c.lock.Lock()
+	archived := c.archived
+	c.lock.Unlock()
+	if !ch.archived || !archived {
+		t.Fatal("late prompt overrode the newer archive choice")
+	}
+}
+
+type delayedArchiveClient struct {
+	*historyTestClient
+	started chan struct{}
+	gate    chan struct{}
+}
+
+func (c *delayedArchiveClient) SetSessionArchived(ctx context.Context, req protocol.SetSessionArchivedRequest) error {
+	if req.Archived {
+		close(c.started)
+		<-c.gate
+	}
+	return c.historyTestClient.SetSessionArchived(ctx, req)
+}
+
+func (c *delayedArchiveClient) Prompt(ctx context.Context, req protocol.PromptRequest) error {
+	c.lock.Lock()
+	c.archived = false
+	c.lock.Unlock()
+	return c.managerClient.Prompt(ctx, req)
+}
+
+func TestLaterPromptWaitsForEarlierArchive(t *testing.T) {
+	h := managerFixture(t)
+	c := &delayedArchiveClient{historyTestClient: &historyTestClient{managerClient: h.client}, started: make(chan struct{}), gate: make(chan struct{})}
+	h.manager.UseClient(c)
+	root := t.TempDir()
+	ch := h.manager.Open(root, "stored", nil)
+	h.ready(t, ch)
+	h.manager.archiveSession(ch, root, "stored", true, nil)
+	<-c.started
+	ch.input = "归档后继续"
+	ch.send()
+	if !ch.runActive || h.manager.archiveAcceptance["stored"] == nil {
+		t.Fatal("later message did not wait for the archive")
+	}
+	close(c.gate)
+	h.until(t, func() bool { return !h.manager.archiving["stored"] })
+	req := h.prompt(t)
+	if req.Text != "归档后继续" {
+		t.Fatalf("lost queued prompt: %+v", req)
+	}
+	h.until(t, func() bool { return !h.manager.archiving["stored"] && h.manager.refreshing[root] == 0 && !ch.archived })
+	c.lock.Lock()
+	archived := c.archived
+	c.lock.Unlock()
+	if archived {
+		t.Fatal("later accepted message did not restore the session")
 	}
 }
 
@@ -635,7 +816,7 @@ func TestArchiveSurvivesMissingLiveDirectoryEntry(t *testing.T) {
 	ch := h.manager.Open(root, "not-yet-persisted", nil)
 	h.ready(t, ch)
 	ch.input = "草稿"
-	h.manager.archiveSession(ch, root, ch.sessionID, true)
+	h.manager.archiveSession(ch, root, ch.sessionID, true, nil)
 	h.until(t, func() bool { return !h.manager.archiving[ch.sessionID] })
 	// The SDK directory lists "stored", but has not written this live chat yet.
 	h.until(t, func() bool {

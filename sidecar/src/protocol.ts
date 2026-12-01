@@ -185,6 +185,9 @@ export interface SetThinkingLevelRequest {
   level: string;
 }
 
+export interface SetSessionModelRequest { sessionId: string; model: string; projectRoot?: string; scope?: SessionScope }
+export interface SetSessionModelResponse { sessionId: string; resolvedModel: string; textOnlyModel?: boolean; modelControls?: ModelControls }
+
 export interface SetThinkingLevelResponse {
   level: string;
   available?: string[];
@@ -207,6 +210,7 @@ export interface ListSessionsRequest {
   scope?: SessionScope;
   projectRoot: string;
   archive?: "active" | "archived" | "all";
+  includePreview?: boolean;
 }
 
 export interface SetSessionArchivedRequest {
@@ -214,6 +218,45 @@ export interface SetSessionArchivedRequest {
   projectRoot: string;
   sessionId: string;
   archived: boolean;
+}
+
+export interface GetSessionArchivedRequest {
+  scope?: SessionScope;
+  projectRoot: string;
+  sessionId: string;
+}
+
+export interface GetSessionArchivedResponse { archived: boolean; pinned: boolean; name?: string; groupRoot?: string }
+
+export interface SessionTopic { id: string; name: string; text: string }
+export interface SessionTopicsRequest { scope?: SessionScope; projectRoot: string; sessionId: string }
+export interface CreateSessionTopicRequest extends SessionTopicsRequest { name: string; text: string }
+export interface DeleteSessionTopicRequest extends SessionTopicsRequest { topicId: string }
+export interface SessionTopicsResponse { topics: SessionTopic[] }
+export interface CreateSessionTopicResponse { topic: SessionTopic }
+
+export interface DeleteSessionMessageRequest extends SessionTopicsRequest { entryId: string }
+export interface EditSessionMessageRequest extends SessionTopicsRequest { entryId: string; expectedText: string; text: string }
+
+export interface SetSessionPinnedRequest {
+  scope?: SessionScope;
+  projectRoot: string;
+  sessionId: string;
+  pinned: boolean;
+}
+
+export interface RenameSessionRequest {
+  scope?: SessionScope;
+  projectRoot: string;
+  sessionId: string;
+  name: string;
+}
+
+export interface MoveSessionRequest {
+  scope?: SessionScope;
+  projectRoot: string;
+  sessionId: string;
+  groupRoot: string;
 }
 
 export interface SessionInfo {
@@ -224,7 +267,10 @@ export interface SessionInfo {
   modifiedMs: number;
   messageCount: number;
   firstMessage?: string;
+  lastMessage?: string;
   archived?: boolean;
+  pinned?: boolean;
+  groupRoot?: string;
 }
 
 export interface ListSessionsResponse {
@@ -697,6 +743,9 @@ export interface PromptImage {
   data: string; // base64
 }
 
+export interface TextAttachment { name: string; content: string; workspace?: boolean }
+export interface MessagePresentation { text: string; attachments: TextAttachment[]; imageNames?: string[]; imageWorkspace?: boolean[] }
+
 export type RolePurpose = "" | "coding" | "research" | "writing" | "planning";
 export interface AutomationGrant {
   taskId: string;
@@ -716,7 +765,9 @@ export interface PromptRequest {
   runId?: string;
   sessionId: string;
   text: string;
+  quote?: string;
   images?: PromptImage[];
+  presentation?: MessagePresentation;
   planningContext?: string;
   vaultContext?: VaultUserContext;
   browserContext?: BrowserUserContext;
@@ -729,7 +780,9 @@ export interface SteerSessionRequest {
   sessionId: string;
   runId?: string;
   text: string;
+  quote?: string;
   images?: PromptImage[];
+  presentation?: MessagePresentation;
 }
 
 export interface SteerSessionResponse {
@@ -780,13 +833,18 @@ export interface Request {
     | "configureNative"
     | "connectMCPServer"
     | "createSession"
+    | "createSessionTopic"
     | "createSkillEntry"
     | "deleteMCPServer"
     | "deleteSession"
+    | "deleteSessionTopic"
+    | "deleteSessionMessage"
+    | "editSessionMessage"
     | "deleteSkill"
     | "deleteSkillEntry"
     | "getCLIIntegrationStatuses"
     | "getMemoryPreferences"
+    | "getSessionArchived"
     | "getSkillUsage"
     | "hello"
     | "importSession"
@@ -798,8 +856,10 @@ export interface Request {
     | "listModels"
     | "listOtherWorkspaceSkills"
     | "listSessions"
+    | "listSessionTopics"
     | "listSkillFiles"
     | "listSkills"
+    | "moveSession"
     | "prompt"
     | "quiesceRun"
     | "readMemory"
@@ -821,8 +881,11 @@ export interface Request {
     | "setMemoryPreferences"
     | "setModelsConfig"
     | "setSessionArchived"
+    | "setSessionPinned"
+    | "renameSession"
     | "setSkillEnabled"
     | "setThinkingLevel"
+    | "setSessionModel"
     | "steerSession"
     | "subscriptionAuth"
     | "telemetryDiagnostics"
@@ -1063,9 +1126,12 @@ export interface Event {
   ts?: number;
   // 消息组
   messageId?: string;
+  entryId?: string;
   role?: "user" | "assistant";
   text?: string;
+  quote?: string;
   images?: PromptImage[];
+  presentation?: MessagePresentation;
   // 工具组
   toolCallId?: string;
   toolName?: string;

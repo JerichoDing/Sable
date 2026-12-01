@@ -54,9 +54,7 @@ func settingsMatch(query string, texts ...string) bool {
 	return false
 }
 
-// settingsDialog renders the mygo-music settings sheet: 200-DIP sidebar with
-// Search Settings (⌘F), 1px hairline divider, right scrollable pane with a
-// frosted glass.ScrollEdge header, and Radius-12 settings cards.
+// settingsDialog renders settings in the main workspace with its own navigation.
 func (a *App) settingsDialog(c *ui.Context) {
 	p := a.pal
 	if a.settingsTab == "" {
@@ -66,6 +64,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 	a.settingsWasOpen = a.settingsOpen
 	if !a.settingsOpen {
 		a.settingsQuery = ""
+		return
 	} else if justOpened {
 		a.loginLoaded = false
 		if mygo.App.IsReady() {
@@ -73,31 +72,20 @@ func (a *App) settingsDialog(c *ui.Context) {
 		}
 		a.ensureSettingsTabLoaded(a.settingsTab)
 	}
-	w, h := c.Size()
-	narrow := w < theme.NarrowViewportWidth
-	insetX := theme.SettingsInsetX
+	w, _ := c.Size()
+	narrow := w-a.frameLayout.sidebar < theme.NarrowViewportWidth
 	contentPadX := theme.Space6
 	if narrow {
-		insetX = theme.Space3
 		contentPadX = theme.Space4
 	}
-	topSafe := max(theme.ModalTopInset, topBar(c)+theme.Space3)
-	ui.DialogBase(c, &a.settingsOpen, func(backdrop, panel ui.Element) {
+	panel := ui.Box(c.Key("settings-page")).Fill().Background(p.Bg).Label("设置面板")
+	panel.Children(func() {
 		a.renderingSettingsDialog = true
 		defer func() { a.renderingSettingsDialog = false }()
-		backdrop.Background(p.SettingsScrim).Padding(topSafe, insetX, theme.SettingsInsetY, insetX)
-		components.DialogEntrance(c, panel, theme.Space3)
-		panel.Width(min(theme.SettingsWidth, w-2*insetX)).
-			Height(min(theme.SettingsHeight, h-topSafe-theme.SettingsInsetY)).
-			Justify(ui.Start).AlignItems(ui.Stretch).Background(p.Bg).
-			Radius(theme.SettingsDialogRadius).Clip().
-			Border(theme.PopoverBorderWidth, p.PopoverEdge).
-			Shadow(0, theme.SettingsShadowY, theme.SettingsShadowBlur, -12, p.SettingsShadow).
-			Label("设置面板")
 
 		query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
 
-		ui.Row(c.Key("settings-body")).Fill().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+		ui.Row(c.Key("settings-body")).Fill().Padding(topBar(c), 0, 0, 0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
 			a.settingsNavColumn(c, query, justOpened && a.settingsRefocus == "", narrow)
 			ui.Box(c).Width(theme.BorderHairline).Shrink(0).Background(p.Hairline)
 
@@ -155,11 +143,14 @@ func (a *App) settingsDialog(c *ui.Context) {
 		})
 
 		closeBtn := a.iconButton(c.Key("settings-close"), iconClose, theme.IconMenu, p.Muted, "关闭设置").
-			Absolute().Top(9).Right(12)
+			Absolute().Top(topBar(c) + theme.Space2).Right(theme.Space3)
 		if closeBtn.Clicked() {
 			a.settingsOpen = false
 		}
 	})
+	if panel.FocusWithin() && panel.OverlayShortcut(0, ui.KeyEscape) {
+		a.settingsOpen = false
+	}
 }
 
 func (a *App) settingsNavColumn(c *ui.Context, query string, focusSearch, narrow bool) {
@@ -169,7 +160,8 @@ func (a *App) settingsNavColumn(c *ui.Context, query string, focusSearch, narrow
 		navW = theme.SettingsNavNarrowWidth
 	}
 	ui.Column(c.Key("settings-nav-col")).Width(navW).Shrink(0).FillHeight().
-		Background(p.Sidebar).Padding(theme.SettingsNavTopInset, theme.SettingsRowPaddingY, theme.SettingsRowPaddingY, theme.SettingsRowPaddingY).Children(func() {
+		Background(p.Sidebar).Padding(theme.Space4, theme.SettingsRowPaddingY, theme.SettingsRowPaddingY, theme.SettingsRowPaddingY).Gap(theme.Space3).Children(func() {
+		ui.Text(c, "设置").FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(p.Text).PaddingX(theme.Space1)
 		a.settingsSearch(c, p, focusSearch)
 		ui.Scroll(c.Key("settings-nav")).TrackScroll(a.settingsScroll("nav")).Grow(1).MinHeight(0).FillWidth().
 			Margin(0, -theme.Space1).Padding(0, theme.Space1).Children(func() {
@@ -191,8 +183,7 @@ func (a *App) settingsNavColumn(c *ui.Context, query string, focusSearch, narrow
 // settingsSearch is the Beautiful UI inset search field positioned atop the left column.
 func (a *App) settingsSearch(c *ui.Context, p theme.Palette, focus bool) {
 	focused := c.Focused(a.settingsSearchBox)
-	field := ui.Row(c.Key("settings-search-row")).Height(theme.SettingsSearchHeight).Radius(theme.RadiusInput).
-		Absolute().Top(10).Left(10).Right(10).
+	field := ui.Row(c.Key("settings-search-row")).FillWidth().Height(theme.SettingsSearchHeight).Shrink(0).Radius(theme.RadiusInput).
 		PaddingX(theme.Space2).Gap(theme.MenuPadding).AlignItems(ui.Center)
 	if focused {
 		field.Background(p.Card).Shadow(0, 0, 0, 2.5, p.AccentTint).Border(theme.BorderHairline, p.FocusRing)
@@ -332,7 +323,7 @@ func (a *App) settingsTabContentFor(c *ui.Context, tabID string) {
 	case "connectors":
 		a.mcpSection(c)
 	case "im":
-		a.settingsFeaturePage(c, "IM", "IM 渠道尚未接入。当前版本专注桌面原生工作台与团队协作。", "", "", "", false)
+		a.imSettingsContent(c)
 	case "plugins":
 		a.transportPluginsContent(c)
 	case "capabilities":

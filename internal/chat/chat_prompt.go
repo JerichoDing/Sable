@@ -54,7 +54,7 @@ func (ch *Chat) RunPrompt(text string) error {
 // SendPrompt submits to this already registered model (automation/fork); the
 // manager holds delivery until create/restore has completed.
 func (ch *Chat) SendPrompt(text string) {
-	if ch.history.only || ch.streaming() || ch.deleting || ch.teamBlocked() || ch.isQueuedConversation() {
+	if ch.history.only || ch.streaming() || ch.deleting || ch.modelChanging || ch.teamBlocked() || ch.isQueuedConversation() {
 		return
 	}
 	ch.takeOverAutomation()
@@ -63,6 +63,19 @@ func (ch *Chat) SendPrompt(text string) {
 }
 
 func (ch *Chat) SetStatusError(err error) { ch.setErr(err) }
+
+// SetActionError reports a failed UI action without changing connection state.
+func (ch *Chat) SetActionError(err error) {
+	if err == nil {
+		return
+	}
+	if ch.OnActionError != nil {
+		ch.OnActionError(err)
+		return
+	}
+	ch.composer.notice = err.Error()
+	ch.invalidate()
+}
 
 // SetDefaultModel 仅设置后续新会话的默认值，不在渠道页点击时同步 RPC，
 // 也不改变当前 session 的实际模型与消息头。模型下拉有独立的空会话即时切换语义。
@@ -74,20 +87,20 @@ func (ch *Chat) SetDefaultModel(id string) {
 	ch.invalidate()
 }
 
-// togglePlan 切换计划模式（下次新会话生效）。
+// Plan mode changes the tool registry for this conversation while it is idle.
 func (ch *Chat) togglePlan() {
-	if ch.team != nil {
-		ch.setErr(errors.New("Bot 的执行配置请在团队详情中修改"))
-		return
-	}
-	moveDraft := !ch.planMode || len(ch.messages) == 0
-	if moveDraft && ch.attachmentReadPending() {
+	if ch.isQueuedConversation() || ch.hasQueuedModelWork() || ch.attachmentReadPending() || ch.streaming() || ch.runActive || ch.compacting || ch.preparing || ch.modelChanging || ch.history.only || ch.deleting {
 		return
 	}
 	ch.planMode = !ch.planMode
-	if moveDraft {
-		ch.newSessionWithDraft()
+	if ch.team == nil {
+		if ch.manager != nil {
+			ch.manager.prepare(ch)
+		} else {
+			ch.newSessionWithDraft()
+		}
 	}
+	ch.invalidate()
 }
 
 // lastUser 取最后一条用户消息。
@@ -173,15 +186,16 @@ func (ch *Chat) send() {
 	text := strings.TrimSpace(ch.input)
 	ch.takeOverAutomation()
 	files := ch.pending
+	quote := ch.composer.quote
 	draft := ch.draftDocument().Text()
 	ch.clearSubmittedDraft()
-	ch.appendUser(text, files)
+	ch.appendQuotedUser(text, files, quote)
 
 	if text == "/stress" && len(files) == 0 && ch.team == nil {
 		go ch.stressFeed()
 		return
 	}
-	ch.submitPrompt(text, files, draft)
+	ch.submitPrompt(text, files, draft, quote)
 }
 
 // enqueueDraft pushes the user's draft into Go's Deferred Queue while a run is
@@ -200,7 +214,9 @@ func (ch *Chat) enqueueDraft() {
 	skillMentions := business.ExtractSkillMentions(full)
 	if _, _, err := ch.Queue.Enqueue(sid, queue.QueuedMessage{
 		Text:            full,
+		Quote:           ch.composer.quote,
 		Images:          images,
+		Presentation:    messagePresentation(strings.TrimSpace(ch.input), ch.pending),
 		PlanningContext: planCtx,
 		VaultContext:    vaultCtx,
 		SkillMentions:   skillMentions,
@@ -217,6 +233,7 @@ func (ch *Chat) enqueueDraft() {
 func (ch *Chat) clearSubmittedDraft() {
 	ch.input = ""
 	ch.pending = nil
+	ch.composer.quote = ""
 	ch.composer.notice = ""
 	ch.composer.plusOpen = false
 	ch.composer.refocus = true
@@ -236,12 +253,48 @@ func buildPromptPayload(text string, files []attachment) (string, []protocol.Pro
 	return full, images
 }
 
-// promptCurrent keeps images as typed SDK content blocks, including resend.
-func (ch *Chat) promptCurrent(text string, files []attachment) {
-	ch.submitPrompt(text, files, richtext.NewText(text))
+func messagePresentation(text string, files []attachment) *protocol.MessagePresentation {
+	p := &protocol.MessagePresentation{Text: text, Attachments: []protocol.TextAttachment{}}
+	hasWorkspaceImage := false
+	for _, f := range files {
+		if f.image == nil {
+			p.Attachments = append(p.Attachments, protocol.TextAttachment{Name: f.name, Content: f.content, Workspace: f.workspacePath != ""})
+		} else {
+			p.ImageNames = append(p.ImageNames, f.name)
+			isWorkspace := f.workspacePath != ""
+			p.ImageWorkspace = append(p.ImageWorkspace, isWorkspace)
+			hasWorkspaceImage = hasWorkspaceImage || isWorkspace
+		}
+	}
+	if !hasWorkspaceImage {
+		p.ImageWorkspace = nil
+	}
+	if len(p.Attachments) == 0 && len(p.ImageNames) == 0 {
+		return nil
+	}
+	return p
 }
 
-func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Text) {
+func presentationFiles(p *protocol.MessagePresentation, images []protocol.PromptImage) []attachment {
+	files := replayImagesWithPresentation(images, p)
+	if p != nil {
+		for _, f := range p.Attachments {
+			file := textAttachment(f.Name, f.Content)
+			if f.Workspace {
+				file.workspacePath = f.Name
+			}
+			files = append(files, file)
+		}
+	}
+	return files
+}
+
+// promptCurrent keeps images as typed SDK content blocks, including resend.
+func (ch *Chat) promptCurrent(text string, files []attachment) {
+	ch.submitPrompt(text, files, richtext.NewText(text), "")
+}
+
+func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Text, quote string) {
 	if ch.history.only || (ch.manager != nil && ch.runActive) || ch.teamBlocked() || ch.isQueuedConversation() {
 		return
 	}
@@ -264,7 +317,7 @@ func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Tex
 	thinking, tier := ch.turnModelOptions()
 	if ch.manager != nil {
 		if ch.team != nil {
-			ch.team.draft, ch.team.draftFiles = draft, slices.Clone(files)
+			ch.team.draft, ch.team.draftFiles, ch.team.draftQuote = draft, slices.Clone(files), quote
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		ch.lastActivity = time.Now()
@@ -277,7 +330,9 @@ func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Tex
 			SessionID:       sid,
 			RunID:           ch.runID,
 			Text:            full,
+			Quote:           quote,
 			Images:          images,
+			Presentation:    messagePresentation(text, files),
 			RolePurpose:     purpose,
 			ThinkingLevel:   thinking,
 			ServiceTier:     tier,
@@ -296,7 +351,9 @@ func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Tex
 		if err := c.Prompt(context.Background(), protocol.PromptRequest{
 			SessionID:       sid,
 			Text:            full,
+			Quote:           quote,
 			Images:          images,
+			Presentation:    messagePresentation(text, files),
 			RolePurpose:     purpose,
 			ThinkingLevel:   thinking,
 			ServiceTier:     tier,
@@ -326,13 +383,17 @@ func (ch *Chat) resend() {
 	ch.takeOverAutomation()
 	m := ch.messages[last]
 	ch.messages = ch.messages[:last]
-	ch.appendUser(m.text, m.files)
-	ch.promptCurrent(m.text, m.files)
+	ch.appendQuotedUser(m.text, m.files, m.quote)
+	ch.submitPrompt(m.text, m.files, richtext.NewText(m.text), m.quote)
 }
 
 func (ch *Chat) appendUser(text string, files []attachment) {
+	ch.appendQuotedUser(text, files, "")
+}
+
+func (ch *Chat) appendQuotedUser(text string, files []attachment, quote string) {
 	ch.messages = append(ch.messages, &message{
-		id: ch.next(), mine: true, text: text, done: true, files: files, at: time.Now(),
+		id: ch.next(), mine: true, text: text, quote: quote, done: true, files: files, at: time.Now(),
 	})
 }
 
@@ -385,7 +446,7 @@ func (ch *Chat) removeAttachment(i int) {
 // state so user bubbles, placeholder assistant replies, run tracking, and
 // post-run hooks behave identically to direct prompt submission.
 func (ch *Chat) startQueuedRun(item queue.QueuedMessage) (string, error) {
-	if ch.history.only || ch.deleting || ch.runActive || ch.streaming() || ch.teamBlocked() || ch.isQueuedConversation() {
+	if ch.history.only || ch.deleting || ch.runActive || ch.streaming() || ch.modelChanging || ch.teamBlocked() || ch.isQueuedConversation() {
 		return "", queue.ErrRunNotActive
 	}
 	if strings.TrimSpace(item.Text) == "" && len(item.Images) == 0 {
@@ -399,8 +460,12 @@ func (ch *Chat) startQueuedRun(item queue.QueuedMessage) (string, error) {
 	if c == nil || sid == "" {
 		return "", queue.ErrRunNotActive
 	}
-	files := replayImages(item.Images)
-	ch.appendUser(item.Text, files)
+	files := presentationFiles(item.Presentation, item.Images)
+	visibleText := item.Text
+	if item.Presentation != nil {
+		visibleText = item.Presentation.Text
+	}
+	ch.appendQuotedUser(visibleText, files, item.Quote)
 	ch.messages = append(ch.messages, ch.newReply())
 	planCtx := item.PlanningContext
 	if planCtx == "" && ch.PlanningContextFor != nil {
@@ -411,7 +476,7 @@ func (ch *Chat) startQueuedRun(item queue.QueuedMessage) (string, error) {
 		vaultCtx = ch.VaultContextFor()
 	}
 	if ch.team != nil {
-		ch.team.draft, ch.team.draftFiles = richtext.NewText(item.Text), slices.Clone(files)
+		ch.team.draft, ch.team.draftFiles, ch.team.draftQuote = richtext.NewText(visibleText), slices.Clone(files), item.Quote
 	}
 	runID := newRunID()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -428,7 +493,9 @@ func (ch *Chat) startQueuedRun(item queue.QueuedMessage) (string, error) {
 		RunID:           runID,
 		SessionID:       sid,
 		Text:            item.Text,
+		Quote:           item.Quote,
 		Images:          item.Images,
+		Presentation:    item.Presentation,
 		PlanningContext: planCtx,
 		VaultContext:    vaultCtx,
 		SkillMentions:   item.SkillMentions,

@@ -56,6 +56,7 @@ type CheckboxOptions struct {
     Key      string
     Label    string
     Subtitle string
+    IconOnly bool // 只显示勾选框，仍使用 Label 作为无障碍名称
     Disabled bool
     Sound    *audio.Service
     OnChange func(bool)

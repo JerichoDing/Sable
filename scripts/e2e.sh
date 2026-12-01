@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# End-to-end run of Sable's main flows against the compiled sidecar and the
-# real Pi SDK. Models are served by in-process local fixtures: no network,
+# End-to-end run of Sable's main flows. Agent flows use the compiled sidecar
+# and real Pi SDK; the team-creation UI flow uses its isolated team store.
+# Models are served by in-process local fixtures: no network,
 # no credentials, and data stays in per-test temporary HOME directories
 # (SABLE_ENV=test), so ~/.sable, ~/.sable-dev and ~/.sable-test are untouched.
 #
@@ -32,10 +33,20 @@ flows=(
   "./internal/pi|TestNativeCrossLanguageRoundTripAndAbort|Native tools (browser/computer/team bridge)"
   "./internal/pi|TestTransportPluginRealSessionRoundTrip|Plugins in a real session"
   "./internal/pi|TestCompiledSidecarDeferredMCPCodemodeAndToolSearch|Deferred MCP with codemode and tool_search"
-  "./internal/chat|TestPiSDKChatUI|Single chat UI: select actual reasoning effort, drop text and images, check model support, send, stop, approve, generate a sidebar title, search and resume through the Pi SDK"
+  "./internal/chat|TestPiSDKChatUI|Single chat UI: reasoning, attachments, workspace context selection, send, stop, approval, plan and automatic modes, title, project link, latest preview, pin, rename, project grouping, archived search, restore, persistent message topics, and message ID navigation and live/read-only deletion through the Pi SDK"
   "./internal/chat|TestProjectMemoryFromChat|Project chat learns decisions, applies corrections, and isolates recall across projects"
+  "./internal/app|TestMemoryCreateAndArchiveRealSidecar|Memory page creates without overwriting and confirms archival against the real sidecar"
+  "./internal/app|TestConnectorFormRealSidecarLifecycle|Connector form saves, edits and removes a local MCP service through the real sidecar"
+  "./internal/app|TestSidebarFileResultOpensPreview|Sidebar file search opens a real project file"
+  "./internal/app|TestMessageLinkReadOnlyRealSidecar|Copy a message link and edit a message through read-only history"
+  "./internal/app|TestProjectWithoutTeamOffersTeamCreation|Create a team from an empty project and reference its Main Bot"
   "./internal/chat|TestComposerBotQueueStopAndResume|Bot composer: queue, stop and resume (SQLite Host, fixture transport)"
-  "./internal/team|TestHostRealSDKBotConfigurationChangesBeforeNextRun|Bot private turn effort, instructions and memory reach the model"
+  "./internal/team|TestHostRealSDKBotConfigurationChangesBeforeNextRun|Bot private turn mode, effort, instructions and memory reach the model"
+  "./internal/team|TestHostRealSDKScopedModelSelection|Bot session model selection, authorization and cold restore"
+  "./internal/team|TestHostRealSDKBotWelcomeIsActionableAndScoped|Bot welcome replay, actions, deletion and context isolation"
+  "./internal/app|TestBotWelcomeLinkBeforeFirstPromptRealSidecar|Bot welcome link and deletion before the first prompt"
+  "./internal/team|TestProjectBotRealSDKUsesSeparateProjectContexts|Project Bot conversations use isolated project context, latest preview and authorized message editing and deletion"
+  "./internal/app|TestProjectArchiveFilterRealSidecar|Project Bot scoped topics, rename, move, pin, archive, search, filter and restore"
   "./internal/team|TestHostRealSDKCancellationAndDisconnect|Cancel and disconnect"
   "./internal/team|TestHostRealSDKExplicitResumeCreatesNewLinkedRun|Resume an interrupted run"
   "./internal/team|LostTerminalWithoutReplay|Reconcile lost results without replay"

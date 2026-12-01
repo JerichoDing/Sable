@@ -25,13 +25,18 @@ describe("buildRouteTable", () => {
       "configureNative",
       "connectMCPServer",
       "createSession",
+      "createSessionTopic",
       "createSkillEntry",
       "deleteMCPServer",
       "deleteSession",
+      "deleteSessionMessage",
+      "deleteSessionTopic",
       "deleteSkill",
       "deleteSkillEntry",
+      "editSessionMessage",
       "getCLIIntegrationStatuses",
       "getMemoryPreferences",
+      "getSessionArchived",
       "getSkillUsage",
       "hello",
       "importSession",
@@ -42,9 +47,11 @@ describe("buildRouteTable", () => {
       "listMemory",
       "listModels",
       "listOtherWorkspaceSkills",
+      "listSessionTopics",
       "listSessions",
       "listSkillFiles",
       "listSkills",
+      "moveSession",
       "prompt",
       "quiesceRun",
       "readMemory",
@@ -54,6 +61,7 @@ describe("buildRouteTable", () => {
       "readSkillFile",
       "refreshMCPServers",
       "reloadMCP",
+      "renameSession",
       "renameSkillEntry",
       "resolvePermission",
       "resolveQuestion",
@@ -66,6 +74,8 @@ describe("buildRouteTable", () => {
       "setMemoryPreferences",
       "setModelsConfig",
       "setSessionArchived",
+      "setSessionModel",
+      "setSessionPinned",
       "setSkillEnabled",
       "setThinkingLevel",
       "sideQuestion",
@@ -91,6 +101,7 @@ describe("buildRouteTable", () => {
     expect(table.get("saveSkill")).toBe(resourceRoutes.saveSkill);
     expect(table.get("setSkillEnabled")).toBe(resourceRoutes.setSkillEnabled);
     expect(table.get("setThinkingLevel")).toBe(sessionRoutes.setThinkingLevel);
+    expect(table.get("setSessionModel")).toBe(sessionRoutes.setSessionModel);
     expect(table.get("steerSession")).toBe(sessionRoutes.steerSession);
     expect(table.get("inspectProvider")).toBe(modelRoutes.inspectProvider);
     expect(table.get("listModels")).toBe(modelRoutes.listModels);

@@ -59,6 +59,11 @@ func (a *App) saveSearchHistory() {
 func (a *App) searchField(c *ui.Context) {
 	p := a.pal
 	focused := c.Focused(a.sidebarSearchBox)
+	if focused && !a.fileSearch.sidebarFocused {
+		a.fileSearch.openGeneration++
+		a.resetFileSearch()
+	}
+	a.fileSearch.sidebarFocused = focused
 	field := ui.Row(c.Key("sidebar-search-field")).Height(theme.ControlHeightSearch).Radius(theme.SidebarSearchFieldRadius).
 		PaddingX(theme.SidebarNavPadX).Gap(theme.SidebarSwitcherInset).AlignItems(ui.Center).Margin(0, 0, theme.SidebarNavPadX, 0)
 	if focused {
@@ -77,7 +82,7 @@ func (a *App) searchField(c *ui.Context) {
 		ui.Icon(c, iconSearch).Size(theme.IconSmall, theme.IconSmall).TextColor(p.Muted).Shrink(0)
 		cb := ui.ComboboxBase(c.Key("sidebar-search"), &a.sidebarQuery)
 		in := cb.Input.Bind(&a.sidebarSearchBox).Grow(1).MinWidth(0).
-			Placeholder("搜索会话、Bot、群聊…").FontSize(theme.FontSecondary).Label("搜索会话").AutoComplete(ui.AutoCompleteList)
+			Placeholder("搜索会话、Bot、文件…").FontSize(theme.FontSecondary).Label("搜索会话").AutoComplete(ui.AutoCompleteList)
 		protectIMEEscape(in)
 		if clearable {
 			x := ui.ButtonBase(c.Key("clear-sidebar-search")).Size(theme.IdentityBadgeHeight, theme.IdentityBadgeHeight).Center().Shrink(0).
@@ -95,13 +100,19 @@ func (a *App) searchField(c *ui.Context) {
 				})
 			})
 			if x.Clicked() {
+				a.fileSearch.openGeneration++
 				cb.SetOpen(false)
 				a.sidebarQuery = ""
+				a.resetFileSearch()
 			}
 		} else if !focused {
 			components.Kbd(c, "⌘K")
 		}
 		q := strings.TrimSpace(a.sidebarQuery)
+		if in.Changed() && q == "" {
+			a.fileSearch.openGeneration++
+			a.resetFileSearch()
+		}
 		if q == "" && len(a.searchHistory) == 0 {
 			cb.SetOpen(false)
 		}
@@ -120,14 +131,14 @@ func (a *App) searchField(c *ui.Context) {
 				ui.Text(c, label).FontSize(theme.SidebarChipFont).FontWeight(theme.WeightLabel).TextColor(p.Muted).SingleLine().Padding(theme.Space1, theme.Space2, theme.SpaceHalf, theme.Space2)
 			}
 			option := func(row ui.Element, label, sub string, weight int) {
-				row.Height(theme.ControlHeightRow).PaddingX(theme.Space2).Gap(theme.Space1 + theme.SpaceHalf).Radius(theme.RadiusSmall).AlignItems(ui.Center).Label(label)
+				row.Height(theme.ControlHeightRow).PaddingX(theme.Space2).Gap(theme.Space1 + theme.SpaceHalf).Radius(theme.RadiusSmall).AlignItems(ui.Center).Label(label).Description(sub)
 				if row.Highlighted() {
 					row.Background(p.Press)
 				}
 				row.Children(func() {
-					ui.Text(c, label).FontSize(theme.FontSecondary).FontWeight(weight).TextColor(p.Text).SingleLine().Shrink(1).MinWidth(0).Ellipsis("…")
+					ui.Text(c, label).FontSize(theme.FontSecondary).FontWeight(weight).TextColor(p.Text).SingleLine().Grow(1).Basis(0).MinWidth(0).Ellipsis("…")
 					if sub != "" {
-						ui.Text(c, sub).FontSize(theme.SidebarSectionFont).TextColor(p.Muted).SingleLine().Shrink(1).MinWidth(0).Ellipsis("…")
+						ui.Text(c, sub).FontSize(theme.SidebarSectionFont).TextColor(p.Muted).SingleLine().Shrink(1).MinWidth(0).MaxWidthPercent(45).Ellipsis("…")
 					}
 				})
 			}
@@ -158,6 +169,8 @@ func (a *App) searchField(c *ui.Context) {
 					}
 					option(cb.Item("match:"+item.ID), item.Title, item.Subtitle, theme.WeightRegular)
 				}
+			} else {
+				ui.Text(c, "没有匹配的结果").FontSize(theme.FontSecondary).TextColor(p.Muted).Padding(theme.Space2, theme.Space2).Wrap()
 			}
 		})
 		if key, ok := cb.Chosen(); ok {
@@ -182,6 +195,11 @@ func (a *App) searchField(c *ui.Context) {
 				targetID := strings.TrimPrefix(key, "match:")
 				for _, item := range matches {
 					if item.ID == targetID && a.openSidebarSuggestion(item) {
+						if item.KeepOpen {
+							cb.SetOpen(true)
+							in.Focus()
+							return
+						}
 						a.rememberSearch(q)
 						a.sidebarQuery = ""
 						return
@@ -195,6 +213,11 @@ func (a *App) searchField(c *ui.Context) {
 			a.rememberSearch(q)
 			for _, item := range matches {
 				if a.openSidebarSuggestion(item) {
+					if item.KeepOpen {
+						cb.SetOpen(true)
+						in.Focus()
+						return
+					}
 					a.sidebarQuery = ""
 					return
 				}
@@ -211,10 +234,22 @@ func (a *App) openSidebarSuggestion(item chat.NavigationSearchItem) bool {
 	if item.Disabled || item.Run == nil {
 		return false
 	}
+	if item.KeepOpen {
+		item.Run()
+		return true
+	}
+	a.fileSearch.openGeneration++
 	a.sidebarReveal = item.ID
 	switch {
 	case strings.HasPrefix(item.ID, "session:"):
 		a.sessionsCollapsed = false
+		if item.SessionID != "" {
+			a.sidebarReveal = "session:" + item.SessionID
+		}
+		if item.Pinned {
+			a.pinnedCollapsed = false
+		}
+		a.revealSidebarSessionStatus(item.Archived, item.Pinned)
 	case strings.HasPrefix(item.ID, "bot:"):
 		a.botsCollapsed = false
 	case strings.HasPrefix(item.ID, "group:"):

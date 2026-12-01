@@ -374,7 +374,9 @@ func (d *appQueueDispatcher) Dispatch(ctx context.Context, sessionID string, ite
 		SessionID:       sessionID,
 		RunID:           runID,
 		Text:            item.Text,
+		Quote:           item.Quote,
 		Images:          item.Images,
+		Presentation:    item.Presentation,
 		RolePurpose:     item.RolePurpose,
 		PlanningContext: item.PlanningContext,
 		VaultContext:    item.VaultContext,
@@ -403,10 +405,12 @@ func (d *appQueueDispatcher) Steer(ctx context.Context, sessionID, runID string,
 		return queue.ErrRunNotActive
 	}
 	resp, err := steerer.SteerSession(ctx, protocol.SteerSessionRequest{
-		SessionID: sessionID,
-		RunID:     runID,
-		Text:      item.Text,
-		Images:    item.Images,
+		SessionID:    sessionID,
+		RunID:        runID,
+		Text:         item.Text,
+		Quote:        item.Quote,
+		Images:       item.Images,
+		Presentation: item.Presentation,
 	})
 	if err != nil {
 		return err

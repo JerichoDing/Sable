@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -34,7 +35,7 @@ func TestTeamBotFormEscapeKeepsDraftAndCopyParent(t *testing.T) {
 		t.Fatal("confirmation Escape skipped the form or lost focus")
 	}
 	scheduleClick(t, tt, "team-copy")
-	if a.teamUI.mode != "copy" {
+	if !a.teamUI.copyOpen || a.teamUI.mode != "edit" {
 		t.Fatal("copy did not open")
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -80,6 +81,131 @@ func TestTeamGroupFormEscapeKeepsMembershipDraft(t *testing.T) {
 	scheduleClick(t, tt, "team-resume-group")
 	if a.teamUI.groupDraft.Name != "New group" || len(a.teamUI.groupDraft.Members) != want {
 		t.Fatal("group draft changed on Back")
+	}
+}
+
+func TestTeamSavedFormClearsOnlyItsSuspendedDraft(t *testing.T) {
+	for _, kind := range []string{"bot", "group"} {
+		t.Run(kind, func(t *testing.T) {
+			a := groupTestApp(t)
+			u := &a.teamUI
+			var jobs []func()
+			u.work = func(job func()) { jobs = append(jobs, job) }
+			if kind == "bot" {
+				a.newTeamBot(false)
+				u.draft.Name = "已保存 Bot"
+				a.saveTeamBot()
+			} else {
+				a.newTeamGroup()
+				u.groupDraft.Name = "已保存群聊"
+				u.groupDraft.Members = []string{u.actor, u.bots[1].ID}
+				a.saveTeamGroup()
+			}
+			if len(jobs) != 1 || !u.busy {
+				t.Fatal("save was not pending")
+			}
+			a.suspendTeamForms()
+			if !a.hasTeamDraft(kind) {
+				t.Fatal("navigation did not retain the in-flight draft")
+			}
+			if kind == "bot" {
+				a.newTeamBot(false)
+				u.draft.Name = "新的 Bot 草稿"
+			}
+			jobs[0]()
+			if a.hasTeamDraft(kind) || u.err != "" || u.busy {
+				t.Fatal("completed save left a duplicate draft or an error")
+			}
+			if kind == "bot" && (u.mode != "create" || u.draft.Name != "新的 Bot 草稿") {
+				t.Fatal("late Bot save replaced the newer form")
+			}
+			if kind == "group" && u.groupMode != "" {
+				t.Fatal("late group save reopened the form")
+			}
+		})
+	}
+}
+
+func TestTeamFailedSaveKeepsSuspendedGroupDraft(t *testing.T) {
+	a := groupTestApp(t)
+	u := &a.teamUI
+	var jobs []func()
+	u.work = func(job func()) { jobs = append(jobs, job) }
+	a.newTeamGroup()
+	u.groupDraft.Name = "未完成的群聊"
+	a.saveTeamGroup() // A single member is rejected by the store.
+	a.suspendTeamForms()
+	a.nav = "files"
+	jobs[0]()
+	if !a.hasTeamDraft("group") || u.err == "" || a.actionError == "" {
+		t.Fatal("failed write lost its suspended draft or error")
+	}
+	draft := u.formDrafts[u.teamID+"\x00group"]
+	if draft.group.Name != "未完成的群聊" {
+		t.Fatal("failed write changed the draft")
+	}
+}
+
+func TestTeamSaveAfterSwitchDoesNotReplaceOtherTeamForm(t *testing.T) {
+	a := groupTestApp(t)
+	u := &a.teamUI
+	var jobs []func()
+	u.work = func(job func()) { jobs = append(jobs, job) }
+	a.newTeamBot(false)
+	u.draft.Name = "原团队 Bot"
+	bot := u.draft
+	originTeam := u.teamID
+	a.saveTeamBot()
+	a.suspendTeamForms()
+	u.teamID = "other-team"
+	u.mode = "create"
+	u.draft = team.Bot{Team: u.teamID, ID: bot.ID, Name: "其他团队草稿"}
+	jobs[0]()
+	if u.teamID != "other-team" || u.mode != "create" || u.draft.Name != "其他团队草稿" {
+		t.Fatal("late save changed the other team's form")
+	}
+	if u.formDrafts[originTeam+"\x00bot"] != nil {
+		t.Fatal("saved draft was left in its original team")
+	}
+}
+
+func TestTeamCopyAfterSwitchKeepsNewCopyDraft(t *testing.T) {
+	a := groupTestApp(t)
+	u := &a.teamUI
+	a.editTeamBot(u.bots[1])
+	a.startBotCopy()
+	var jobs []func()
+	u.work = func(job func()) { jobs = append(jobs, job) }
+	a.saveBotCopy()
+	if len(jobs) != 1 {
+		t.Fatal("copy was not submitted")
+	}
+	u.teamID, u.copyID = "other-team", "new-copy"
+	u.copyDraft = &team.Bot{Team: u.teamID, Name: "新的副本草稿"}
+	u.copyOpen = true
+	jobs[0]()
+	if !u.copyOpen || u.copyDraft == nil || u.copyDraft.Name != "新的副本草稿" {
+		t.Fatal("late copy closed another team's draft")
+	}
+}
+
+func TestTeamCommittedWriteAfterSwitchFinishesDespiteRefreshFailure(t *testing.T) {
+	a := groupTestApp(t)
+	u := &a.teamUI
+	var jobs []func()
+	u.work = func(job func()) { jobs = append(jobs, job) }
+	bot := team.Bot{Team: u.teamID, ID: "committed-after-switch", Name: "Saved", Role: "member", ProjectRoot: a.projectRoot}
+	actor, completed := u.actor, 0
+	a.teamSavedJob(bot.Team, func(ctx context.Context, s *team.Store) error {
+		if err := s.CreateBot(ctx, actor, bot); err != nil {
+			return err
+		}
+		return a.teamRuntime.Close()
+	}, func() { completed++ })
+	u.teamID = "other-team"
+	jobs[0]()
+	if completed != 1 || u.teamID != "other-team" || !strings.Contains(a.actionError, "操作已保存，但团队状态刷新失败") {
+		t.Fatal("committed write did not finish and report its failed refresh after switching")
 	}
 }
 
@@ -167,12 +293,13 @@ func TestSettingsManagementReturnsAfterFormEscape(t *testing.T) {
 	primary, secondary := a.chat, a.chats[1]
 	a.settingsOpen, a.settingsTab = true, "group-chats"
 	tt := foundationTester(a, 1000, 1100, func(c *ui.Context) {
-		if a.nav == "team" {
+		if a.settingsOpen {
+			a.settingsDialog(c)
+		} else if a.nav == "team" {
 			a.teamView(c)
 		} else {
 			ui.Text(c, "source conversation")
 		}
-		a.settingsDialog(c)
 	})
 	scheduleClick(t, tt, "打开群聊管理")
 	scheduleClick(t, tt, "创建群聊")
@@ -205,7 +332,13 @@ func TestSettingsReturnRestoresOriginalManagementForm(t *testing.T) {
 	a.editTeamBot(a.teamUI.bots[0])
 	a.teamUI.draft.Name = "original draft"
 	a.settingsOpen, a.settingsTab = true, "group-chats"
-	tt := foundationTester(a, 1000, 1100, func(c *ui.Context) { a.teamView(c); a.settingsDialog(c) })
+	tt := foundationTester(a, 1000, 1100, func(c *ui.Context) {
+		if a.settingsOpen {
+			a.settingsDialog(c)
+		} else {
+			a.teamView(c)
+		}
+	})
 	scheduleClick(t, tt, "打开群聊管理")
 	if a.teamUI.mode != "" {
 		t.Fatal("settings destination reopened old Bot form")
@@ -264,7 +397,13 @@ func TestSettingsReturnDoesNotReviveDiscardedSourceDraft(t *testing.T) {
 			p := a.capabilityPage(a.teamUI.teamID)
 			p.editor, p.mode, p.draft = true, "edit", newCapabilityDraft(team.Capability{CapabilitySummary: team.CapabilitySummary{Team: a.teamUI.teamID, Kind: "skill"}})
 		}
-		tt := foundationTester(a, 1000, 1100, func(c *ui.Context) { a.teamView(c); a.settingsDialog(c) })
+		tt := foundationTester(a, 1000, 1100, func(c *ui.Context) {
+			if a.settingsOpen {
+				a.settingsDialog(c)
+			} else {
+				a.teamView(c)
+			}
+		})
 		scheduleClick(t, tt, "打开 Bot 管理")
 		if kind == "bot" {
 			scheduleClick(t, tt, "team-resume-bot")
@@ -279,5 +418,46 @@ func TestSettingsReturnDoesNotReviveDiscardedSourceDraft(t *testing.T) {
 		if a.teamUI.mode != "" || p.editor || p.draft != nil || a.hasTeamDraft("bot") {
 			t.Fatal("settings return revived explicitly discarded source draft")
 		}
+	}
+}
+
+func TestTeamBotCopyPopoverValidatesAndUsesSavedConfiguration(t *testing.T) {
+	a := groupTestApp(t)
+	a.nav = "team"
+	bot := a.teamUI.bots[1]
+	a.editTeamBot(bot)
+	a.teamUI.draft.Instructions = "unsaved parent instructions"
+	tt := foundationTester(a, 1000, 1000, a.teamView)
+	scheduleClick(t, tt, "team-copy")
+	scheduleClick(t, tt, "编辑副本名称")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("   ")
+	scheduleClick(t, tt, "team-copy-save")
+	if !a.teamUI.copyOpen || a.teamUI.err == "" || len(a.teamUI.bots) != 3 {
+		t.Fatal("empty copy name did not keep the popover open")
+	}
+	scheduleClick(t, tt, "编辑副本名称")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("Evidence copy")
+	scheduleClick(t, tt, "team-copy-save")
+	if a.teamUI.err != "" || a.teamUI.copyOpen || a.teamUI.draft.Instructions != "unsaved parent instructions" {
+		t.Fatal("copy did not preserve its parent draft")
+	}
+	store, err := a.teamRuntime.Repository(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var copied team.Bot
+	for _, candidate := range a.teamUI.bots {
+		if candidate.Name == "Evidence copy" {
+			copied = candidate
+		}
+	}
+	if copied.ID == "" || copied.Instructions != bot.Instructions {
+		t.Fatal("copy did not use the saved source configuration")
+	}
+	original, err := store.Bot(context.Background(), bot.Team, bot.ID)
+	if err != nil || original.Instructions != bot.Instructions {
+		t.Fatal("copy changed the saved source", err)
 	}
 }

@@ -46,6 +46,7 @@ test("live session scope cannot be rebound or mutated via legacy metadata routes
  }
  await expect(sessionRoutes.deleteSession({projectRoot:tmpdir(),sessionId:"scoped"},ctx)).rejects.toThrow("scoped metadata");
  await expect(sessionRoutes.setSessionArchived({projectRoot:tmpdir(),sessionId:"scoped",archived:true},ctx)).rejects.toThrow("scoped metadata");
+ await expect(sessionRoutes.renameSession({projectRoot:tmpdir(),sessionId:"scoped",name:"外部名称"},ctx)).rejects.toThrow("scoped metadata");
  expect(ctx.sessions.get("scoped")).toBe(session);
  expect(session.calls).toEqual(["replay"]);
  await sessionRoutes.closeSession({sessionId:"scoped"},ctx);
@@ -85,6 +86,7 @@ test("scoped history, archive and deletion use only the authorized namespace and
   const transcript=await historyRoutes.readSession(request,ctx) as {events:{text?:string}[]};
   expect(transcript.events.some(e=>e.text?.includes("A-only"))).toBe(true);
   await expect(sessionRoutes.setSessionArchived({...request,scope:b,archived:true},ctx)).rejects.toThrow("unknown session");
+  await expect(sessionRoutes.renameSession({...request,scope:b,name:"错误作用域"},ctx)).rejects.toThrow("unknown session");
   await Promise.all(["a-one","a-two"].map(sessionId=>sessionRoutes.setSessionArchived({...request,sessionId,archived:true},ctx)));
   const metadata=await new SessionMetadataStore(scopedAgentRoot(request)).read(projectRoot);
   expect(Object.keys(metadata.archived).sort()).toEqual(["a-one","a-two"]);

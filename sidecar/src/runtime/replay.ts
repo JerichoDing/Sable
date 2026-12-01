@@ -4,6 +4,9 @@ import type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil
 import type { SessionEntry, SessionManager, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
 import type { Event } from "../protocol";
 import { messageTime } from "./message-time";
+import { deletedMessageIDs } from "./message-deletion";
+import { quoteEntryType, quotedMessage, type QuotedMessage } from "./quoted-message";
+import { editedMessages } from "./message-edit";
 
 type TranscriptEntry = Omit<SessionMessageEntry, "message"> & { message: UserMessage | AssistantMessage };
 
@@ -14,12 +17,15 @@ export function isTranscriptEntry(entry: SessionEntry): entry is TranscriptEntry
 interface ReplayRow {
   entry: TranscriptEntry;
   results?: Map<string, ToolResultMessage>;
+	quoted?: QuotedMessage;
+  editedText?: string;
 }
 
 // Pages and live replay use the same rows. A result may arrive after other
 // entries; a provider call ID may recur in a sibling branch. Carry pending
 // calls along parent IDs, sharing the map on linear paths and copying at forks.
 export function replayRows(entries: SessionEntry[]): ReplayRow[] {
+  const byId = new Map(entries.map(entry => [entry.id, entry]));
   const children = new Map<string, number>();
   for (const { parentId } of entries) {
     if (parentId) children.set(parentId, (children.get(parentId) ?? 0) + 1);
@@ -30,7 +36,16 @@ export function replayRows(entries: SessionEntry[]): ReplayRow[] {
     let pending = entry.parentId ? pendingAt.get(entry.parentId) : undefined;
     if (pending && entry.parentId && (children.get(entry.parentId) ?? 0) > 1) pending = new Map(pending);
     if (isTranscriptEntry(entry)) {
-      const row = { entry };
+      const row: ReplayRow = { entry };
+      if (entry.message.role === "user" && entry.parentId) {
+        const parent = byId.get(entry.parentId);
+        if (parent?.type === "custom" && parent.customType === quoteEntryType) {
+          const content = entry.message.content;
+          const text = typeof content === "string" ? content : content.filter(block => block.type === "text").map(block => block.text).join("");
+          const imageCount = typeof content === "string" ? 0 : content.filter(block => block.type === "image").length;
+          row.quoted = quotedMessage(parent.data, text, imageCount);
+        }
+      }
       rows.push(row);
       if (entry.message.role === "assistant" && Array.isArray(entry.message.content)) {
         for (const b of entry.message.content) {
@@ -51,7 +66,7 @@ export function replayRows(entries: SessionEntry[]): ReplayRow[] {
   return rows;
 }
 
-export function emitReplayRow(sid: string, { entry, results }: ReplayRow, seq: number, emit: (e: Event) => void): void {
+export function emitReplayRow(sid: string, { entry, results, quoted, editedText }: ReplayRow, seq: number, emit: (e: Event) => void): void {
   const msg = entry.message;
   const blocks = typeof msg.content === "string" ? [{ type: "text" as const, text: msg.content }] : msg.content ?? [];
   if (msg.role === "assistant") {
@@ -70,12 +85,26 @@ export function emitReplayRow(sid: string, { entry, results }: ReplayRow, seq: n
   }
   const text = blocks.filter(b => b.type === "text").map(b => b.text).join("");
   const images = msg.role === "user" ? blocks.filter(b => b.type === "image").map((b, i) => ({
-    name: `图片 ${i + 1}`, mimeType: b.mimeType, data: b.data,
+    name: quoted?.presentation?.imageNames?.[i] ?? `图片 ${i + 1}`, mimeType: b.mimeType, data: b.data,
   })) : [];
-  emit({ type: "message-end", sessionId: sid, messageId: `hist-${msg.role}-${seq}`,
-    ...messageTime(msg.timestamp, entry.timestamp), role: msg.role, text, ...(images.length ? { images } : {}) });
+  const presentation = quoted?.presentation && editedText !== undefined ? { ...quoted.presentation, text: editedText } : quoted?.presentation;
+  emit({ type: "message-end", sessionId: sid, messageId: `hist-${msg.role}-${seq}`, entryId: entry.id,
+    ...messageTime(msg.timestamp, entry.timestamp), role: msg.role, text: editedText ?? presentation?.text ?? quoted?.text ?? text, ...(quoted?.quote ? { quote: quoted.quote } : {}), ...(presentation ? { presentation } : {}), ...(images.length ? { images } : {}) });
 }
 
-export function buildReplay(sid: string, manager: Pick<SessionManager, "getEntries">, emit: (e: Event) => void): () => void {
-  return () => replayRows(manager.getEntries()).forEach((row, i) => emitReplayRow(sid, row, i + 1, emit));
+export function replayRowText(row: ReplayRow): string {
+  const content = row.entry.message.content;
+  return row.editedText ?? row.quoted?.presentation?.text ?? row.quoted?.text ?? (typeof content === "string" ? content : content.filter(block => block.type === "text").map(block => block.text).join(""));
+}
+
+export function visibleReplayRows(manager: Pick<SessionManager, "getEntries" | "getBranch">): ReplayRow[] {
+  const branch = manager.getBranch(), deleted = deletedMessageIDs(branch), edits = editedMessages(branch);
+  return replayRows(manager.getEntries()).filter(row => !deleted.has(row.entry.id)).map(row => {
+    const editedText = edits.get(row.entry.id);
+    return editedText !== undefined && row.entry.message.role === "user" ? { ...row, editedText } : row;
+  });
+}
+
+export function buildReplay(sid: string, manager: Pick<SessionManager, "getEntries" | "getBranch">, emit: (e: Event) => void): () => void {
+  return () => visibleReplayRows(manager).forEach((row, i) => emitReplayRow(sid, row, i + 1, emit));
 }

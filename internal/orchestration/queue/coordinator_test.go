@@ -8,18 +8,41 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"sable/internal/protocol"
 )
 
+func TestQueueSnapshotsKeepAttachmentPresentationImmutable(t *testing.T) {
+	c := NewCoordinator(Options{})
+	defer c.Close()
+	p := &protocol.MessagePresentation{Text: "draft", Attachments: []protocol.TextAttachment{{Name: "note.txt", Content: "original"}}, ImageNames: []string{"image.png"}, ImageWorkspace: []bool{true}}
+	if _, _, err := c.Enqueue("s", QueuedMessage{Text: "expanded", Presentation: p}); err != nil {
+		t.Fatal(err)
+	}
+	p.Attachments[0].Content = "changed"
+	p.ImageNames[0], p.ImageWorkspace[0] = "changed.png", false
+	first := c.Snapshot("s")
+	if first[0].Presentation.Attachments[0].Content != "original" || first[0].Presentation.ImageNames[0] != "image.png" || !first[0].Presentation.ImageWorkspace[0] {
+		t.Fatal("queued draft changed after enqueue")
+	}
+	first[0].Presentation.Attachments[0].Content = "changed again"
+	first[0].Presentation.ImageNames[0], first[0].Presentation.ImageWorkspace[0] = "changed-again.png", false
+	last := c.Snapshot("s")[0].Presentation
+	if last.Attachments[0].Content != "original" || last.ImageNames[0] != "image.png" || !last.ImageWorkspace[0] {
+		t.Fatal("snapshot changed queued draft")
+	}
+}
+
 type fakeDispatcher struct {
-	mu           sync.Mutex
-	dispatched   []QueuedMessage
-	steered      []QueuedMessage
-	aborted      []string
-	dispatchCh   chan QueuedMessage
-	steerErr     error
-	abortErr     error
-	dispatchErr  error
-	nextRunSeq   int
+	mu          sync.Mutex
+	dispatched  []QueuedMessage
+	steered     []QueuedMessage
+	aborted     []string
+	dispatchCh  chan QueuedMessage
+	steerErr    error
+	abortErr    error
+	dispatchErr error
+	nextRunSeq  int
 }
 
 func newFakeDispatcher() *fakeDispatcher {

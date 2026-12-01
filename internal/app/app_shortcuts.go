@@ -64,9 +64,10 @@ func (a *App) newSessionFromShortcut() {
 		return
 	}
 	a.settingsOpen = false
-	a.chat.NewSession()
+	a.revealSidebarSessionStatus(false, false)
+	a.chat.NewIndependentSession()
+	a.sessionsCollapsed = false
 	a.navigate("chat")
-	a.chat.FocusComposer()
 	a.invalidate()
 }
 

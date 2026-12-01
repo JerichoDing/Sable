@@ -7,32 +7,32 @@ import (
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
+	"sable/internal/components"
 	"sable/internal/team"
 	"sable/internal/theme"
 )
 
 // Drafts belong to a team, independently of the currently mounted form. Back
-// suspends; Cancel explicitly discards. Copy has its own parent edit draft.
+// suspends; Cancel explicitly discards.
 type teamFormDraft struct {
-	mode, groupMode, teamName, copyID string
-	bot                               team.Bot
-	group                             team.Group
-	role                              int
-	copySource                        *teamFormDraft
+	mode, groupMode, teamName string
+	bot                       team.Bot
+	group                     team.Group
+	role                      int
 }
 
 func (a *App) captureTeamForm() *teamFormDraft {
 	u := &a.teamUI
 	g := u.groupDraft
 	g.Members = slices.Clone(g.Members)
-	return &teamFormDraft{mode: u.mode, groupMode: u.groupMode, teamName: u.teamName, copyID: u.copyID, bot: u.draft, group: g, role: u.role, copySource: u.copySource}
+	return &teamFormDraft{mode: u.mode, groupMode: u.groupMode, teamName: u.teamName, bot: u.draft, group: g, role: u.role}
 }
 
 func (a *App) restoreTeamForm(d *teamFormDraft) {
 	u := &a.teamUI
 	u.formActionFocus = ""
-	u.mode, u.groupMode, u.teamName, u.copyID = d.mode, d.groupMode, d.teamName, d.copyID
-	u.draft, u.groupDraft, u.role, u.copySource = d.bot, d.group, d.role, d.copySource
+	u.mode, u.groupMode, u.teamName = d.mode, d.groupMode, d.teamName
+	u.draft, u.groupDraft, u.role = d.bot, d.group, d.role
 	u.deleteID, u.err = "", ""
 }
 
@@ -54,7 +54,7 @@ func (a *App) suspendTeamForms() {
 		u.formDrafts[u.teamID+"\x00"+kind] = a.captureTeamForm()
 		u.mode, u.groupMode, u.deleteID = "", "", ""
 		u.avatarOpen, u.modelOpen = false, false
-		u.copySource = nil
+		u.copyOpen, u.copyDraft = false, nil
 	}
 	if p := u.capabilityPages[u.teamID]; p != nil && p.editor {
 		a.leaveCapabilityEditor(p)
@@ -67,11 +67,6 @@ func (a *App) leaveTeamForm(keep bool) {
 		return
 	}
 	u.formActionFocus = ""
-	if u.mode == "copy" && u.copySource != nil {
-		a.restoreTeamForm(u.copySource)
-		u.recordFocus = "team-copy"
-		return
-	}
 	kind := "bot"
 	if u.groupMode != "" {
 		kind = "group"
@@ -93,8 +88,9 @@ func (a *App) leaveTeamForm(keep bool) {
 		}
 	}
 	u.mode, u.groupMode, u.deleteID, u.err = "", "", "", ""
+	u.groupArchiveConfirm = false
 	u.avatarOpen, u.modelOpen = false, false
-	u.copySource = nil
+	u.copyOpen, u.copyDraft = false, nil
 }
 
 func (a *App) teamDraftActions(c *ui.Context, kind string) {
@@ -144,9 +140,6 @@ func (a *App) teamManagementForm(c *ui.Context) bool {
 			}
 			a.leaveTeamForm(true)
 		}
-		if u.mode == "copy" && u.copySource != nil {
-			label = "返回 Bot 配置"
-		}
 	case u.groupMode != "":
 		key, label = "team-group-form", "返回群聊列表"
 		body, back = func() { a.teamGroupForm(c) }, func() { a.leaveTeamForm(true) }
@@ -157,7 +150,7 @@ func (a *App) teamManagementForm(c *ui.Context) bool {
 		u.formActionFocus = ""
 		return false
 	}
-	a.teamSubpage(c, key, "团队管理表单", func() {
+	header := func() {
 		backButton := a.settingsAction(c, key+"-back", label, settingsNeutral, u.busy).Label(label)
 		a.teamAsyncRefocus("capability-editor-entry", backButton)
 		if backButton.Clicked() {
@@ -169,7 +162,53 @@ func (a *App) teamManagementForm(c *ui.Context) bool {
 		if u.err != "" {
 			a.settingsError(c, "团队操作错误", u.err)
 		}
-	}, body, back)
+	}
+	if a.teamDetailVisible() {
+		a.teamSubpage(c, key, "团队管理表单", header, func() {
+			body()
+			if u.mode != "" {
+				a.teamBotFormActions(c)
+			} else if u.groupMode != "" {
+				a.teamGroupFormActions(c)
+			} else if p.editor {
+				a.capabilityEditorActions(c, p)
+			}
+		}, back)
+		return true
+	}
+	open := true
+	width, height := c.Size()
+	drawer := u.groupMode != ""
+	ui.DialogBase(c.Key(key+"-overlay"), &open, func(backdrop, panel ui.Element) {
+		backdrop.Background(a.pal.SettingsScrim)
+		if drawer {
+			backdrop.AlignItems(ui.End).Justify(ui.Start)
+			panel.Width(min(theme.ProviderConfirmWidth, width-theme.Space4)).Height(height).
+				Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
+		} else {
+			backdrop.Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
+			panel.Width(min(theme.FormModalWidth, width-2*theme.Space4)).Height(min(theme.FormModalHeight, height-topBar(c)-theme.Space3-theme.Space4)).
+				Padding(theme.Space4).Radius(theme.RadiusPopover)
+		}
+		components.DialogEntrance(c, panel, theme.Space3)
+		panel.Background(a.pal.Bg).Border(theme.BorderHairline, a.pal.Hairline).Label("团队管理表单")
+		ui.Column(c).Fill().MinHeight(0).Gap(theme.Space3).Children(func() {
+			ui.Column(c).FillWidth().Gap(theme.Space2).Shrink(0).Children(header)
+			ui.Scroll(c.Key(key + "-body")).TrackScroll(a.teamPageScroll(key)).FillWidth().Grow(1).MinHeight(0).Children(func() {
+				ui.Column(c).FillWidth().Padding(0, 0, theme.Space4, 0).Gap(theme.Space3).Disabled(u.busy).Children(body)
+			})
+			if u.mode != "" {
+				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.teamBotFormActions(c) })
+			} else if u.groupMode != "" {
+				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.teamGroupFormActions(c) })
+			} else if p.editor {
+				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.capabilityEditorActions(c, p) })
+			}
+		})
+	})
+	if !open && !u.busy {
+		back()
+	}
 	return true
 }
 

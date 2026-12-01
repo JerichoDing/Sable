@@ -4,8 +4,8 @@ import { readSessionSnapshot } from "../runtime/session-snapshot";
 import { lstat } from "node:fs/promises";
 import type { Event, ReadSessionRequest, ReadSessionResponse, ReadRunResultRequest, ReadRunResultResponse, SearchSessionsRequest, SearchSessionsResponse, SessionInfo, SessionScope } from "../protocol";
 import { RunReceipts } from "../runtime/run-receipts";
-import { emitReplayRow, isTranscriptEntry, replayRows } from "../runtime/replay";
-import { projectKey, SessionMetadataStore } from "../runtime/session-metadata";
+import { emitReplayRow, replayRowText, visibleReplayRows } from "../runtime/replay";
+import { projectKey, SessionMetadataStore, sessionDisplayName, welcomeEntryID } from "../runtime/session-metadata";
 import { sessionDirFor, scopedAgentRoot, scopeKey } from "../runtime/store";
 import type { RpcHandler } from "./index";
 
@@ -46,11 +46,15 @@ function previewOversize(row: Event[], sessionId: string): Event[] {
   const preview: Event[] = [];
   let bytes = 0;
   for (const event of row) {
-    const next = { ...event, images: undefined, text: excerpt(event.text),
+    const next = { ...event, images: undefined, presentation: undefined, text: excerpt(event.text), quote: excerpt(event.quote),
       toolInput: excerpt(event.toolInput), toolResult: excerpt(event.toolResult) };
     bytes += Buffer.byteLength(JSON.stringify(next));
     if (bytes > historyPageBytes / 2) break;
     preview.push(next);
+  }
+  if (!preview.some(event => event.type === "message-end")) {
+    const end = row.find(event => event.type === "message-end");
+    if (end) preview.push({ ...end, images: undefined, presentation: undefined, text: excerpt(end.text), quote: excerpt(end.quote) });
   }
   preview.push({ type: "message-end", role: "assistant", sessionId, replay: true,
     text: "此条历史超过 4 MiB，仅显示部分文字与工具记录，原始会话仍保留完整内容。" });
@@ -118,26 +122,20 @@ export const historyRoutes: Record<string, RpcHandler> = {
         if (projectKey(i.cwd) !== root) continue;
         const archived = metadata.archived[i.id] === true;
         if (archive !== "all" && archived !== (archive === "archived")) continue;
-        let matches = !query || `${i.name ?? ""}\n${i.firstMessage ?? ""}`.toLocaleLowerCase().includes(query);
-        if (!matches) {
-          const stat = await lstat(i.path);
-          if (!stat.isFile() || stat.isSymbolicLink()) continue;
-          const entries = (await readSessionSnapshot(i)).getEntries();
-          // Search visible conversation text, not serialized roles, thinking
-          // blocks, tool arguments, timestamps or other internal metadata.
-          matches = entries.some(e => {
-            if (!isTranscriptEntry(e)) return false;
-            const content = e.message.content;
-            if (typeof content === "string") return content.toLocaleLowerCase().includes(query);
-            return content.some(block => block.type === "text" && block.text.toLocaleLowerCase().includes(query));
-          });
-        }
-        if (matches) sessions.push({ id: i.id, path: i.path, cwd: root, name: i.name, modifiedMs: i.modified.getTime(),
-          messageCount: i.messageCount, firstMessage: i.firstMessage?.slice(0, 200), archived });
+        const name = sessionDisplayName(metadata, i.id, i.name);
+        const stat = await lstat(i.path);
+        if (!stat.isFile() || stat.isSymbolicLink()) continue;
+        const rows = visibleReplayRows(await readSessionSnapshot(i));
+        const first = rows.find(row => row.entry.message.role === "user" && replayRowText(row).trim());
+        const firstMessage = first ? [...replayRowText(first).trim()].slice(0, 200).join("") : undefined;
+        const matches = !query || (name ?? "").toLocaleLowerCase().includes(query) ||
+          rows.some(row => replayRowText(row).toLocaleLowerCase().includes(query));
+        if (matches) sessions.push({ id: i.id, path: i.path, cwd: root, name, modifiedMs: i.modified.getTime(),
+          messageCount: rows.length, ...(firstMessage ? { firstMessage } : {}), archived, pinned: metadata.pinned?.[i.id] === true });
       }
     }
     sessions.sort((a, b) => b.modifiedMs - a.modifiedMs || a.cwd!.localeCompare(b.cwd!) || a.id.localeCompare(b.id));
-    const revision = createHash("sha256").update(JSON.stringify(sessions.map(i => [i.cwd, i.id, i.modifiedMs, i.archived]))).digest("hex");
+    const revision = createHash("sha256").update(JSON.stringify(sessions.map(i => [i.cwd, i.id, i.name, i.modifiedMs, i.archived, i.pinned]))).digest("hex");
     if (p.revision && p.revision !== revision) throw new Error("历史已更新，请重新搜索");
     return { revision, sessions: sessions.slice(offset, offset + limit), total: sessions.length,
       nextOffset: offset + limit < sessions.length ? offset + limit : -1 };
@@ -146,12 +144,30 @@ export const historyRoutes: Record<string, RpcHandler> = {
     const p = params as ReadSessionRequest;
     if (!p?.sessionId) throw new Error("sessionId is required");
     const { offset, limit } = page(p.offset, p.limit);
-    const { info, revision } = await persisted(p.projectRoot, p.sessionId, p.scope);
+    const project = projectKey(p.projectRoot);
+    const metadata = new SessionMetadataStore(scopedAgentRoot({ projectRoot: project, scope: p.scope }));
+    const welcome = p.scope ? (await metadata.read(project)).welcomes?.[p.sessionId] : undefined;
+    let persistedSession: Awaited<ReturnType<typeof persisted>> | undefined;
+    try { persistedSession = await persisted(project, p.sessionId, p.scope); }
+    catch (error) {
+      if (!welcome || !(error instanceof Error) || error.message !== "session history not found") throw error;
+    }
+    const welcomeRevision = createHash("sha256").update(JSON.stringify(welcome ?? null)).digest("hex");
+    const revision = `${persistedSession?.revision ?? "empty"}:${welcomeRevision}`;
     if (p.revision && p.revision !== revision) throw new Error("历史已更新，请重新加载");
-    const messages = replayRows((await readSessionSnapshot(info)).getEntries());
+    const messages = persistedSession ? visibleReplayRows(await readSessionSnapshot(persistedSession.info)) : [];
+    const showWelcome = !!welcome && !welcome.deleted;
+    const total = messages.length + (showWelcome ? 1 : 0);
     const events: Event[] = [];
     let count = 0, bytes = 0;
-    for (const message of messages.slice(offset, offset + limit)) {
+    if (showWelcome && offset === 0) {
+      const event: Event = { type: "message-end", role: "assistant", sessionId: p.sessionId, messageId: "hist-welcome", entryId: welcomeEntryID, text: welcome.text, replay: true };
+      events.push(event);
+      bytes += Buffer.byteLength(JSON.stringify(event));
+      count++;
+    }
+    const messageOffset = Math.max(0, offset - (showWelcome ? 1 : 0));
+    for (const message of messages.slice(messageOffset, messageOffset + limit - count)) {
       const row: Event[] = [];
       // Keep the paged API's existing synthetic message IDs (not Pi entry IDs).
       emitReplayRow(p.sessionId, message, 1, e => row.push({ ...e, replay: true,
@@ -168,8 +184,19 @@ export const historyRoutes: Record<string, RpcHandler> = {
       bytes += size;
       count++;
     }
-    const after = await lstat(info.path);
-    if (`${after.size}:${after.mtimeMs}` !== revision) throw new Error("历史已更新，请重新加载");
-    return { events, revision, total: messages.length, nextOffset: offset + count < messages.length ? offset + count : -1 };
+    if (persistedSession) {
+      const after = await lstat(persistedSession.info.path);
+      if (`${after.size}:${after.mtimeMs}` !== persistedSession.revision) throw new Error("历史已更新，请重新加载");
+    } else {
+      try {
+        await persisted(project, p.sessionId, p.scope);
+        throw new Error("历史已更新，请重新加载");
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== "session history not found") throw error;
+      }
+    }
+    const currentWelcome = p.scope ? (await metadata.read(project)).welcomes?.[p.sessionId] : undefined;
+    if (createHash("sha256").update(JSON.stringify(currentWelcome ?? null)).digest("hex") !== welcomeRevision) throw new Error("历史已更新，请重新加载");
+    return { events, revision, total, nextOffset: offset + count < total ? offset + count : -1 };
   },
 };

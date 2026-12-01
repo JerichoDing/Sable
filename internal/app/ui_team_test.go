@@ -8,9 +8,59 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/egoist/mygo/ui"
 	"sable/internal/chat"
 	"sable/internal/team"
 )
+
+func TestTeamHubWaitsForRealEmptyState(t *testing.T) {
+	a := newDialogTestApp()
+	a.projectRoot = t.TempDir()
+	a.teamRuntime = team.NewServiceWithCredentials(filepath.Join(t.TempDir(), "team.db"), &testutil.Credentials{})
+	t.Cleanup(func() { _ = a.teamRuntime.Close() })
+	var jobs []func()
+	a.teamUI.work = func(fn func()) { jobs = append(jobs, fn) }
+	tt := ui.NewTester(a.teamView, 1000, 800)
+	tt.Frame()
+	if len(jobs) != 1 || !a.teamUI.busy || tt.HasText("尚未创建团队。新建团队时会同时创建第一个 Main；也可一键初始化 Chief 团队。") {
+		t.Fatal("loading roster was presented as an empty team")
+	}
+	item, ok := tt.Access("新建团队")
+	if !ok || !item.Disabled {
+		t.Fatal("team creation was available before the roster loaded")
+	}
+	if _, ok := tt.Find("一键初始化 Chief 团队"); ok {
+		t.Fatal("bootstrap was offered before the roster loaded")
+	}
+	jobs[0]()
+	tt.Frame()
+	if _, ok := tt.Find("一键初始化 Chief 团队"); !ok {
+		t.Fatal("successful empty read did not offer team creation")
+	}
+}
+
+func TestTeamHubDoesNotPresentReadFailureAsEmpty(t *testing.T) {
+	a := newDialogTestApp()
+	a.teamRuntime = team.NewServiceWithCredentials(filepath.Join(t.TempDir(), "team.db"), &testutil.Credentials{})
+	t.Cleanup(func() { _ = a.teamRuntime.Close() })
+	a.teamUI.err = "团队读取失败"
+	a.teamUI.work = func(fn func()) { fn() }
+	tt := ui.NewTester(a.teamView, 1000, 800)
+	tt.Frame()
+	if tt.HasText("尚未创建团队。新建团队时会同时创建第一个 Main；也可一键初始化 Chief 团队。") {
+		t.Fatal("failed roster was presented as an empty team")
+	}
+	if item, ok := tt.Access("新建团队"); !ok || !item.Disabled {
+		t.Fatal("team creation was available after a failed initial read")
+	}
+	if err := tt.Click("刷新团队"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !a.teamUI.loaded || a.teamUI.err != "" {
+		t.Fatal("team read could not be retried")
+	}
+}
 
 func TestTeamPendingRefreshRunsAfterFailureWithoutLosingError(t *testing.T) {
 	a := teamTestApp(t)
@@ -66,6 +116,40 @@ func TestTeamPendingRefreshReportsBothFailures(t *testing.T) {
 	jobs[1]()
 	if a.teamUI.busy || a.teamUI.refreshPending || len(jobs) != 2 || !strings.Contains(a.teamUI.err, "operation fixture failed") || !strings.Contains(a.teamUI.err, "状态刷新失败") {
 		t.Fatal("refresh failure hid the original error or kept retrying")
+	}
+}
+
+func TestTeamSavedFormCompletesWhenRosterRefreshFails(t *testing.T) {
+	a := teamTestApp(t)
+	path := filepath.Join(t.TempDir(), "team.db")
+	_ = a.teamRuntime.Close()
+	a.teamRuntime = team.NewServiceWithCredentials(path, &testutil.Credentials{})
+	t.Cleanup(func() { _ = a.teamRuntime.Close() })
+	a.newTeamBot(true)
+	u := &a.teamUI
+	u.teamName = "Saved Team"
+	bot := u.draft
+	finished := 0
+	a.teamSavedJob(bot.Team, func(ctx context.Context, s *team.Store) error {
+		if err := s.Provision(ctx, "Saved Team", bot); err != nil {
+			return err
+		}
+		return a.teamRuntime.Close()
+	}, func() {
+		finished++
+		u.mode = ""
+	})
+	if finished != 1 || u.mode != "" || !strings.Contains(u.err, "操作已保存，但刷新失败") || u.busy {
+		t.Fatalf("committed form did not finish with refresh warning: finished=%d state=%+v", finished, u)
+	}
+	a.teamRuntime = team.NewServiceWithCredentials(path, &testutil.Credentials{})
+	a.refreshTeam()
+	if !u.loaded || u.err != "" || len(u.teams) != 1 || u.teams[0].Name != "Saved Team" || finished != 1 {
+		t.Fatal("retry did not recover the saved team exactly once")
+	}
+	a.teamSavedJob(u.teamID, func(context.Context, *team.Store) error { return errors.New("write failed") }, func() { finished++ })
+	if finished != 1 || !strings.Contains(u.err, "write failed") {
+		t.Fatal("failed write was treated as a completed form")
 	}
 }
 
@@ -226,6 +310,9 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 	scheduleClick(t, tt, "team-bot-new")
 	scheduleClick(t, tt, "编辑Bot 名称")
 	tt.Type("Research")
+	panel := foundationRect(t, tt, "团队管理表单")
+	tt.Scroll(panel.X+panel.W/2, panel.Y+panel.H/2, 0, 800)
+	tt.Frame()
 	scheduleClick(t, tt, "Bot 角色说明")
 	tt.Type("Check evidence")
 	scheduleClick(t, tt, "team-form-save")
@@ -238,7 +325,7 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 			bot = b
 		}
 	}
-	scheduleClick(t, tt, "team-edit-"+bot.ID)
+	selectTeamBotAction(t, a, tt, bot.ID, "team-edit-")
 	scheduleClick(t, tt, "编辑Bot 名称")
 	tt.Type(" updated")
 	scheduleClick(t, tt, "team-form-save")
@@ -247,9 +334,9 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 	if err != nil || got.Revision != 2 || got.Name == bot.Name {
 		t.Fatalf("edit not persisted: %+v %v", got, err)
 	}
-	scheduleClick(t, tt, "team-edit-"+bot.ID)
+	selectTeamBotAction(t, a, tt, bot.ID, "team-edit-")
 	scheduleClick(t, tt, "team-copy")
-	scheduleClick(t, tt, "team-form-save")
+	scheduleClick(t, tt, "team-copy-save")
 	if a.teamUI.err != "" || len(a.teamUI.bots) != 3 {
 		t.Fatalf("copy: %+v", a.teamUI)
 	}
@@ -268,7 +355,7 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 			copy = b
 		}
 	}
-	scheduleClick(t, tt, "team-edit-"+copy.ID)
+	selectTeamBotAction(t, a, tt, copy.ID, "team-edit-")
 	scheduleClick(t, tt, "team-delete")
 	if _, err := s.Bot(context.Background(), copy.Team, copy.ID); err != nil {
 		t.Fatal("delete before confirmation", err)
@@ -318,5 +405,43 @@ func TestTeamUIBusyFailurePreservesDraftAndMainGuard(t *testing.T) {
 	tt.Frame()
 	if a.teamUI.busy || a.teamUI.err == "" || a.teamUI.draft.Name != "Draft retained" || a.teamUI.mode != "edit" {
 		t.Fatalf("conflict discarded draft: %+v", a.teamUI)
+	}
+}
+
+func TestTeamBotSearchByRoleKeepsDetailsAndEdit(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a := groupTestApp(t)
+		a.teamUI.tab = 0
+		var bot team.Bot
+		for _, b := range a.teamUI.bots {
+			if b.Name == "Research" {
+				bot = b
+			}
+		}
+		a.editTeamBot(bot)
+		a.teamUI.draft.RoleTitle = "Evidence Analyst"
+		a.saveTeamBot()
+		a.teamUI.selected = ""
+		tt := foundationTester(a, 1000, 1100, a.teamView)
+		tt.SetDark(dark)
+		tt.Frame()
+		scheduleClick(t, tt, "搜索团队 Bot")
+		tt.Type("evidence analyst")
+		tt.Frame()
+		if _, ok := tt.Find("查看 Bot Research"); !ok {
+			t.Fatal("role title search hid the matching Bot")
+		}
+		if _, ok := tt.Find("查看 Bot Writer"); ok {
+			t.Fatal("role title search retained a nonmatching Bot")
+		}
+		scheduleClick(t, tt, "查看 Bot Research")
+		if _, ok := tt.Find("team-edit-" + bot.ID); !ok {
+			t.Fatal("role title search hid the selected Bot details")
+		}
+		scheduleClick(t, tt, "team-edit-"+bot.ID)
+		scheduleClick(t, tt, "team-form-save")
+		if !tt.Focused("team-edit-" + bot.ID) {
+			t.Fatal("save did not restore focus to matching Bot")
+		}
 	}
 }

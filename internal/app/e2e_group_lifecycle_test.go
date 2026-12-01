@@ -203,9 +203,17 @@ func TestE2EGroupLifecycleRealSidecar(t *testing.T) {
 		}
 	}
 
+	// The directory preview reads the same persisted messages produced by the
+	// SDK-backed group workflow, and refreshes after the deliveries settle.
+	tt.Frame()
+	scheduleClick(t, tt, "刷新群聊预览")
+	if !tt.HasText("seed message 055") {
+		t.Fatal("group directory preview missed the latest stored message")
+	}
+
 	// 4. Group goal: drafted in the goal panel, planned by the Admin with one
 	// task per member, dispatched and executed through the sidecar.
-	scheduleClick(t, tt, "team-group-open-"+g.ID)
+	selectTeamGroupAction(t, a, tt, g.ID, "team-group-open-")
 	scheduleClick(t, tt, "group-goal")
 	scheduleClick(t, tt, "编辑目标标题")
 	tt.Type("Ship release notes")
@@ -293,6 +301,7 @@ func TestE2EGroupLifecycleRealSidecar(t *testing.T) {
 	total := len(posts)
 	scheduleClick(t, tt, "group-config-inline")
 	scheduleClick(t, tt, "team-group-archive")
+	scheduleClick(t, tt, "确认归档群聊")
 	if u.err != "" || !u.groups[0].Hidden || !strings.Contains(u.groupNotice, "已归档") {
 		t.Fatalf("archive: err=%q hidden=%v notice=%q", u.err, u.groups[0].Hidden, u.groupNotice)
 	}

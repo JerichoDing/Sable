@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,6 +59,31 @@ test("另一个连接或项目不能恢复／停止已有会话", async () => {
   await expect(sessionRoutes.createSession({ projectRoot, sessionId: "s" }, stranger)).rejects.toThrow("another connection");
   await expect(sessionRoutes.abort({ sessionId: "s" }, stranger)).rejects.toThrow("another connection");
   await expect(sessionRoutes.closeSession({ sessionId: "s" }, stranger)).rejects.toThrow("another connection");
+});
+
+test("模型切换保留会话，运行或并发切换时拒绝修改", async () => {
+  const projectRoot = await root();
+  const entered = deferred<void>(), release = deferred<void>();
+  const turn = deferred<void>();
+  const session = fakeSession("s", {
+    prompt: () => turn.promise,
+    setSessionModel: async model => { entered.resolve(); await release.promise; return { sessionId: "s", resolvedModel: model }; },
+  });
+  const { ctx } = makeCtx(async () => ({ session }));
+  ctx.signal = new AbortController().signal;
+  await sessionRoutes.createSession({ projectRoot, sessionId: "s" }, ctx);
+  const switching = sessionRoutes.setSessionModel({ sessionId: "s", model: "provider/new" }, ctx);
+  await entered.promise;
+  await expect(sessionRoutes.prompt({ sessionId: "s", text: "work" }, ctx)).rejects.toThrow("changing");
+  await expect(sessionRoutes.setSessionModel({ sessionId: "s", model: "provider/other" }, ctx)).rejects.toThrow("changing");
+  const stranger = { ...ctx, signal: new AbortController().signal };
+  await expect(sessionRoutes.setSessionModel({ sessionId: "s", model: "provider/new" }, stranger)).rejects.toThrow();
+  release.resolve();
+  expect(await switching).toMatchObject({ sessionId: "s", resolvedModel: "provider/new" });
+  expect(await sessionRoutes.createSession({ projectRoot, sessionId: "s", reuseLive: true }, ctx)).toMatchObject({ resolvedModel: "provider/new" });
+  await sessionRoutes.prompt({ sessionId: "s", text: "work" }, ctx);
+  await expect(sessionRoutes.setSessionModel({ sessionId: "s", model: "provider/other" }, ctx)).rejects.toThrow("运行期间");
+  turn.resolve();
 });
 
 test("归档运行中的会话不停止，查看不恢复，发送下一轮才恢复", async () => {
@@ -194,4 +220,75 @@ test("cancelling a single create closes a late agent and preserves its connectio
   expect(ctx.sessions.has(abandoned.id)).toBe(false);
   await sessionRoutes.createSession({ projectRoot, sessionId: replacement.id }, ctx);
   expect(ctx.sessions.has(replacement.id)).toBe(true);
+});
+
+test("message deletion checks owner, scope, project and idle state before touching the session", async () => {
+  const projectRoot = await root();
+  const turn = deferred<void>();
+  const seen: string[] = [];
+  const session = fakeSession("s", { prompt: () => turn.promise, deleteMessage: id => seen.push(id) });
+  const { ctx } = makeCtx(async () => ({ session }));
+  ctx.signal = new AbortController().signal;
+  const req = { projectRoot, sessionId: "s", entryId: "one" };
+  await sessionRoutes.createSession({ projectRoot, sessionId: "s" }, ctx);
+  await expect(sessionRoutes.deleteSessionMessage({ ...req, projectRoot: join(projectRoot, "other") }, ctx)).rejects.toThrow("project mismatch");
+  await expect(sessionRoutes.deleteSessionMessage({ ...req, scope: { teamId:"t", botId:"b", contextId:"c" } }, ctx)).rejects.toThrow("scope");
+  await expect(sessionRoutes.deleteSessionMessage(req, { ...ctx, signal: new AbortController().signal })).rejects.toThrow("another connection");
+  await sessionRoutes.prompt({ sessionId:"s", text:"work", runId:"run" }, ctx);
+  await expect(sessionRoutes.deleteSessionMessage(req, ctx)).rejects.toThrow("正在运行");
+  expect(seen).toEqual([]);
+  const terminal = deferred<Event>();
+  ctx.emit = e => { if (e.type === "session-end") terminal.resolve(e); };
+  turn.resolve();
+  await terminal.promise;
+  await sessionRoutes.deleteSessionMessage(req, ctx);
+  expect(seen).toEqual(["one"]);
+});
+
+
+test("offline message deletion fences session creation and whole-session deletion", async () => {
+  const projectRoot = await root();
+  const sm = SessionManager.create(projectRoot, sessionDirFor(projectRoot));
+  const entryId = sm.appendMessage({ role:"user", content:"offline", timestamp:1 });
+  sm.appendMessage({ role:"assistant", content:[{type:"text", text:"reply"}], timestamp:2 } as never);
+  const sessionId = sm.getSessionId();
+  const { ctx } = makeCtx(async () => { throw new Error("offline deletion must not start an Agent"); });
+  const entered = deferred<void>(), release = deferred<void>();
+  const original = SessionManager.list;
+  SessionManager.list = async (...args: Parameters<typeof SessionManager.list>) => {
+    entered.resolve(); await release.promise; return original(...args);
+  };
+  const req = { projectRoot, sessionId, entryId };
+  try {
+    const pending = sessionRoutes.deleteSessionMessage(req, ctx);
+    await entered.promise;
+    await expect(sessionRoutes.createSession({ projectRoot, sessionId }, ctx)).rejects.toThrow("changing");
+    await expect(sessionRoutes.deleteSession({ projectRoot, sessionId }, ctx)).rejects.toThrow("changing");
+    await expect(sessionRoutes.deleteSessionMessage(req, ctx)).rejects.toThrow("changing");
+    release.resolve();
+    await pending;
+  } finally { release.resolve(); SessionManager.list = original; }
+  const reopened = SessionManager.open(sm.getSessionFile()!, sessionDirFor(projectRoot));
+  expect(reopened.getBranch().some(e => e.type === "context_edit" && e.targetId === entryId && e.replacement === null)).toBe(true);
+});
+
+test("whole-session deletion fences an offline message deletion", async () => {
+  const projectRoot = await root();
+  const sm = SessionManager.create(projectRoot, sessionDirFor(projectRoot));
+  const entryId = sm.appendMessage({ role:"user", content:"offline", timestamp:1 });
+  sm.appendMessage({ role:"assistant", content:[{type:"text", text:"reply"}], timestamp:2 } as never);
+  const sessionId = sm.getSessionId();
+  const { ctx } = makeCtx();
+  const entered = deferred<void>(), release = deferred<void>();
+  const original = SessionManager.list;
+  SessionManager.list = async (...args: Parameters<typeof SessionManager.list>) => {
+    entered.resolve(); await release.promise; return original(...args);
+  };
+  try {
+    const pending = sessionRoutes.deleteSession({ projectRoot, sessionId }, ctx);
+    await entered.promise;
+    await expect(sessionRoutes.deleteSessionMessage({ projectRoot, sessionId, entryId }, ctx)).rejects.toThrow("changing");
+    release.resolve();
+    await pending;
+  } finally { release.resolve(); SessionManager.list = original; }
 });

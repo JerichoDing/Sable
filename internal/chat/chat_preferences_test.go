@@ -11,6 +11,7 @@ import (
 
 func TestDisplayPreferencesChangeWidthsWithoutLosingContent(t *testing.T) {
 	ch := New("provider/model")
+	ch.SetMessageStyle("bubble")
 	ch.sessionID = "existing"
 	ch.input = "draft"
 	ch.messages = []*message{

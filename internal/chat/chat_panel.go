@@ -140,7 +140,7 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 		}
 		ui.Row(c).FillWidth().Height(theme.DetailToolbarHeight).Shrink(0).
 			Padding(theme.Space3, theme.DetailToolbarRight, theme.MenuPadding, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-			ui.Spacer(c)
+			ui.Text(c, "会话详情").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(ch.pal.Text).Grow(1).MinWidth(0).SingleLine()
 			if ch.OnBotDetails != nil {
 				edit := ch.detailAction(c, "bot-config", "编辑 Bot 配置", icons.Gear, false, false)
 				if ch.detailRefocus && !ch.botModelRefocus {
@@ -183,32 +183,32 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 				ch.ClosePanel()
 			}
 		})
-		hero := ui.Column(c.Key("detail-hero")).FillWidth().Padding(theme.Space3+theme.SpaceHalf, theme.Space4, 0, theme.Space4).AlignItems(ui.Center)
+		hero := ui.Row(c.Key("detail-hero")).FillWidth().Padding(theme.Space3, theme.Space4, 0, theme.Space4).Gap(theme.Space3).AlignItems(ui.Center)
 		ch.detailReturnMotion(hero)
 		hero.Children(func() {
-			ch.avatarView(c.Key("detail-whale"), whale.Options{Size: theme.DetailAvatarSize, State: ch.whaleState(), Live: true, Gaze: true, Pokeable: true, Label: "逗逗角色"})
-			if ch.team != nil && !ch.isGroupConversation() && ch.BotDetailName != nil {
-				ui.Column(c).Margin(theme.Space4, 0, 0, 0).MaxWidthPercent(100).AlignItems(ui.Center).Children(func() {
+			ch.avatarView(c.Key("detail-whale"), whale.Options{Size: theme.BotAvatarSize, State: ch.whaleState(), Live: true, Gaze: true, Pokeable: true, Label: "逗逗角色"})
+			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
+				if ch.team != nil && !ch.isGroupConversation() && ch.BotDetailName != nil {
 					ch.BotDetailName(c.Key("detail-bot-name"), ch.currentTitle())
-				})
-			} else {
-				ui.Text(c, ch.currentTitle()).Margin(theme.Space4, 0, 0, 0).FontSize(theme.FontTitle).FontWeight(theme.WeightMedium).
-					FixedLineHeight(theme.ComposerLineHeight).TextColor(ch.pal.Text).SingleLine().Ellipsis("…").MaxWidthPercent(100).Tooltip(ch.currentTitle()).Label("detail-session-title")
-			}
-			purpose := map[string]string{"coding": "编程", "research": "研究", "writing": "写作", "planning": "规划"}[ch.RolePurpose()]
-			if purpose == "" {
-				purpose = "通用"
-			}
-			if ch.team != nil {
-				purpose = "成员 Bot"
-				if ch.team.binding.Role == "main" {
-					purpose = "Main · 团队管理"
+				} else {
+					ui.Text(c, ch.currentTitle()).FontSize(theme.FontBody).FontWeight(theme.WeightMedium).
+						TextColor(ch.pal.Text).SingleLine().Ellipsis("…").FillWidth().Tooltip(ch.currentTitle()).Label("detail-session-title")
 				}
-			}
-			if ch.team != nil && !ch.isGroupConversation() && ch.team.binding.RoleTitle != "" {
-				purpose += " · " + ch.team.binding.RoleTitle
-			}
-			ui.Text(c, purpose).MaxWidthPercent(100).SingleLine().Ellipsis("…").Tooltip(purpose).Margin(theme.MenuPadding, 0, 0, 0).FontSize(theme.FontCaption).FixedLineHeight(theme.ChatTimestampLineHeight).TextColor(ch.pal.Muted)
+				purpose := map[string]string{"coding": "编程", "research": "研究", "writing": "写作", "planning": "规划"}[ch.RolePurpose()]
+				if purpose == "" {
+					purpose = "通用"
+				}
+				if ch.team != nil {
+					purpose = "成员 Bot"
+					if ch.team.binding.Role == "main" {
+						purpose = "Main · 团队管理"
+					}
+				}
+				if ch.team != nil && !ch.isGroupConversation() && ch.team.binding.RoleTitle != "" {
+					purpose += " · " + ch.team.binding.RoleTitle
+				}
+				ui.Text(c, purpose).FillWidth().SingleLine().Ellipsis("…").Tooltip(purpose).FontSize(theme.FontCaption).FixedLineHeight(theme.ChatTimestampLineHeight).TextColor(ch.pal.Muted)
+			})
 		})
 		if ch.team != nil && !ch.isGroupConversation() && ch.OnOpenWorkspacePanel != nil {
 			ch.botDetailTabs(c)
@@ -227,7 +227,7 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 						ui.Text(c, "当前会话使用："+shortModel(ch.sessionModel)).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Wrap()
 					}
 				} else {
-					ch.modelPickerView(c.Key("detail-model"), false, true)
+					ch.modelPickerView(c.Key("detail-model"), true)
 					if !ch.history.only && ch.sessionModel != "" && ch.model != "" && ch.sessionModel != ch.model {
 						ui.Text(c, "新会话使用："+ch.modelDisplayName()).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Wrap()
 					}
@@ -252,6 +252,22 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 						}
 					})
 				}
+			}
+			if ch.team == nil || ch.IsProjectConversation() {
+				ch.detailSection(c, "所属项目", func() {
+					group := ch.ActiveSessionGroup()
+					if group == "" {
+						ui.Text(c, "独立对话").Label("会话所属项目").FontSize(theme.FontSecondary).TextColor(ch.pal.Text).Wrap()
+						return
+					}
+					if ch.OnProjectOpen != nil {
+						if ch.detailLink(c, "detail-project", "打开所属项目", group).Clicked() {
+							ch.OnProjectOpen(group)
+						}
+					} else {
+						ui.Text(c, group).Label("会话所属项目").FontSize(theme.FontSecondary).TextColor(ch.pal.Text).FillWidth().Wrap()
+					}
+				})
 			}
 			ch.detailSection(c, "工作文件夹", func() {
 				root := ch.ProjectRoot()
@@ -285,9 +301,50 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 					c.Services().OpenURL((&url.URL{Scheme: "file", Path: path}).String())
 				}
 			})
+			ch.detailSection(c, "本次会话", func() {
+				if ch.detailLink(c, "detail-changes", "查看工作目录变更", "文件变更").Clicked() {
+					ch.toggleChanges()
+					ch.changes.fromDetails = true
+				}
+				if ch.CanUsage() && ch.detailLink(c, "detail-usage", "查看 Bot 会话用量", "运行与用量记录").Clicked() {
+					ch.openDetailUsage()
+				}
+			})
+			if ch.currentSessionID() != "" {
+				ch.detailSection(c, "会话话题", func() {
+					if ch.detailLink(c, "detail-topics", "查看会话话题", "话题").Clicked() {
+						ch.openTopics(false)
+						ch.topicUI.detailOrigin = true
+					}
+				})
+			}
+			if ch.OnOpenWorkspacePanel != nil {
+				ch.detailSection(c, "快捷入口", func() {
+					ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
+						if ch.detailQuickLink(c, "detail-files", "打开会话文件", "文件", icons.Folder).Clicked() {
+							ch.OnOpenWorkspacePanel("detail-files")
+						}
+						if ch.detailQuickLink(c, "detail-terminal", "打开会话终端", "终端", icons.Terminal).Clicked() {
+							ch.OnOpenWorkspacePanel("detail-terminal")
+						}
+					})
+					ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
+						if !ch.isGroupConversation() && ch.detailQuickLink(c, "detail-quick-browser", "打开会话快捷浏览器", "浏览器", icons.Globe).Clicked() {
+							ch.detailBrowserFocus = "detail-quick-browser"
+							ch.OnOpenWorkspacePanel("detail-browser")
+						}
+						if ch.CanBotMemory() && ch.detailQuickLink(c, "detail-memory", "管理 Bot 的记忆", "记忆", icons.Memory).Clicked() {
+							ch.OpenBotMemory()
+						}
+						if ch.isGroupConversation() || !ch.CanBotMemory() {
+							ui.Spacer(c).Grow(1).Basis(0)
+						}
+					})
+				})
+			}
 			if ch.team != nil && !ch.isGroupConversation() {
 				ch.detailBotAbout(c)
-				if ch.CanBotMemory() {
+				if ch.CanBotMemory() && ch.OnOpenWorkspacePanel == nil {
 					ch.detailSection(c, "记忆", func() {
 						if ch.detailLink(c, "detail-memory", "管理 Bot 的记忆", "管理记忆").Clicked() {
 							ch.OpenBotMemory()
@@ -306,9 +363,6 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 						source = "群聊 · " + binding.GroupName
 					}
 					ui.Text(c, source+" · "+ch.teamRunStatus()).FillWidth().Wrap().FontSize(theme.FontSecondary).TextColor(ch.pal.Text)
-					if ch.CanUsage() && ch.detailLink(c, "detail-usage", "查看 Bot 会话用量", "查看运行与用量记录").Clicked() {
-						ch.openDetailUsage()
-					}
 				})
 				if ch.CanBotAutomations() {
 					ch.detailSection(c, "定时任务", func() {
@@ -502,7 +556,9 @@ func (ch *Chat) botDetailTabs(c *ui.Context) {
 				} else if b.Hovered() {
 					fg = ch.pal.Text
 				}
-				b.Children(func() { ui.Text(c, item.title).FontSize(theme.FontSecondary).FontWeight(weight).TextColor(fg).SingleLine() })
+				b.Children(func() {
+					ui.Text(c, item.title).FontSize(theme.FontSecondary).FontWeight(weight).TextColor(fg).SingleLine()
+				})
 				if b.Clicked() && !item.selected {
 					if item.key == "details" {
 						ch.BackFromDetailBrowser()
@@ -543,6 +599,27 @@ func (ch *Chat) detailLink(c *ui.Context, key, label, text string) ui.Element {
 	b.Children(func() {
 		ui.Text(c, text).FontSize(theme.FontSecondary).TextColor(ch.pal.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(text)
 		ui.Icon(c, icons.ChevronRight).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
+	})
+	if ch.TakeDetailFocus(key) {
+		b.Focus().ScrollIntoView()
+	}
+	return b
+}
+
+// Compact shortcuts use the same focus and interaction states as detail rows.
+func (ch *Chat) detailQuickLink(c *ui.Context, key, label, title string, glyph *ui.SVG) ui.Element {
+	b := ui.ButtonBase(c.Key(key)).Label(label).Grow(1).Basis(0).MinWidth(0).MinHeight(theme.ControlHeightRow).
+		Padding(theme.Space2, theme.Space3).Gap(theme.Space2).Radius(theme.RadiusInput).Border(theme.BorderHairline, ch.pal.Hairline)
+	bg := ch.pal.Card
+	if b.Hovered() {
+		bg = ch.pal.Hover
+	}
+	if b.Pressed() {
+		bg = ch.pal.Press
+	}
+	b.Background(components.ColorFade(c, b, "bg", bg)).Children(func() {
+		ui.Icon(c, glyph).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(ch.pal.Muted)
+		ui.Text(c, title).FontSize(theme.FontSecondary).TextColor(ch.pal.Text).SingleLine().Ellipsis("…").MinWidth(0)
 	})
 	if ch.TakeDetailFocus(key) {
 		b.Focus().ScrollIntoView()

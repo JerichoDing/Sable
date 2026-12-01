@@ -157,6 +157,17 @@ func validatePrivateIsolation(ctx context.Context, tx *sql.Tx, b Bot) error {
 	if b.Private && groupCount > 0 {
 		return ErrPrivateBot
 	}
+	if b.Private {
+		var projectCount int
+		if err := tx.QueryRowContext(ctx, `SELECT
+			(SELECT count(*) FROM project_bot_links WHERE team_id=? AND bot_id=?) +
+			(SELECT count(*) FROM project_contexts p JOIN contexts c ON c.team_id=p.team_id AND c.id=p.context_id WHERE c.team_id=? AND c.bot_id=?)`, b.Team, b.ID, b.Team, b.ID).Scan(&projectCount); err != nil {
+			return err
+		}
+		if projectCount > 0 {
+			return ErrPrivateBot
+		}
+	}
 	// A private Bot's folder must not overlap any other Bot's folder, and no non-private
 	// Bot may move into a private Bot's or retained private archive's folder.
 	rows, err := tx.QueryContext(ctx, `SELECT b.id,b.is_private,w.root FROM bots b JOIN workspaces w ON w.team_id=b.team_id AND w.id=b.workspace_id WHERE b.team_id=? AND b.id<>?`, b.Team, b.ID)

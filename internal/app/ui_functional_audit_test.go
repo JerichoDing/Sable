@@ -96,7 +96,13 @@ func TestFunctionalAuditReviewNarrowActions(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		auditRect(t, tt, "review-read-one.jsonl", 80, 28)
+		auditRect(t, tt, "查看会话 s1", 80, 28)
+		if err := tt.Click("查看会话 s1"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		tt.Scroll(800, 500, 0, 2000)
+		tt.Frame()
 		auditRect(t, tt, "review-evidence-next", 60, 28)
 	}
 }
@@ -132,14 +138,19 @@ func TestFunctionalAuditAgentFormAndBottomReachable(t *testing.T) {
 func TestFunctionalAuditInvalidDuePreservesDraft(t *testing.T) {
 	a := newDialogTestApp()
 	a.nav = "planning"
-	a.planDraft.Value.planNewTitle = "do not discard"
-	a.planDraft.Value.planNewDue = "2026-02-30"
+	a.planningQuickDraft().title = "do not discard"
+	a.planningQuickDraft().due = "2026-02-30"
 	tt := ui.NewTester(a.view, 880, 580)
-	if err := tt.Click("planning-new-submit"); err != nil {
+	tt.Frame()
+	if err := tt.Click("planning-quick-capture"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if a.planDraft.Value.planNewTitle != "do not discard" || a.planDraft.Value.planNewDue != "2026-02-30" || a.planErr == "" {
+	if err := tt.Click("quick-todo-save"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.planningQuickDraft().title != "do not discard" || a.planningQuickDraft().due != "2026-02-30" || a.planningQuickDraft().err == "" {
 		t.Fatal("invalid due must keep draft and expose validation error")
 	}
 }
@@ -172,7 +183,7 @@ func TestFunctionalAuditBusyFormsPreserveDraft(t *testing.T) {
 	if a.skillDraft.source != "pending skill" {
 		t.Fatal("in-flight install draft remains editable")
 	}
-	mt := ui.NewTester(func(c *ui.Context) { a.pal = theme.PaletteFor(c.Theme()); a.mcpForm(c) }, 560, 580)
+	mt := ui.NewTester(func(c *ui.Context) { a.pal = theme.PaletteFor(c.Theme()); a.mcpForm(c, true) }, 560, 580)
 	if err := mt.Click("连接器名称"); err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"github.com/egoist/mygo/ui"
+	"slices"
 
 	bizcomponents "sable/internal/business/components"
 	"sable/internal/components"
@@ -20,6 +21,10 @@ type NavigationSearchItem struct {
 	Look                         *whale.Look
 	State                        whale.State
 	Disabled                     bool
+	KeepOpen                     bool
+	Archived, Pinned             bool
+	SessionID                    string
+	ProjectRoot                  string
 	Run                          func()
 }
 
@@ -51,7 +56,7 @@ func (ch *Chat) navigationSearchResults(query string) []navigationSearchResult {
 	var sessions []sessionMeta
 	h := &ch.historySearch
 	if ch.manager == nil && !ch.streaming() && !ch.compacting {
-		sessions = matchingSessions(ch.sessions, query)
+		sessions = matchingSessions(append(slices.Clone(ch.sessions), ch.archivedSessions...), query)
 	} else if ch.manager != nil && !h.pending && h.query == query {
 		sessions = h.rows
 	}
@@ -114,7 +119,11 @@ func (ch *Chat) navigationSearchInput(c *ui.Context, key string) (ui.Element, bo
 	rowBox.Children(func() {
 		search = ui.TextInputBase(c.Key(key), &ch.navigationQuery).Grow(1).Basis(0).MinWidth(0).
 			Padding(theme.Space3).FontSize(theme.FontBody).TextColor(ch.pal.Text).
-			Placeholder("搜索 Bot、群聊和会话…").Label("会话搜索词").Role(ui.RoleComboBox).Expanded(true).AutoFocus()
+			Placeholder("搜索会话、Bot、文件…").Label("会话搜索词").Role(ui.RoleComboBox).Expanded(true).AutoFocus()
+		if ch.historySearch.refocus {
+			search.Focus()
+			ch.historySearch.refocus = false
+		}
 		components.ProtectIMEEscape(search)
 		if search.Composing() {
 			search.OnTextKey(nil)
@@ -175,7 +184,7 @@ func (ch *Chat) navigationSearchResultsView(c *ui.Context, search ui.Element, ro
 		_, height := c.Size()
 		ui.Box(c).FillWidth().Height(min(theme.SidebarSearchHeight, height/2)).Center().Children(func() {
 			if !h.loading && !h.pending && h.err == "" {
-				bizcomponents.SearchEmptyState(c, "没有匹配的结果", "试试 Bot 名称或消息中的词语")
+				bizcomponents.SearchEmptyState(c, "没有匹配的结果", "试试会话、Bot 或文件名称")
 			}
 		})
 		return
@@ -258,7 +267,7 @@ func (ch *Chat) navigationSearchResultsView(c *ui.Context, search ui.Element, ro
 
 func (ch *Chat) closeNavigationSearch() {
 	h := &ch.historySearch
-	h.visible, h.pending, h.loading, h.chosen = false, false, false, nil
+	h.visible, h.pending, h.loading, h.chosen, h.refocus = false, false, false, nil, false
 	h.glide.reset()
 	h.preview = nil
 	h.invalidate()
@@ -277,8 +286,16 @@ func (ch *Chat) chooseNavigationSearchResult(r navigationSearchResult) {
 	if !valid {
 		return
 	}
+	if ch.OnNavigationSearchIntent != nil {
+		ch.OnNavigationSearchIntent()
+	}
 	if r.session != nil && ch.team != nil {
 		ch.openScopedHistory(*r.session)
+		return
+	}
+	if r.item != nil && r.item.KeepOpen && r.item.Run != nil {
+		r.item.Run()
+		ch.historySearch.refocus = true
 		return
 	}
 	ch.closeNavigationSearch()

@@ -134,6 +134,10 @@ func (b attachmentBudget) read(path string) (attachment, error) {
 		return attachment{}, err
 	}
 	defer f.Close()
+	return b.readOpen(f, filepath.Base(path))
+}
+
+func (b attachmentBudget) readOpen(f *os.File, name string) (attachment, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return attachment{}, err
@@ -170,7 +174,6 @@ func (b attachmentBudget) read(path string) (attachment, error) {
 	if err := b.check(int64(len(data)), 0); err != nil {
 		return attachment{}, err
 	}
-	name := filepath.Base(path)
 	if isImage {
 		return b.image(name, data)
 	}
@@ -180,11 +183,16 @@ func (b attachmentBudget) read(path string) (attachment, error) {
 	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
 		return attachment{}, errors.New("支持 UTF-8 文本和 PNG/JPEG/GIF/WebP 图片")
 	}
-	file := attachment{name: name, content: string(data), size: len(data)}
+	file := textAttachment(name, string(data))
+	return file, b.check(int64(file.size), file.wireBytes)
+}
+
+func textAttachment(name, content string) attachment {
+	file := attachment{name: name, content: content, size: len(content)}
 	text, _ := buildPromptPayload("", []attachment{file})
 	encoded, _ := json.Marshal(text)
 	file.wireBytes = len(encoded) - 2 // the shared prompt string owns the quotes
-	return file, b.check(int64(file.size), file.wireBytes)
+	return file
 }
 
 func (ch *Chat) acceptAttachments(files []attachment, failures []string) {
@@ -293,19 +301,29 @@ func (ch *Chat) chooseAttachments(imagesOnly bool) {
 	go func() {
 		paths, err := mygo.Dialog.Open(opts)
 		ch.onMain(func() {
-			ch.composer.picking = false
-			if err != nil {
-				ch.composer.notice = "选择文件失败：" + err.Error()
-			} else {
-				ch.attachPaths(paths, imagesOnly)
-			}
-			ch.composer.refocus = true
-			ch.invalidate()
+			ch.finishAttachmentSelection(paths, err, imagesOnly)
 		})
 	}()
 }
 
+func (ch *Chat) finishAttachmentSelection(paths []string, err error, imagesOnly bool) {
+	ch.composer.picking = false
+	if err != nil {
+		ch.composer.notice = "选择文件失败：" + err.Error()
+	} else {
+		ch.attachPaths(paths, imagesOnly)
+	}
+	if ch.manager == nil || ch.manager.visible[ch] {
+		ch.composer.refocus = true
+	}
+	ch.invalidate()
+}
+
 func replayImages(images []protocol.PromptImage) []attachment {
+	return replayImagesWithPresentation(images, nil)
+}
+
+func replayImagesWithPresentation(images []protocol.PromptImage, p *protocol.MessagePresentation) []attachment {
 	var files []attachment
 	remaining := maxReplayImageTotal
 	for i, img := range images[:min(len(images), maxAttachments)] {
@@ -323,6 +341,9 @@ func replayImages(images []protocol.PromptImage) []attachment {
 		}
 		f, err := decodeAttachmentImage(name, data, img.Data, math.MaxInt)
 		if err == nil {
+			if p != nil && i < len(p.ImageWorkspace) && p.ImageWorkspace[i] && i < len(p.ImageNames) && p.ImageNames[i] == name {
+				f.workspacePath = name
+			}
 			files = append(files, f)
 			remaining -= f.size
 		}

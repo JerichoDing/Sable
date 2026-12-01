@@ -19,13 +19,14 @@ import {
   createAgentSession,
   type AgentSession,
   type CreateAgentSessionOptions,
+  type SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "@earendil-works/pi-ai";
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { NativeSession } from "./native/bridge";
-import type { CompactionResult, Event, PromptImage, RolePurpose, ModelControls, RunMessageRef, ExecutionCapabilities, VaultUserContext } from "./protocol";
+import type { CompactionResult, Event, PromptImage, RolePurpose, ModelControls, RunMessageRef, ExecutionCapabilities, VaultUserContext, SetSessionModelResponse } from "./protocol";
 import { readSessionSnapshot } from "./runtime/session-snapshot";
 import { SessionTitle } from "./runtime/session-title";
 import type { PromptOptions } from "./prompt";
@@ -44,6 +45,10 @@ import { delegationToolsFor } from "./runtime/delegation-tools";
 import { pluginStream } from "./plugins/runtime";
 import { usageEvidence } from "./runtime/usage";
 import { buildReplay } from "./runtime/replay";
+import { deleteMessageFromContext, finishPendingMessageDeletions } from "./runtime/message-deletion";
+import { editMessageInContext, finishPendingMessageEdits } from "./runtime/message-edit";
+import { quoteEntryType, quotedPayload, type QuotedMessage } from "./runtime/quoted-message";
+import type { MessagePresentation } from "./protocol";
 import {
   ImplicitReadSkillTracker,
   PendingPromptSkillActivationTracker,
@@ -54,6 +59,8 @@ import {
 import { parseSkillFrontmatter, resolveDefaultSkillsDir } from "./skills/default-skills";
 
 export interface PromptTurnContext {
+	quote?: string;
+	presentation?: MessagePresentation;
   thinkingLevel?: string;
   serviceTier?: string;
   planningContext?: string;
@@ -70,14 +77,19 @@ export interface LocalSession {
   modelControls?(): ModelControls;
   executionCapabilities?(): ExecutionCapabilities;
   messageEntryIDs?(): string[];
+  deleteMessage?(entryId: string): void;
+  editMessage?(entryId: string, expected: string, text: string): void;
   messageEntries?(): Promise<RunMessageRef[]>;
+  sessionManagerForReplacement?(): SessionManager;
+  activeToolsForReplacement?(): string[];
   readonly title?: Pick<SessionTitle, "generate">;
   readonly id: string;
   prompt(text: string, images?: PromptImage[], rolePurpose?: RolePurpose, turnContext?: PromptTurnContext): Promise<void>;
-  steer?(text: string, images?: PromptImage[]): Promise<boolean>;
+  steer?(text: string, images?: PromptImage[], quote?: string, presentation?: MessagePresentation): Promise<boolean>;
   abort(): Promise<void>;
   compact(customInstructions?: string): Promise<CompactionResult>;
   setThinkingLevel(level: string): { level: string; available: string[] };
+  setSessionModel?(model: string): Promise<SetSessionModelResponse>;
   close(): Promise<void>;
   /** 恢复场景的历史回放（main.ts 在 createSession 响应后调用）。 */
   replay?(): void;
@@ -91,7 +103,7 @@ export interface SessionFactoryResult {
   modelFallback?: string;
 }
 
-export interface SessionServices { native?: NativeSession }
+export interface SessionServices { native?: NativeSession; sessionManager?: SessionManager; activeTools?: string[]; restoreAutomaticTools?: boolean }
 
 export type SessionFactory = (
   req: RuntimeSessionOptions,
@@ -112,6 +124,9 @@ interface PromptTurn {
 }
 
 export class PiSession implements LocalSession {
+	 sessionManagerForReplacement(): SessionManager { return this.session.sessionManager; }
+	 activeToolsForReplacement(): string[] { return this.session.getActiveToolNames(); }
+	private readonly pendingQuotes: Array<QuotedMessage & { wire: string }> = [];
   title?: SessionTitle;
   readonly id: string;
   private readonly session: AgentSession;
@@ -145,6 +160,8 @@ export class PiSession implements LocalSession {
   ) {
     this.id = id;
     this.session = session;
+    finishPendingMessageDeletions(session);
+    finishPendingMessageEdits(session);
     this.emit = emit;
     this.permissions = permissions;
     this.questions = questions;
@@ -215,6 +232,25 @@ export class PiSession implements LocalSession {
     // 事件映射状态（msgSeq）闭包在 mapper 内，每会话一份——必须在
     // subscribe 之前创建一次，逐事件重建会重置计数器。
     const mapEvent = createEventMapper(id, emit, {
+      mapUserMessage: (wire) => {
+        const index = this.pendingQuotes.findIndex(item => item.wire === wire);
+        if (index < 0) return undefined;
+        const [item] = this.pendingQuotes.splice(index, 1);
+        this.session.sessionManager.appendCustomEntry(quoteEntryType, { text: item.text, quote: item.quote, presentation: item.presentation });
+        return item;
+      },
+      onMessageEnd: (message, event) => {
+        // Pi notifies subscribers before appending the message. The SDK stores
+        // the same message object in its entry immediately after notification;
+        // defer to the microtask boundary to read the authoritative ID.
+        queueMicrotask(() => {
+          const manager = session.sessionManager;
+          const leaf = manager.getLeafEntry();
+          const entry = leaf?.type === "message" && leaf.message === message ? leaf :
+            manager.getEntries().find(e => e.type === "message" && e.message === message);
+          emit({ ...event, ...(entry ? { entryId: entry.id } : {}) });
+        });
+      },
       onAssistantMessageStart: (messageId) => {
         this.explicitSkills.consumeOnMessageStart(id, messageId);
       },
@@ -234,6 +270,16 @@ export class PiSession implements LocalSession {
     this.replayFn?.();
   }
 
+  deleteMessage(entryId: string): void {
+    if (this.closed || this.aborting || this.turn) throw new Error("会话正在运行或取消，请等待完成");
+    deleteMessageFromContext(this.session, entryId);
+  }
+
+  editMessage(entryId: string, expected: string, text: string): void {
+    if (this.closed || this.aborting || this.turn) throw new Error("会话正在运行或取消，请等待完成");
+    editMessageInContext(this.session, entryId, expected, text);
+  }
+
   messageEntryIDs(): string[] {
     // Include unflushed prior messages so a later SDK flush cannot attribute
     // them to the next run. Only the final references require disk evidence.
@@ -247,6 +293,20 @@ export class PiSession implements LocalSession {
 
   modelControls(): ModelControls {
     return this.isScoped && !this.directModelControls ? {} : modelControls(this.session.model, this.session.thinkingLevel);
+  }
+
+  async setSessionModel(id: string): Promise<SetSessionModelResponse> {
+    if (this.isScoped && !this.directModelControls) throw new Error("仅用户 Bot 会话支持切换模型");
+    if (this.closed || this.aborting || this.turn || !this.session.isIdle) throw new Error("会话运行期间不能切换模型");
+    const resolved = await resolveSessionModel({ model: id });
+    if (!resolved.options.model || resolved.resolvedModel !== id ||
+        !resolved.modelRuntime.getModels().some(model => `${model.provider}/${model.id}` === id)) {
+      throw new Error("此模型不在可用目录中，请刷新模型列表");
+    }
+    await this.session.modelRuntime.refresh({ allowNetwork: false });
+    if (this.closed || this.aborting || this.turn || !this.session.isIdle) throw new Error("会话运行期间不能切换模型");
+    await this.session.setModel(resolved.options.model, { persist: false });
+    return { sessionId: this.id, resolvedModel: id, textOnlyModel: this.textOnlyModel, modelControls: this.modelControls() };
   }
 
   executionCapabilities(): ExecutionCapabilities {
@@ -294,7 +354,9 @@ export class PiSession implements LocalSession {
     services?: SessionServices,
   ): Promise<SessionFactoryResult & { session: PiSession }> {
     const emit = req.botSecrets?.length ? (e: Event) => rawEmit(redactSecretsDeep(e, req.botSecrets)) : rawEmit;
-    const [sessionManager, restored] = await openSessionManager(req);
+    const [sessionManager, restored] = services?.sessionManager
+      ? [services.sessionManager, true] as const
+      : await openSessionManager(req);
     // A new-session default must not override the model saved on a restored branch.
     // Legacy text imports can have assistant messages with no model provenance.
     const restoreSelection = restored && !req.model && sessionManager.getBranch().some(e =>
@@ -330,6 +392,20 @@ export class PiSession implements LocalSession {
       };
       const { session, modelFallbackMessage } = await createAgentSession(options);
       created = session;
+      if (services?.restoreAutomaticTools && !req.readOnly) {
+        // SDK restores the last transcript loadout, which may have been the
+        // plan allowlist. Restore the prior automatic selection; for a cold
+        // plan session use the SDK's configured defaults (1.6 default list).
+        const defaults = session.settingsManager.getDefaultTools() ?? ["read", "bash", "edit", "write"];
+        const active = services.activeTools ?? [...session.getActiveToolNames(), ...defaults];
+        // A scoped toolchain contains only Host-authorized custom tools. A
+        // cold restore after plan mode has no prior automatic snapshot, and
+        // assignments may have changed while plan mode was active.
+        const scopedCustom = req.scope ? (toolchain.options.customTools ?? [])
+          .filter(t => (t as { exposure?: string }).exposure !== "deferred")
+          .map(t => t.name) : [];
+        session.setActiveToolsByName([...new Set([...active, ...scopedCustom])]);
+      }
       if (restoreSelection) {
         // Pi may silently pick another authenticated provider on restore. Never send
         // this conversation there unless the user chooses it explicitly.
@@ -408,6 +484,8 @@ export class PiSession implements LocalSession {
   ): Promise<void> {
     if (this.closed) throw new Error("会话已关闭");
     if (this.aborting || this.turn) throw new Error("会话正在运行或取消，请等待完成");
+    finishPendingMessageDeletions(this.session);
+    finishPendingMessageEdits(this.session);
     this.checkImageInput(images);
     this.promptOptions.rolePurpose = rolePurpose;
     const { thinkingLevel, serviceTier } = turnContext ?? {};
@@ -450,7 +528,11 @@ export class PiSession implements LocalSession {
       this.promptOptions.skillContext = skillContext;
 
       this.permissions.beginTurn();
-      await this.session.prompt(text, {
+      const quote = turnContext?.quote;
+      const presentation = turnContext?.presentation;
+      const wire = quote ? quotedPayload(text, quote) : text;
+      if (quote || presentation) this.pendingQuotes.push({ text, quote, presentation, wire });
+      await this.session.prompt(wire, {
         images: images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })),
         preflightResult: disposition => {
           // An input/auth wait can finish after abort() observed an idle SDK.
@@ -465,20 +547,25 @@ export class PiSession implements LocalSession {
       this.promptOptions.skillContext = undefined;
       this.explicitSkills.clear();
       this.implicitSkills.clear();
+      this.pendingQuotes.length = 0;
       try { if (turn.drain) await turn.drain; }
       finally { this.turn = undefined; }
     }
   }
 
-  async steer(text: string, images?: PromptImage[]): Promise<boolean> {
+  async steer(text: string, images?: PromptImage[], quote?: string, presentation?: MessagePresentation): Promise<boolean> {
     if (this.closed || this.aborting || !this.turn || this.turn.cancelled || this.session.isIdle) {
       return false;
     }
     this.checkImageInput(images);
-    await this.session.steer(
-      text,
-      images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })),
-    );
+    const item = quote || presentation ? { text, quote, presentation, wire: quote ? quotedPayload(text, quote) : text } : undefined;
+    if (item) this.pendingQuotes.push(item);
+    try {
+      await this.session.steer(item?.wire ?? text, images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })));
+    } catch (error) {
+      if (item) { const index = this.pendingQuotes.indexOf(item); if (index >= 0) this.pendingQuotes.splice(index, 1); }
+      throw error;
+    }
     return true;
   }
 

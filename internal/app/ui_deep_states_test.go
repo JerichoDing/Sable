@@ -94,10 +94,10 @@ func TestLongBotNameCopiesStayWithinRepositoryLimit(t *testing.T) {
 	if a.teamUI.err != "" {
 		t.Fatal("copy form inherited an unrelated parent save error")
 	}
-	if !utf8.ValidString(a.teamUI.draft.Name) || utf8.RuneCountInString(a.teamUI.draft.Name) > team.BotNameMaxRunes || !strings.HasSuffix(a.teamUI.draft.Name, " 副本") {
+	if !utf8.ValidString(a.teamUI.copyDraft.Name) || utf8.RuneCountInString(a.teamUI.copyDraft.Name) > team.BotNameMaxRunes || !strings.HasSuffix(a.teamUI.copyDraft.Name, " 副本") {
 		t.Fatal("copy default exceeds the repository name limit")
 	}
-	a.saveTeamBot()
+	a.saveBotCopy()
 	if a.teamUI.err != "" || a.teamUI.mode != "edit" || a.teamUI.recordFocus != "team-copy" {
 		t.Fatal("maximum-length Bot could not be copied back to its source form")
 	}

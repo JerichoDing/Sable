@@ -74,7 +74,7 @@ func (ch *Chat) FocusComposer() { ch.composerRefocus = true }
 
 // SetMessageStyle changes presentation only; sessions, streams and drafts stay
 // in place. Unknown persisted values use the default Bubble layout.
-func (ch *Chat) SetMessageStyle(style string) { ch.flatMessages = style == "flat" }
+func (ch *Chat) SetMessageStyle(style string) { ch.flatMessages = style != "bubble" }
 
 func (ch *Chat) view(c *ui.Context, compact bool) {
 	width, _ := c.Size()
@@ -86,7 +86,19 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 	// Key(i) 之间的索引越界 panic（真实 App 启动竞态，2026-11-09
 	// Cua 回归抓到：count=3、Key(2) 时 len 已缩为 2）。
 	msgs := ch.messages
+	if ch.messageLink.owner != "" && ch.messageLink.owner != ch.topicOwner() {
+		ch.messageLink = messageLinkState{}
+	}
 	rows, msgFirstRow := ch.buildTranscriptRows(msgs)
+	if ch.messageLink.scroll {
+		for i, row := range rows {
+			if row.msg.entryID == ch.messageLink.entryID && row.chunkIdx == 0 {
+				ch.list.ScrollTo(i, ui.Start)
+				ch.messageLink.scroll = false
+				break
+			}
+		}
+	}
 	ch.list.Key = func(i int) any {
 		row := rows[i]
 		if row.chunkIdx == 0 {
@@ -117,7 +129,7 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 			if ch.find.open {
 				ch.findBar(c, rows)
 			} else {
-				ch.headerRow(c)
+				ch.headerRow(c, main.Bounds().W)
 			}
 			// Keep the heading outside the scroll viewport: a jump to the start of
 			// a virtual row must never put its first line underneath the toolbar.
@@ -151,11 +163,13 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 	})
 	ch.compactPanels(c)
 	ch.attachmentPreviewDialog(c)
+	ch.workspaceContextDialog(c)
 	ch.worktreeModal(c)
 	ch.permissionModal(c)
 	ch.questionModal(c)
 	ch.teamMemoryDialog(c)
 	ch.teamResolutionDialog(c)
+	ch.topicDialogs(c)
 }
 
 // Conversation and side-answer Markdown share the same live preferences and
@@ -180,11 +194,24 @@ func (ch *Chat) cachedMarkdownTheme(pal theme.Palette) *markdown.Theme {
 }
 
 // headerRow uses the same native toolbar in standalone, shell and split views.
-func (ch *Chat) headerRow(c *ui.Context) { ch.compactHeader(c) }
+func (ch *Chat) headerRow(c *ui.Context, width float32) { ch.compactHeader(c, width) }
 
 // currentTitle 取当前会话标题。
 func (ch *Chat) currentTitle() string {
 	if ch.team != nil {
+		if ch.team.binding.ProjectConversation {
+			if ch.manualSessionName != "" {
+				return ch.manualSessionName
+			}
+			if ch.team.binding.ProjectTitle != "" {
+				return ch.team.binding.ProjectTitle
+			}
+			for _, msg := range ch.messages {
+				if msg.mine && msg.text != "" {
+					return sessionPreview(msg.text)
+				}
+			}
+		}
 		return ch.team.binding.Name
 	}
 	directory := ch.sessions
@@ -210,6 +237,8 @@ func (ch *Chat) currentTitle() string {
 	}
 	return "新会话"
 }
+
+func (ch *Chat) CurrentTitle() string { return ch.currentTitle() }
 
 // dialog 是 Chat 弹层的统一外观；520/560 等宽度是各表单的内容预算，
 // 高度始终给最小窗口留出边距，长正文由调用方放进 Scroll。
@@ -388,22 +417,6 @@ func workbenchLabel(dir string) string {
 	return "工作台 " + dir
 }
 
-// welcomeGreeting returns Proma-inspired time-of-day greeting copy without
-// depending on external assets or network state.
-func welcomeGreeting(at time.Time) (period, headline string) {
-	h := at.Local().Hour()
-	switch {
-	case h < 6:
-		return "night", "夜深了"
-	case h < 12:
-		return "morning", "早上好"
-	case h < 18:
-		return "afternoon", "下午好"
-	default:
-		return "evening", "晚上好"
-	}
-}
-
 func (ch *Chat) welcomeView(c *ui.Context) {
 	if ch.history.only || ch.team != nil {
 		ch.scopedWelcome(c)
@@ -419,7 +432,6 @@ func (ch *Chat) welcomeView(c *ui.Context) {
 		statusVariant = components.BadgeAccent
 		statusPulse = true
 	}
-	_, greeting := welcomeGreeting(ch.now())
 	wsName := ""
 	if root := strings.TrimSpace(ch.ProjectRoot()); root != "" {
 		wsName = filepath.Base(root)
@@ -432,8 +444,9 @@ func (ch *Chat) welcomeView(c *ui.Context) {
 				Interactive: true,
 				Label:       "Sable 旋涡图标",
 			})
-			ui.Text(c, greeting).FontSize(theme.FontDisplay).FontWeight(theme.WeightMedium).
+			ui.Text(c, "有什么可以帮你？").FontSize(theme.FontDisplay).FontWeight(theme.WeightMedium).
 				TextColor(ch.pal.Text)
+			ui.Text(c, "直接输入你的想法，或从工作区开始。").FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).Wrap()
 			ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Wrap().Justify(ui.Center).Children(func() {
 				components.StatusTag(c, components.StatusTagOptions{
 					Key:     "welcome-status-tag",

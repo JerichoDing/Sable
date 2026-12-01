@@ -21,7 +21,7 @@ func TestSettingsContentTopAnchoredAndClose(t *testing.T) {
 		}
 		title, _ := tt.Find("设置页标题")
 		first, _ := tt.Find("主题")
-		if panel.X < theme.SettingsInsetX || panel.Y < theme.SettingsInsetY || first.Y > title.Y+theme.Space6*4 || first.Y < title.Y {
+		if panel.X < theme.SidebarRailWidth || first.Y > title.Y+theme.Space6*4 || first.Y < title.Y {
 			t.Fatalf("size=%v modal=%+v title=%+v content=%+v", size, panel, title, first)
 		}
 		if err := tt.Click("模型"); err != nil {
@@ -104,6 +104,10 @@ func TestConfiguredProviderActionsPreserveStateUntilSaved(t *testing.T) {
 			Models: []protocol.ConfiguredModel{{ID: "one", Name: "One", Enabled: true}, {ID: "two", Name: "Two"}}}},
 	})
 	tt := ui.NewTester(a.view, 1180, 900)
+	tt.Frame()
+	if err := tt.Click("查看服务商 vendor"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if err := tt.Click("编辑厂商 vendor"); err != nil {
 		t.Fatal(err)

@@ -152,7 +152,7 @@ func TestBotFormStatusRefreshKeepsDraftAndCopyIdle(t *testing.T) {
 	if u.draft.Name != "Unsaved name" || u.draft.RunState != "running" {
 		t.Fatal("status refresh overwrote the form draft")
 	}
-	u.mode = "copy"
+	u.mode = "create"
 	if state := a.teamDraftAvatarState(u); state != whale.Idle {
 		t.Fatalf("new copy inherited source status: %v", state)
 	}

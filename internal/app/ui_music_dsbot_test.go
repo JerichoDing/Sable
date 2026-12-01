@@ -60,6 +60,10 @@ func TestAgentPresetsCRUDPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	drawer := foundationRect(t, tt, "Agent 预设配置")
+	if drawer.X < 500 || drawer.X+drawer.W < 1160 {
+		t.Fatalf("preset editor is not a right drawer: %+v", drawer)
+	}
 	if err := tt.Click("预设名称"); err != nil {
 		t.Fatal(err)
 	}
@@ -347,5 +351,91 @@ func TestExistingSecretDirectGrantAndGroupMentionKeys(t *testing.T) {
 	}
 	if d := a.groupComposer(); d.text != "" || len(d.mentions) != 1 || d.mentions[0].Bot != coder.ID {
 		t.Fatalf("expected an independent Coder token, got %q %+v", d.text, d.mentions)
+	}
+}
+
+func TestSecretSettingsCreateUpdateAndDeleteConfirm(t *testing.T) {
+	a := groupTestApp(t)
+	a.settingsOpen, a.settingsTab = true, "secrets"
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.Frame()
+	scheduleClick(t, tt, "新建密钥")
+	drawer := foundationRect(t, tt, "新建密钥配置")
+	if drawer.X < 500 || drawer.X+drawer.W < 1160 {
+		t.Fatalf("new secret is not in a right drawer: %+v", drawer)
+	}
+	scheduleClick(t, tt, "密钥名称")
+	tt.Type("WORK_TOKEN")
+	scheduleClick(t, tt, "密钥值")
+	tt.Type("first-value")
+	scheduleClick(t, tt, "保存密钥")
+	if a.secretForm.open || a.teamUI.err != "" || len(a.teamUI.secrets) != 1 {
+		t.Fatal("secret was not saved", a.teamUI.err)
+	}
+	scheduleClick(t, tt, "更新密钥 WORK_TOKEN")
+	foundationRect(t, tt, "更新密钥")
+	scheduleClick(t, tt, "密钥值")
+	tt.Type("discarded-value")
+	scheduleClick(t, tt, "取消密钥编辑")
+	if a.secretForm.open || a.secretForm.value != "" {
+		t.Fatal("cancel retained the secret draft")
+	}
+	scheduleClick(t, tt, "更新密钥 WORK_TOKEN")
+	scheduleClick(t, tt, "密钥值")
+	tt.Type("updated-value")
+	scheduleClick(t, tt, "密钥用途")
+	tt.Type("Updated purpose")
+	scheduleClick(t, tt, "保存密钥")
+	if a.secretForm.open || a.teamUI.err != "" || a.teamUI.secrets[0].Purpose != "Updated purpose" {
+		t.Fatal("secret update was not saved", a.teamUI.err)
+	}
+	scheduleClick(t, tt, "删除密钥 WORK_TOKEN")
+	if len(a.teamUI.secrets) != 1 {
+		t.Fatal("secret deleted before confirmation")
+	}
+	scheduleClick(t, tt, "取消删除密钥 WORK_TOKEN")
+	if len(a.teamUI.secrets) != 1 {
+		t.Fatal("cancel deleted secret")
+	}
+	scheduleClick(t, tt, "删除密钥 WORK_TOKEN")
+	scheduleClick(t, tt, "确认删除密钥 WORK_TOKEN")
+	if a.teamUI.err != "" || len(a.teamUI.secrets) != 0 {
+		t.Fatal("confirmed secret deletion failed", a.teamUI.err)
+	}
+}
+
+func TestPrivateArchiveReleaseRequiresConfirmation(t *testing.T) {
+	a := groupTestApp(t)
+	store, err := a.teamRuntime.Repository(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bot := team.Bot{Team: a.teamUI.teamID, ID: "private-confirm", Name: "Private archive", Role: "member", Private: true, ProjectRoot: t.TempDir()}
+	if err := store.CreateBot(context.Background(), a.teamUI.actor, bot); err != nil {
+		t.Fatal(err)
+	}
+	bot, err = store.Bot(context.Background(), bot.Team, bot.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteBot(context.Background(), bot.Team, a.teamUI.actor, bot.ID, bot.Revision); err != nil {
+		t.Fatal(err)
+	}
+	a.refreshTeam()
+	a.settingsOpen, a.settingsTab = true, "bots"
+	tt := ui.NewTester(a.view, 1180, 900)
+	tt.Frame()
+	scheduleClick(t, tt, "释放隔离保护 Private archive")
+	if len(a.teamUI.privateArchives) != 1 {
+		t.Fatal("release occurred before confirmation")
+	}
+	scheduleClick(t, tt, "取消释放隔离保护")
+	if len(a.teamUI.privateArchives) != 1 {
+		t.Fatal("cancel released protection")
+	}
+	scheduleClick(t, tt, "释放隔离保护 Private archive")
+	scheduleClick(t, tt, "确认释放隔离保护")
+	if a.teamUI.err != "" || len(a.teamUI.privateArchives) != 0 {
+		t.Fatal("release failed", a.teamUI.err)
 	}
 }

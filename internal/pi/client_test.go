@@ -295,23 +295,47 @@ func TestListModels(t *testing.T) {
 	}
 }
 
-// TestListSkills 验证 Skills 扫描 RPC；隔离 home 的全局源允许为空。
+// TestListSkills verifies all three skill sources through the compiled sidecar.
 func TestListSkills(t *testing.T) {
 	optionalSidecarFixture(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	c := connectTestSidecar(t, ctx)
+	projectRoot := t.TempDir()
+	defaultRoot := t.TempDir()
+	t.Setenv("SABLE_DEFAULT_SKILLS_DIR", defaultRoot)
+	sources := map[string]string{
+		"global":  filepath.Join(appenv.DataRoot(os.Getenv("HOME")), "agent", "skills"),
+		"project": filepath.Join(projectRoot, ".pi", "skills"),
+		"default": defaultRoot,
+	}
+	for source, root := range sources {
+		dir := filepath.Join(root, source+"-fixture")
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("---\nname: "+source+"-fixture\ndescription: isolated fixture\n---\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	connectCtx, cancelConnect := context.WithTimeout(context.Background(), 30*time.Second)
+	c := connectTestSidecar(t, connectCtx)
+	cancelConnect()
 	defer c.Close()
 
-	res, err := c.ListSkills(ctx, t.TempDir())
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	res, err := c.ListSkills(ctx, projectRoot)
 	if err != nil {
 		t.Fatalf("ListSkills: %v", err)
 	}
-	t.Logf("%d skills", len(res.Skills))
+	seen := make(map[string]bool)
 	for _, sk := range res.Skills {
-		if sk.Name == "" || sk.Path == "" || (sk.Source != "global" && sk.Source != "project" && sk.Source != "default") {
-			t.Fatalf("malformed skill: %+v", sk)
+		root, ok := sources[sk.Source]
+		if !ok || seen[sk.Source] || sk.Name != sk.Source+"-fixture" || sk.Path != filepath.Join(root, sk.Name, "SKILL.md") || !sk.Enabled {
+			t.Fatalf("unexpected skill: %+v", sk)
 		}
+		seen[sk.Source] = true
+	}
+	if len(seen) != len(sources) {
+		t.Fatalf("missing skill sources: got %v", seen)
 	}
 }
 

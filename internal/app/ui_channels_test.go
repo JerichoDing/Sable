@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -8,8 +10,19 @@ import (
 
 	"sable/internal/chat"
 	"sable/internal/protocol"
+	"sable/internal/services/settings"
 	"sable/internal/term"
 )
+
+type savedCustomProviderClient struct {
+	*capabilityFixtureClient
+	catalog protocol.ListModelsResponse
+}
+
+func (c *savedCustomProviderClient) SetModelsConfig(_ context.Context, req protocol.SetModelsConfigRequest) (protocol.ListModelsResponse, error) {
+	c.lastConfig = req
+	return c.catalog, nil
+}
 
 func modelTestApp(t *testing.T) *App {
 	t.Helper()
@@ -134,6 +147,10 @@ func TestUIAuditChannelsLongRowsAndFailurePreserveDraft(t *testing.T) {
 	tt.Frame()
 	if err := tt.Click("添加服务商"); err != nil {
 		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("provider-id") {
+		t.Fatal("custom provider ID did not receive focus when presets are unavailable")
 	}
 	for _, label := range []string{"provider-id", "model-id", "base-url", "add-model"} {
 		r, ok := tt.Find(label)
@@ -285,6 +302,84 @@ func TestProviderSaveDoesNotClearReopenedDraft(t *testing.T) {
 	(*jobs)[0]()
 	if a.channelSaving || !a.providerFormOpen || a.providerDraft.apiKey != "replacement" || a.providerEditing != "vendor" || len(a.channelModels) != 1 {
 		t.Fatal("old provider completion changed the new editor")
+	}
+}
+
+func TestProviderSaveDoesNotDismissIdenticalNewEditor(t *testing.T) {
+	a, _ := capabilityWindow(t, "vendor")
+	a.refreshModels()
+	a.providerFormOpen = true
+	a.selectProvider(a.channelPresets[0])
+	a.providerDraft.apiKey = "same-key"
+	jobs := queueCapabilityWork(a)
+	a.saveProvider()
+	// Even an editor containing exactly the same values is a new session.
+	a.providerEditEpoch++
+	(*jobs)[0]()
+	if !a.providerFormOpen || a.providerDraft.apiKey != "same-key" || len(a.channelModels) != 1 {
+		t.Fatal("earlier save dismissed an identical replacement editor")
+	}
+}
+
+func TestCustomProviderSaveClosesEditorAndClearsDrafts(t *testing.T) {
+	a, client := capabilityWindow(t, "vendor")
+	a.providerFormOpen, a.providerEditorFromAdd = true, true
+	a.providerDraft = providerFormDraft{selection: "自定义模型"}
+	a.modelDraft = customModelDraft{providerID: "custom", baseURL: "https://example.test", modelID: "model"}
+	a.customAPIKey = "secret"
+	a.providerDrafts = map[string]providerSessionDraft{"vendor": {provider: providerFormDraft{apiKey: "other-secret"}}}
+	a.addModel()
+	if client.lastConfig.ProviderID != "custom" || client.lastConfig.APIKey != "secret" {
+		t.Fatal("custom provider was not submitted")
+	}
+	if a.providerFormOpen || !a.providerAddFocus || len(a.providerDrafts) != 0 || a.customAPIKey != "" || a.modelDraft.providerID != "" {
+		t.Fatal("successful custom provider save did not close and clear the editor")
+	}
+}
+
+func TestCustomProviderSaveSelectsFirstModelOnlyWhenNeeded(t *testing.T) {
+	for _, initial := range []string{"", "existing/model"} {
+		t.Run(initial, func(t *testing.T) {
+			a, fixture := capabilityWindow(t, "vendor")
+			a.settingsStore = settings.NewStore(filepath.Join(t.TempDir(), "settings.json"))
+			client := &savedCustomProviderClient{capabilityFixtureClient: fixture, catalog: protocol.ListModelsResponse{
+				Providers: []protocol.ModelProviderInfo{{ID: "custom", Name: "Custom", Models: []protocol.ConfiguredModel{{ID: "model", Name: "Model", Enabled: true}}}},
+				Models:    []protocol.ModelInfo{{ID: "custom/model", Provider: "custom", Name: "Model"}, {ID: "existing/model", Provider: "existing", Name: "Existing"}},
+			}}
+			a.sessionManager.UseClient(client)
+			a.model = initial
+			a.providerFormOpen, a.providerEditorFromAdd = true, true
+			a.providerDraft = providerFormDraft{selection: "自定义模型"}
+			a.modelDraft = customModelDraft{providerID: "custom", baseURL: "https://example.test", modelID: "model"}
+			a.addModel()
+			want := initial
+			if want == "" {
+				want = "custom/model"
+			}
+			if a.model != want || a.providerFormOpen || a.providerOverview != "custom" || a.providerSummaryFocus != "custom" {
+				t.Fatalf("model=%q, open=%v, overview=%q, focus=%q", a.model, a.providerFormOpen, a.providerOverview, a.providerSummaryFocus)
+			}
+			saved, err := a.settingsStore.Load()
+			if err != nil || (initial == "" && saved.DefaultModel != want) {
+				t.Fatalf("default model not persisted: %+v, %v", saved, err)
+			}
+		})
+	}
+}
+
+func TestDeletingProviderClosesEditorAndClearsOtherUnsavedKeys(t *testing.T) {
+	a, client := capabilityWindow(t, "vendor")
+	a.refreshModels()
+	a.providerFormOpen, a.providerEditing = true, "vendor"
+	a.selectProvider(a.channelPresets[0])
+	a.providerDraft.apiKey = "current-draft"
+	a.customAPIKey = "custom-draft"
+	a.providerDrafts = map[string]providerSessionDraft{
+		"other": {provider: providerFormDraft{presetID: "other", apiKey: "other-draft"}},
+	}
+	a.changeProvider(protocol.SetModelsConfigRequest{Action: "delete-provider", ProviderID: "vendor"})
+	if client.lastConfig.Action != "delete-provider" || a.providerFormOpen || len(a.providerDrafts) != 0 || a.providerDraft.apiKey != "" || a.customAPIKey != "" || a.providerInspection.draft.APIKey != "" {
+		t.Fatal("deleting a provider left an open editor or unsaved credentials")
 	}
 }
 func TestProviderCustomSaveKeepsMissingDisabledModelOff(t *testing.T) {

@@ -248,7 +248,7 @@ func (a *App) teamIdentityRail(c *ui.Context) {
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 			for _, b := range a.teamUI.bots {
 				state, status := teamBotActivity(b, pending)
-				selected := a.nav == "chat" && teamID == b.Team && botID == b.ID
+				selected := a.chat != nil && a.nav == "chat" && teamID == b.Team && botID == b.ID && a.chat.IsPersonalBotConversation()
 				label := "Bot " + b.Name + "，" + status
 				if b.Role == "main" {
 					label += "，Main"
@@ -266,7 +266,7 @@ func (a *App) teamIdentityRail(c *ui.Context) {
 					}
 				})
 				if row.Clicked() {
-					a.openTeamBotFromDirectory(b)
+					a.openTeamBot(b)
 				}
 			}
 		})

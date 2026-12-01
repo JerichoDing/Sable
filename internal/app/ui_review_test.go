@@ -16,6 +16,7 @@ import (
 
 type reviewFake struct {
 	err         error
+	sessionID   string
 	lists       []review.Query
 	reads       []review.Cursor
 	exported    []review.Session
@@ -27,7 +28,45 @@ func (f *reviewFake) List(_ context.Context, q review.Query) (review.ListPage, e
 	if f.err != nil {
 		return review.ListPage{}, f.err
 	}
-	return review.ListPage{Sessions: []review.Session{{ID: "s1", File: "one.jsonl", ProjectRoot: q.ProjectRoot, Version: "v1", Modified: time.Date(2026, 11, 10, 10, 0, 0, 0, time.Local)}}, Total: 51, HasMore: q.Offset == 0}, nil
+	id := f.sessionID
+	if id == "" {
+		id = "s1"
+	}
+	return review.ListPage{Sessions: []review.Session{{ID: id, File: "one.jsonl", ProjectRoot: q.ProjectRoot, Version: "v1", Modified: time.Date(2026, 11, 10, 10, 0, 0, 0, time.Local)}}, Total: 51, HasMore: q.Offset == 0}, nil
+}
+
+func TestReviewUsesRealSessionTitleAndAccessibleActions(t *testing.T) {
+	a := newDialogTestApp()
+	a.projectRoot = t.TempDir()
+	a.chat.AttachClient(nil, a.projectRoot, &sidebarFixtureClient{})
+	a.reviewOverride = &reviewFake{sessionID: "code"}
+	a.reviewLaunch = func(work func() func()) { work()() }
+	a.navigate("review")
+	tt := ui.NewTester(a.view, 1000, 1200)
+	tt.Frame()
+	if !tt.HasText("代码审查") {
+		t.Fatal("review did not use the actual conversation title")
+	}
+	if row, ok := tt.Access("查看会话 代码审查"); !ok || row.Description != "会话 ID code" {
+		t.Fatalf("review action lacks title or identity: %+v", row)
+	}
+	if err := tt.Click("选择会话 代码审查"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("查看会话 代码审查"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if len(a.review.chosen) != 1 || !tt.HasText("page offset 0") {
+		t.Fatal("named row did not select and open the real evidence")
+	}
+	if err := tt.Click("review-evidence-close"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("查看会话 代码审查") {
+		t.Fatal("closing evidence did not return to the named row")
+	}
 }
 func (f *reviewFake) Read(_ context.Context, _ review.Session, c review.Cursor) (review.ReadPage, error) {
 	f.reads = append(f.reads, c)
@@ -73,7 +112,7 @@ func TestReviewUISelectionPagingAndExport(t *testing.T) {
 	if len(fake.lists) != 1 || fake.lists[0].Start.Day() != 1 || fake.lists[0].End.Day() != 11 {
 		t.Fatalf("date filter not applied: %+v", fake.lists)
 	}
-	click("review-read-one.jsonl")
+	click("查看会话 s1")
 	click("review-evidence-next")
 	if len(fake.reads) != 2 || fake.reads[1].Offset != 100 || !tt.HasText("page offset 100") {
 		t.Fatalf("evidence page not advanced: %+v", fake.reads)
@@ -82,7 +121,7 @@ func TestReviewUISelectionPagingAndExport(t *testing.T) {
 	if fake.reads[2].Offset != 0 {
 		t.Fatal("previous evidence page")
 	}
-	click("review-select-one.jsonl")
+	click("选择会话 s1")
 	click("review-list-next")
 	if fake.lists[len(fake.lists)-1].Offset != review.PageSize || len(a.review.chosen) != 1 {
 		t.Fatal("list page lost selection")

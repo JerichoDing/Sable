@@ -19,11 +19,14 @@ type Runtime interface {
 }
 
 type Prompt struct {
-	ThinkingLevel string                    `json:"thinkingLevel,omitempty"`
-	ServiceTier   string                    `json:"serviceTier,omitempty"`
-	Text          string                    `json:"text"`
-	Images        []protocol.PromptImage    `json:"images,omitempty"`
-	Automation    *protocol.AutomationGrant `json:"automation,omitempty"`
+	ReadOnly      bool                          `json:"readOnly,omitempty"`
+	ThinkingLevel string                        `json:"thinkingLevel,omitempty"`
+	ServiceTier   string                        `json:"serviceTier,omitempty"`
+	Text          string                        `json:"text"`
+	Quote         string                        `json:"quote,omitempty"`
+	Images        []protocol.PromptImage        `json:"images,omitempty"`
+	Presentation  *protocol.MessagePresentation `json:"presentation,omitempty"`
+	Automation    *protocol.AutomationGrant     `json:"automation,omitempty"`
 }
 type activeRun struct {
 	run        Run
@@ -90,6 +93,32 @@ func (h *Host) OpenContext(ctx context.Context, team, actor, id string, reuse bo
 	return h.runtime.CreateSession(ctx, b.sessionRequest(reuse, capabilities))
 }
 
+// SetContextModel changes only this authorized user conversation, not the Bot default.
+func (h *Host) SetContextModel(ctx context.Context, teamID, actor, id, model string) (protocol.SetSessionModelResponse, error) {
+	h.mu.Lock()
+	if h.closed || h.resolving[runKey(teamID, id)] {
+		h.mu.Unlock()
+		return protocol.SetSessionModelResponse{}, errors.New("team runtime unavailable")
+	}
+	b, err := h.store.ContextBinding(ctx, teamID, actor, id)
+	runtime, ok := h.runtime.(interface {
+		SetSessionModel(context.Context, protocol.SetSessionModelRequest) (protocol.SetSessionModelResponse, error)
+	})
+	h.mu.Unlock()
+	if err != nil {
+		return protocol.SetSessionModelResponse{}, err
+	}
+	if b.Kind != "direct" || b.AutomationTask != "" {
+		return protocol.SetSessionModelResponse{}, errors.New("仅用户 Bot 会话支持切换模型")
+	}
+	if !ok {
+		return protocol.SetSessionModelResponse{}, errors.New("runtime does not support model switching")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return runtime.SetSessionModel(ctx, protocol.SetSessionModelRequest{SessionID: b.SessionID, Model: model, ProjectRoot: b.ProjectRoot, Scope: b.scope()})
+}
+
 // Submit consumes a product request once. The caller supplies a stable request
 // ID for retries. RPC failure after dispatch leaves an interrupted run for
 // reconciliation; it never causes an automatic repeat of model/tool work.
@@ -132,6 +161,10 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 		h.mu.Unlock()
 		return Run{}, errors.New("仅用户发送的 Bot 私聊支持回合模型选项")
 	}
+	if prompt.ReadOnly && (binding.Kind == "group" || binding.AutomationTask != "" || background || prompt.Automation != nil) {
+		h.mu.Unlock()
+		return Run{}, errors.New("仅用户发送的 Bot 会话支持计划模式")
+	}
 	r, reused, err := h.store.AcceptRun(ctx, RunRequest{Team: team, Actor: actor, ID: runID, Context: contextID, Request: requestID, Payload: payload, ResumeOf: resumeOf, ExpectedBotRevision: binding.BotRevision, delivery: delivery, automationDelivery: automationDelivery})
 	if err != nil || reused {
 		h.mu.Unlock()
@@ -164,7 +197,9 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 		}
 	}
 	createCtx, stopCreate := context.WithTimeout(work, 30*time.Second)
-	response, createErr := h.runtime.CreateSession(createCtx, binding.sessionRequest(true, capabilities))
+	request := binding.sessionRequest(true, capabilities)
+	request.ReadOnly = prompt.ReadOnly
+	response, createErr := h.runtime.CreateSession(createCtx, request)
 	stopCreate()
 	if createErr == nil && background && observer != nil {
 		createErr = observer(work, binding, r, &response)
@@ -194,7 +229,7 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 	a.dispatched = true
 	h.mu.Unlock()
 	promptCtx, stopPrompt := context.WithTimeout(work, 30*time.Second)
-	err = h.runtime.Prompt(promptCtx, protocol.PromptRequest{SessionID: binding.SessionID, RunID: r.ID, Text: prompt.Text, Images: prompt.Images, Automation: prompt.Automation,
+	err = h.runtime.Prompt(promptCtx, protocol.PromptRequest{SessionID: binding.SessionID, RunID: r.ID, Text: prompt.Text, Quote: prompt.Quote, Images: prompt.Images, Presentation: prompt.Presentation, Automation: prompt.Automation,
 		ThinkingLevel: prompt.ThinkingLevel, ServiceTier: prompt.ServiceTier})
 	stopPrompt()
 	if err != nil {

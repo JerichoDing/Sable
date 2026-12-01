@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -29,10 +30,17 @@ func (a *App) navItem(c *ui.Context, icon *ui.SVG, id, label string) ui.Element 
 	})
 }
 
+func (a *App) sidebarNewSession(c *ui.Context) {
+	bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
+		Key: "sidebar-new-session", Icon: icons.Plus, Label: "新建会话",
+		Disabled: a.chat == nil, Sound: a.clickAudioService(), OnClick: a.newSessionFromShortcut,
+	})
+}
+
 // navSelected is shared by the expanded NavRow and the rail icon buttons so both
 // layouts always highlight the same route.
 func (a *App) navSelected(id string) bool {
-	if a.nav != id {
+	if a.settingsOpen || a.nav != id {
 		return false
 	}
 	if id == "chat" && a.chat != nil && a.chat.IsTeam() {
@@ -45,7 +53,7 @@ func (a *App) navSelected(id string) bool {
 }
 
 // sidebarDisclosure draws a collapsible section header with chevron and optional + action button.
-func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *bool, addLabel string, onAdd func()) bool {
+func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *bool, addLabel string, onAdd func(), extra ...func(*ui.Context)) bool {
 	p := a.pal
 	ui.Row(c.Key("sec-"+key)).FillWidth().AlignItems(ui.Center).Margin(theme.SidebarPad, theme.SpaceHalf, theme.Space1, theme.Space1).Shrink(0).Children(func() {
 		b := ui.ButtonBase(c.Key("toggle")).Grow(1).Height(theme.SidebarSectionHeight).PaddingX(theme.Space1).Gap(theme.MenuPadding).Radius(theme.RadiusSmall).
@@ -75,6 +83,9 @@ func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *boo
 			}
 			chev.Rotate(components.Rotation(c, chev, "disc-chev", angle))
 		})
+		for _, render := range extra {
+			render(c)
+		}
 		if onAdd != nil {
 			plus := a.iconButton(c.Key("add"), icons.Plus, theme.CompactGlyph, p.Muted, addLabel).Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall)
 			if plus.Clicked() {
@@ -99,7 +110,27 @@ func (a *App) sidebarPinnedSection(c *ui.Context) {
 			pinnedGroups = append(pinnedGroups, g)
 		}
 	}
-	if len(pinnedBots) == 0 && len(pinnedGroups) == 0 {
+	hasSessions := a.chat != nil && a.chat.HasPinnedSessions()
+	var pinnedProjects []struct {
+		root  string
+		state *projectSidebarState
+	}
+	for _, root := range a.projectRoots {
+		state := a.ensureProjectSidebar(root)
+		if state == nil || !state.loaded {
+			continue
+		}
+		for _, binding := range state.contexts {
+			if state.known[binding.ID] && state.pinned[binding.ID] && !state.archived[binding.ID] {
+				pinnedProjects = append(pinnedProjects, struct {
+					root  string
+					state *projectSidebarState
+				}{root, state})
+				break
+			}
+		}
+	}
+	if len(pinnedBots) == 0 && len(pinnedGroups) == 0 && !hasSessions && len(pinnedProjects) == 0 {
 		return
 	}
 	if !a.sidebarDisclosure(c, "pinned", "置顶", &a.pinnedCollapsed, "", nil) {
@@ -111,6 +142,16 @@ func (a *App) sidebarPinnedSection(c *ui.Context) {
 	}
 	for _, g := range pinnedGroups {
 		a.sidebarGroupRow(c, "pin-grp-"+g.ID, g)
+	}
+	if hasSessions {
+		var revealID string
+		if strings.HasPrefix(a.sidebarReveal, "session:") {
+			revealID = strings.TrimPrefix(a.sidebarReveal, "session:")
+		}
+		a.chat.SidebarPinnedSessions(c.Key("pinned-sessions"), revealID)
+	}
+	for _, item := range pinnedProjects {
+		a.sidebarProjectBotRows(c.Key("pinned-project-"+item.root), item.root, item.state, true, nil)
 	}
 }
 
@@ -126,7 +167,10 @@ func (a *App) sidebarBotsSection(c *ui.Context) {
 	var addFn func()
 	if u.loaded && !u.busy && u.err == "" && len(u.teams) == 0 && a.teamRuntime != nil {
 		addLabel = "初始化 Chief 团队"
-		addFn = a.bootstrapChiefTeam
+		addFn = func() {
+			a.navigate("team")
+			a.bootstrapChiefTeam()
+		}
 	} else if u.actor != "" && !u.busy {
 		addFn = func() {
 			a.navigate("team")
@@ -136,26 +180,47 @@ func (a *App) sidebarBotsSection(c *ui.Context) {
 	if len(visible) == 0 && addFn == nil {
 		return
 	}
-	if !a.sidebarDisclosure(c, "bots", "团队 Bot", &a.botsCollapsed, addLabel, addFn) {
+	expanded := a.sidebarDisclosure(c, "bots", "团队 Bot", &a.botsCollapsed, addLabel, addFn, a.sidebarBotDisplayButton)
+	if !expanded && (a.sidebarBotHideCollapsed || len(visible) == 0) {
 		return
 	}
 	if len(visible) == 0 {
-		b := ui.ButtonBase(c.Key("bootstrap-chief-hint")).FillWidth().Height(theme.ControlHeightSearch).PaddingX(theme.SidebarNavPadX).Gap(theme.Space2).Radius(theme.RadiusInput).
-			AlignItems(ui.Center).Justify(ui.Start).Label("一键创建 Chief 团队")
+		hint := "暂无可见 Bot，创建 Bot"
+		if addLabel == "初始化 Chief 团队" {
+			hint = "一键创建 Chief 团队"
+		}
+		b := ui.ButtonBase(c.Key("bot-empty-action")).FillWidth().Height(theme.ControlHeightSearch).PaddingX(theme.SidebarNavPadX).Gap(theme.Space2).Radius(theme.RadiusInput).
+			AlignItems(ui.Center).Justify(ui.Start).Label(hint)
 		listRowFeedback(c, b, a.pal, false)
 		b.Children(func() {
 			ui.Icon(c, iconPlus).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.AccentInk).Shrink(0)
-			ui.Text(c, "一键创建 Chief 团队").FontSize(theme.SidebarSwitcherFont).TextColor(a.pal.Muted).SingleLine().Ellipsis("…")
+			ui.Text(c, hint).FontSize(theme.SidebarSwitcherFont).TextColor(a.pal.Muted).SingleLine().Ellipsis("…")
 		})
 		if b.Clicked() {
-			a.bootstrapChiefTeam()
+			addFn()
 		}
 		return
 	}
 	signals := a.teamBotSignals()
+	if !expanded || a.sidebarBotIcons {
+		ui.Row(c.Key("bot-icons")).FillWidth().Wrap().Gap(theme.Space1).PaddingX(theme.Space1).Children(func() {
+			for _, b := range visible {
+				a.sidebarBotItem(c, "bot-"+b.ID, b, signals, true)
+			}
+		})
+		return
+	}
 	bySection := make(map[string][]team.Bot)
+	knownSections := make(map[string]bool, len(u.sections))
+	for _, sec := range u.sections {
+		knownSections[sec.ID] = true
+	}
 	for _, b := range visible {
-		bySection[b.SectionID] = append(bySection[b.SectionID], b)
+		section := b.SectionID
+		if !knownSections[section] {
+			section = ""
+		}
+		bySection[section] = append(bySection[section], b)
 	}
 	for _, b := range bySection[""] {
 		a.sidebarBotRow(c, "bot-"+b.ID, b, signals)
@@ -173,17 +238,26 @@ func (a *App) sidebarBotsSection(c *ui.Context) {
 }
 
 func (a *App) sidebarBotRow(c *ui.Context, key string, b team.Bot, signals map[teamBotKey]teamBotSignals) {
+	a.sidebarBotItem(c, key, b, signals, false)
+}
+
+func (a *App) sidebarBotItem(c *ui.Context, key string, b team.Bot, signals map[teamBotKey]teamBotSignals, compact bool) {
 	p := a.pal
 	teamID, botID := "", ""
 	if a.chat != nil {
 		teamID, botID = a.chat.TeamIdentity()
 	}
 	state, status := teamBotActivity(b, signals)
-	selected := a.chat != nil && a.nav == "chat" && teamID == b.Team && botID == b.ID && a.chat.TeamGroupID() == ""
+	selected := !a.settingsOpen && a.chat != nil && a.nav == "chat" && teamID == b.Team && botID == b.ID && a.chat.IsPersonalBotConversation()
 	running := state == whale.Working || state == whale.Thinking || state == whale.Searching || state == whale.Sending
-	row := ui.ButtonBase(c.Key(key)).FillWidth().Height(theme.ControlHeightNav).PaddingX(theme.Space2).Gap(theme.MenuItemGap).Radius(theme.RadiusInput).
+	row := ui.ButtonBase(c.Key(key)).Height(theme.ControlHeightNav).PaddingX(theme.Space2).Gap(theme.MenuItemGap).Radius(theme.RadiusInput).
 		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).
 		Label("Bot " + b.Name).Description(status).Tooltip(b.Name + " · " + status).Checked(selected).Disabled(a.teamUI.busy)
+	if compact {
+		row.Size(theme.ControlHeightNav, theme.ControlHeightNav).Padding(0).Center().Shrink(0)
+	} else {
+		row.FillWidth()
+	}
 	if a.sidebarReveal == "bot:"+b.Team+":"+b.ID && !strings.HasPrefix(key, "pin-") {
 		row.ScrollIntoView()
 	}
@@ -208,6 +282,9 @@ func (a *App) sidebarBotRow(c *ui.Context, key string, b team.Bot, signals map[t
 				Live: true, Pet: !a.teamUI.busy, ID: b.Team + "\x00" + b.ID,
 			})
 		})
+		if compact {
+			return
+		}
 		weight := theme.WeightRegular
 		if selected {
 			weight = theme.WeightMedium
@@ -243,7 +320,7 @@ func (a *App) sidebarBotRow(c *ui.Context, key string, b team.Bot, signals map[t
 		}
 	})
 	if row.Clicked() {
-		a.openTeamBotFromDirectory(b)
+		a.openTeamBot(b)
 	}
 }
 
@@ -273,7 +350,7 @@ func (a *App) sidebarGroupsSection(c *ui.Context) {
 func (a *App) sidebarGroupRow(c *ui.Context, key string, g team.Group) {
 	u := &a.teamUI
 	p := a.pal
-	selected := a.nav == "team" && u.groupOpen == g.ID && u.capabilityBot == "" && u.automationBot == ""
+	selected := !a.settingsOpen && a.nav == "team" && u.groupOpen == g.ID && u.capabilityBot == "" && u.automationBot == ""
 	if a.nav == "chat" && a.chat != nil {
 		teamID, _ := a.chat.TeamIdentity()
 		selected = teamID == g.Team && a.chat.TeamGroupID() == g.ID
@@ -339,22 +416,103 @@ func (a *App) sidebarConversationsSection(c *ui.Context) {
 	if a.chat == nil {
 		return
 	}
-	newLabel := "新会话"
-	if a.chat.IsTeam() {
-		newLabel = "新普通会话"
+	section := "独立对话"
+	if len(a.projectRoots) == 0 {
+		section = "最近对话"
 	}
-	if !a.sidebarDisclosure(c, "conversations", "最近对话", &a.sessionsCollapsed, newLabel, func() {
-		a.chat.NewSession()
-		a.sessionsCollapsed = false
-		a.nav = "chat"
-	}) {
+	if !a.sidebarDisclosure(c, "conversations", section, &a.sessionsCollapsed, "", nil, a.sidebarSessionDisplayButton) {
 		return
 	}
 	var revealID string
 	if strings.HasPrefix(a.sidebarReveal, "session:") {
 		revealID = strings.TrimPrefix(a.sidebarReveal, "session:")
 	}
-	a.chat.SidebarSessions(c.Key("workspace-sessions"), revealID)
+	if len(a.projectRoots) == 0 {
+		a.chat.SidebarFilteredSessions(c.Key("workspace-sessions"), revealID, normalizeSidebarSessionStatus(a.sidebarSessionStatus))
+	} else {
+		filter := normalizeSidebarSessionStatus(a.sidebarSessionStatus)
+		visible, pinned := a.sidebarProjectBotPresence("", filter)
+		a.chat.SidebarProjectSessionsWithOther(c.Key("workspace-sessions"), "", revealID, filter, visible, pinned)
+		a.sidebarGroupedProjectBotSessions(c, "")
+	}
+}
+
+func (a *App) sidebarProjectsSection(c *ui.Context) {
+	if a.chat == nil {
+		return
+	}
+	if a.projectCollapsed == nil {
+		a.projectCollapsed = make(map[string]bool)
+		for _, root := range a.projectRoots {
+			a.projectCollapsed[root] = true
+		}
+	}
+	group := a.chat.ActiveSessionGroup()
+	selection := a.chat.SessionID() + "\x00" + group
+	if selection != a.projectSelectionKey {
+		a.projectSelectionKey = selection
+		if group != "" {
+			a.projectCollapsed[group] = false
+		}
+	}
+	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space1, theme.Space1, theme.Space1).Children(func() {
+		ui.Text(c, "项目").FontSize(theme.SidebarSectionFont).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted).Grow(1)
+		add := a.iconButton(c.Key("project-add"), icons.Plus, theme.IconSmall, a.pal.Muted, "添加项目文件夹").
+			Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Disabled(a.workspacePicking)
+		if add.Clicked() {
+			a.chooseWorkspaceDirectoryAndSwitch()
+		}
+	})
+	if len(a.projectRoots) == 0 {
+		ui.Text(c, "暂无项目").FontSize(theme.FontCaption).TextColor(a.pal.Muted).PaddingX(theme.Space2)
+	}
+	var revealID string
+	if strings.HasPrefix(a.sidebarReveal, "session:") {
+		revealID = strings.TrimPrefix(a.sidebarReveal, "session:")
+	}
+	for _, root := range a.projectRoots {
+		root := root
+		name := filepath.Base(root)
+		if name == "." || name == string(filepath.Separator) {
+			name = root
+		}
+		collapsed := a.projectCollapsed[root]
+		ui.Row(c.Key("project-" + root)).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+			chevron := icons.ChevronRight
+			toggleLabel := "展开项目 " + root
+			if !collapsed {
+				chevron = icons.ChevronDown
+				toggleLabel = "收起项目 " + root
+			}
+			toggle := a.iconButton(c.Key("project-toggle"), chevron, theme.IconXS, a.pal.Muted, toggleLabel).
+				Size(theme.ControlHeightPill, theme.ControlHeightPill).Role(ui.RoleDisclosure).Expanded(!collapsed)
+			if toggle.Clicked() {
+				a.projectCollapsed[root] = !collapsed
+			}
+			selected := !a.settingsOpen && (root == group && a.nav == "chat" || a.nav == "project" && a.projectDetailRoot == root)
+			row := ui.ButtonBase(c.Key("project-select")).Grow(1).Basis(0).MinWidth(0).Height(theme.ControlHeightPill).
+				PaddingX(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusInput).AlignItems(ui.Center).Justify(ui.Start).
+				Label("项目 " + root).Tooltip(root).Checked(selected)
+			listRowFeedback(c, row, a.pal, selected)
+			row.Children(func() {
+				ui.Icon(c, icons.Folder).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted)
+				ui.Text(c, name).FontSize(theme.FontSecondary).TextColor(a.pal.Text).SingleLine().Ellipsis("…")
+			})
+			if row.Clicked() {
+				a.openProject(root)
+			}
+		})
+		if !collapsed {
+			ui.Column(c.Key("project-sessions-"+root)).FillWidth().Padding(0, 0, 0, theme.Space3).Children(func() {
+				state := a.ensureProjectSidebar(root)
+				filter := normalizeSidebarSessionStatus(a.sidebarSessionStatus)
+				other := state != nil && (!state.loaded || state.err != "" || (filter == "archived" && (state.loading || state.statusErr != "")))
+				visible, pinned := a.sidebarProjectBotPresence(root, filter)
+				a.chat.SidebarProjectSessionsWithOther(c, root, revealID, filter, other || visible, pinned)
+				a.sidebarProjectBotSessions(c, root)
+			})
+		}
+	}
 }
 
 func isConversationRoute(id string) bool { return id == "chat" || id == "team" }

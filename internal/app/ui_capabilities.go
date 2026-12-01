@@ -22,11 +22,13 @@ type capabilityController struct {
 	channelController
 	connectorController
 	skillController
-	cliIntegrations []protocol.CLIIntegrationStatus
-	cliLoaded       bool
-	cliBusy         bool
-	cliErr          string
-	capabilityWork  func(func()) // deterministic worker scheduling in tests
+	cliIntegrations   []protocol.CLIIntegrationStatus
+	cliLoaded         bool
+	cliBusy           bool
+	cliRefreshPending bool
+	cliErr            string
+	cliEpoch          uint64
+	capabilityWork    func(func()) // deterministic worker scheduling in tests
 }
 
 func (a *App) runCapabilityWork(work func()) {
@@ -51,7 +53,8 @@ func (a *App) invalidateCapabilityRequests() {
 	a.mcpRead.Invalidate()
 	a.mcpWrite.Invalidate()
 	a.mcpBusy, a.mcpErr, a.connectorUI.connecting = false, "", ""
-
+	a.cliEpoch++
+	a.cliLoaded, a.cliBusy, a.cliRefreshPending, a.cliErr, a.cliIntegrations = false, false, false, "", nil
 }
 
 func (a *App) invalidateConnectionCapabilities() {
@@ -257,16 +260,23 @@ func (a *App) loadCLIIntegrations() {
 	}
 	a.cliBusy = true
 	a.cliErr = ""
-	root := a.projectRoot
+	root, epoch := a.projectRoot, a.cliEpoch
 	a.runCapabilityWork(func() {
 		res, err := client.ListCLIIntegrations(context.Background(), protocol.ListCLIIntegrationsRequest{ProjectRoot: root})
 		a.onMain(func() {
+			if epoch != a.cliEpoch || root != a.projectRoot {
+				return
+			}
 			a.cliBusy = false
 			a.cliLoaded = true
 			if err != nil {
 				a.cliErr = err.Error()
 			} else {
 				a.cliIntegrations = res.Items
+			}
+			if a.cliRefreshPending {
+				a.cliRefreshPending = false
+				a.loadCLIIntegrations()
 			}
 			a.invalidate()
 		})
@@ -285,7 +295,7 @@ func (a *App) toggleCLIIntegration(id string, enabled bool) {
 	}
 	a.cliBusy = true
 	a.cliErr = ""
-	root := a.projectRoot
+	root, epoch := a.projectRoot, a.cliEpoch
 	a.runCapabilityWork(func() {
 		err := client.SetCLIIntegrationEnabled(context.Background(), protocol.SetCLIIntegrationEnabledRequest{
 			ProjectRoot: root,
@@ -293,6 +303,19 @@ func (a *App) toggleCLIIntegration(id string, enabled bool) {
 			Enabled:     enabled,
 		})
 		a.onMain(func() {
+			if epoch != a.cliEpoch || root != a.projectRoot {
+				if err != nil {
+					a.showActionError(fmt.Errorf("更新工作区 CLI 集成失败：%w", err))
+				}
+				if root == a.projectRoot && a.piClient() != nil {
+					if a.cliBusy {
+						a.cliRefreshPending = true
+					} else {
+						a.loadCLIIntegrations()
+					}
+				}
+				return
+			}
 			a.cliBusy = false
 			if err != nil {
 				a.cliErr = err.Error()
@@ -302,6 +325,10 @@ func (a *App) toggleCLIIntegration(id string, enabled bool) {
 						a.cliIntegrations[i].Enabled = enabled
 					}
 				}
+			}
+			if a.cliRefreshPending {
+				a.cliRefreshPending = false
+				a.loadCLIIntegrations()
 			}
 			a.invalidate()
 		})
@@ -316,49 +343,50 @@ func (a *App) cliSection(c *ui.Context) {
 		a.settingsError(c, "CLI 探测提示", a.cliErr)
 	}
 	if len(a.cliIntegrations) == 0 {
-		a.settingsNote(c, "未检测到可用的本地 CLI 集成（点击上方刷新重新探测）。", a.pal.Muted)
+		message := "未检测到可用的本地 CLI 集成（点击上方刷新重新探测）。"
+		switch {
+		case a.cliBusy:
+			message = "正在检测本地 CLI 集成…"
+		case a.cliErr != "":
+			message = "CLI 集成状态读取失败，请刷新重试。"
+		case a.piClient() == nil:
+			message = "sidecar 未连接，无法检测本地 CLI 集成。"
+		}
+		a.settingsNote(c, message, a.pal.Muted)
 		return
 	}
 	ui.Column(c.Key("cli-capability-cards")).FillWidth().Gap(theme.Space2).Children(func() {
 		for _, item := range a.cliIntegrations {
-			it := item
-			st := bizcomponents.CapabilityCardStatusDisabled
-			msg := it.Detail
-			if !it.Installed {
-				st = bizcomponents.CapabilityCardStatusError
-				if msg == "" {
-					msg = "未安装 " + it.Command
-				}
-			} else if !it.Authenticated {
-				st = bizcomponents.CapabilityCardStatusNeedsAuth
-				if msg == "" {
-					msg = "未登录认证"
-				}
-			} else if it.Enabled {
-				st = bizcomponents.CapabilityCardStatusOK
-				if msg == "" && it.Version != "" {
-					msg = it.Version
-				}
-			}
-			bizcomponents.CapabilityCard(c.Key("cli-card-"+it.ID), bizcomponents.CapabilityCardProps{
-				Model: bizcomponents.CapabilityCardModel{
-					ID:            it.ID,
-					Kind:          bizcomponents.CapabilityCardKindCLI,
-					Name:          it.Name,
-					Description:   it.Command,
-					ScopeLabel:    "本机 CLI",
-					Status:        st,
-					StatusMessage: msg,
-					Enabled:       it.Enabled,
-					CanToggle:     it.Installed,
-					Busy:          a.cliBusy,
-				},
-				Sound: a.clickAudioService(),
-				OnToggle: func(id string, enabled bool) {
-					a.toggleCLIIntegration(id, enabled)
-				},
-			})
+			a.cliIntegrationCard(c, item)
 		}
+	})
+}
+
+func (a *App) cliIntegrationCard(c *ui.Context, it protocol.CLIIntegrationStatus) {
+	st := bizcomponents.CapabilityCardStatusDisabled
+	msg := it.Detail
+	if !it.Installed {
+		st = bizcomponents.CapabilityCardStatusError
+		if msg == "" {
+			msg = "未安装 " + it.Command
+		}
+	} else if !it.Authenticated {
+		st = bizcomponents.CapabilityCardStatusNeedsAuth
+		if msg == "" {
+			msg = "未登录认证"
+		}
+	} else if it.Enabled {
+		st = bizcomponents.CapabilityCardStatusOK
+		if msg == "" && it.Version != "" {
+			msg = it.Version
+		}
+	}
+	bizcomponents.CapabilityCard(c.Key("cli-card-"+it.ID), bizcomponents.CapabilityCardProps{
+		Model: bizcomponents.CapabilityCardModel{ID: it.ID, Kind: bizcomponents.CapabilityCardKindCLI, Name: it.Name,
+			Description: it.Command, ScopeLabel: "本机 CLI", Status: st, StatusMessage: msg,
+			Enabled: it.Enabled, CanToggle: it.Installed, Busy: a.cliBusy},
+		Sound:    a.clickAudioService(),
+		OnToggle: func(id string, enabled bool) { a.toggleCLIIntegration(id, enabled) },
 	})
 }
 func (a *App) openCapabilityMCP(name string) {

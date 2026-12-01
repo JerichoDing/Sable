@@ -255,6 +255,7 @@ const (
 	UserMessageMaxWidth      float32 = 560
 	ChatHeaderHeight         float32 = 52
 	ChatHeaderActionWidth    float32 = 2*ControlHeightPill + Space1
+	ChatTopicHeaderMinWidth  float32 = 360
 	ComposerMenuWidth        float32 = 240 // native mention/file menu, bounded at compact chat widths
 	GroupMentionMenuMinWidth float32 = 220
 	ComposerThumbnailSize    float32 = 48
@@ -278,7 +279,7 @@ const (
 // DS single-chat geometry, styles.js at the fixed SHA in the design audit.
 // Fractional glass metrics are source values, not rounded spacing steps.
 const (
-	ChatContentMaxWidth     float32 = 960
+	ChatContentMaxWidth     float32 = AssistantMaxWidth // PRD 中会话正文与输入区共用的紧凑列宽
 	ChatHeaderInset         float32 = 10
 	ChatTitleAvatarSize     float32 = 24
 	ChatGlassBorder         float32 = 0.5
@@ -340,7 +341,9 @@ const (
 	WindowWidth    = 1180
 	WindowHeight   = 780
 	WindowMinWidth = 880
-	WindowMinHigh  = 580
+	// TeamCardMinWidth keeps Bot identities and actions readable in the responsive grid.
+	TeamCardMinWidth float32 = 260
+	WindowMinHigh            = 580
 )
 
 // WindowBackground 是 WindowOptions 使用的背景表达式（与 Beautiful UI Palette.Bg 严格一致）。
@@ -349,21 +352,21 @@ const WindowBackground = "light-dark(#fafafa, #16171a)"
 // Settings metrics aligned with mygo-music ui_settings.go (200-DIP sidebar,
 // 30-DIP search field, 12/16-DIP bordered card rows with 48-DIP min height).
 const (
-	BorderHairline       float32 = 1
-	SettingsWidth        float32 = 960
-	SettingsHeight       float32 = 660
+	BorderHairline          float32 = 1
+	SettingsWidth           float32 = 960
+	SettingsHeight          float32 = 660
 	SettingsNavWidth        float32 = 200
 	SettingsNavNarrowWidth  float32 = 148 // Compact nav rail below NarrowViewportWidth (keeps ~335 DIP content at 540px)
 	NarrowViewportWidth     float32 = 680 // Breakpoint for compact dialog chrome and workbench horizontal padding
 	ConnectorTwoColMinWidth float32 = 780 // Minimum viewport width for 2-column connector catalog grid
 	SettingsInsetX          float32 = 24
-	SettingsInsetY       float32 = 20
-	ModalTopInset        float32 = 52
-	SettingsNavHeight    float32 = 28
-	SettingsSearchHeight float32 = 28
-	SettingsRowMinHeight float32 = 36
-	SettingsRowPadX      float32 = 16
-	SettingsRowPadY      float32 = 10
+	SettingsInsetY          float32 = 20
+	ModalTopInset           float32 = 52
+	SettingsNavHeight       float32 = 28
+	SettingsSearchHeight    float32 = 28
+	SettingsRowMinHeight    float32 = 36
+	SettingsRowPadX         float32 = 16
+	SettingsRowPadY         float32 = 10
 )
 
 // DS themes.js MESSAGE_WIDTH: range 50–100%, step 5; bubble 80%, flat 100%.
@@ -378,6 +381,13 @@ const (
 
 // Destructive provider action uses the shared compact dialog budget.
 const ProviderConfirmWidth float32 = 520
+
+// Form modal dimensions keep long editors compact while leaving room to scroll.
+const (
+	FormModalWidth    float32 = 560
+	FormModalHeight   float32 = 560
+	QuickCaptureWidth float32 = 320
+)
 
 // Bot memory dialog keeps the editor usable inside the minimum native window.
 const (

@@ -41,6 +41,11 @@ test("idle Bot reconfiguration serializes creators, retains identity, and never 
   await expect(sessionRoutes.createSession(req,ctx)).rejects.toThrow("stale Bot configuration");
   await expect(sessionRoutes.createSession({...changed,botConfig:{...changed.botConfig,instructions:"same revision change"}},ctx)).rejects.toThrow("stale Bot configuration");
   expect(ctx.sessions.get(req.sessionId!)).toBe(created[1]);
+  await sessionRoutes.createSession({...changed,readOnly:true},ctx);
+  expect(created).toHaveLength(3); expect(requests[2]!.readOnly).toBe(true);
+  await expect(sessionRoutes.createSession({...changed,readOnly:false,botConfig:{...changed.botConfig,instructions:"same revision change"}},ctx)).rejects.toThrow("stale Bot configuration");
+  await sessionRoutes.createSession(changed,ctx);
+  expect(created).toHaveLength(4); expect(requests[3]!.readOnly).toBeFalsy();
  } finally { await sessionRoutes.closeSession({sessionId:req.sessionId},ctx); await rm(scopedAgentRoot(req),{recursive:true,force:true}); await rm(root,{recursive:true,force:true}); }
 });
 
@@ -55,6 +60,7 @@ test("running Bot refuses config edits without cancelling or replacing its run",
   await sessionRoutes.createSession(req,ctx);
   await sessionRoutes.prompt({sessionId:req.sessionId,runId:"run",text:"hello"},ctx);
   await expect(sessionRoutes.createSession({...req,botConfig:{...req.botConfig!,revision:2}},ctx)).rejects.toThrow("cannot reconfigure a running Bot");
+  await expect(sessionRoutes.createSession({...req,readOnly:true},ctx)).rejects.toThrow("cannot reconfigure a running Bot");
   expect(session.calls).toEqual(["replay"]); expect(ctx.sessions.get(req.sessionId!)).toBe(session);
   finish(); expect((await ended).outcome).toBe("succeeded");
  } finally { finish(); await sessionRoutes.closeSession({sessionId:req.sessionId},ctx); await rm(scopedAgentRoot(req),{recursive:true,force:true}); await rm(root,{recursive:true,force:true}); }

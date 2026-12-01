@@ -13,11 +13,12 @@ import { describe, expect, test, beforeAll, afterAll } from "bun:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { ERR_CODE_RUN_NOT_ACTIVE } from "../protocol";
 import { sessionRoutes } from "./sessions";
 import { EchoSession } from "../runtime/echo";
-import { sessionDirFor } from "../runtime/store";
+import { sessionDirFor, scopedAgentRoot } from "../runtime/store";
 import { fakeSession, makeCtx } from "./testing";
 
 const call = (
@@ -65,6 +66,27 @@ describe("hello", () => {
 });
 
 describe("createSession", () => {
+  test("failed mode reconfiguration retains the in-memory transcript for retry", async () => {
+    const manager = SessionManager.inMemory(root);
+    manager.appendMessage({ role: "user", content: "not yet flushed", timestamp: 1 });
+    let calls = 0;
+    const seen: unknown[] = [];
+    const { ctx } = makeCtx(async (req, _emit, services) => {
+      calls++;
+      seen.push(services?.sessionManager);
+      if (calls === 2) throw new Error("toolchain failed");
+      return { session: fakeSession(req.sessionId!, {
+        sessionManagerForReplacement: () => manager,
+        activeToolsForReplacement: () => ["read", "write"],
+      }) };
+    });
+    const req = { projectRoot: root, sessionId: "reconfigure", reuseLive: true };
+    await call("createSession")(req, ctx);
+    await expect(call("createSession")({ ...req, readOnly: true }, ctx)).rejects.toThrow("toolchain failed");
+    await call("createSession")({ ...req, readOnly: true }, ctx);
+    expect(seen).toEqual([undefined, manager, manager]);
+    expect(manager.getEntries().some(e => e.type === "message" && e.message.role === "user")).toBe(true);
+  });
   test("缺 projectRoot 抛错（消息逐字等价）", async () => {
     const { ctx } = makeCtx();
     expect(call("createSession")(undefined, ctx)).rejects.toThrow("projectRoot is required");
@@ -95,7 +117,76 @@ describe("createSession", () => {
   });
 });
 
+describe("session topics", () => {
+  test("topics persist independently of transcript, support concurrent creation and deletion", async () => {
+    const sessionId = await seedSession("topic source");
+    const ctx = makeCtx().ctx;
+    const req = { projectRoot: root, sessionId };
+    const info = (await SessionManager.list(root, sessionDirFor(root))).find(s => s.id === sessionId)!;
+    const before = await readFile(info.path, "utf8");
+    const created = await Promise.all(["one", "two"].map(name => call("createSessionTopic")({ ...req, name, text: "original message" }, ctx))) as Array<{topic:{id:string;name:string;text:string}}>;
+    const list = async () => await call("listSessionTopics")(req, makeCtx().ctx) as {topics:Array<{id:string;name:string;text:string}>};
+    expect((await list()).topics.map(t => t.name).sort()).toEqual(["one", "two"]);
+    await expect(call("createSessionTopic")({ ...req, name: " ", text: "message" }, ctx)).rejects.toThrow("invalid topic");
+    await expect(call("createSessionTopic")({ ...req, name: "name", text: " " }, ctx)).rejects.toThrow("invalid topic");
+    await expect(call("listSessionTopics")({ ...req, sessionId: "missing" }, ctx)).rejects.toThrow("unknown session");
+    await call("deleteSessionTopic")({ ...req, topicId: created[0].topic.id }, ctx);
+    expect((await list()).topics).toEqual([created[1].topic]);
+    expect(await readFile(info.path, "utf8")).toBe(before);
+  });
+
+  test("scoped topics cannot be read from another scope", async () => {
+    const scope = { teamId: "topic-team", botId: "bot", contextId: "context" };
+    const sessionId = `team-${createHash("sha256").update(`${scope.teamId}\0${scope.contextId}`).digest("hex")}`;
+    const req = { projectRoot: root, scope, sessionId };
+    const ctx = makeCtx().ctx;
+    try {
+      await call("createSessionTopic")({ ...req, name: "topic", text: "private" }, ctx);
+      expect((await call("listSessionTopics")(req, ctx) as {topics: unknown[]}).topics).toHaveLength(1);
+      await expect(call("listSessionTopics")({ ...req, scope: { ...scope, contextId: "other" } }, ctx)).rejects.toThrow("unknown session");
+    } finally { await rm(scopedAgentRoot({ projectRoot: root, scope }), { recursive: true, force: true }); }
+  });
+});
+
 describe("listSessions", () => {
+  test("scoped archive status survives without a persisted SDK transcript", async () => {
+    const scope = { teamId: "archive-team", botId: "bot", contextId: "empty-context" };
+    const sessionId = `team-${createHash("sha256").update(`${scope.teamId}\0${scope.contextId}`).digest("hex")}`;
+    const request = { projectRoot: root, scope, sessionId };
+    const ctx = makeCtx().ctx;
+    try {
+      expect(await call("getSessionArchived")(request, ctx)).toEqual({ archived: false, pinned: false });
+      await call("renameSession")({ ...request, name: "项目会话名称" }, ctx);
+      expect(await call("getSessionArchived")(request, ctx)).toEqual({ archived: false, pinned: false, name: "项目会话名称" });
+      await call("moveSession")({ ...request, groupRoot: "" }, ctx);
+      expect(await call("getSessionArchived")(request, ctx)).toEqual({ archived: false, pinned: false, name: "项目会话名称", groupRoot: "" });
+      await call("setSessionPinned")({ ...request, pinned: true }, ctx);
+      expect(await call("getSessionArchived")(request, ctx)).toEqual({ archived: false, pinned: true, name: "项目会话名称", groupRoot: "" });
+      await call("setSessionArchived")({ ...request, archived: true }, ctx);
+      expect(await call("getSessionArchived")(request, ctx)).toEqual({ archived: true, pinned: false, name: "项目会话名称", groupRoot: "" });
+      await expect(call("setSessionPinned")({ ...request, pinned: true }, ctx)).rejects.toThrow("archived session cannot be pinned");
+      await expect(call("setSessionArchived")({ ...request, sessionId: "unrelated", archived: true }, ctx)).rejects.toThrow("unknown session");
+      await call("setSessionArchived")({ ...request, archived: false }, ctx);
+      expect(await call("getSessionArchived")(request, ctx)).toEqual({ archived: false, pinned: false, name: "项目会话名称", groupRoot: "" });
+    } finally { await rm(scopedAgentRoot({ projectRoot: root, scope }), { recursive: true, force: true }); }
+  });
+  test("moving the sidebar group persists without changing the SDK history or working directory", async () => {
+    const sid = await seedSession("project move history");
+    const ctx = makeCtx().ctx;
+    const info = (await SessionManager.list(root, sessionDirFor(root))).find(s => s.id === sid)!;
+    const before = await readFile(info.path, "utf8");
+    const destination = join(root, "destination");
+    await call("renameSession")({ projectRoot: root, sessionId: sid, name: "Named" }, ctx);
+    await call("setSessionPinned")({ projectRoot: root, sessionId: sid, pinned: true }, ctx);
+    await call("moveSession")({ projectRoot: root, sessionId: sid, groupRoot: destination }, ctx);
+    const list = async () => (await call("listSessions")({ projectRoot: root, archive: "all" }, ctx) as { sessions: Array<{id:string; groupRoot?:string; cwd?:string; name?:string; pinned?:boolean}> }).sessions.find(s => s.id === sid)!;
+    expect(await list()).toMatchObject({ groupRoot: destination, cwd: root, name: "Named", pinned: true });
+    await call("moveSession")({ projectRoot: root, sessionId: sid, groupRoot: "" }, ctx);
+    expect((await list()).groupRoot).toBe("");
+    expect(await readFile(info.path, "utf8")).toBe(before);
+    await expect(call("moveSession")({ projectRoot: root, sessionId: sid, groupRoot: "relative" }, ctx)).rejects.toThrow();
+    await expect(call("moveSession")({ projectRoot: destination, sessionId: sid, groupRoot: root }, ctx)).rejects.toThrow();
+  });
   test("缺 projectRoot 抛错", async () => {
     expect(call("listSessions")(undefined, makeCtx().ctx)).rejects.toThrow("projectRoot is required");
   });
@@ -110,6 +201,19 @@ describe("listSessions", () => {
     expect(hit!.messageCount).toBe(2); // user + assistant
     expect(hit!.firstMessage).toBe("hello world");
     expect(typeof hit!.modifiedMs).toBe("number");
+  });
+
+  test("预览按需读取最近可见消息，不暴露工具内容", async () => {
+    const sid = await seedSession("first message");
+    const { ctx } = makeCtx();
+    const path = (await SessionManager.list(root, sessionDirFor(root))).find(s => s.id === sid)!.path;
+    const sm = SessionManager.open(path, sessionDirFor(root));
+    sm.appendMessage({ role: "toolResult", toolCallId: "t", toolName: "read", content: [{ type: "text", text: "private tool result" }], timestamp: Date.now() } as never);
+    sm.appendMessage({ role: "assistant", content: [{ type: "thinking", thinking: "private reasoning" }], timestamp: Date.now() } as never);
+    const without = await call("listSessions")({ projectRoot: root }, ctx) as { sessions: Array<{ id: string; lastMessage?: string }> };
+    expect(without.sessions.find(s => s.id === sid)?.lastMessage).toBeUndefined();
+    const withPreview = await call("listSessions")({ projectRoot: root, includePreview: true }, ctx) as { sessions: Array<{ id: string; firstMessage?: string; lastMessage?: string }> };
+    expect(withPreview.sessions.find(s => s.id === sid)).toMatchObject({ firstMessage: "first message", lastMessage: "ack" });
   });
 
   test("归档仅隐藏；筛选、恢复和项目边界不改变对话文件", async () => {
@@ -131,6 +235,39 @@ describe("listSessions", () => {
     expect((await list()).sessions.some(i => i.id === sid)).toBe(true);
     expect(await readFile(path, "utf8")).toBe(original);
     await expect(list("bad-filter")).rejects.toThrow("invalid archive filter");
+  });
+
+  test("置顶跨读取持久化，归档后取消且不能越项目操作", async () => {
+    const sid = await seedSession("pinned history");
+    const { ctx } = makeCtx();
+    const path = (await SessionManager.list(root, sessionDirFor(root))).find(i => i.id === sid)!.path;
+    const original = await readFile(path, "utf8");
+    await call("setSessionPinned")({ projectRoot: root, sessionId: sid, pinned: true }, ctx);
+    const list = async () => (await call("listSessions")({ projectRoot: root, archive: "all" }, ctx)) as { sessions: Array<{ id: string; pinned?: boolean; archived?: boolean }> };
+    expect((await list()).sessions.find(i => i.id === sid)?.pinned).toBe(true);
+    await expect(call("setSessionPinned")({ projectRoot: join(root, "another"), sessionId: sid, pinned: true }, ctx)).rejects.toThrow("unknown session");
+    await call("setSessionArchived")({ projectRoot: root, sessionId: sid, archived: true }, ctx);
+    expect((await list()).sessions.find(i => i.id === sid)).toMatchObject({ archived: true });
+    expect((await list()).sessions.find(i => i.id === sid)?.pinned).toBeUndefined();
+    await expect(call("setSessionPinned")({ projectRoot: root, sessionId: sid, pinned: true }, ctx)).rejects.toThrow("archived session");
+    await call("setSessionArchived")({ projectRoot: root, sessionId: sid, archived: false }, ctx);
+    expect((await list()).sessions.find(i => i.id === sid)?.pinned).toBeUndefined();
+    expect(await readFile(path, "utf8")).toBe(original);
+  });
+
+  test("重命名保存并验证名称与项目，不改对话内容", async () => {
+    const sid = await seedSession("rename history");
+    const { ctx } = makeCtx();
+    const path = (await SessionManager.list(root, sessionDirFor(root))).find(i => i.id === sid)!.path;
+    const original = await readFile(path, "utf8");
+    for (const name of ["", "  ", "line\nbreak", "x".repeat(101)]) {
+      await expect(call("renameSession")({ projectRoot: root, sessionId: sid, name }, ctx)).rejects.toThrow("invalid session name");
+    }
+    await expect(call("renameSession")({ projectRoot: join(root, "another"), sessionId: sid, name: "标题" }, ctx)).rejects.toThrow("unknown session");
+    await call("renameSession")({ projectRoot: root, sessionId: sid, name: "用户标题" }, ctx);
+    const res = await call("listSessions")({ projectRoot: root, archive: "all" }, ctx) as { sessions: Array<{ id: string; name?: string }> };
+    expect(res.sessions.find(s => s.id === sid)?.name).toBe("用户标题");
+    expect(await readFile(path, "utf8")).toBe(original);
   });
 });
 

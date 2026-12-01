@@ -79,7 +79,7 @@ func TestCapabilityUICreateReviewPackAssignAndArchive(t *testing.T) {
 			}
 			scheduleClick(t, tt, "Bot")
 			bot := a.teamUI.bots[0]
-			scheduleClick(t, tt, "team-capabilities-"+bot.ID)
+			selectTeamBotAction(t, a, tt, bot.ID, "team-capabilities-")
 			scheduleClick(t, tt, "分配能力 research")
 			scheduleClick(t, tt, "bot-capability-save")
 			if a.teamUI.err != "" || a.teamUI.capabilityBot != "" {
@@ -109,7 +109,7 @@ func TestCapabilityUICreateReviewPackAssignAndArchive(t *testing.T) {
 			}
 			scheduleClick(t, tt, "capability-archive-cancel")
 			scheduleClick(t, tt, "Bot")
-			scheduleClick(t, tt, "team-capabilities-"+bot.ID)
+			selectTeamBotAction(t, a, tt, bot.ID, "team-capabilities-")
 			scheduleClick(t, tt, "分配能力 research")
 			scheduleClick(t, tt, "bot-capability-save")
 			scheduleClick(t, tt, "能力库")

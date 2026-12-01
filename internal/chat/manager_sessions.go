@@ -92,13 +92,19 @@ func (m *Manager) Show(chats ...*Chat) {
 			return
 		}
 	}
-	m.visible = make(map[*Chat]bool)
+	next := make(map[*Chat]bool)
 	for _, ch := range chats {
 		if ch != nil {
-			m.visible[ch], ch.unread = true, false
+			next[ch], ch.unread = true, false
 			m.updateDirectory(ch.projectRoot)
 		}
 	}
+	for ch := range m.visible {
+		if !next[ch] {
+			ch.stopMentionFiles()
+		}
+	}
+	m.visible = next
 }
 
 func (m *Manager) RefreshAll(primary string) {
@@ -128,6 +134,25 @@ func (m *Manager) RefreshAll(primary string) {
 	}
 	for _, r := range roots {
 		m.Refresh(r)
+	}
+}
+
+func (m *Manager) SetSidebarPreview(enabled bool) {
+	if m.sidebarPreview == enabled {
+		return
+	}
+	m.sidebarPreview = enabled
+	m.RefreshAll("")
+}
+
+// Project details show message summaries independently of the sidebar layout.
+func (m *Manager) SetProjectPagePreview(enabled bool) {
+	if m.projectPagePreview == enabled {
+		return
+	}
+	m.projectPagePreview = enabled
+	if enabled && !m.sidebarPreview {
+		m.RefreshAll("")
 	}
 }
 
@@ -216,9 +241,10 @@ func (m *Manager) Refresh(root string) {
 	m.refreshing[root]++
 	m.refreshGeneration[root]++
 	generation := m.refreshGeneration[root]
+	preview := m.sidebarPreview || m.projectPagePreview
 	m.changed()
 	go func() {
-		result, err := c.ListSessions(context.Background(), protocol.ListSessionsRequest{ProjectRoot: root, Archive: "all"})
+		result, err := c.ListSessions(context.Background(), protocol.ListSessionsRequest{ProjectRoot: root, Archive: "all", IncludePreview: preview})
 		m.dispatch(func() {
 			if m.refreshing[root] > 1 {
 				m.refreshing[root]--
@@ -268,7 +294,7 @@ func (m *Manager) updateDirectory(root string) {
 			if ch.history.only {
 				continue
 			}
-			metas = append([]sessionMeta{{id: ch.sessionID, archived: ch.archived}}, metas...)
+			metas = append([]sessionMeta{{id: ch.sessionID, archived: ch.archived, pinned: ch.pinned, groupRoot: ch.groupRoot}}, metas...)
 			i = 0
 		}
 		s := &metas[i]
@@ -285,8 +311,19 @@ func (m *Manager) updateDirectory(root string) {
 				}
 			}
 		}
+		if (m.sidebarPreview || m.projectPagePreview) && (!ch.history.only || ch.history.next < 0) && (ch.ready == nil || ch.ready.closed) {
+			for i := len(ch.messages) - 1; i >= 0; i-- {
+				if text := sessionPreview(ch.messages[i].text); text != "" {
+					s.lastMessage = text
+					break
+				}
+			}
+		}
 		if placeholder && s.firstMessage == "" {
 			s.name = "新会话"
+		}
+		if placeholder && ch.manualSessionName != "" {
+			s.name = ch.manualSessionName
 		}
 	}
 	slices.SortStableFunc(metas, func(a, b sessionMeta) int {
@@ -317,6 +354,8 @@ func (ch *Chat) setDirectory(metas []sessionMeta) {
 		s.current = s.id == id
 		if s.current {
 			ch.archived = s.archived
+			ch.pinned = s.pinned
+			ch.groupRoot = s.groupRoot
 		}
 		if s.archived {
 			ch.archivedSessions = append(ch.archivedSessions, s)

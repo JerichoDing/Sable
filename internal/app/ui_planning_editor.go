@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/business"
+	"sable/internal/components"
 	"sable/internal/planning"
 	"sable/internal/theme"
 )
@@ -90,67 +91,144 @@ func (a *App) editPlanEvent(e planning.CalendarEvent) {
 
 // Explicit editor states: editable/saving/error. Save failures retain every
 // draft field; cancel never mutates storage. Native controls supply focus states.
-func (a *App) planningEditorView(c *ui.Context) {
-	draft, saving := a.planEdit, a.planEditorSave.Busy()
-	ui.Scroll(c.Key("planning-editor-scroll")).Grow(1).Children(func() {
-		ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(saving).Children(func() {
-			ui.TextInput(c, &draft.title).Label("planning-edit-title").Placeholder("标题或名称").FillWidth().Disabled(saving)
-			if draft.entity == "todo" || draft.entity == "event" {
-				ui.TextArea(c, &draft.notes).Label("planning-edit-notes").Placeholder("备注").FillWidth().Height(theme.ControlHeightRow * 3).Disabled(saving)
-				ui.TextInput(c, &draft.start).Label("planning-edit-start").Placeholder("截止或开始时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
-				if draft.entity == "todo" {
-					segmented(c, &draft.priority, "无优先级", "低", "中", "高")
-				} else {
-					ui.TextInput(c, &draft.end).Label("planning-edit-end").Placeholder("结束时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
-					ui.Checkbox(c, &draft.allDay, "全天日程").Label("planning-edit-allday")
+func (a *App) planningEditorFields(c *ui.Context, draft *planningEditor, saving bool) {
+	ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(saving).Children(func() {
+		titleInput := ui.TextInput(c, &draft.title).Label("planning-edit-title").Placeholder("标题或名称").FillWidth().Disabled(saving)
+		if draft.entity == "group" {
+			titleInput.AutoFocus()
+		}
+		protectIMEEscape(titleInput)
+		if draft.entity == "todo" || draft.entity == "event" {
+			notes := ui.TextArea(c, &draft.notes).Label("planning-edit-notes").Placeholder("备注").FillWidth().Height(theme.ControlHeightRow * 3).Disabled(saving)
+			protectIMEEscape(notes)
+			start := ui.TextInput(c, &draft.start).Label("planning-edit-start").Placeholder("截止或开始时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
+			protectIMEEscape(start)
+			if draft.entity == "todo" {
+				segmented(c, &draft.priority, "无优先级", "低", "中", "高")
+			} else {
+				end := ui.TextInput(c, &draft.end).Label("planning-edit-end").Placeholder("结束时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
+				protectIMEEscape(end)
+				ui.Checkbox(c, &draft.allDay, "全天日程").Label("planning-edit-allday")
+			}
+			ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
+				a.namedGhostButton(c, "planning-group-none", "不分组", saving, func() { draft.groupID = "" })
+				for _, group := range a.planGroups.Current().Data {
+					if (draft.entity == "todo" && group.Kind != planning.GroupKindPlanning) || (draft.entity == "event" && group.Kind != planning.GroupKindCalendar) {
+						continue
+					}
+					label := group.Name
+					if draft.groupID == group.ID {
+						label = "✓ " + label
+					}
+					gID := group.ID
+					a.namedGhostButton(c, "planning-group-"+gID, label, saving, func() { draft.groupID = gID })
 				}
-				ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
-					a.namedGhostButton(c, "planning-group-none", "不分组", saving, func() { draft.groupID = "" })
-					for _, group := range a.planGroups.Current().Data {
-						if (draft.entity == "todo" && group.Kind != planning.GroupKindPlanning) || (draft.entity == "event" && group.Kind != planning.GroupKindCalendar) {
-							continue
-						}
-						label := group.Name
-						if draft.groupID == group.ID {
-							label = "✓ " + label
-						}
-						gID := group.ID
-						a.namedGhostButton(c, "planning-group-"+gID, label, saving, func() { draft.groupID = gID })
-					}
-				})
-				ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
-					for _, tag := range a.planTags.Current().Data {
-						selected := false
-						for _, id := range draft.tagIDs {
-							selected = selected || id == tag.ID
-						}
-						if ui.Checkbox(c.Key("planning-tag-"+tag.ID), &selected, tag.Name).Disabled(saving).Changed() {
-							var ids []string
-							for _, id := range draft.tagIDs {
-								if id != tag.ID {
-									ids = append(ids, id)
-								}
-							}
-							if selected {
-								ids = append(ids, tag.ID)
-							}
-							draft.tagIDs = ids
-						}
-					}
-				})
-			}
-			if draft.entity == "group" {
-				segmented(c, &draft.groupScope, "任务分组", "日程分组")
-			}
-			if draft.entity == "reminder" {
-				ui.TextInput(c, &draft.start).Label("planning-edit-trigger").Placeholder("提醒时间：YYYY-MM-DD HH:MM").FillWidth()
-			}
-			ui.Row(c).Gap(theme.Space2).Children(func() {
-				a.namedGhostButton(c, "planning-edit-cancel", "取消", saving, func() { a.openPlanningEditor(nil) })
-				a.namedGhostButton(c, "planning-edit-save", "保存", saving, func() { a.savePlanningEditor(draft) })
 			})
+			ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
+				for _, tag := range a.planTags.Current().Data {
+					selected := false
+					for _, id := range draft.tagIDs {
+						selected = selected || id == tag.ID
+					}
+					if ui.Checkbox(c.Key("planning-tag-"+tag.ID), &selected, tag.Name).Disabled(saving).Changed() {
+						var ids []string
+						for _, id := range draft.tagIDs {
+							if id != tag.ID {
+								ids = append(ids, id)
+							}
+						}
+						if selected {
+							ids = append(ids, tag.ID)
+						}
+						draft.tagIDs = ids
+					}
+				}
+			})
+		}
+		if draft.entity == "group" {
+			segmented(c, &draft.groupScope, "任务分组", "日程分组")
+		}
+		if draft.entity == "reminder" {
+			trigger := ui.TextInput(c, &draft.start).Label("planning-edit-trigger").Placeholder("提醒时间：YYYY-MM-DD HH:MM").FillWidth()
+			protectIMEEscape(trigger)
+		}
+	})
+}
+
+func (a *App) planningEditorActions(c *ui.Context, draft *planningEditor, saving bool) {
+	if a.planErr != "" {
+		a.settingsNote(c, a.planErr, a.pal.Danger).Label("规划编辑错误")
+	}
+	ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+		a.namedGhostButton(c, "planning-edit-cancel", "取消", saving, func() { a.openPlanningEditor(nil) })
+		if a.settingsAction(c, "planning-edit-save", "保存", settingsPrimary, saving).Clicked() {
+			a.savePlanningEditor(draft)
+		}
+	})
+}
+
+// Group creation has two fields and stays next to its entry point.
+func (a *App) planningGroupEditorPopover(c *ui.Context, anchor ui.Element) {
+	draft := a.planEdit
+	if draft == nil || draft.entity != "group" {
+		return
+	}
+	open, saving := true, a.planEditorSave.Busy()
+	components.Popover(c, anchor, &open, components.PopoverOptions{Key: "planning-group-editor", Width: theme.ComposerMenuWidth, Label: "新建分组表单"}, func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Gap(theme.Space2)
+		ui.Text(c, "新建分组").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+		a.planningEditorFields(c, draft, saving)
+		a.planningEditorActions(c, draft, saving)
+		if a.planEdit != draft && !saving {
+			anchor.Focus()
+		}
+	})
+	if !open && !saving && a.planEdit == draft {
+		a.openPlanningEditor(nil)
+	}
+}
+
+// Tasks have six fields; events have seven. Preserve the underlying page and
+// keep actions reachable while the editor body scrolls.
+func (a *App) planningEditorOverlay(c *ui.Context) {
+	draft := a.planEdit
+	if draft == nil || draft.entity == "group" {
+		return
+	}
+	open, saving := true, a.planEditorSave.Busy()
+	w, h := c.Size()
+	drawer := draft.entity == "todo"
+	ui.DialogBase(c.Key("planning-editor-overlay"), &open, func(backdrop, panel ui.Element) {
+		backdrop.Background(a.pal.SettingsScrim)
+		if drawer {
+			backdrop.AlignItems(ui.End).Justify(ui.Start)
+			panel.Width(min(theme.ProviderConfirmWidth, w-theme.Space4)).Height(h).Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
+		} else {
+			backdrop.Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
+			panel.Width(min(theme.FormModalWidth, w-2*theme.Space4)).Height(min(theme.FormModalHeight, h-topBar(c)-theme.Space3-theme.Space4)).Padding(theme.Space4).Radius(theme.RadiusPopover)
+		}
+		components.DialogEntrance(c, panel, theme.Space3)
+		panel.Background(a.pal.Bg).Border(theme.BorderHairline, a.pal.Hairline).Label("规划编辑表单")
+		ui.Column(c).Fill().MinHeight(0).Gap(theme.Space3).Children(func() {
+			title := "编辑任务"
+			if draft.entity == "event" {
+				title = "编辑日程"
+			}
+			if draft.id == "" {
+				if draft.entity == "event" {
+					title = "新建日程"
+				} else {
+					title = "新建任务"
+				}
+			}
+			ui.Text(c, title).FontSize(theme.FontSection).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).Shrink(0)
+			ui.Scroll(c.Key("planning-editor-scroll")).FillWidth().Grow(1).MinHeight(0).Children(func() { a.planningEditorFields(c, draft, saving) })
+			ui.Column(c).FillWidth().Shrink(0).Gap(theme.Space2).Children(func() { a.planningEditorActions(c, draft, saving) })
 		})
 	})
+	if !open && !saving && a.planEdit == draft {
+		a.openPlanningEditor(nil)
+	}
 }
 
 func (a *App) savePlanningEditor(draft *planningEditor) {

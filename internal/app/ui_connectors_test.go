@@ -114,17 +114,28 @@ func TestConnectorSearchEditAndRemoveConfirmation(t *testing.T) {
 		t.Fatal("duplicate renamed an existing server")
 	}
 	connectorClick(t, tt, "取消编辑连接器")
-	connectorClick(t, tt, "返回连接器列表")
 	connectorClick(t, tt, "mcp-delete-Work files")
 	if a.connectorUI.deleting != "Work files" || len(a.mcpConfig) != 2 {
 		t.Fatal("first remove click modified config")
 	}
 	connectorClick(t, tt, "mcp-delete-cancel-Work files")
-	if a.connectorUI.deleting != "" {
-		t.Fatal("cancel did not disarm removal")
+	if a.connectorUI.deleting != "" || !tt.Focused("mcp-delete-Work files") {
+		t.Fatal("cancel did not disarm removal and restore focus")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.connectorUI.expanded != "" || !tt.Focused("连接器管理 Work files") {
+		t.Fatal("Escape did not collapse details and restore the row")
+	}
+	connectorClick(t, tt, "连接器管理 Work files")
+	connectorClick(t, tt, "mcp-delete-Work files")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.connectorUI.deleting != "" || !tt.Focused("mcp-delete-Work files") || len(a.mcpConfig) != 2 {
+		t.Fatal("Escape did not cancel removal at its entry")
 	}
 	connectorClick(t, tt, "mcp-delete-Work files")
-	connectorClick(t, tt, "mcp-delete-Work files") // Offline failure must leave both entries.
+	connectorClick(t, tt, "mcp-delete-confirm-Work files") // Offline failure must leave both entries.
 	if len(a.mcpConfig) != 2 || a.mcpErr == "" {
 		t.Fatal("failed removal changed config or hid error")
 	}
@@ -182,6 +193,11 @@ func TestConnectorLayoutAndBusyForm(t *testing.T) {
 		connectorClick(t, tt, "连接器名称")
 		tt.Type("MUTATION")
 		connectorClick(t, tt, "取消编辑连接器")
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if !a.settingsOpen {
+			t.Fatal("busy form Escape closed parent settings")
+		}
 		if a.mcpDraft.name != "pending" || !a.connectorUI.creating {
 			t.Fatal("busy form accepted edits or cancellation")
 		}
@@ -357,6 +373,7 @@ func TestConnectorImportSelectionCancellationAndFailure(t *testing.T) {
 	a.mcpConfig = nil
 	a.connectorUI.editing = ""
 	a.mcpErr = ""
+	tt.Frame()
 	connectorClick(t, tt, "从其他应用导入")
 	a.mcpBusy = true
 	tt.Frame()
@@ -422,5 +439,100 @@ func TestConnectorImportLayout(t *testing.T) {
 			tt.Advance(theme.ColorFade * 2)
 			writeBotIdentityPNG(t, filepath.Join(dir, fmt.Sprintf("connector-import-%v.png", dark)), tt.Image())
 		}
+	}
+}
+
+func TestConnectorFormPresentationFollowsVisibleFields(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a := connectorTestApp(t)
+		tt := foundationTester(a, 740, 780, a.mcpSection)
+		tt.SetDark(dark)
+		connectorClick(t, tt, "自定义连接器")
+		connectorClick(t, tt, "添加自定义连接器")
+		anchor := foundationRect(t, tt, "添加自定义连接器")
+		popover := foundationRect(t, tt, "连接器配置表单")
+		if popover.W > theme.QuickCaptureWidth+theme.Space2 || popover.Y < anchor.Y {
+			t.Fatalf("address form is not anchored: %+v %+v", anchor, popover)
+		}
+		if !tt.Focused("连接器名称") {
+			t.Fatal("new form did not focus name")
+		}
+		if dir := os.Getenv("CONNECTOR_AUDIT_DIR"); dir != "" {
+			tt.Advance(theme.ColorFade * 4)
+			writeBotIdentityPNG(t, filepath.Join(dir, fmt.Sprintf("connector-popover-%v.png", dark)), tt.Image())
+		}
+		tt.Type("retained")
+		connectorClick(t, tt, "命令")
+		if !tt.Focused("连接器名称") {
+			t.Fatal("switching to drawer lost keyboard focus")
+		}
+		drawer := foundationRect(t, tt, "连接器配置表单")
+		if drawer.X+drawer.W < 730 || drawer.X < 150 {
+			t.Fatalf("command form is not a right drawer: %+v", drawer)
+		}
+		connectorClick(t, tt, "地址")
+		connectorClick(t, tt, "mcp-advanced")
+		if !tt.Focused("连接器名称") {
+			t.Fatal("switching to dialog lost keyboard focus")
+		}
+		dialog := foundationRect(t, tt, "连接器配置表单")
+		if dialog.X <= 0 || dialog.X+dialog.W >= 740 {
+			t.Fatalf("advanced OAuth form is not centered: %+v", dialog)
+		}
+		if a.mcpDraft.name != "retained" {
+			t.Fatal("changing form presentation discarded draft")
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if a.connectorUI.creating || !tt.Focused("添加自定义连接器") {
+			t.Fatal("Escape did not close form and return to its entry")
+		}
+	}
+}
+
+func TestConnectorEditorKeepsIMECompositionInEachPresentation(t *testing.T) {
+	for _, tc := range []struct {
+		mode, field string
+	}{
+		{"地址", "连接器名称"},
+		{"地址", "mcp-url"},
+		{"命令", "mcp-command"},
+		{"命令", "mcp-args"},
+		{"高级", "mcp-client-id"},
+	} {
+		t.Run(tc.mode+"/"+tc.field, func(t *testing.T) {
+			a := connectorTestApp(t)
+			tt := foundationTester(a, 740, 780, a.mcpSection)
+			connectorClick(t, tt, "自定义连接器")
+			connectorClick(t, tt, "添加自定义连接器")
+			connectorClick(t, tt, "连接器名称")
+			tt.Type("保留名称")
+			if tc.mode == "命令" {
+				connectorClick(t, tt, "命令")
+			} else if tc.mode == "高级" {
+				connectorClick(t, tt, "mcp-advanced")
+			}
+			if !tt.Focused(tc.field) {
+				connectorClick(t, tt, tc.field)
+			}
+			if a.mcpDraft.name != "保留名称" {
+				t.Fatalf("name before composition: %q", a.mcpDraft.name)
+			}
+			tt.Compose("zhongwen", 8)
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if !a.connectorUI.creating || !tt.Focused(tc.field) {
+				t.Fatal("composition Escape closed the connector form or lost focus")
+			}
+			tt.Compose("", 0)
+			if a.mcpDraft.name != "保留名称" {
+				t.Fatalf("composition changed the committed name: %q", a.mcpDraft.name)
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if a.connectorUI.creating || !tt.Focused("添加自定义连接器") || a.mcpDraft.name != "保留名称" {
+				t.Fatal("Escape after composition did not return to the entry with the draft intact")
+			}
+		})
 	}
 }

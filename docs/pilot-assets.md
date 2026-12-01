@@ -9,7 +9,7 @@
 | 品牌源图 | `internal/assets/brand` | 原图保留供后续品牌设计使用 |
 | macOS 托盘模板 1×/2×/3× | `internal/assets/tray` | 原生托盘使用 2× 模板，替换旧透明占位 |
 | 飞书、微信、钉钉图标 | `internal/assets/bots` | `assets.Platform` 统一入口；目前没有相应平台设置页，供后续集成使用 |
-| 应用 PNG / ICNS / ICO | `resources` | `mygo.json` 显式指定 PNG，MyGo 按平台生成打包图标；保留原生格式 |
+| 应用 PNG / ICNS / ICO | `resources` | `mygo.config.ts` 显式指定 PNG，MyGo 按平台生成打包图标；保留原生格式 |
 
 界面统一通过 `internal/assets` 使用内嵌图片，按需解码并缓存，无需读取旧项目路径或联网。图标保持品牌原色，尺寸使用 `internal/theme` 现有档位。组件为装饰图，点击、键盘焦点、选中、禁用状态由所在控件承担；未知身份使用默认图标。
 

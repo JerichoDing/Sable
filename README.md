@@ -98,7 +98,7 @@ go test ./internal/...
 (cd sidecar && bun install --frozen-lockfile && bun run typecheck && bun test)
 ```
 
-测试包脚本会暂时改写并恢复 `mygo.json`，不要在同一工作树并行打包。验证真实 Agent 往返时，不能把找不到 sidecar 而跳过的用例算作通过；使用测试包内的 `pi-sidecar`、隔离的 HOME 和本机模型桩，按[成品验收步骤](docs/plans/pi-sdk-1.6.0.md)执行。
+测试包使用独立的名称、Bundle ID 和链接协议。验证真实 Agent 往返时，不能把找不到 sidecar 而跳过的用例算作通过；使用测试包内的 `pi-sidecar`、隔离的 HOME 和本机模型桩，按[成品验收步骤](docs/plans/pi-sdk-1.6.0.md)执行。
 
 ## 项目进展与资料
 

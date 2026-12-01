@@ -16,6 +16,8 @@ import { PiSession } from "../session";
 import { buildPermissionExtension, PermissionGate } from "../permissions";
 import { QuestionsGate } from "./questions";
 import { SessionTitle } from "./session-title";
+import { buildReplay } from "./replay";
+import { quotedPayload } from "./quoted-message";
 
 const dirs: string[] = [];
 const sessions: AgentSession[] = [];
@@ -109,6 +111,177 @@ test("real prompt positive control: offline auth and before_agent_start reach th
   f.release.resolve(); await run;
   expect(f.faux.state.callCount).toBe(1);
   expect(f.session.messages.some(m => m.role === "assistant")).toBe(true);
+  await f.pi.close();
+});
+
+test("live message entry IDs match replay even for repeated identical turns", async () => {
+  const f = await setup();
+  f.faux.setResponses([fauxAssistantMessage("same answer"), fauxAssistantMessage("same answer")]);
+  f.release.resolve();
+  await f.pi.prompt("same question");
+  await f.pi.prompt("same question");
+  const live = f.events.filter(e => e.type === "message-end");
+  const replay: Event[] = [];
+  buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+  const restored = replay.filter(e => e.type === "message-end");
+  expect(live.map(e => e.role)).toEqual(["user", "assistant", "user", "assistant"]);
+  expect(live.every(e => typeof e.entryId === "string" && e.entryId.length > 0)).toBe(true);
+  expect(new Set(live.map(e => e.entryId)).size).toBe(4);
+  expect(live.map(e => e.entryId)).toEqual(restored.map(e => e.entryId));
+  await f.pi.close();
+});
+
+test("deleting a live message updates the real SDK context and keeps the audit entry", async () => {
+  const f = await setup();
+  f.release.resolve();
+  await f.pi.prompt("remove this question");
+  const live = f.events.find(e => e.type === "message-end" && e.role === "user")!;
+  expect(live.entryId).toBeDefined();
+  f.pi.deleteMessage(live.entryId!);
+  expect(f.session.messages.some(m => m.role === "user" && JSON.stringify(m).includes("remove this question"))).toBe(false);
+  expect(f.session.sessionManager.getEntry(live.entryId!)).toBeDefined();
+  expect(f.session.sessionManager.getBranch().some(e => e.type === "custom" && e.customType === "sable.message-deleted")).toBe(true);
+  await f.pi.close();
+});
+
+test("editing a live message updates SDK context and survives replay and a subsequent prompt", async () => {
+  const f = await setup();
+  f.faux.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
+  f.release.resolve();
+  await f.pi.prompt("original question");
+  const id = f.events.find(e => e.type === "message-end" && e.role === "user")!.entryId!;
+  f.pi.editMessage(id, "original question", "edited question");
+  expect(JSON.stringify(f.session.messages)).toContain("edited question");
+  expect(JSON.stringify(f.session.messages)).not.toContain("original question");
+  const replay: Event[] = [];
+  buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+  expect(replay.find(e => e.entryId === id)?.text).toBe("edited question");
+  await f.pi.prompt("continue");
+  expect(f.faux.state.callCount).toBe(2);
+  expect(JSON.stringify(f.session.messages)).toContain("edited question");
+  await f.pi.close();
+});
+
+test("the next real SDK prompt completes a deletion interrupted by a disk error", async () => {
+  const f = await setup();
+  f.faux.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
+  f.release.resolve();
+  await f.pi.prompt("remove me");
+  const id = f.events.find(e => e.type === "message-end" && e.role === "user")!.entryId!;
+  const manager = f.session.sessionManager;
+  const append = manager.appendContextEdit.bind(manager);
+  manager.appendContextEdit = () => { throw new Error("disk failure"); };
+  expect(() => f.pi.deleteMessage(id)).toThrow("disk failure");
+  manager.appendContextEdit = append;
+  await f.pi.prompt("continue");
+  expect(manager.getBranch().some(e => e.type === "context_edit" && e.targetId === id && e.replacement === null)).toBe(true);
+  expect(f.session.messages.some(m => m.role === "user" && JSON.stringify(m).includes("remove me"))).toBe(false);
+  expect(f.faux.state.callCount).toBe(2);
+  await f.pi.close();
+});
+
+test("deleting a historical sibling preserves the live SDK context and next prompt", async () => {
+  const f = await setup();
+  f.faux.setResponses([fauxAssistantMessage("old branch"), fauxAssistantMessage("next reply")]);
+  f.release.resolve();
+  await f.pi.prompt("root question");
+  const user = f.events.find(e => e.type === "message-end" && e.role === "user")!.entryId!;
+  const old = f.events.find(e => e.type === "message-end" && e.role === "assistant")!.entryId!;
+  f.session.sessionManager.branch(user);
+  f.session.sessionManager.appendMessage(fauxAssistantMessage("active branch"));
+  f.session.refreshContext();
+  const before = JSON.stringify(f.session.messages);
+  f.pi.deleteMessage(old);
+  expect(JSON.stringify(f.session.messages)).toBe(before);
+  const replay: Event[] = [];
+  buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+  expect(replay.some(e => e.entryId === old)).toBe(false);
+  await f.pi.prompt("continue");
+  expect(f.faux.state.callCount).toBe(2);
+  expect(f.session.messages.some(m => m.role === "assistant" && JSON.stringify(m).includes("active branch"))).toBe(true);
+  await f.pi.close();
+});
+
+test("deleting a message is refused during SDK preflight", async () => {
+  const f = await setup();
+  const run = f.pi.prompt("in progress");
+  await f.entered.promise;
+  expect(() => f.pi.deleteMessage("any-entry")).toThrow("会话正在运行");
+  f.release.resolve();
+  await run;
+  await f.pi.close();
+});
+
+test("quoted prompt reaches the real SDK and survives its history replay", async () => {
+  const f = await setup();
+  const quote = "A </quoted_message> & B";
+  const run = f.pi.prompt("Explain", undefined, undefined, { quote });
+  await f.entered.promise;
+  f.release.resolve();
+  await run;
+  const user = f.session.messages.find(m => m.role === "user");
+  expect(JSON.stringify(user)).toContain(quotedPayload("Explain", quote).replaceAll("\n", "\\n"));
+  expect(f.events.find(e => e.type === "message-end" && e.role === "user")).toMatchObject({ text: "Explain", quote });
+  const replay: Event[] = [];
+  buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+  expect(replay.find(e => e.role === "user")).toMatchObject({ text: "Explain", quote });
+  await f.pi.close();
+});
+
+test("text attachments and quotes survive real SDK replay", async () => {
+  const f = await setup();
+  const presentation = { text: "Explain", attachments: [{ name: "notes.md", content: "saved text" }] };
+  const text = "Explain\n\n**附件：notes.md**\n\n```md\nsaved text\n```";
+  const run = f.pi.prompt(text, undefined, undefined, { quote: "earlier", presentation });
+  await f.entered.promise;
+  f.release.resolve();
+  await run;
+  expect(f.events.find(e => e.type === "message-end" && e.role === "user")).toMatchObject({ text: "Explain", quote: "earlier", presentation });
+  const replay: Event[] = [];
+  buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+  expect(replay.find(e => e.role === "user")).toMatchObject({ text: "Explain", quote: "earlier", presentation });
+  await f.pi.close();
+});
+
+test("quoted steering is attached to the delivered SDK message and replayed", async () => {
+  const f = await setup();
+  const entered = deferred(), release = deferred();
+  f.faux.setResponses([async () => {
+    entered.resolve();
+    await release.promise;
+    return fauxAssistantMessage("first answer");
+  }, fauxAssistantMessage("steered answer")]);
+  f.release.resolve();
+  const run = f.pi.prompt("start");
+  await entered.promise;
+  expect(await f.pi.steer("follow up", undefined, "original passage")).toBe(true);
+  release.resolve();
+  await run;
+  const replay: Event[] = [];
+  buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+  expect(replay.filter(e => e.role === "user").map(e => [e.text, e.quote])).toEqual([
+    ["start", undefined], ["follow up", "original passage"],
+  ]);
+  await f.pi.close();
+});
+
+test("steered text attachment follows the delivered SDK message", async () => {
+  const f = await setup();
+  const entered = deferred(), release = deferred();
+  f.faux.setResponses([async () => { entered.resolve(); await release.promise; return fauxAssistantMessage("first"); }, fauxAssistantMessage("second")]);
+  f.release.resolve();
+  const run = f.pi.prompt("start");
+  await entered.promise;
+  const presentation = { text: "follow up", attachments: [{ name: "note.txt", content: "context", workspace: true }], imageNames: ["pixel.png"], imageWorkspace: [true] };
+  const text = "follow up\n\n**附件：note.txt**\n\n```txt\ncontext\n```";
+  const image = { name: "pixel.png", mimeType: "image/png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=" };
+  expect(await f.pi.steer(text, [image], "quoted", presentation)).toBe(true);
+  release.resolve();
+  await run;
+  const replay: Event[] = [];
+  buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+  expect(replay.filter(e => e.role === "user").at(-1)).toMatchObject({ text: "follow up", quote: "quoted", presentation, images: [{ name: "pixel.png" }] });
+  expect(f.events.filter(e => e.role === "user" && e.type === "message-end").at(-1)?.images?.[0]).toMatchObject(image);
   await f.pi.close();
 });
 
@@ -372,10 +545,14 @@ test("native image prompt survives the real SDK and session history", async () =
  const f = await setup();
  // A decodable 1×1 PNG (including its IDAT CRC); never turn off SDK resizing.
  const data ="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
- const run = f.pi.prompt("", [{name:"pixel.png",mimeType:"image/png",data}]);
+ const presentation = { text: "", attachments: [], imageNames: ["pixel.png"] };
+ const run = f.pi.prompt("", [{name:"pixel.png",mimeType:"image/png",data}], undefined, { presentation });
  await f.entered.promise; f.release.resolve(); await run;
  const message = f.session.messages.find(m=>m.role==="user");
  expect(message?.content).toContainEqual({type:"image",mimeType:"image/png",data});
+ const replay: Event[] = [];
+ buildReplay("fixture", f.session.sessionManager, e => replay.push(e))();
+ expect(replay.find(e => e.role === "user")?.images?.[0]?.name).toBe("pixel.png");
  expect(f.faux.state.callCount).toBe(1);
  await f.pi.close();
 });

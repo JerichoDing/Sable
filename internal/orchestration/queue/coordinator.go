@@ -48,19 +48,28 @@ const (
 
 // QueuedMessage is an immutable snapshot of a deferred user submission.
 type QueuedMessage struct {
-	ID              string                     `json:"id"`
-	SessionID       string                     `json:"sessionId"`
-	Text            string                     `json:"text"`
-	Images          []protocol.PromptImage     `json:"images,omitempty"`
-	PlanningContext string                     `json:"planningContext,omitempty"`
-	VaultContext    *protocol.VaultUserContext `json:"vaultContext,omitempty"`
-	SkillMentions   []string                   `json:"skillMentions,omitempty"`
-	RolePurpose     string                     `json:"rolePurpose,omitempty"`
-	CreatedAt       int64                      `json:"createdAt"`
+	ID              string                        `json:"id"`
+	SessionID       string                        `json:"sessionId"`
+	Text            string                        `json:"text"`
+	Quote           string                        `json:"quote,omitempty"`
+	Images          []protocol.PromptImage        `json:"images,omitempty"`
+	Presentation    *protocol.MessagePresentation `json:"presentation,omitempty"`
+	PlanningContext string                        `json:"planningContext,omitempty"`
+	VaultContext    *protocol.VaultUserContext    `json:"vaultContext,omitempty"`
+	SkillMentions   []string                      `json:"skillMentions,omitempty"`
+	RolePurpose     string                        `json:"rolePurpose,omitempty"`
+	CreatedAt       int64                         `json:"createdAt"`
 }
 
 func cloneMessage(m QueuedMessage) QueuedMessage {
 	cp := m
+	if m.Presentation != nil {
+		presentation := *m.Presentation
+		presentation.Attachments = slices.Clone(m.Presentation.Attachments)
+		presentation.ImageNames = slices.Clone(m.Presentation.ImageNames)
+		presentation.ImageWorkspace = slices.Clone(m.Presentation.ImageWorkspace)
+		cp.Presentation = &presentation
+	}
 	if len(m.Images) > 0 {
 		cp.Images = slices.Clone(m.Images)
 	}
@@ -89,12 +98,12 @@ type Dispatcher interface {
 
 // Options configures a Coordinator.
 type Options struct {
-	Dispatcher      Dispatcher
-	SettleGrace     time.Duration
+	Dispatcher       Dispatcher
+	SettleGrace      time.Duration
 	HasPendingCollab func(sessionID string) bool
-	OnChanged       func(sessionID string)
-	OnError         func(sessionID string, item QueuedMessage, err error)
-	Now             func() time.Time
+	OnChanged        func(sessionID string)
+	OnError          func(sessionID string, item QueuedMessage, err error)
+	Now              func() time.Time
 }
 
 type sessionState struct {

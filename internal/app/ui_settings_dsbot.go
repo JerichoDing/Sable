@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/services/settings"
 	"sable/internal/team"
@@ -67,7 +68,7 @@ func (a *App) settingsRouteActionButton(c *ui.Context, key, label, destination s
 func (a *App) teamSettingsReady(c *ui.Context) bool {
 	u := &a.teamUI
 	if u.err != "" {
-		a.settingsNote(c, u.err, a.pal.Danger).Wrap()
+		a.settingsError(c, "团队设置错误", u.err)
 		if a.settingsAction(c, "team-settings-retry", "重新读取团队", settingsNeutral, u.busy).Clicked() {
 			a.refreshTeam()
 		}
@@ -158,10 +159,31 @@ func (a *App) botsSettingsContent(c *ui.Context) {
 			for _, arch := range u.privateArchives {
 				arch := arch
 				a.settingsRow(c, arch.Name, arch.Root, func() {
-					if a.settingsAction(c, "release-archive-"+arch.BotID, "释放隔离保护", settingsDanger, u.busy).Clicked() {
-						a.teamJob(arch.Team, func(ctx context.Context, s *team.Store) error {
-							return s.ReleasePrivateArchive(ctx, arch.Team, arch.BotID)
-						}, nil)
+					release := a.settingsAction(c, "release-archive-"+arch.BotID, "释放隔离保护", settingsDanger, u.busy).Label("释放隔离保护 " + arch.Name)
+					if release.Clicked() {
+						u.privateReleaseID, u.err = arch.BotID, ""
+					}
+					open := u.privateReleaseID == arch.BotID
+					components.Popover(c, release, &open, components.PopoverOptions{Key: "release-private-" + arch.BotID, Width: theme.ComposerMenuWidth, Label: "释放隔离保护确认"}, func(panel ui.Element) {
+						panel.AttachTo(release, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+						a.settingsNote(c, "释放后，其他会话可访问此目录。确认释放？", a.pal.Muted)
+						if u.err != "" {
+							a.settingsError(c, "释放隔离保护错误", u.err)
+						}
+						ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+							if a.settingsAction(c, "release-private-cancel", "取消", settingsNeutral, u.busy).Label("取消释放隔离保护").Clicked() {
+								open = false
+								release.Focus()
+							}
+							if a.settingsAction(c, "release-private-confirm", "确认释放", settingsDanger, u.busy).Label("确认释放隔离保护").Clicked() {
+								a.teamJob(arch.Team, func(ctx context.Context, s *team.Store) error {
+									return s.ReleasePrivateArchive(ctx, arch.Team, arch.BotID)
+								}, func() { u.privateReleaseID = "" })
+							}
+						})
+					})
+					if !open && !u.busy && u.privateReleaseID == arch.BotID {
+						u.privateReleaseID = ""
 					}
 				})
 			}
@@ -239,62 +261,6 @@ func (a *App) secretsSettingsContent(c *ui.Context) {
 			a.settingsNote(c, "请先创建或初始化团队后再添加团队共享密钥。", a.pal.Muted)
 			return
 		}
-		if f.open {
-			ui.Column(c.Key("secret-editor")).FillWidth().Padding(theme.Space3).Gap(theme.Space2).
-				Radius(theme.RadiusInput).Background(a.pal.Inset).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
-				title := "新建密钥"
-				if f.editingName != "" {
-					title = "更新密钥 · " + f.editingName
-				}
-				ui.Text(c, title).FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
-				if f.editingName == "" {
-					nameIn := a.settingsInput(c, &f.name, "secret-form-name", "名称（例如 GITHUB_TOKEN）", u.busy).Label("密钥名称")
-					protectIMEEscape(nameIn)
-					if norm := normalizeSecretPreview(f.name); norm != "" {
-						a.settingsNote(c, "环境变量名：$PILOT_SECRET_"+norm, a.pal.AccentInk)
-					}
-				}
-				valIn := a.settingsInput(c, &f.value, "secret-form-value", "密钥明文（保存后永不回显）", u.busy).Label("密钥值")
-				valIn.Password()
-				protectIMEEscape(valIn)
-				descIn := a.settingsInput(c, &f.description, "secret-form-desc", "用途说明（供 Bot 了解何时使用，不含明文）", u.busy).Label("密钥用途")
-				protectIMEEscape(descIn)
-
-				scopeIdx := 0
-				if !f.allowAll {
-					scopeIdx = 1
-				}
-				if segmented(c.Key("secret-form-scope"), &scopeIdx, "授权全部团队 Bot", "仅指定 Bot") {
-					f.allowAll = scopeIdx == 0
-				}
-				if !f.allowAll {
-					ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
-						for _, b := range u.bots {
-							checked := slices.Contains(f.botIDs, b.ID)
-							if a.namedCheckbox(c.Key("sec-bot-"+b.ID), &checked, b.Name).Changed() {
-								if checked {
-									f.botIDs = append(f.botIDs, b.ID)
-								} else {
-									f.botIDs = slices.DeleteFunc(f.botIDs, func(id string) bool { return id == b.ID })
-								}
-							}
-						}
-					})
-				}
-				if f.err != "" {
-					a.settingsNote(c, f.err, a.pal.Danger)
-				}
-				ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
-					if a.settingsAction(c, "secret-form-cancel", "取消", settingsNeutral, u.busy).Clicked() {
-						*f = secretFormState{}
-					}
-					if a.settingsAction(c, "secret-form-save", "保存密钥", settingsPrimary, u.busy).Clicked() {
-						a.saveSecretFromSettings()
-					}
-				})
-			})
-		}
-
 		if len(u.secrets) == 0 && !f.open {
 			a.settingsNote(c, "暂无已保存的团队密钥。", a.pal.Muted)
 		}
@@ -315,7 +281,8 @@ func (a *App) secretsSettingsContent(c *ui.Context) {
 				metaLine += " · 最近加载 " + time.UnixMilli(sec.LastUsedAt).Format("01-02 15:04")
 			}
 			a.settingsRow(c, sec.Name, metaLine, func() {
-				if a.settingsSoftAction(c, "secret-edit-"+sec.Name, "更新值", settingsNeutral, u.busy).Clicked() {
+				edit := a.settingsSoftAction(c, "secret-edit-"+sec.Name, "更新值", settingsNeutral, u.busy).Label("更新密钥 " + sec.Name)
+				if edit.Clicked() {
 					*f = secretFormState{
 						open:        true,
 						editingName: sec.Name,
@@ -325,22 +292,142 @@ func (a *App) secretsSettingsContent(c *ui.Context) {
 						botIDs:      slices.Clone(sec.BotIDs),
 					}
 				}
-				if f.deleteName == sec.Name {
-					if a.settingsSoftAction(c, "secret-del-confirm-"+sec.Name, "确认删除", settingsDanger, u.busy).Clicked() {
-						tid := u.teamID
-						a.teamJob(tid, func(ctx context.Context, s *team.Store) error {
-							return s.DeleteSecret(ctx, tid, sec.Name)
-						}, func() {
-							f.deleteName = ""
-							a.refreshBotSessionsAfterSecretChange(tid, "")
-						})
-					}
-				} else if a.settingsSoftAction(c, "secret-del-"+sec.Name, "删除", settingsDanger, u.busy).Clicked() {
+				a.secretEditPopover(c, edit, sec.Name)
+				remove := a.settingsSoftAction(c, "secret-del-"+sec.Name, "删除", settingsDanger, u.busy).Label("删除密钥 " + sec.Name)
+				if remove.Clicked() {
 					f.deleteName = sec.Name
+				}
+				open := f.deleteName == sec.Name
+				components.Popover(c, remove, &open, components.PopoverOptions{Key: "secret-delete-" + sec.Name, Width: theme.ComposerMenuWidth, Label: "删除密钥确认"}, func(panel ui.Element) {
+					panel.AttachTo(remove, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+					a.settingsNote(c, "删除此密钥？受权 Bot 将无法继续使用它。", a.pal.Muted)
+					if u.err != "" {
+						a.settingsError(c, "删除密钥错误", u.err)
+					}
+					ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+						if a.settingsAction(c, "secret-del-cancel-"+sec.Name, "取消", settingsNeutral, u.busy).Label("取消删除密钥 " + sec.Name).Clicked() {
+							open = false
+							remove.Focus()
+						}
+						if a.settingsAction(c, "secret-del-confirm-"+sec.Name, "确认删除", settingsDanger, u.busy).Label("确认删除密钥 " + sec.Name).Clicked() {
+							tid := u.teamID
+							a.teamJob(tid, func(ctx context.Context, s *team.Store) error { return s.DeleteSecret(ctx, tid, sec.Name) }, func() {
+								f.deleteName = ""
+								a.refreshBotSessionsAfterSecretChange(tid, "")
+							})
+						}
+					})
+				})
+				if !open && !u.busy && f.deleteName == sec.Name {
+					f.deleteName = ""
 				}
 			})
 		}
 	})
+	if f.open && f.editingName == "" {
+		a.secretCreateDrawer(c)
+	}
+}
+
+func (a *App) secretEditorFields(c *ui.Context, f *secretFormState) {
+	u := &a.teamUI
+	if f.editingName == "" {
+		name := a.settingsInput(c, &f.name, "secret-form-name", "名称（例如 GITHUB_TOKEN）", u.busy).Label("密钥名称")
+		protectIMEEscape(name)
+		if norm := normalizeSecretPreview(f.name); norm != "" {
+			a.settingsNote(c, "环境变量名：$PILOT_SECRET_"+norm, a.pal.AccentInk)
+		}
+	}
+	value := a.settingsInput(c, &f.value, "secret-form-value", "密钥明文（保存后永不回显）", u.busy).Label("密钥值").Password()
+	protectIMEEscape(value)
+	if f.editingName != "" {
+		value.AutoFocus()
+	}
+	desc := a.settingsInput(c, &f.description, "secret-form-desc", "用途说明（不含明文）", u.busy).Label("密钥用途")
+	protectIMEEscape(desc)
+	scope := 0
+	if !f.allowAll {
+		scope = 1
+	}
+	if segmented(c.Key("secret-form-scope"), &scope, "授权全部团队 Bot", "仅指定 Bot") {
+		f.allowAll = scope == 0
+	}
+	if !f.allowAll {
+		ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+			for _, b := range u.bots {
+				checked := slices.Contains(f.botIDs, b.ID)
+				if a.namedCheckbox(c.Key("sec-bot-"+b.ID), &checked, b.Name).Disabled(u.busy).Changed() {
+					if checked {
+						f.botIDs = append(f.botIDs, b.ID)
+					} else {
+						f.botIDs = slices.DeleteFunc(f.botIDs, func(id string) bool { return id == b.ID })
+					}
+				}
+			}
+		})
+	}
+	if f.err != "" {
+		a.settingsNote(c, f.err, a.pal.Danger)
+	}
+	if u.err != "" {
+		a.settingsNote(c, u.err, a.pal.Danger)
+	}
+}
+
+func (a *App) secretEditorActions(c *ui.Context, anchor ui.Element) {
+	u, f := &a.teamUI, &a.secretForm
+	ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+		if a.settingsAction(c, "secret-form-cancel", "取消", settingsNeutral, u.busy).Label("取消密钥编辑").Clicked() {
+			*f = secretFormState{}
+			if anchor.Valid() {
+				anchor.Focus()
+			}
+		}
+		if a.settingsAction(c, "secret-form-save", "保存密钥", settingsPrimary, u.busy).Clicked() {
+			a.saveSecretFromSettings()
+		}
+	})
+}
+
+func (a *App) secretEditPopover(c *ui.Context, anchor ui.Element, name string) {
+	f, u := &a.secretForm, &a.teamUI
+	if !f.open || f.editingName != name {
+		return
+	}
+	open := true
+	_, h := c.Size()
+	components.Popover(c, anchor, &open, components.PopoverOptions{Key: "secret-edit-" + name, Width: theme.QuickCaptureWidth, Label: "更新密钥"}, func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+		ui.Text(c, "更新密钥 · "+name).FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+		ui.Scroll(c.Key("secret-edit-fields")).FillWidth().MaxHeight(h / 2).Children(func() {
+			ui.Column(c).FillWidth().Gap(theme.Space2).Disabled(u.busy).Children(func() { a.secretEditorFields(c, f) })
+		})
+		a.secretEditorActions(c, anchor)
+	})
+	if !open && !u.busy {
+		*f = secretFormState{}
+	}
+}
+
+func (a *App) secretCreateDrawer(c *ui.Context) {
+	f, u := &a.secretForm, &a.teamUI
+	open := true
+	w, h := c.Size()
+	ui.DialogBase(c.Key("secret-drawer"), &open, func(backdrop, panel ui.Element) {
+		backdrop.Background(a.pal.SettingsScrim).AlignItems(ui.End).Justify(ui.Start)
+		panel.Width(min(theme.ProviderConfirmWidth, w-theme.Space4)).Height(h).Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4).
+			Background(a.pal.Bg).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).Label("新建密钥配置")
+		ui.Column(c).Fill().MinHeight(0).Gap(theme.Space3).Children(func() {
+			ui.Text(c, "新建密钥").FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(a.pal.Text).Shrink(0)
+			ui.Scroll(c.Key("secret-create-fields")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+				ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(u.busy).Children(func() { a.secretEditorFields(c, f) })
+			})
+			ui.Box(c).FillWidth().Shrink(0).Children(func() { a.secretEditorActions(c, ui.Element{}) })
+		})
+	})
+	if !open && !u.busy {
+		*f = secretFormState{}
+	}
 }
 
 func (a *App) saveSecretFromSettings() {
@@ -384,30 +471,6 @@ func (a *App) agentPresetsSettingsContent(c *ui.Context) {
 		})
 	}, func() {
 		a.settingsNote(c, "将常用的职责说明、头衔与偏好模型保存为预设模板，随时一键创建新的团队 Bot。", a.pal.Muted).Wrap()
-		if pf.open {
-			ui.Column(c.Key("preset-editor")).FillWidth().Padding(theme.Space3).Gap(theme.Space2).
-				Radius(theme.RadiusInput).Background(a.pal.Inset).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
-				ui.Text(c, map[bool]string{true: "编辑 Agent 预设", false: "新建 Agent 预设"}[pf.editingID != ""]).
-					FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
-				protectIMEEscape(a.settingsInput(c, &pf.name, "preset-name", "预设名称（例如：代码审查专家）", false).Label("预设名称"))
-				protectIMEEscape(a.settingsInput(c, &pf.roleTitle, "preset-role", "职责头衔（选填）", false).Label("预设职责头衔"))
-				protectIMEEscape(a.settingsInput(c, &pf.model, "preset-model", "指定模型 ID（留空跟随默认模型）", false).Label("预设模型"))
-				inst := ui.TextArea(c.Key("preset-instructions"), &pf.instructions).Label("预设角色说明").
-					Placeholder("输入系统提示词与交付要求…").FillWidth().Height(96)
-				protectIMEEscape(inst)
-				if pf.err != "" {
-					a.settingsNote(c, pf.err, a.pal.Danger)
-				}
-				ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
-					if a.settingsAction(c, "preset-cancel", "取消", settingsNeutral, false).Clicked() {
-						*pf = presetFormState{}
-					}
-					if a.settingsAction(c, "preset-save", "保存预设", settingsPrimary, false).Label("保存预设").Clicked() {
-						a.saveAgentPreset()
-					}
-				})
-			})
-		}
 		if len(a.agentPresets) == 0 && !pf.open {
 			a.settingsNote(c, "暂无已保存的 Agent 预设。点击右上角「新建预设」创建第一个模板。", a.pal.Muted)
 		}
@@ -446,20 +509,75 @@ func (a *App) agentPresetsSettingsContent(c *ui.Context) {
 						instructions: p.Instructions,
 					}
 				}
-				if pf.deleteID == p.ID {
-					if a.settingsSoftAction(c, "preset-confirm-"+p.ID, "确认删除", settingsDanger, false).Label("确认删除预设 " + p.Name).Clicked() {
-						pf.deleteID = ""
-						a.deleteAgentPreset(p.ID)
-					}
-					if a.settingsSoftAction(c, "preset-cancel-"+p.ID, "取消", settingsNeutral, false).Label("取消删除预设 " + p.Name).Clicked() {
-						pf.deleteID = ""
-					}
-				} else if a.settingsSoftAction(c, "preset-del-"+p.ID, "删除", settingsDanger, false).Label("删除预设 " + p.Name).Clicked() {
+				remove := a.settingsSoftAction(c, "preset-del-"+p.ID, "删除", settingsDanger, false).Label("删除预设 " + p.Name)
+				if remove.Clicked() {
 					pf.deleteID = p.ID
+				}
+				open := pf.deleteID == p.ID
+				components.Popover(c, remove, &open, components.PopoverOptions{Key: "preset-delete-" + p.ID, Width: theme.ComposerMenuWidth, Label: "删除预设确认"}, func(panel ui.Element) {
+					panel.AttachTo(remove, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+					a.settingsNote(c, "删除此预设？已创建的 Bot 不受影响。", a.pal.Muted)
+					ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+						if a.settingsAction(c, "preset-cancel-"+p.ID, "取消", settingsNeutral, false).Label("取消删除预设 " + p.Name).Clicked() {
+							open = false
+							remove.Focus()
+						}
+						if a.settingsAction(c, "preset-confirm-"+p.ID, "确认删除", settingsDanger, false).Label("确认删除预设 " + p.Name).Clicked() {
+							pf.deleteID = ""
+							a.deleteAgentPreset(p.ID)
+						}
+					})
+				})
+				if !open && pf.deleteID == p.ID {
+					pf.deleteID = ""
 				}
 			})
 		}
 	})
+	if pf.open {
+		a.agentPresetDrawer(c, pf)
+	}
+}
+
+func (a *App) agentPresetDrawer(c *ui.Context, pf *presetFormState) {
+	open := true
+	w, h := c.Size()
+	ui.DialogBase(c.Key("preset-drawer"), &open, func(backdrop, panel ui.Element) {
+		backdrop.Background(a.pal.SettingsScrim).AlignItems(ui.End).Justify(ui.Start)
+		panel.Width(min(theme.ProviderConfirmWidth, w-theme.Space4)).Height(h).
+			Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4).
+			Background(a.pal.Bg).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).Label("Agent 预设配置")
+		ui.Column(c).Fill().MinHeight(0).Gap(theme.Space3).Children(func() {
+			title := "新建 Agent 预设"
+			if pf.editingID != "" {
+				title = "编辑 Agent 预设"
+			}
+			ui.Text(c, title).FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(a.pal.Text).Shrink(0)
+			ui.Scroll(c.Key("preset-drawer-body")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+				ui.Column(c).FillWidth().Gap(theme.Space3).Children(func() {
+					protectIMEEscape(a.settingsInput(c, &pf.name, "preset-name", "预设名称（例如：代码审查专家）", false).Label("预设名称"))
+					protectIMEEscape(a.settingsInput(c, &pf.roleTitle, "preset-role", "职责头衔（选填）", false).Label("预设职责头衔"))
+					protectIMEEscape(a.settingsInput(c, &pf.model, "preset-model", "指定模型 ID（留空跟随默认模型）", false).Label("预设模型"))
+					inst := ui.TextArea(c.Key("preset-instructions"), &pf.instructions).Label("预设角色说明").Placeholder("输入系统提示词与交付要求…").FillWidth().Height(theme.CapabilityEditorHeight)
+					protectIMEEscape(inst)
+					if pf.err != "" {
+						a.settingsNote(c, pf.err, a.pal.Danger)
+					}
+				})
+			})
+			ui.Row(c).FillWidth().Shrink(0).Gap(theme.Space2).Justify(ui.End).Children(func() {
+				if a.settingsAction(c, "preset-cancel", "取消", settingsNeutral, false).Clicked() {
+					*pf = presetFormState{}
+				}
+				if a.settingsAction(c, "preset-save", "保存预设", settingsPrimary, false).Label("保存预设").Clicked() {
+					a.saveAgentPreset()
+				}
+			})
+		})
+	})
+	if !open {
+		*pf = presetFormState{}
+	}
 }
 
 func (a *App) saveAgentPreset() {

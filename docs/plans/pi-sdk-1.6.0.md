@@ -44,7 +44,7 @@ RSS 上升不等于会话一直被引用。另在两个隔离的源码进程各�
 (cd sidecar && bun install --frozen-lockfile && bun run typecheck && bun test)
 (cd sidecar && bun scripts/history-cross-version.ts "$OLD_SIDECAR_DIR")
 go build ./... && go vet ./internal/...
-./scripts/build.sh --env test -skip-dmg  # macOS；脚本临时改 mygo.json，在独立工作树执行
+./scripts/build.sh --env test -skip-dmg  # macOS；使用独立测试包配置
 # 示例为 macOS arm64；使用上述命令实际生成的测试包。
 APP="$PWD/build/darwin-arm64/Sable Test.app"
 export SABLE_ENV=test MYGO_PI_SIDECAR="$APP/Contents/Resources/pi-sidecar" MYGO_PI_EXPECT_SDK_VERSION=1.6.0

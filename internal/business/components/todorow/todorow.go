@@ -32,6 +32,7 @@ type Model struct {
 	GroupName     string
 	ExternalBadge string // e.g. "Apple Reminders"
 	Selected      bool
+	Focus         bool
 	Busy          bool
 	Disabled      bool
 }
@@ -44,6 +45,7 @@ type Props struct {
 	OnSelect       func(id string)
 	OnRunWithAgent func(id string)
 	OnDelete       func(id string)
+	DeletePopover  func(ui.Element)
 }
 
 // View renders a Beautiful UI Todo row.
@@ -74,6 +76,7 @@ func View(c *ui.Context, props Props) ui.Element {
 		components.Checkbox(c, &checked, components.CheckboxOptions{
 			Key:      key + "-chk",
 			Label:    "完成任务 " + m.Title,
+			IconOnly: true,
 			Disabled: m.Disabled || m.Busy,
 			Sound:    props.Sound,
 			OnChange: func(next bool) {
@@ -84,14 +87,18 @@ func View(c *ui.Context, props Props) ui.Element {
 		})
 
 		// Main clickable content area.
-		body := ui.ButtonBase(c.Key(key + "-select")).Label(m.Title).Grow(1).Basis(0).MinWidth(0).FillWidth().
+		body := ui.ButtonBase(c.Key(key+"-select")).Label(m.Title).Grow(1).Basis(0).MinWidth(0).FillWidth().
 			Padding(theme.SpaceHalf, theme.Space1).Radius(theme.RadiusControl).
-			Selected(m.Selected).Disabled(m.Disabled)
+			AccessSelected(m.Selected).Disabled(m.Disabled).Background(ui.Transparent)
+		body.Expanded(m.Selected)
+		if m.Focus {
+			body.Focus().ScrollIntoView()
+		}
 		if !m.Selected && body.Hovered() {
 			body.Background(p.Hover)
 		}
 		body.Children(func() {
-			ui.Column(c.Key(key+"-col")).FillWidth().Gap(theme.SpaceHalf).Children(func() {
+			ui.Column(c.Key(key + "-col")).FillWidth().Gap(theme.SpaceHalf).Children(func() {
 				titleColor := p.Text
 				if m.Completed {
 					titleColor = p.Muted
@@ -101,7 +108,7 @@ func View(c *ui.Context, props Props) ui.Element {
 					ui.Text(c, m.NotePreview).FontSize(theme.FontCaption).TextColor(p.Muted)
 				}
 				if m.DueLabel != "" || m.GroupName != "" || m.ExternalBadge != "" {
-					ui.Row(c.Key(key+"-meta")).Wrap().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+					ui.Row(c.Key(key + "-meta")).Wrap().Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 						if m.DueLabel != "" {
 							variant := components.BadgeNeutral
 							if m.Overdue && !m.Completed {
@@ -150,7 +157,7 @@ func View(c *ui.Context, props Props) ui.Element {
 			})
 		}
 		if props.OnDelete != nil {
-			components.Button(c, components.ButtonOptions{
+			anchor := components.Button(c, components.ButtonOptions{
 				Key:       key + "-del",
 				Label:     "删除",
 				AriaLabel: "删除任务 " + m.Title,
@@ -160,6 +167,9 @@ func View(c *ui.Context, props Props) ui.Element {
 				Sound:     props.Sound,
 				OnClick:   func() { props.OnDelete(m.ID) },
 			})
+			if props.DeletePopover != nil {
+				props.DeletePopover(anchor)
+			}
 		}
 	})
 	return card

@@ -14,7 +14,6 @@ type PromptPolicy struct {
 type SendPreconditions struct {
 	PromptPolicy
 	Draft              string
-	AttachmentCount    int
 	Queued             bool // group or automation context owned by the host
 	TeamBlocked        bool // busy or an unresolved run
 	ReadOnly           bool // Pilot archive or history-only reader
@@ -32,14 +31,5 @@ func CanSend(in SendPreconditions) bool {
 func (in SendPreconditions) DraftReady() bool {
 	return !in.Queued && !in.ReadOnly && !in.Deleting && !in.SessionUnready &&
 		!in.Compacting && !in.LoadingAttachments && !in.UnsupportedImages &&
-		(in.AttachmentCount > 0 || strings.TrimSpace(in.Draft) != "")
-}
-
-func (p PromptPolicy) CanSwitchModel() bool { return !p.HasTeam && !p.Compacting }
-
-// ShouldRecreateOnModelSwitch distinguishes changing the next-session default
-// from immediately replacing a truly empty, idle non-team conversation.
-func ShouldRecreateOnModelSwitch(hasTeam, streaming, compacting bool, msgCount int) bool {
-	p := PromptPolicy{HasTeam: hasTeam, Streaming: streaming, Compacting: compacting}
-	return p.CanSwitchModel() && !p.Streaming && msgCount == 0
+		strings.TrimSpace(in.Draft) != ""
 }

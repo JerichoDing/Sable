@@ -17,7 +17,7 @@ func TestGroupSiblingNavigationReturnsToMessages(t *testing.T) {
 	a := groupConversationTestApp(t)
 	a.nav = "team"
 	tt := foundationTester(a, 880, 700, a.teamView)
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	scheduleClick(t, tt, "群消息输入")
 	tt.Type("keep group draft")
 	scheduleClick(t, tt, "group-goal")
@@ -42,7 +42,7 @@ func TestGroupEscapeClosesConfirmationBeforePage(t *testing.T) {
 	a := groupConversationTestApp(t)
 	a.nav = "team"
 	tt := foundationTester(a, 880, 700, a.teamView)
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	scheduleClick(t, tt, "group-goal")
 	a.teamUI.goal = team.Goal{ID: "goal", State: "active", Plan: team.GoalPlan{Title: "发布检查", Objective: "保留审核证据"}}
 	tt.Frame()

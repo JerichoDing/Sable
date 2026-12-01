@@ -258,6 +258,9 @@ func (ch *Chat) eventSessionID(e protocol.Event) string {
 // （本地已有同文本消息，跳过）或历史回放（本地没有，补一条完成态）。
 func (ch *Chat) onMessageEnd(e protocol.Event) {
 	applyTime := func(m *message) {
+		if e.EntryID != "" {
+			m.entryID = e.EntryID
+		}
 		if e.MessageTS > 0 {
 			m.at = time.UnixMilli(e.MessageTS)
 		} else if e.Replay || strings.HasPrefix(e.MessageID, "hist-") {
@@ -267,14 +270,21 @@ func (ch *Chat) onMessageEnd(e protocol.Event) {
 	if e.Role == "user" {
 		last := ch.lastUser()
 		replay := e.Replay || strings.HasPrefix(e.MessageID, "hist-")
-		matches := last != nil && last.text == e.Text
+		visibleText := e.Text
+		if e.Presentation != nil {
+			visibleText = e.Presentation.Text
+		}
+		matches := last != nil && last.text == visibleText && last.quote == e.Quote
 		if !replay && !matches && last != nil && len(last.files) > 0 {
 			// Pi echoes text attachments inside the prompt. Keep the local row and its previewable files.
 			prompt, _ := buildPromptPayload(last.text, last.files)
-			matches = strings.TrimSpace(prompt) == strings.TrimSpace(e.Text)
+			matches = strings.TrimSpace(prompt) == strings.TrimSpace(e.Text) && last.quote == e.Quote
+		}
+		if last != nil && e.EntryID != "" && last.entryID != "" && e.EntryID != last.entryID {
+			matches = false
 		}
 		if replay || !matches {
-			ch.appendUser(e.Text, replayImages(e.Images))
+			ch.appendQuotedUser(visibleText, presentationFiles(e.Presentation, e.Images), e.Quote)
 		}
 		if m := ch.lastUser(); m != nil {
 			applyTime(m)

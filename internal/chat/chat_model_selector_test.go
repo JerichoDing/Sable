@@ -51,6 +51,30 @@ func TestModelSelectorOpensSearchableDropdown(t *testing.T) {
 	}
 }
 
+func TestComposerModelSelectorFitsWithAttachments(t *testing.T) {
+	for _, withAttachment := range []bool{false, true} {
+		ch := New("provider/a-very-long-model-name")
+		ch.SetModels([]protocol.ModelInfo{{ID: "provider/a-very-long-model-name", Name: "A very long model name that should not hide other controls", Provider: "Provider"}})
+		ch.input = "保留草稿"
+		if withAttachment {
+			ch.pending = []attachment{{name: "note.txt", content: "note"}}
+		}
+		tt := ui.NewTester(ch.ViewCompact, 320, 580)
+		tt.Frame()
+		for _, label := range []string{"模型 A very long model name that should not hide other controls", "模式 自动", "发送"} {
+			r, ok := tt.Find(label)
+			if !ok || r.W <= 0 || r.X < 0 || r.X+r.W > 321 {
+				t.Fatalf("attachment=%v: %q out of bounds: %+v", withAttachment, label, r)
+			}
+		}
+		clickModel(t, tt, "模型 A very long model name that should not hide other controls")
+		tt.Key(0, ui.KeyEscape)
+		if !tt.Focused("模型 A very long model name that should not hide other controls") || ch.input != "保留草稿" {
+			t.Fatalf("attachment=%v: model menu lost focus or draft", withAttachment)
+		}
+	}
+}
+
 func TestModelSelectorComposingEscapeDoesNotDismissPopover(t *testing.T) {
 	ch := selectorFixture()
 	ch.input = "保留草稿"
@@ -70,10 +94,11 @@ func TestModelSelectorComposingEscapeDoesNotDismissPopover(t *testing.T) {
 	}
 }
 
-func TestModelSelectorSelectsByFullIDAndRebuildsEmptySession(t *testing.T) {
+func TestModelSelectorSelectsByFullIDWithoutReplacingSession(t *testing.T) {
 	ch := selectorFixture()
 	fake := newFakeClient()
 	ch.client = fake
+	ch.sessionID = "existing"
 	ch.input = "未发送的草稿"
 	ch.pending = []attachment{{name: "notes.txt", content: "attachment"}}
 	tt := ui.NewTester(ch.View, 880, 580)
@@ -86,18 +111,18 @@ func TestModelSelectorSelectsByFullIDAndRebuildsEmptySession(t *testing.T) {
 		t.Fatal("model selection lost draft or attachments")
 	}
 	fake.mu.Lock()
-	requests := append([]protocol.SessionRequest(nil), fake.createdReqs...)
+	requests := append([]protocol.SetSessionModelRequest(nil), fake.modelReqs...)
 	fake.mu.Unlock()
-	if len(requests) != 1 || requests[0].Model != "beta/shared" {
-		t.Fatalf("empty session did not receive selected model: %+v", requests)
+	if len(requests) != 1 || requests[0].SessionID != "existing" || requests[0].Model != "beta/shared" || len(fake.createdReqs) != 0 {
+		t.Fatalf("current session did not receive selected model: %+v", requests)
 	}
 	// 同名另渠道仍独立；再次选择当前项不重复建会话。
 	clickModel(t, tt, "模型 Shared model")
 	clickModel(t, tt, "选择模型 beta/shared")
 	fake.mu.Lock()
 	defer fake.mu.Unlock()
-	if len(fake.createdReqs) != 1 {
-		t.Fatal("selecting the current model rebuilt its session")
+	if len(fake.modelReqs) != 1 {
+		t.Fatal("selecting the current model repeated the change")
 	}
 }
 
@@ -206,6 +231,80 @@ func TestModelSelectorEmptyAndRefresh(t *testing.T) {
 	}
 }
 
+func TestModelSelectorIgnoresChoiceRemovedBeforeCommit(t *testing.T) {
+	ch := selectorFixture()
+	fake := newFakeClient()
+	ch.client, ch.sessionID, ch.input = fake, "existing", "保留草稿"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	clickModel(t, tt, "模型 Shared model")
+	ch.modelSelector.chosen = "beta/shared"
+	ch.SetModels([]protocol.ModelInfo{{ID: "alpha/shared", Name: "Shared model", Provider: "Alpha channel"}})
+	tt.Frame()
+	if !ch.modelSelector.open || ch.modelSelector.chosen != "" || ch.model != "alpha/shared" || ch.input != "保留草稿" {
+		t.Fatal("removed model was selected or the search was dismissed")
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.modelReqs) != 0 {
+		t.Fatal("removed model was sent to the session")
+	}
+}
+
+func TestModelSelectorIgnoresChoiceAfterDismissal(t *testing.T) {
+	ch := selectorFixture()
+	fake := newFakeClient()
+	ch.client, ch.sessionID = fake, "existing"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	clickModel(t, tt, "模型 Shared model")
+	ch.modelSelector.chosen = "beta/shared"
+	ch.modelSelector.open = false
+	tt.Frame()
+	if ch.model != "alpha/shared" || ch.modelSelector.chosen != "" {
+		t.Fatal("dismissed model menu committed a pending choice")
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.modelReqs) != 0 {
+		t.Fatal("dismissed model menu sent a request")
+	}
+}
+
+func TestModelSelectorIgnoresChoiceOutsideCurrentSearch(t *testing.T) {
+	ch := selectorFixture()
+	fake := newFakeClient()
+	ch.client, ch.sessionID = fake, "existing"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	clickModel(t, tt, "模型 Shared model")
+	ch.modelSelector.chosen = "beta/shared"
+	ch.modelSelector.query = "second"
+	tt.Frame()
+	if ch.model != "alpha/shared" || !ch.modelSelector.open || ch.modelSelector.chosen != "" {
+		t.Fatal("outdated search result was committed")
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.modelReqs) != 0 {
+		t.Fatal("outdated search result sent a model change")
+	}
+}
+
+func TestModelSelectorReopenDiscardsPendingChoice(t *testing.T) {
+	ch := selectorFixture()
+	fake := newFakeClient()
+	ch.client, ch.sessionID = fake, "existing"
+	ch.modelSelector.chosen = "beta/shared"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	clickModel(t, tt, "模型 Shared model")
+	if !ch.modelSelector.open || ch.modelSelector.chosen != "" || ch.model != "alpha/shared" {
+		t.Fatal("reopening the model selector committed an earlier pending choice")
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.modelReqs) != 0 {
+		t.Fatal("reopening the selector sent a model change")
+	}
+}
+
 func TestModelSelectorExistingConversationIsPreserved(t *testing.T) {
 	for _, streaming := range []bool{false, true} {
 		t.Run(fmt.Sprint(streaming), func(t *testing.T) {
@@ -215,10 +314,16 @@ func TestModelSelectorExistingConversationIsPreserved(t *testing.T) {
 			ch.messages = []*message{{id: 1, text: "已有回答", done: !streaming, model: "alpha/shared"}}
 			tt := ui.NewTester(ch.View, 880, 580)
 			clickModel(t, tt, "模型 Shared model")
+			if streaming {
+				if _, ok := tt.Find("选择模型 beta/shared"); ok {
+					t.Fatal("active run allowed a model switch")
+				}
+				return
+			}
 			clickModel(t, tt, "选择模型 beta/shared")
 			if ch.model != "beta/shared" || ch.sessionID != "existing-session" ||
-				len(ch.messages) != 1 || ch.messages[0].model != "alpha/shared" || len(fake.createdReqs) != 0 {
-				t.Fatal("selecting a next-session model changed existing conversation")
+				ch.sessionModel != "beta/shared" || len(ch.messages) != 1 || ch.messages[0].model != "alpha/shared" || len(fake.createdReqs) != 0 {
+				t.Fatal("model change lost the existing conversation")
 			}
 		})
 	}

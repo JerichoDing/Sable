@@ -26,6 +26,57 @@ test("归档并发更新不会丢失，重开后恢复，不修改 JSONL", async
   expect(await readFile(transcript, "utf8")).toBe("unchanged transcript\n");
 });
 
+test("置顶持久化，归档原子取消置顶并拒绝归档会话再次置顶", async () => {
+  const { root, store, project } = await fixture();
+  await Promise.all([store.setPinned(project, "a", true), store.setPinned(project, "b", true)]);
+  const reopened = new SessionMetadataStore(root);
+  expect((await reopened.read(project)).pinned).toEqual({ a: true, b: true });
+  await reopened.setArchived(project, "a", true);
+  expect((await reopened.read(project)).pinned).toEqual({ b: true });
+  await expect(reopened.setPinned(project, "a", true)).rejects.toThrow("archived session");
+  await reopened.setArchived(project, "a", false);
+  expect((await reopened.read(project)).pinned?.a).toBeUndefined();
+  await reopened.remove(project, "b");
+  expect((await reopened.read(project)).pinned?.b).toBeUndefined();
+});
+
+test("重命名与置顶和归档并发更新互不覆盖，删除时清除名称", async () => {
+  const { root, store, project } = await fixture();
+  await Promise.all([
+    store.rename(project, "a", "用户标题"),
+    store.setPinned(project, "a", true),
+    store.setArchived(project, "b", true),
+  ]);
+  const reopened = new SessionMetadataStore(root);
+  expect(await reopened.read(project)).toMatchObject({ names: { a: "用户标题" }, pinned: { a: true }, archived: { b: true } });
+  await reopened.remove(project, "a");
+  expect((await reopened.read(project)).names?.a).toBeUndefined();
+});
+
+test("会话模型与其他元数据独立保存，删除时清理", async () => {
+  const { root, store, project } = await fixture();
+  await Promise.all([store.setModel(project, "a", "provider/model"), store.rename(project, "a", "标题"), store.setModel(project, "b", "provider/other")]);
+  const reopened = new SessionMetadataStore(root);
+  expect(await reopened.read(project)).toMatchObject({ models: { a: "provider/model", b: "provider/other" }, names: { a: "标题" } });
+  await expect(reopened.setModel(project, "a", "bad\nmodel")).rejects.toThrow("invalid session model");
+  await reopened.remove(project, "a");
+  expect((await reopened.read(project)).models).toEqual({ b: "provider/other" });
+});
+
+test("欢迎消息首次创建后身份稳定，删除后不会在重开时重建", async () => {
+  const { root, store, project } = await fixture();
+  await Promise.all([store.ensureWelcome(project, "a", "Writer"), store.setPinned(project, "a", true)]);
+  const reopened = new SessionMetadataStore(root);
+  expect((await reopened.read(project)).welcomes?.a).toEqual({ text: "你好，我是 Writer。有什么工作可以交给我？", deleted: false });
+  await reopened.ensureWelcome(project, "a", "Renamed");
+  expect((await reopened.read(project)).welcomes?.a.text).toContain("Writer");
+  await reopened.deleteWelcome(project, "a");
+  await reopened.ensureWelcome(project, "a", "Writer");
+  expect((await reopened.read(project)).welcomes?.a.deleted).toBe(true);
+  await reopened.remove(project, "a");
+  expect((await reopened.read(project)).welcomes?.a).toBeUndefined();
+});
+
 test("SDK 目录编码碰撞不会共享归档状态", async () => {
   const { root, store, project } = await fixture();
   const a = join(project, "a", "b"), b = join(project, "a-b");

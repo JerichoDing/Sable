@@ -16,7 +16,7 @@
 //   compaction_start/end     → compaction-start/end（PP-11）
 //   queue_update             → queue-update
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
-import type { Event } from "../protocol";
+import type { Event, MessagePresentation } from "../protocol";
 import { messageTime } from "./message-time";
 
 // Pi 1.x also returns a machine-readable copy of tool output (up to 1 MiB
@@ -30,7 +30,9 @@ function visibleToolResult(result: unknown): string {
 }
 
 export interface EventMapperHooks {
+	mapUserMessage?: (text: string) => { text: string; quote?: string; presentation?: MessagePresentation } | undefined;
   onAssistantMessageStart?: (messageId: string) => void;
+  onMessageEnd?: (message: unknown, event: Event) => void;
   onToolStart?: (ev: { toolCallId: string; toolName: string; input: unknown }) => void;
   onToolEnd?: (ev: { toolCallId: string; isError?: boolean; sessionId: string; messageId?: string }) => void;
 }
@@ -71,7 +73,7 @@ export function createEventMapper(
           // message-end 带完整文本（UI 兜底重放用）；非标准内容
           // 结构（bash 执行等 custom 消息）落空串。
           const msg = ev.message as {
-            content?: string | Array<{ type: string; text?: string }>;
+            content?: string | Array<{ type: string; text?: string; mimeType?: string; data?: string }>;
             stopReason?: string;
             errorMessage?: string;
           };
@@ -80,12 +82,17 @@ export function createEventMapper(
               ?.filter((c) => c.type === "text")
               .map((c) => c.text ?? "")
               .join("") ?? "";
-          emit({ type: "message-end", ...base, text,
+          const quoted = role === "user" ? hooks?.mapUserMessage?.(text) : undefined;
+          const images = role === "user" && Array.isArray(msg.content) ? msg.content.filter(c => c.type === "image" && typeof c.mimeType === "string" && typeof c.data === "string").map((c, i) => ({ name: quoted?.presentation?.imageNames?.[i] ?? `图片 ${i + 1}`, mimeType: c.mimeType!, data: c.data! })) : [];
+          const event: Event = { type: "message-end", ...base, text: quoted?.presentation?.text ?? quoted?.text ?? text, ...(quoted?.quote ? { quote: quoted.quote } : {}), ...(quoted?.presentation ? { presentation: quoted.presentation } : {}),
+            ...(images.length ? { images } : {}),
             ...(ev.message.role === "assistant" && msg.stopReason === "error"
               ? { outcome: "failed" as const, error: msg.errorMessage ?? "模型请求失败" } : {}),
             ...(ev.message.role === "assistant" && msg.stopReason === "aborted"
               ? { outcome: "cancelled" as const } : {}),
-          });
+          };
+          if (hooks?.onMessageEnd) hooks.onMessageEnd(ev.message, event);
+          else emit(event);
         }
         break;
       }

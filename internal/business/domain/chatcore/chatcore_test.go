@@ -71,11 +71,7 @@ func TestCanSendRequiresContentAndEveryGate(t *testing.T) {
 	if CanSend(ready) {
 		t.Fatal("whitespace alone became a prompt")
 	}
-	ready.AttachmentCount = 1
-	if !CanSend(ready) {
-		t.Fatal("an attachment-only draft must send")
-	}
-	ready.AttachmentCount, ready.Draft = 0, " 正文 "
+	ready.Draft = " 正文 "
 	ready.HasTeam = true
 	if !CanSend(ready) {
 		t.Fatal("ready direct team conversations may send text")
@@ -91,28 +87,9 @@ func TestCanSendRequiresContentAndEveryGate(t *testing.T) {
 		"files loading":            func(p *SendPreconditions) { p.LoadingAttachments = true },
 	} {
 		p := ready
-		p.AttachmentCount = 1
 		block(&p)
 		if CanSend(p) {
 			t.Errorf("%s gate let a nonempty draft through", name)
-		}
-	}
-}
-
-func TestModelSwitchSeparatesRecreateFromNextDefault(t *testing.T) {
-	for _, tc := range []struct {
-		p                   PromptPolicy
-		messages            int
-		canSwitch, recreate bool
-	}{
-		{PromptPolicy{}, 0, true, true}, {PromptPolicy{}, 1, true, false},
-		{PromptPolicy{Streaming: true}, 0, true, false},
-		{PromptPolicy{HasTeam: true}, 0, false, false},
-		{PromptPolicy{Compacting: true}, 0, false, false},
-	} {
-		p := tc.p
-		if p.CanSwitchModel() != tc.canSwitch || ShouldRecreateOnModelSwitch(p.HasTeam, p.Streaming, p.Compacting, tc.messages) != tc.recreate {
-			t.Errorf("model change with %+v and %d messages", p, tc.messages)
 		}
 	}
 }

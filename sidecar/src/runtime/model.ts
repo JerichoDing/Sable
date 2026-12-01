@@ -5,10 +5,10 @@
 //
 // Why 进程级缓存：旧实现每次 createSession 都 ModelRuntime.create
 // （重读 models.json + auth.json + 内建目录），同一进程内纯属浪费；
-// 缓存键 = 本次实际采用的 modelsPath（string | null）。
+// 缓存键 = 本次实际采用的 modelsPath。
 // 注意 models.json 可能被渠道页原地重写（同路径内容变化），缓存键
 // 感知不到——所以导出 invalidateModelRuntimeCache() 供渠道写入方
-// （未来接线 setMCPConfig/listModels 类似路径）在重写后调用。
+// 在重写后调用。
 import {
   ModelRuntime,
   resolveCliModel,
@@ -32,9 +32,9 @@ export interface ResolvedSessionModel {
   checkEnabled(model: { provider: string; id: string }): Promise<void>;
 }
 
-/** 进程级 runtime 缓存条目；键是 modelsPath（null=未启用自定义渠道）。 */
+/** 进程级 runtime 缓存条目。 */
 interface RuntimeCacheEntry {
-  modelsPath: string | null;
+  modelsPath: string;
   runtime: ModelRuntime;
 }
 
@@ -50,15 +50,13 @@ export function invalidateModelRuntimeCache(): void {
   cache = undefined;
 }
 
-/** 本次应采用的 modelsPath：~/.sable/agent/models.json 存在才作为
- *  自定义渠道层加载（与旧实现的 existsSync 分支一致）。 */
-function resolveModelsPath(): string | null {
-  return existsSync(modelsConfigPath) ? modelsConfigPath : null;
+/** 即使配置文件尚不存在，也让 SDK 记住路径，以便刷新时加载新配置。 */
+function resolveModelsPath(): string {
+  return modelsConfigPath;
 }
 
-/** 取 runtime（带缓存）：键不变则复用；变化（渠道文件出现/消失/换
- *  路径）则重建并替换缓存。 */
-async function getModelRuntime(modelsPath: string | null): Promise<ModelRuntime> {
+/** 取 runtime（带缓存），渠道配置写入后由调用方清除缓存。 */
+async function getModelRuntime(modelsPath: string): Promise<ModelRuntime> {
   if (cache?.modelsPath === modelsPath) return cache.runtime;
   const runtime = await createRuntime(
     { modelsPath, authPath: modelAuthPath },
@@ -78,7 +76,7 @@ export async function resolveSessionModel(
 ): Promise<ResolvedSessionModel> {
   const modelsPath = resolveModelsPath();
   let cfg: any;
-  if (modelsPath) {
+  if (existsSync(modelsPath)) {
     try { cfg = JSON.parse(await readFile(modelsPath, "utf8")); }
     catch { throw new Error("模型配置无法读取，请修复后重试"); }
   }

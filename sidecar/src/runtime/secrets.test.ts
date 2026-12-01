@@ -7,6 +7,7 @@ import { sessionRoutes } from "../rpc/sessions";
 import { fakeSession, makeCtx, type FakeSession } from "../rpc/testing";
 import { normalizeSecretName, redactSecrets, redactSecretsDeep, secretEnvMap } from "./secrets";
 import { scopedAgentRoot } from "./store";
+import { SessionMetadataStore } from "./session-metadata";
 
 test("secrets normalize names, inject PILOT/DSH env, and redact raw/escaped/urlencoded values", () => {
   expect(normalizeSecretName("github-token")).toBe("GITHUB_TOKEN");
@@ -36,6 +37,25 @@ test("secrets normalize names, inject PILOT/DSH env, and redact raw/escaped/urle
   // Structural IDs stay intact; text payloads are scrubbed.
   expect(event.id).toBe("ghp_superSecretValue12345");
   expect(event.text).toBe("leak [secret:GITHUB_TOKEN]");
+});
+
+test("Bot welcome redacts authorized secrets before storage and replay", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pilot-welcome-secret-"));
+  const req: SessionRequest = { projectRoot: root, sessionId: "welcome-secret", scope: { teamId: "t", botId: "b", contextId: "c" },
+    directModelControls: true, botConfig: { name: "bot-secret-value", instructions: "", revision: 1 },
+    botSecrets: [{ name: "TEST_KEY", value: "bot-secret-value" }] };
+  const { ctx, events } = makeCtx(async () => ({ session: fakeSession(req.sessionId!) }));
+  try {
+    await sessionRoutes.createSession(req, ctx);
+    const metadata = await new SessionMetadataStore(scopedAgentRoot(req)).read(root);
+    expect(JSON.stringify(metadata)).not.toContain("bot-secret-value");
+    expect(JSON.stringify(events)).not.toContain("bot-secret-value");
+    expect(metadata.welcomes?.[req.sessionId!]?.text).toContain("[secret:TEST_KEY]");
+  } finally {
+    await sessionRoutes.closeSession({ sessionId: req.sessionId }, ctx);
+    await rm(scopedAgentRoot(req), { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test("idle scoped session refreshes live instance when botSecrets or protectedPaths change", async () => {

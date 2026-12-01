@@ -118,7 +118,7 @@ Turn Rail 与记忆健康条令牌（`internal/theme/tokens.go`）：`TurnRailWi
 
 侧栏与 Chat 共用真实会话数据，不再并列显示两套固定宽导航。打开右面板时先将侧栏变成图标轨，仍不足则使用弹层；关闭后恢复用户宽度/收起偏好。用户主动展开侧栏时保留面板并改用弹层。窗口尺寸仅在 App 根读取，Chat 接收扣除侧栏/分隔线后的布局决策。
 
-Bubble 是默认模式：助手正文使用 AssistantBubble、RadiusBubble 和 Space2/Space3 内边距；Flat 去掉助手正文底色、圆角与内边距。两种模式的用户气泡均使用 UserBubble/OnUserBubble。切换持久化到应用设置，保留当前消息、流式状态和草稿。
+Flat 是默认模式，助手正文无底色、圆角与内边距；Bubble 使用 AssistantBubble、RadiusBubble 和 Space2/Space3 内边距。两种模式的用户气泡均使用 UserBubble/OnUserBubble。切换持久化到应用设置，保留当前消息、流式状态和草稿。
 
 - 侧栏拖拽条：default 透明，与主区单像素 Hairline 相邻；hover/press 显示 Accent 细线，热区仍为 4DIP；focus 原生焦点环；Left/Right 每次移动 Space2；不适用 selected/disabled。
 - 工作区菜单/图标轨：复用原生按钮和 iconButton/navItem，保留键盘焦点、悬停/按压反馈及当前页 Checked 语义。
@@ -126,6 +126,8 @@ Bubble 是默认模式：助手正文使用 AssistantBubble、RadiusBubble 和 S
 - 详情与 Changes 用单一枚举互斥；目录弹层打开时收起右面板，Escape 关闭弹层。
 
 ## 交互反馈律（全站统一，新控件必须沿用）
+
+团队成员卡片网格的最小列宽为 `TeamCardMinWidth=260` DIP；窗口较窄时减少列数，卡片及其操作保持可达。
 
 1. **悬停**：颜色层过渡 `ColorFade`（120ms）——行/图标垫 `Hover`/`HoverRing`，kit 主按钮采用 `AccentHover`（品牌底混白 12%，保持深色前景可读）。
 2. **按下**：缩放代替变色——图标按钮收到 `PressScaleIcon` 0.88，胶囊按钮 `PressScalePill` 0.96，姿态动画走 spring（`ui.Snappy`）。
@@ -241,10 +243,10 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 ### DS 设置中心
 
-- 居中面板 `SettingsWidth=1100`、`SettingsHeight=780`；视口减去双侧 `SettingsInsetX=24` / `SettingsInsetY=32` 后取较小值。圆角使用 `RadiusComposer=16`。
-- 导航 `SettingsNavWidth=198`、行高 `SettingsNavHeight=32`；导航和内容独立滚动。页面标题固定在上方；内容明确使用顶部对齐 Column，切页重置该页滚动容器。
+- 设置占据主工作区，左侧导航与右侧内容独立滚动；居中多字段表单使用 `FormModalWidth=560`、`FormModalHeight=560` 并受视口约束；快速记录浮层使用 `QuickCaptureWidth=320`。
+- 导航 `SettingsNavWidth=200`、行高 `SettingsNavHeight=28`；导航和内容独立滚动。页面标题固定在上方；内容使用顶部对齐 Column。
 - 分组复用 `settingsSection`：`RadiusCard=12`、`BorderHairline=1`、Surface/Hairline，内边距 Space3；块间 Space5。
-- 导航 default/hover/press/selected 沿用 listRowFeedback，selected 同时有勾号；键盘使用原生 focus ring。面板 Escape/背景/关闭按钮关闭，保留上次页。
+- 导航 default/hover/press/selected 沿用 listRowFeedback，selected 同时有勾号；键盘使用原生 focus ring。页面 Escape/关闭按钮关闭，保留上次页。
 - 厂商 Select 和 URL/Password 输入使用原生 default/hover/focus/disabled；保存中禁用，错误保留草稿并显示 Danger；成功清空密钥，切换厂商也清空密钥。目录与已配置模型列表分离，未保存的预设不出现在会话选择器。
 
 ### 模型设置控件
@@ -270,7 +272,7 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 - 宽度滑条使用`SettingsSliderWidth=144`。通用设置行标签/说明在左、控件在右，长值省略并保留tooltip。
 - 主题切换使用框架帧级LightTheme/DarkTheme并重新应用PaletteFor语义色；系统模式保留系统跟随，强制模式使用不透明背景避免系统材质串色。
 - 思考开关仅隐藏/显示原有折叠内容；Enter开关仅改变普通Enter的提交行为。原生Switch/StepSlider保留hover、pressed、keyboard focus和无障碍标签。
-- 厂商模型展开按钮具有default/hover/press/focus/expanded；模型Switch具有checked/unchecked/disabled，保存中禁用，失败保持前一配置。移除使用`ProviderConfirmWidth=520`确认面板，取消/Escape不写配置。
+- 厂商模型展开按钮具有default/hover/press/focus/expanded；模型Switch具有checked/unchecked/disabled，保存中禁用，失败保持前一配置。移除在触发按钮旁使用 `ComposerMenuWidth=240` 的确认浮层，取消/Escape 不写配置；服务商编辑抽屉使用 `ProviderConfirmWidth=520`。
 
 ### 输入框添加与引用（2026-11-11）
 
@@ -338,7 +340,7 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 - 标题固定在消息滚动容器上方：`ChatHeaderHeight=60`、`ChatHeaderInset=10`、胶囊高 40、鲸鱼 `ChatTitleAvatarSize=24`、字重 `WeightMedium=500`。胶囊左右内边距 7.5/13.5，细边 `ChatGlassBorder=0.5`。箭头在 hover/focus/expanded 出现，展开时反向；原生 focus ring 保留。
 - 标题两侧的目录、模型、文件改动和工具按钮常显，保留原生键盘焦点和 Disabled。`⌘F` 或「会话工具 → 在对话中查找」将当前栏替换为查找栏；`⌘K` 搜索导航。设置内 `⌘F` 仍定位设置搜索。
-- 消息视口从标题下方开始，不再用列表内边距模拟悬浮标题的位置。默认左右留白 16；轮次轨可见时按实际聊天栏宽预留独立热区，避免覆盖第一列 Markdown。消息内容列最大 `ChatContentMaxWidth=960` 并居中，消息间隔 12，长流式保留 FollowEnd 与滚动离开后的停跟行为。
+- 消息视口从标题下方开始，不再用列表内边距模拟悬浮标题的位置。默认左右留白 16；轮次轨可见时按实际聊天栏宽预留独立热区，避免覆盖第一列 Markdown。消息内容和单会话输入区共用最大 `ChatContentMaxWidth=720` 的居中列，消息间隔 12，长流式保留 FollowEnd 与滚动离开后的停跟行为。
 - 单聊助手身份集中在标题；气泡按内容自然收宽，最大仍受 Bubble/Flat 百分比偏好约束。用户/助手圆角 18，内边距纵向 `ChatBubblePaddingY=7`、横向 12，正文 14，行高分别 22/24，段间距与列表项间距 `ChatParagraphGap=6`。工具与思考仍可展开；无正文时不渲染空灰气泡。
 - 隐藏思考内容时，回复在首段正文或工具卡片出现前持续显示当前运行状态。开启思考显示时，思考过程自动展开，正文出现、工具开始或回复结束时自动收起。用户手动展开或收起后，该条消息沿用用户的选择。Bubble 和 Flat 都保留回复完成时的正文选区。
 - 时间分隔高 28；首条上/下边距 17/12，后续 14/8；首次有效时间、跨日或间隔至少 5 分钟显示。只用已知时间，不给旧历史补造日期；新发送的用户消息记录实际发送时间。
@@ -394,6 +396,8 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 ### 连接器目录与自定义表单（2026-11-12）
 
+地址表单的入口旁 popover 直接使用共享浮层表面，不再在浮层内部重复绘制卡片边框；命令抽屉和完整 OAuth 弹窗保留表单分组卡片。
+
 - `ConnectorMarkSize=36`，内图标 `ConnectorGlyphSize=24`；表单内容左缩进 `ConnectorFormInset=48`，与标记后的标题对齐。
 - 双列目录列间距 `ConnectorGridGap=28`、项目最小高度 `ConnectorTileHeight=44`，其他间距、圆角、字号均复用现有设置 token。
 - 分类默认透明/Muted、选中 Text 背景/Bg 文字；选中同步切换前景背景，避免动画期间出现不可读文字。原生 focus，hover 中性背景，press 缩放；分类不禁用。
@@ -414,7 +418,7 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 ### 会话消息操作（2026-11-27）
 
-完成的助手回复在正文下方并列显示时间、复制和下载。Bubble 与 Flat 共用同一操作行，不遮挡正文链接，100% 气泡宽度也不把操作推到屏外。采用 `ChatActionSize` / `ChatActionIcon` / `RadiusSmall`；默认常显，hover/press 为中性表面，focus 为原生环，复制成功显示勾号。系统保存对话框未返回时只禁用下载，仍可复制；错误在该回复下方说明。流式回复没有完成态操作。用户气泡仍在 hover/focus 提供复制；详情面板的“分享对话”仅复制当前可见对话文本。
+助手回复头部显示静态角色头像、真实 Bot 名称（普通会话为 Sable）和已有消息时间；长回复分块只在首块显示头部。头部复用 `AvatarSize`、`ChatTitleAvatarSize`、`RadiusSmall`、`Space2`、`AccentTint` 与语义文字色。完成的回复在正文下方显示复制和下载。Bubble 与 Flat 共用同一操作行，不遮挡正文链接，100% 气泡宽度也不把操作推到屏外。采用 `ChatActionSize` / `ChatActionIcon` / `RadiusSmall`；默认常显，hover/press 为中性表面，focus 为原生环，复制成功显示勾号。系统保存对话框未返回时只禁用下载，仍可复制；错误在该回复下方说明。流式回复没有完成态操作。用户气泡仍在 hover/focus 提供复制；详情面板的“分享对话”仅复制当前可见对话文本。
 
 
 ### 会话详情概览与编辑（2026-11-12）

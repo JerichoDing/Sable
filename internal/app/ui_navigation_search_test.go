@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/chat"
@@ -11,6 +13,380 @@ import (
 	"sable/internal/team"
 	"sable/internal/whale"
 )
+
+type manySearchSessionsClient struct{ *attentionFixtureClient }
+
+func TestSidebarSearchShowsEmptyStateAndUpdatesResults(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a := newDialogTestApp()
+		tt := ui.NewTester(a.view, 880, 680)
+		tt.SetDark(dark)
+		tt.Frame()
+		scheduleClick(t, tt, "搜索会话")
+		tt.Type("no-matching-item")
+		tt.Frame()
+		if !tt.HasText("没有匹配的结果") {
+			t.Fatal("search has no empty state")
+		}
+		if _, ok := tt.Find("搜索全部消息 “no-matching-item”"); !ok {
+			t.Fatal("empty state removed the full search action")
+		}
+		tt.Key(ui.Cmd, ui.KeyA)
+		tt.Type("打开设置")
+		tt.Frame()
+		if tt.HasText("没有匹配的结果") {
+			t.Fatal("empty state remained after a result matched")
+		}
+		if _, ok := tt.Find("打开设置"); !ok {
+			t.Fatal("matching action did not appear")
+		}
+	}
+}
+
+func TestBotSearchMatchesVisibleFieldsOnly(t *testing.T) {
+	a := groupTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	bot := &a.teamUI.bots[1]
+	bot.Instructions = "unlisted-instruction-keyword"
+	botID := "bot:" + bot.Team + ":" + bot.ID
+	for name, search := range map[string]func(string) []chat.NavigationSearchItem{
+		"sidebar": a.sidebarSuggestions,
+		"palette": func(query string) []chat.NavigationSearchItem { return a.navigationSearchItems(a.chat, query) },
+	} {
+		for _, item := range search("unlisted-instruction-keyword") {
+			if item.ID == botID {
+				t.Fatalf("%s matched an invisible Bot instruction", name)
+			}
+		}
+		found := false
+		for _, item := range search(bot.Name) {
+			found = found || item.ID == botID
+		}
+		if !found {
+			t.Fatalf("%s did not match the visible Bot name", name)
+		}
+	}
+}
+
+func TestSearchMarksHiddenBotsAndArchivedGroups(t *testing.T) {
+	a := groupConversationTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	bot := &a.teamUI.bots[1]
+	group := &a.teamUI.groups[0]
+	bot.Hidden, group.Hidden = true, true
+	for name, search := range map[string]func(string) []chat.NavigationSearchItem{
+		"sidebar": a.sidebarSuggestions,
+		"palette": func(query string) []chat.NavigationSearchItem { return a.navigationSearchItems(a.chat, query) },
+	} {
+		for _, tc := range []struct{ query, id, state string }{
+			{bot.Name, "bot:" + bot.Team + ":" + bot.ID, "已隐藏"},
+			{group.Name, "group:" + group.Team + ":" + group.ID, "已归档"},
+			{"已隐藏", "bot:" + bot.Team + ":" + bot.ID, "已隐藏"},
+			{"已归档", "group:" + group.Team + ":" + group.ID, "已归档"},
+		} {
+			found := false
+			for _, item := range search(tc.query) {
+				if item.ID == tc.id {
+					found = strings.HasPrefix(item.Subtitle, tc.state) && !item.Disabled
+				}
+			}
+			if !found {
+				t.Fatalf("%s did not expose %s for %q", name, tc.state, tc.query)
+			}
+		}
+	}
+}
+
+func TestSidebarSuggestionsKeepBotAndFileWhenManyProjectSessionsMatch(t *testing.T) {
+	a := groupTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	root, bot := a.projectRoot, a.teamUI.bots[1]
+	a.projectRoots = []string{root}
+	state := &projectSidebarState{teamID: bot.Team, actor: a.teamUI.actor, loaded: true}
+	for i := 0; i < 12; i++ {
+		state.contexts = append(state.contexts, team.Context{ID: fmt.Sprintf("context-%02d", i), Team: bot.Team, Bot: bot.ID, Name: bot.Name, ProjectRoot: root, ProjectConversation: true, ProjectTitle: fmt.Sprintf("%s %02d", bot.Name, i)})
+	}
+	a.projectSidebar = map[string]*projectSidebarState{root: state}
+	a.fileSearch.query, a.fileSearch.scope = bot.Name, root
+	a.fileSearch.matches = []searchFile{{root: root, relative: bot.Name + ".md"}}
+	items := a.sidebarSuggestions(bot.Name)
+	var sessions int
+	var foundBot, foundFile bool
+	for _, item := range items {
+		switch {
+		case strings.HasPrefix(item.ID, "project-session:"):
+			sessions++
+		case item.ID == "bot:"+bot.Team+":"+bot.ID:
+			foundBot = true
+		case strings.HasPrefix(item.ID, "file:"):
+			foundFile = true
+		}
+	}
+	if sessions != 6 || !foundBot || !foundFile || len(items) > 10 {
+		t.Fatalf("suggestions lost a result type: sessions=%d bot=%v file=%v total=%d", sessions, foundBot, foundFile, len(items))
+	}
+	full := 0
+	for _, item := range a.navigationSearchItems(a.chat, bot.Name) {
+		if strings.HasPrefix(item.ID, "project-session:") {
+			full++
+		}
+	}
+	if full != 12 {
+		t.Fatalf("full search returned %d of 12 sessions", full)
+	}
+}
+
+func (c *manySearchSessionsClient) ListSessions(_ context.Context, _ protocol.ListSessionsRequest) (protocol.ListSessionsResponse, error) {
+	result := protocol.ListSessionsResponse{}
+	for i := 0; i < 12; i++ {
+		result.Sessions = append(result.Sessions, protocol.SessionInfo{ID: fmt.Sprintf("session-%02d", i), Name: fmt.Sprintf("话题 %02d", i), Archived: i == 11})
+	}
+	return result, nil
+}
+
+func TestBotQuickSearchDoesNotTruncateConversationMatches(t *testing.T) {
+	a := groupTestApp(t)
+	jobs := make(chan func(), 128)
+	a.sessionManager = chat.NewManager(nil, func() *chat.Chat {
+		ch := a.newChat()
+		ch.OnSessionStarted = nil
+		return ch
+	}, func(fn func()) { jobs <- fn })
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	a.projectChats = map[string]*chat.Chat{}
+	a.sessionManager.Open(a.projectRoot, "session-00", nil)
+	a.openTeamBot(a.teamUI.bots[1])
+	bot := a.chat
+	base := &attentionFixtureClient{sidebarFixtureClient: &sidebarFixtureClient{}, events: make(chan protocol.Event, 1), resolved: make(chan struct{}, 1)}
+	a.sessionManager.UseClient(&manySearchSessionsClient{base})
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	for {
+		matches := 0
+		for _, item := range a.navigationSearchItems(bot, "话题") {
+			if strings.HasPrefix(item.ID, "session:") {
+				matches++
+			}
+		}
+		if matches == 12 {
+			break
+		}
+		select {
+		case job := <-jobs:
+			job()
+		case <-deadline.C:
+			t.Fatalf("quick search returned %d of 12 matching sessions", matches)
+		}
+	}
+	if suggestions := a.sidebarSuggestions("话题"); len(suggestions) > 6 {
+		t.Fatal("sidebar suggestions lost their compact limit")
+	}
+	tt := ui.NewTester(a.view, 880, 680)
+	tt.Frame()
+	bot.OpenNavigationSearch("话题")
+	tt.Frame()
+	if !tt.Focused("会话搜索词") {
+		t.Fatal("quick search did not focus its search field")
+	}
+	for i := 0; i < 11; i++ {
+		tt.Key(0, ui.KeyDown)
+		tt.Frame()
+	}
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if a.chat.SessionID() != "session-11" {
+		t.Fatalf("keyboard did not open the last archived result: %s", a.chat.SessionID())
+	}
+}
+
+func TestBotQuickSearchFindsOrdinaryAndArchivedSessions(t *testing.T) {
+	a := groupTestApp(t)
+	jobs := make(chan func(), 128)
+	a.sessionManager = chat.NewManager(nil, func() *chat.Chat {
+		ch := a.newChat()
+		ch.OnSessionStarted = nil
+		return ch
+	}, func(fn func()) { jobs <- fn })
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	a.projectChats = map[string]*chat.Chat{}
+	normal := a.sessionManager.Open(a.projectRoot, "code", nil)
+	a.openTeamBot(a.teamUI.bots[1])
+	bot := a.chat
+	if bot == nil || !bot.IsTeam() {
+		t.Fatal("Bot session was not opened")
+	}
+	client := &attentionFixtureClient{sidebarFixtureClient: &sidebarFixtureClient{}, events: make(chan protocol.Event, 1), resolved: make(chan struct{}, 1)}
+	a.sessionManager.UseClient(client)
+	deadline := time.NewTimer(5 * time.Second)
+	defer deadline.Stop()
+	find := func(query string) chat.NavigationSearchItem {
+		for {
+			for _, item := range a.navigationSearchItems(bot, query) {
+				if item.Title == query && strings.HasPrefix(item.ID, "session:") {
+					return item
+				}
+			}
+			select {
+			case job := <-jobs:
+				job()
+			case <-deadline.C:
+				t.Fatalf("ordinary session %q missing from Bot search", query)
+			}
+		}
+	}
+	active := find("代码审查")
+	archived := find("已完成的讨论")
+	if !archived.Archived || !strings.Contains(archived.Subtitle, "已归档") {
+		t.Fatal("archived search result did not expose its status")
+	}
+	a.sidebarSessionStatus = "archived"
+	bot.OpenNavigationSearch("代码审查")
+	tt := ui.NewTester(a.view, 880, 680)
+	tt.Frame()
+	if err := tt.Click("搜索结果 " + active.Title); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.chat != normal || a.sidebarSessionStatus != "all" {
+		t.Fatal("opening the active search result did not reveal the ordinary conversation")
+	}
+	a.showManagedSession(normal, bot)
+	a.sidebarSessionStatus = "active"
+	bot.OpenNavigationSearch("已完成的讨论")
+	tt.Frame()
+	if err := tt.Click("搜索结果 " + archived.Title); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.chat.SessionID() != "archived" || a.sidebarSessionStatus != "all" {
+		t.Fatal("opening the archived search result did not reveal the conversation")
+	}
+}
+
+func TestQuickSearchNewSessionRevealsArchivedFilter(t *testing.T) {
+	a := groupTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	old := a.sessionManager.Open(a.projectRoot, "existing", nil)
+	a.chat, a.chats[0] = old, old
+	a.sidebarSessionStatus, a.sessionsCollapsed = "archived", true
+	for _, item := range a.navigationSearchItems(old, "新会话") {
+		if item.ID == "command:new" {
+			item.Run()
+			if a.chat == old || a.sidebarSessionStatus != "all" || a.sessionsCollapsed || a.chat.ActiveSessionGroup() != "" {
+				t.Fatal("quick search did not reveal the new independent session")
+			}
+			return
+		}
+	}
+	t.Fatal("new conversation command missing")
+}
+
+func TestSidebarBotShortcutKeepsProjectAndDirectDraftsSeparate(t *testing.T) {
+	a := groupTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	a.projectChats = map[string]*chat.Chat{}
+	bot, root := a.teamUI.bots[1], a.projectRoot
+	store, err := a.teamRuntime.Repository(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetProjectBots(context.Background(), bot.Team, a.teamUI.actor, root, nil, []string{bot.ID}); err != nil {
+		t.Fatal(err)
+	}
+	binding, err := store.CreateProjectContext(context.Background(), bot.Team, a.teamUI.actor, root, bot.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := a.sessionManager.OpenTeam(binding, a.teamUI.actor, team.Run{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	project.SetProjectViewer(bot.Team, a.teamUI.actor)
+	a.showManagedSession(nil, project)
+	tt := ui.NewTester(a.view, 1000, 800)
+	tt.Frame()
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("项目草稿")
+	tt.Frame()
+	if row, ok := tt.Access("Bot " + bot.Name); !ok || row.Checked {
+		t.Fatal("project session selected the Bot's personal shortcut")
+	}
+	if err := tt.Click("Bot " + bot.Name); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	direct := a.chat
+	if direct == project || direct.IsProjectConversation() || direct.TeamContextID() == binding.ID {
+		t.Fatal("Bot shortcut reused the project context")
+	}
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("个人草稿")
+	a.showManagedSession(direct, project)
+	tt.Frame()
+	if field, ok := tt.Access("消息输入"); !ok || field.Value != "项目草稿" {
+		t.Fatal("switching to the personal Bot lost the project draft")
+	}
+	if err := tt.Click("Bot " + bot.Name); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.chat != direct {
+		t.Fatal("Bot shortcut did not return to the existing direct session")
+	}
+	if field, ok := tt.Access("消息输入"); !ok || field.Value != "个人草稿" {
+		t.Fatal("returning to the Bot lost its personal draft")
+	}
+}
+
+func TestBotShortcutDoesNotSelectAutomationConversation(t *testing.T) {
+	a := groupTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	a.projectChats = map[string]*chat.Chat{}
+	bot := a.teamUI.bots[1]
+	store, err := a.teamRuntime.Repository(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, err := store.DirectContext(context.Background(), bot.Team, bot.ID, bot.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding.ID, binding.SessionID, binding.AutomationTask = "scheduled-context", "scheduled-session", "scheduled-task"
+	automation, err := a.sessionManager.OpenTeam(binding, bot.ID, team.Run{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.showManagedSession(nil, automation)
+	primary := foundationTester(a, 400, 500, func(c *ui.Context) { a.sidebarBotRow(c, "bot-test", bot, a.teamBotSignals()) })
+	primary.Frame()
+	if row, ok := primary.Access("Bot " + bot.Name); !ok || row.Checked {
+		t.Fatal("automation conversation selected the personal Bot shortcut")
+	}
+	rail := foundationTester(a, 100, 500, a.teamIdentityRail)
+	rail.Frame()
+	if row, ok := rail.Access("Bot " + bot.Name + "，尚未运行"); !ok || row.Checked {
+		t.Fatal("automation conversation selected the personal Bot rail shortcut")
+	}
+	scheduleClick(t, primary, "Bot "+bot.Name)
+	if a.chat == automation || !a.chat.IsPersonalBotConversation() {
+		t.Fatal("Bot shortcut did not open the personal conversation")
+	}
+}
 
 type attentionFixtureClient struct {
 	*sidebarFixtureClient
@@ -138,20 +514,34 @@ func TestBotDirectoryOpensContextAwaitingPermission(t *testing.T) {
 	a.teamUI.bots = []team.Bot{bot}
 	sidebar := foundationTester(a, 400, 500, a.teamSidebar)
 	scheduleClick(t, sidebar, "Bot "+bot.Name)
-	if a.chat != group {
-		t.Fatal("sidebar opened the direct chat instead of the waiting group context")
+	if a.chat != direct {
+		t.Fatal("sidebar did not open the Bot's direct conversation")
 	}
-	a.showManagedSession(nil, direct)
+	a.showManagedSession(nil, group)
+	primary := foundationTester(a, 400, 500, func(c *ui.Context) { a.sidebarBotRow(c, "bot-test", bot, a.teamBotSignals()) })
+	primary.Frame()
+	if row, ok := primary.Access("Bot " + bot.Name); !ok || row.Checked {
+		t.Fatal("Bot shortcut was selected while a group conversation was open")
+	}
+	scheduleClick(t, primary, "Bot "+bot.Name)
+	if a.chat != direct {
+		t.Fatal("Bot shortcut did not open the direct conversation")
+	}
+	a.showManagedSession(nil, group)
 	rail := foundationTester(a, 100, 500, a.teamIdentityRail)
+	rail.Frame()
+	if row, ok := rail.Access("Bot " + bot.Name + "，等待处理，Main"); !ok || row.Checked {
+		t.Fatal("identity rail selected the direct shortcut for a group conversation")
+	}
 	scheduleClick(t, rail, "Bot "+bot.Name+"，等待处理，Main")
-	if a.chat != group {
-		t.Fatal("identity rail opened a different context")
+	if a.chat != direct {
+		t.Fatal("identity rail did not open the Bot's direct conversation")
 	}
 	a.showManagedSession(nil, direct)
 	a.nav = "team"
 	a.teamUI.tab = 0
 	directory := foundationTester(a, 1000, 900, a.teamView)
-	scheduleClick(t, directory, "team-chat-"+bot.ID)
+	selectTeamBotAction(t, a, directory, bot.ID, "team-chat-")
 	if a.chat != group {
 		t.Fatal("team directory opened the direct chat instead of the waiting group context")
 	}
@@ -173,7 +563,7 @@ func TestBotDirectoryOpensContextAwaitingPermission(t *testing.T) {
 		t.Fatal("stale search result reopened an already resolved context")
 	}
 	a.nav = "team"
-	scheduleClick(t, directory, "team-chat-"+bot.ID)
+	selectTeamBotAction(t, a, directory, bot.ID, "team-chat-")
 	if a.chat != direct {
 		t.Fatal("team directory reopened an already resolved context")
 	}

@@ -79,20 +79,36 @@ func (a *App) filesView(c *ui.Context) {
 		a.loadFileChildren(root)
 		a.fileRoot = root
 	}
-	ui.Row(c).Fill().Children(func() {
-		a.fileTree(c, a.fileRoot)
-		ui.Box(c).Width(1).Shrink(0).FillHeight().Background(a.pal.Hairline)
-		ui.Column(c).Basis(0).Grow(1).MinWidth(0).FillHeight().Children(func() {
-			a.filePreview(c)
+	ui.Column(c).Fill().Padding(topBar(c)+theme.Space2, pagePad, theme.Space4, pagePad).Gap(theme.Space3).Children(func() {
+		ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.End).Gap(theme.Space2).Children(func() {
+			ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.pageHeading(c, "文件", "浏览当前工作区中的文件和目录。") })
+			if a.chat != nil {
+				a.ghostButton(c, "files-new-session", "新建会话", false, a.newSessionFromShortcut).Label("从文件页新建会话")
+			}
+		})
+		ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
+			a.fileTree(c, a.fileRoot)
+			ui.Column(c).Basis(0).Grow(1).MinWidth(0).FillHeight().Radius(theme.RadiusCard).
+				Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() { a.filePreview(c) })
 		})
 	})
 }
 
 // fileTree 递归画树（Outline 的手动版：目录展开态在节点上）。
 func (a *App) fileTree(c *ui.Context, n *fileNode) {
-	ui.Column(c).Width(theme.PaneListWidth).MaxWidthPercent(38).Shrink(0).FillHeight().Padding(theme.Space2).Children(func() {
-		ui.Text(c, n.name).FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).
-			TextColor(a.pal.Text).SingleLine().Ellipsis("…").Tooltip(n.path).Shrink(0).Padding(0, theme.Space2)
+	ui.Column(c).Width(theme.PaneListWidth).MaxWidthPercent(38).Shrink(0).FillHeight().Padding(theme.Space2).
+		Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+			ui.Text(c, n.name).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).
+				SingleLine().Ellipsis("…").Tooltip(n.path).Grow(1).MinWidth(0).Padding(0, theme.Space2)
+			if n.loaded && n.loadErr == nil {
+				ui.Text(c, itoa(len(n.children))+" 项").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Shrink(0)
+			}
+			if a.iconButton(c.Key("files-refresh"), icons.Refresh, theme.IconSmall, a.pal.Muted, "刷新文件列表").Clicked() {
+				a.collapseFileNode(n)
+				a.loadFileChildren(n)
+			}
+		})
 		ui.Scroll(c.Key("file-tree-scroll")).Grow(1).MinHeight(0).Children(func() { a.fileTreeLevel(c, n, 0) })
 	})
 }
@@ -112,7 +128,7 @@ func (a *App) fileTreeLevel(c *ui.Context, n *fileNode, depth int) {
 	}
 	for i := range n.children {
 		child := &n.children[i]
-		a.fileTreeRow(c, child, depth, a.previewPath, a.openPreview)
+		a.fileTreeRow(c, child, depth, a.previewPath, a.openPreview, a.openFolderPreview)
 	}
 }
 
@@ -120,7 +136,7 @@ func (a *App) fileTreeLevel(c *ui.Context, n *fileNode, depth int) {
 // （选中态规范层）、悬停垫 Hover 层，均 ColorFade 120ms 过渡；
 // 紧凑列表行档（ControlHeightRow）；文字选中态转 Accent；保留
 // 默认焦点环（可访问性）。
-func (a *App) fileTreeRow(c *ui.Context, n *fileNode, depth int, selected string, open func(string)) {
+func (a *App) fileTreeRow(c *ui.Context, n *fileNode, depth int, selected string, open func(string), openFolder func(string)) {
 	active := selected == n.path
 	row := ui.ButtonBase(c.Key("file-" + n.path)).FillWidth().Height(theme.ControlHeightRow).
 		PaddingX(theme.Space2).Radius(theme.RadiusInput).AlignItems(ui.Center).Shrink(0).
@@ -155,6 +171,9 @@ func (a *App) fileTreeRow(c *ui.Context, n *fileNode, depth int, selected string
 	})
 	if row.Clicked() {
 		if n.dir {
+			if openFolder != nil {
+				openFolder(n.path)
+			}
 			if n.loaded || n.loading {
 				// A second activation collapses the directory; retain no stale
 				// children so the next expansion observes filesystem changes.
@@ -171,10 +190,19 @@ func (a *App) fileTreeRow(c *ui.Context, n *fileNode, depth int, selected string
 	}
 	if n.dir && n.loaded {
 		for i := range n.children {
-			a.fileTreeRow(c, &n.children[i], depth+1, selected, open)
+			a.fileTreeRow(c, &n.children[i], depth+1, selected, open, openFolder)
 		}
 		if n.loadErr != nil {
-			ui.Text(c, "读取失败："+n.loadErr.Error()).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+			ui.Column(c.Key("file-error-"+n.path)).FillWidth().Padding(0, 0, 0, indent+theme.Space3).Gap(theme.Space1).Children(func() {
+				ui.Text(c, "读取失败："+n.loadErr.Error()).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
+				a.ghostButton(c, "file-retry-"+n.path, "重试", false, func() {
+					a.collapseFileNode(n)
+					a.loadFileChildren(n)
+					row.Focus()
+				}).Label("重试读取目录 " + n.path)
+			})
+		} else if len(n.children) == 0 {
+			ui.Text(c, "此目录为空").Label("空目录 "+n.path).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap().Padding(0, 0, 0, indent+theme.Space3)
 		}
 	}
 }
@@ -187,6 +215,7 @@ type previewData struct {
 	tooBig  bool
 	loadErr string
 	loading bool
+	isDir   bool
 	bitmap  *ui.Bitmap
 }
 
@@ -198,6 +227,14 @@ const previewImagePixels = 24_000_000
 func (a *App) openPreview(path string) {
 	a.previewPath = path
 	a.preview = a.beginFilePreview(path)
+	a.invalidate()
+}
+
+// A directory is selected without reading it as a regular file. Expansion
+// still uses the lazy tree loader and its existing cancellation guard.
+func (a *App) openFolderPreview(path string) {
+	a.previewPath = path
+	a.preview = &previewData{path: path, isDir: true}
 	a.invalidate()
 }
 
@@ -285,9 +322,24 @@ func (a *App) filePreviewFor(c *ui.Context, p *previewData, md *markdown.Options
 		padY, padX = theme.Space3, theme.Space3
 	}
 	ui.Column(c).Fill().Padding(padY, padX).Gap(theme.Space2).Children(func() {
-		ui.Text(c, filepath.Base(p.path)).FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).
-			TextColor(a.pal.Text).SingleLine().Ellipsis("…").Shrink(0).Tooltip(filepath.Base(p.path))
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+			ui.Text(c, filepath.Base(p.path)).FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).
+				TextColor(a.pal.Text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(filepath.Base(p.path))
+			if !p.isDir {
+				refresh := a.iconButton(c.Key("file-preview-refresh"), icons.Refresh, theme.IconSmall, a.pal.Muted, "刷新文件预览").Disabled(p.loading)
+				if refresh.Clicked() {
+					a.reloadFilePreview(p)
+				}
+			}
+		})
 		ui.Text(c, p.path).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…").Shrink(0).Tooltip(p.path)
+		if p.isDir {
+			ui.Column(c).FillWidth().Grow(1).Center().Gap(theme.Space2).Children(func() {
+				ui.Icon(c, icons.Folder).Size(theme.IconNav, theme.IconNav).TextColor(a.pal.Muted)
+				ui.Text(c, "文件夹").FontSize(theme.FontSecondary).TextColor(a.pal.Muted)
+			})
+			return
+		}
 		if p.loading {
 			bizcomponents.Loading(c, bizcomponents.LoadingProps{
 				Model: bizcomponents.LoadingModel{Key: "file-preview-loading", Mode: bizcomponents.LoadingModeDrive, Status: bizcomponents.LoadingStatusRunning, Label: "正在读取…"},
@@ -370,10 +422,19 @@ func (a *App) loadFileChildren(n *fileNode) {
 	})
 }
 func (a *App) beginFilePreview(path string) *previewData {
-	p := &previewData{path: path, loading: true}
+	p := &previewData{path: path}
+	a.reloadFilePreview(p)
+	return p
+}
+
+func (a *App) reloadFilePreview(p *previewData) {
+	if p.loading || p.isDir {
+		return
+	}
+	p.loading = true
+	path := p.path
 	a.launchWorkspaceIO(func() func() {
 		result := readFilePreview(path)
 		return func() { *p = *result; a.invalidate() }
 	})
-	return p
 }

@@ -116,6 +116,9 @@ func openWithCredentials(ctx context.Context, path, upgrade string, credentials 
 	if err = migrate(ctx, db, path, version, upgrade); err != nil {
 		return fail(err)
 	}
+	if err = initProjectBindings(ctx, db); err != nil {
+		return fail(err)
+	}
 	var journal string
 	if err = db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&journal); err != nil {
 		return fail(err)

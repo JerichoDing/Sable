@@ -35,6 +35,17 @@ test("history searches all requested projects, body, archive and pages without a
  expect(active.sessions.map(s=>s.id)).toEqual([a.id]);
 });
 
+test("手动名称优先于迟到的 SDK 标题并参与归档搜索", async () => {
+ const a = await seed("original");
+ await sessionMetadata.rename(a.root, a.id, "用户指定标题");
+ a.sm.appendSessionInfo("迟到的自动标题");
+ await sessionMetadata.setArchived(a.root, a.id, true);
+ const result = await historyRoutes.searchSessions({projectRoots:[a.root], query:"用户指定", archive:"all"}) as SearchSessionsResponse;
+ expect(result.sessions.map(s => [s.id, s.name, s.archived])).toEqual([[a.id, "用户指定标题", true]]);
+ const stale = await historyRoutes.searchSessions({projectRoots:[a.root], query:"迟到的自动标题", archive:"all"}) as SearchSessionsResponse;
+ expect(stale.sessions).toHaveLength(0);
+});
+
 test("read-only pages preserve text and cross-page tool results, archive and file contents",async()=>{
  const a=await seed("string content");
  await sessionMetadata.setArchived(a.root,a.id,true);
@@ -117,10 +128,71 @@ test("an oversized history message preserves navigation to subsequent messages",
   expect((await read(large.nextOffset)).events.some(e => e.text === "after large entry")).toBe(true);
 });
 
+test("oversized tool history keeps the message entry ID for navigation", async () => {
+  const { root, sm, id } = await seed("tool-heavy");
+  const calls = Array.from({length:600}, (_, i) => ({type:"toolCall", id:`call-${i}`, name:"read", arguments:{value:"x".repeat(9000)}}));
+  const entryId = sm.appendMessage({role:"assistant",content:[{type:"text",text:"target"}, ...calls],timestamp:6} as never);
+  const page = await historyRoutes.readSession({projectRoot:root,sessionId:id,offset:4,limit:1}) as ReadSessionResponse;
+  expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(4*1024*1024);
+  expect(page.events.some(event => event.type === "message-end" && event.entryId === entryId && event.text === "target")).toBe(true);
+});
+
 test("a changed search result invalidates the next offset", async () => {
   const { root, id } = await seed("search revision");
   const p = { projectRoots: [root], archive: "all", limit: 1 };
   const first = await historyRoutes.searchSessions!(p) as SearchSessionsResponse;
   await sessionMetadata.setArchived(root, id, true);
   await expect(historyRoutes.searchSessions!({ ...p, revision: first.revision, offset: 1 })).rejects.toThrow("重新搜索");
+});
+
+test("deleted messages disappear from pages, search and session previews without rewriting the audit", async () => {
+ const { deleteMessageFromContext } = await import("../runtime/message-deletion");
+ const { sessionRoutes } = await import("./sessions");
+ const a = await seed("hidden-unique-question");
+ const entries = a.sm.getEntries().filter(e => e.type === "message");
+ const first = entries.find(e => e.type === "message" && e.message.role === "user")!;
+ const reply = entries.find(e => e.type === "message" && e.message.role === "assistant")!;
+ const path = a.sm.getSessionFile()!;
+ const before = await readFile(path, "utf8");
+ const session = {sessionManager:a.sm, isIdle:true, refreshContext() {}};
+ deleteMessageFromContext(session, first.id);
+ deleteMessageFromContext(session, reply.id);
+ const after = await readFile(path, "utf8");
+ expect(after.startsWith(before)).toBe(true);
+ const page = await historyRoutes.readSession({projectRoot:a.root, sessionId:a.id, limit:50}) as ReadSessionResponse;
+ expect(page.total).toBe(2);
+ expect(page.events.filter(e => e.type === "message-end").map(e => e.text)).toEqual(["next", "last"]);
+ for (const query of ["hidden-unique-question", "needle"]) {
+   const search = await historyRoutes.searchSessions({projectRoots:[a.root], query}) as SearchSessionsResponse;
+   expect(search.total).toBe(0);
+ }
+ const list = await sessionRoutes.listSessions({projectRoot:a.root, includePreview:true}) as {sessions:Array<{id:string; firstMessage?:string; lastMessage?:string; messageCount:number}>};
+ expect(list.sessions.find(s => s.id === a.id)).toMatchObject({firstMessage:"next", lastMessage:"last", messageCount:2});
+});
+
+test("deleting a historical sibling hides it without changing the active model branch", async () => {
+ const { finishPendingMessageDeletions } = await import("../runtime/message-deletion");
+ const { sessionRoutes } = await import("./sessions");
+ const { makeCtx } = await import("./testing");
+ const root=await mkdtemp(join(tmpdir(),"pilot-sibling-")); roots.push(root);
+ const sm=SessionManager.create(root,sessionDirFor(root));
+ const start=sm.appendMessage({role:"user",content:"root prompt",timestamp:1});
+ const old=sm.appendMessage({role:"assistant",content:[{type:"text",text:"old sibling unique"}],timestamp:2} as never);
+ sm.branch(start);
+ sm.appendMessage({role:"assistant",content:[{type:"text",text:"active branch answer"}],timestamp:3} as never);
+ const id=sm.getSessionId(), before=JSON.stringify(sm.buildSessionContext().messages);
+ const {ctx}=makeCtx(async()=>{throw new Error("history deletion must not start Agent")});
+ await sessionRoutes.deleteSessionMessage({projectRoot:root,sessionId:id,entryId:old},ctx);
+ const reopened=SessionManager.open(sm.getSessionFile()!,sessionDirFor(root));
+ finishPendingMessageDeletions({sessionManager:reopened,isIdle:true,refreshContext(){}});
+ expect(JSON.stringify(reopened.buildSessionContext().messages)).toBe(before);
+ expect(reopened.getBranch().filter(e=>e.type==="context_edit")).toHaveLength(0);
+ expect(reopened.getEntry(old)).toBeDefined();
+ const page=await historyRoutes.readSession({projectRoot:root,sessionId:id,limit:50}) as ReadSessionResponse;
+ expect(page.events.some(e=>e.entryId===old)).toBe(false);
+ expect(page.events.some(e=>e.text==="active branch answer")).toBe(true);
+ const search=await historyRoutes.searchSessions({projectRoots:[root],query:"old sibling unique"}) as SearchSessionsResponse;
+ expect(search.total).toBe(0);
+ const list=await sessionRoutes.listSessions({projectRoot:root,includePreview:true}) as {sessions:Array<{id:string;lastMessage?:string}>};
+ expect(list.sessions.find(s=>s.id===id)?.lastMessage).toBe("active branch answer");
 });

@@ -33,6 +33,15 @@ type Client interface {
 	// ListSessions 列出某工作目录的持久化会话（会话浏览）。
 	ListSessions(ctx context.Context, req protocol.ListSessionsRequest) (protocol.ListSessionsResponse, error)
 	SetSessionArchived(ctx context.Context, req protocol.SetSessionArchivedRequest) error
+	GetSessionArchived(ctx context.Context, req protocol.GetSessionArchivedRequest) (protocol.GetSessionArchivedResponse, error)
+	ListSessionTopics(context.Context, protocol.SessionTopicsRequest) (protocol.SessionTopicsResponse, error)
+	CreateSessionTopic(context.Context, protocol.CreateSessionTopicRequest) (protocol.CreateSessionTopicResponse, error)
+	DeleteSessionTopic(context.Context, protocol.DeleteSessionTopicRequest) error
+	DeleteSessionMessage(context.Context, protocol.DeleteSessionMessageRequest) error
+	EditSessionMessage(context.Context, protocol.EditSessionMessageRequest) error
+	SetSessionPinned(ctx context.Context, req protocol.SetSessionPinnedRequest) error
+	RenameSession(ctx context.Context, req protocol.RenameSessionRequest) error
+	MoveSession(ctx context.Context, req protocol.MoveSessionRequest) error
 	SearchSessions(context.Context, protocol.SearchSessionsRequest) (protocol.SearchSessionsResponse, error)
 	ReadSession(context.Context, protocol.ReadSessionRequest) (protocol.ReadSessionResponse, error)
 	// CloseSession 释放一个会话（停止流、释放资源）。
@@ -48,6 +57,7 @@ type Client interface {
 	// CompactSession 调用 Pi SDK 的手动上下文压缩。
 	CompactSession(ctx context.Context, req protocol.CompactSessionRequest) (protocol.CompactionResult, error)
 	SetThinkingLevel(ctx context.Context, req protocol.SetThinkingLevelRequest) (protocol.SetThinkingLevelResponse, error)
+	SetSessionModel(ctx context.Context, req protocol.SetSessionModelRequest) (protocol.SetSessionModelResponse, error)
 	// ListModels 列可用模型（渠道页）。
 	SubscriptionAuth(ctx context.Context, req protocol.SubscriptionAuthRequest) (protocol.SubscriptionAuthResponse, error)
 	InspectProvider(ctx context.Context, req protocol.InspectProviderRequest) (protocol.InspectProviderResponse, error)
@@ -204,6 +214,12 @@ func (c *client) SteerSession(ctx context.Context, req protocol.SteerSessionRequ
 func (c *client) SetThinkingLevel(ctx context.Context, req protocol.SetThinkingLevelRequest) (protocol.SetThinkingLevelResponse, error) {
 	var res protocol.SetThinkingLevelResponse
 	err := c.transport.call(ctx, "setThinkingLevel", req, &res)
+	return res, err
+}
+
+func (c *client) SetSessionModel(ctx context.Context, req protocol.SetSessionModelRequest) (protocol.SetSessionModelResponse, error) {
+	var res protocol.SetSessionModelResponse
+	err := c.transport.call(ctx, "setSessionModel", req, &res)
 	return res, err
 }
 

@@ -41,6 +41,7 @@ func (a *App) openBotAutomations(b team.Bot) {
 	if a.teamUI.busy {
 		return
 	}
+	a.teamUI.selected = b.ID
 	a.pushTeamRoute()
 	a.teamUI.runPage, a.teamUI.goalArchive = nil, nil
 	a.teamUI.capabilityBot = ""

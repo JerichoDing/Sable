@@ -54,19 +54,22 @@ type toolCall struct {
 
 // attachment holds text or a validated image; binary data never enters prompt text.
 type attachment struct {
-	name      string
-	content   string
-	image     *protocol.PromptImage
-	preview   *ui.Bitmap
-	size      int
-	wireBytes int // JSON-encoded contribution to a prompt, including file metadata
+	name          string
+	workspacePath string // relative path for a workspace context selection
+	content       string
+	image         *protocol.PromptImage
+	preview       *ui.Bitmap
+	size          int
+	wireBytes     int // JSON-encoded contribution to a prompt, including file metadata
 }
 
 // message 是一条聊天消息。assistant 含 thinking/工具卡片/markdown 三层。
 type message struct {
 	id       int
+	entryID  string
 	mine     bool
 	text     string
+	quote    string
 	thinking string
 	// thinkingOpen 保留用户对思考过程折叠面板的选择，避免每帧按 done 重置。
 	thinkingOpen     bool
@@ -78,6 +81,7 @@ type message struct {
 	done             bool
 	files            []attachment
 	copyFeedback     components.CopyFeedback
+	linkFeedback     components.CopyFeedback
 	exportBusy       bool
 	actionError      string
 	// model/at 是 assistant 消息头的模型短名与到达时刻（pilot 对齐：
@@ -91,26 +95,28 @@ type message struct {
 // sessionMeta 是会话列表项（协议 SessionInfo 的 UI 投影）。
 type sessionMeta struct {
 	projectRoot  string
+	groupRoot    *string
 	id           string
 	name         string
 	firstMessage string
+	lastMessage  string
 	modified     time.Time
 	messageCount int
 	// current 标记当前打开的会话（含尚未落盘的新会话）。
-	historyResult                      bool
-	scopedResult                       bool
-	current, highlighted               bool
-	searchKey                          string
-	searchIndex                        int
-	archived, running, waiting, unread bool
-	unresolved                         bool
-	teamSession                        bool
-	outcome                            string
+	historyResult                              bool
+	scopedResult                               bool
+	current, highlighted                       bool
+	searchKey                                  string
+	searchIndex                                int
+	archived, pinned, running, waiting, unread bool
+	unresolved                                 bool
+	teamSession                                bool
+	outcome                                    string
 }
 
 func sessionMetaFromInfo(s protocol.SessionInfo) sessionMeta {
-	return sessionMeta{id: s.ID, name: s.Name, firstMessage: s.FirstMessage,
-		modified: time.UnixMilli(s.ModifiedMS), messageCount: s.MessageCount, archived: s.Archived}
+	return sessionMeta{id: s.ID, name: s.Name, firstMessage: s.FirstMessage, lastMessage: s.LastMessage,
+		modified: time.UnixMilli(s.ModifiedMS), messageCount: s.MessageCount, archived: s.Archived, pinned: s.Pinned, groupRoot: s.GroupRoot}
 }
 
 // Client composes the original sidecar method set; pi.Client and existing
@@ -150,6 +156,7 @@ type ModelPort interface {
 	ListModels(ctx context.Context) (protocol.ListModelsResponse, error)
 	SetModelsConfig(ctx context.Context, req protocol.SetModelsConfigRequest) (protocol.ListModelsResponse, error)
 	SetThinkingLevel(ctx context.Context, req protocol.SetThinkingLevelRequest) (protocol.SetThinkingLevelResponse, error)
+	SetSessionModel(ctx context.Context, req protocol.SetSessionModelRequest) (protocol.SetSessionModelResponse, error)
 }
 
 // CapabilityPort configures skills and MCP servers.
@@ -218,40 +225,60 @@ type ArchivedTeamItem struct {
 
 // Chat 是 Chat 页状态。除 mu 保护的字段外仅主线程访问。
 type Chat struct {
+	topicUI           topicUIState
+	messageMenu       messageMenuState
+	messageEdit       messageEditState
+	messageDeleteBusy bool
+	messageLink       messageLinkState
+
 	// Sound emits optional click feedback when enabled in Settings.
 	Sound *components.AudioService
 	// TrustedProject resolves the desktop owner's decision at session creation.
-	TrustedProject        func(string) bool
-	team                  *teamConversation
-	WorkspaceRoot         func() string
-	ExtraArchivedItems    func() []ArchivedTeamItem
-	SecretPrompts         func(*ui.Context)
-	MentionMembers        func() []string
-	OnBotDetails          func()
-	OnBotCapabilities     func()
-	BotSettings           func(*ui.Context)
-	BotSettingsFooter     func(*ui.Context)
-	BotModelPicker        func(*ui.Context, string) ui.Element
-	BotDetailName         func(*ui.Context, string)
-	OnDetailClosed        func()
-	WorkingFolder         func(*ui.Context, ui.Element)
-	OnWorkingFolderClosed func()
-	manager               *Manager
-	ready                 *sessionReady
-	ignoreReplay          bool
-	preparing, deleting   bool
-	runID, lastOutcome    string
-	automationGrant       *protocol.AutomationGrant
-	runActive, unread     bool
-	runCancel             context.CancelFunc
-	directoryError        string
-	lastActivity          time.Time
-	avatarLook            whale.Look
-	characterMotion       whale.Motion
-	rolePurpose           string
-	AvatarLookup          func(projectRoot, sessionID string) whale.Look
-	PurposeLookup         func(projectRoot, sessionID string) string
-	CharacterSettings     func(*ui.Context)
+	TrustedProject     func(string) bool
+	team               *teamConversation
+	WorkspaceRoot      func() string
+	CanCopyMessageLink func() bool
+	OnProjectOpen      func(string)
+	OnActionError      func(error)
+	// OnSessionMoveReveal opens the destination list and returns its row origin.
+	OnSessionMoveReveal       func(from, group, sessionID, origin string, pinned bool) string
+	OnSessionPinReveal        func(group, sessionID, origin string, pinned bool) string
+	OnSessionArchiveReveal    func(group, sessionID, origin string, archived bool) string
+	OnNavigationSessionReveal func(archived, pinned bool)
+	OnNavigationSearchIntent  func()
+	ExtraArchivedItems        func() []ArchivedTeamItem
+	SecretPrompts             func(*ui.Context)
+	MentionMembers            func() []string
+	OnBotDetails              func()
+	OnBotCapabilities         func()
+	BotSettings               func(*ui.Context)
+	BotSettingsFooter         func(*ui.Context)
+	BotModelPicker            func(*ui.Context, string) ui.Element
+	BotDetailName             func(*ui.Context, string)
+	OnDetailClosed            func()
+	WorkingFolder             func(*ui.Context, ui.Element)
+	OnWorkingFolderClosed     func()
+	manager                   *Manager
+	ready                     *sessionReady
+	ignoreReplay              bool
+	preparing, deleting       bool
+	modelChanging             bool
+	modelChangeEpoch          uint64
+	modelUncertain            bool
+	runID, lastOutcome        string
+	automationGrant           *protocol.AutomationGrant
+	runActive, unread         bool
+	runCancel                 context.CancelFunc
+	directoryError            string
+	groupRoot                 *string
+	initialGroupPending       bool
+	lastActivity              time.Time
+	avatarLook                whale.Look
+	characterMotion           whale.Motion
+	rolePurpose               string
+	AvatarLookup              func(projectRoot, sessionID string) whale.Look
+	PurposeLookup             func(projectRoot, sessionID string) string
+	CharacterSettings         func(*ui.Context)
 	// OnToggleSplit 由 App 注入（并排开关；nil 时按钮不显示）。
 	OnToggleSplit func()
 	// OnFork 由 App 注入（分叉当前会话到并排栏；nil 时按钮不显示）。
@@ -259,6 +286,8 @@ type Chat struct {
 	// OnSessionStarted 由 App 注入（PP-04：会话创建成功后建工作台
 	// 目录；nil 时不建）。
 	OnSessionStarted func(projectRoot, sessionID string)
+	// OnSessionContentChanged reports local transcript mutations after persistence.
+	OnSessionContentChanged func()
 	// OnCompaction 由 App 注入；成功压缩后写当前工作台 checkpoint。
 	OnCompaction func(CompactionCheckpoint)
 	win          *mygo.Window
@@ -280,13 +309,17 @@ type Chat struct {
 	closed   bool
 	eventHub *eventHub
 
-	sessions         []sessionMeta
-	archivedSessions []sessionMeta
-	loadingSessions  bool
-	archiveOpen      bool
-	archiveError     string
-	archiveList      ui.ListState
-	archived         bool // Last known archive flag for a live session not yet listed by the SDK.
+	sessions           []sessionMeta
+	archivedSessions   []sessionMeta
+	loadingSessions    bool
+	archiveOpen        bool
+	archiveError       string
+	sessionActions     sessionActionState
+	sessionActionEpoch uint64
+	archiveList        ui.ListState
+	archived           bool   // Last known archive flag for a live session not yet listed by the SDK.
+	pinned             bool   // Last known pin for a live session not yet listed by the SDK.
+	manualSessionName  string // Preserves a renamed live session before it appears on disk.
 	// planMode 是计划模式（新会话只读工具白名单；R-M2.4）。
 	planMode bool
 	messages []*message
@@ -359,6 +392,8 @@ type Chat struct {
 	NavigationSearchItems func(query string) []NavigationSearchItem
 	// OnNavigate returns the shell to chat when its persistent directory is used.
 	OnNavigate func()
+	// SidebarActive reports whether the shell is currently displaying this chat.
+	SidebarActive func() bool
 	// OnToggleSidebar is supplied by the application shell. In shell mode the
 	// header's leading sidebar icon controls the shell rather than opening a
 	// second session directory.
@@ -446,8 +481,9 @@ type CompactionCheckpoint struct {
 // New 建 Chat。
 func New(model string) *Chat {
 	return &Chat{
-		model:    model,
-		turnRail: bizcomponents.NewTurnRailState(),
+		model:        model,
+		flatMessages: true,
+		turnRail:     bizcomponents.NewTurnRailState(),
 	}
 }
 

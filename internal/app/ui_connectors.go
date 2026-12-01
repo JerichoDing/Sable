@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/business"
+	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/protocol"
 	"sable/internal/services/connectors"
@@ -33,6 +34,7 @@ type connectorController struct {
 // draft, and reversible delete confirmation.
 type connectorUIState struct {
 	formEpoch                           uint64
+	formFocus                           bool
 	custom, creating, advanced          bool
 	query, expanded, editing, deleting  string
 	category, catalogDetail, connecting string
@@ -49,7 +51,7 @@ func (a *App) restoreConnectorFocus(key string, el ui.Element) {
 func (a *App) mcpSection(c *ui.Context) {
 	root := ui.Column(c.Key("mcp-section")).FillWidth().Gap(theme.Space4)
 	root.Children(func() {
-		if a.mcpErr != "" {
+		if a.mcpErr != "" && !a.connectorUI.creating {
 			a.settingsError(c, "连接器错误", a.mcpErr)
 		}
 		if a.connectorUI.catalogDetail != "" && !a.connectorUI.custom {
@@ -70,21 +72,20 @@ func (a *App) mcpSection(c *ui.Context) {
 				}
 				ui.Text(c, "其他 MCP 服务器").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			})
-			if a.connectorUI.creating {
-				a.mcpForm(c)
-			} else {
-				ui.Column(c).FillWidth().Padding(theme.Space3).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
-					a.connectorHeading(c, "其他 MCP 服务器", "填地址或命令，或从 Claude Desktop、Cursor、VS Code 导入", func() {
-						addBtn := a.settingsAction(c, "mcp-custom-add", "添加", settingsNeutral, a.mcpBusy).Label("添加自定义连接器")
-						a.restoreConnectorFocus("mcp-custom-add", addBtn)
-						if addBtn.Clicked() {
-							a.beginMCPCreate()
-						}
-					})
+			ui.Column(c).FillWidth().Padding(theme.Space3).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
+				a.connectorHeading(c, "其他 MCP 服务器", "填地址或命令，或从 Claude Desktop、Cursor、VS Code 导入", func() {
+					addBtn := a.settingsAction(c, "mcp-custom-add", "添加", settingsNeutral, a.mcpBusy).Label("添加自定义连接器")
+					a.restoreConnectorFocus("mcp-custom-add", addBtn)
+					if addBtn.Clicked() {
+						a.beginMCPCreate()
+					}
+					if a.connectorUI.creating && a.connectorUI.editing == "" {
+						a.mcpFormOverlay(c, addBtn)
+					}
 				})
-				if len(a.mcpServers) == 0 {
-					a.settingsNote(c, "尚未配置 MCP 服务器；点击上方「添加」配置地址、命令或从其他应用导入。", a.pal.Muted).Label("自定义连接器空态")
-				}
+			})
+			if len(a.mcpServers) == 0 && !a.connectorUI.creating {
+				a.settingsNote(c, "尚未配置 MCP 服务器；点击上方「添加」配置地址、命令或从其他应用导入。", a.pal.Muted).Label("自定义连接器空态")
 			}
 		} else {
 			ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
@@ -99,9 +100,6 @@ func (a *App) mcpSection(c *ui.Context) {
 				}
 			})
 		}
-		if a.connectorUI.creating && a.connectorUI.custom {
-			return
-		}
 		query := strings.ToLower(strings.TrimSpace(a.connectorUI.query))
 		for _, sv := range a.mcpServers {
 			if !a.connectorUI.custom && query != "" && !strings.Contains(strings.ToLower(sv.Name+" "+mcpTransportLabel(sv)), query) {
@@ -115,12 +113,8 @@ func (a *App) mcpSection(c *ui.Context) {
 
 	})
 	// Escape in a sub-page steps back one level and restores focus to its trigger.
-	if root.FocusWithin() && (a.connectorUI.creating || a.connectorUI.custom || a.connectorUI.catalogDetail != "") && root.OverlayShortcut(0, ui.KeyEscape) {
+	if root.FocusWithin() && !a.connectorUI.creating && (a.connectorUI.custom || a.connectorUI.catalogDetail != "") && root.OverlayShortcut(0, ui.KeyEscape) {
 		switch {
-		case a.connectorUI.creating:
-			a.connectorUI.creating = false
-			a.mcpErr = ""
-			a.connectorUI.refocus = "mcp-custom-add"
 		case a.connectorUI.custom:
 			a.connectorUI.custom = false
 			a.connectorUI.refocus = "自定义连接器"
@@ -148,30 +142,50 @@ func (a *App) connectorHeading(c *ui.Context, name, hint string, action func()) 
 	})
 }
 func (a *App) connectorServer(c *ui.Context, sv protocol.McpServerInfo) {
-	ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Radius(theme.RadiusCard).Children(func() {
+	root := ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Radius(theme.RadiusCard)
+	root.Children(func() {
 		status := business.MCPServerStatus(sv)
-		a.connectorHeading(c, sv.Name, status.Detail, func() {
-			label := "管理"
-			if a.connectorUI.expanded == sv.Name {
-				label = "收起"
-			}
-			if a.settingsAction(c, "mcp-details-"+sv.Name, label, settingsNeutral, false).Label("连接器管理 " + sv.Name).Clicked() {
-				if a.connectorUI.expanded == sv.Name {
-					a.connectorUI.expanded = ""
-				} else {
-					a.connectorUI.expanded = sv.Name
-				}
+		expanded := a.connectorUI.expanded == sv.Name
+		heading := ui.ButtonBase(c.Key("mcp-details-" + sv.Name)).Label("连接器管理 " + sv.Name).Expanded(expanded).
+			FillWidth().MinHeight(theme.SettingsControlHeight).Radius(theme.RadiusInput).Gap(theme.Space3).AlignItems(ui.Center).Disabled(a.mcpBusy)
+		a.settingsControlFeedback(c, heading, ui.Transparent, expanded, a.mcpBusy)
+		a.restoreConnectorFocus("mcp-details-"+sv.Name, heading)
+		heading.Children(func() {
+			ui.Box(c).Size(theme.ConnectorMarkSize, theme.ConnectorMarkSize).Shrink(0).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Center().Children(func() {
+				ui.Icon(c, icons.Plug).Size(theme.ConnectorGlyphSize, theme.ConnectorGlyphSize).TextColor(a.pal.Muted)
+			})
+			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(theme.Space1).Children(func() {
+				ui.Text(c, sv.Name).FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).SingleLine().Ellipsis("…").Tooltip(sv.Name)
+				ui.Text(c, status.Detail).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
+			})
+			chevron := ui.Icon(c, icons.ChevronDown).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted).Shrink(0)
+			if expanded {
+				chevron.Rotate(180)
 			}
 		})
+		if heading.Clicked() {
+			a.connectorUI.deleting = ""
+			if expanded {
+				a.connectorUI.expanded = ""
+			} else {
+				a.connectorUI.expanded = sv.Name
+			}
+		}
 		if sv.Error != "" {
 			a.settingsNote(c, sv.Error, a.pal.Danger)
 		}
 		if a.connectorUI.expanded != sv.Name {
 			return
 		}
+		ui.Text(c, "连接方式 · "+mcpTransportLabel(sv)).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
 		ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-			if a.settingsAction(c, "mcp-edit-"+sv.Name, "编辑", settingsNeutral, a.mcpBusy || sv.Config == nil).Clicked() {
+			edit := a.settingsAction(c, "mcp-edit-"+sv.Name, "编辑", settingsNeutral, a.mcpBusy || sv.Config == nil)
+			a.restoreConnectorFocus("mcp-edit-"+sv.Name, edit)
+			if edit.Clicked() {
 				a.editMCPServer(sv.Name)
+			}
+			if a.connectorUI.creating && a.connectorUI.editing == sv.Name {
+				a.mcpFormOverlay(c, edit)
 			}
 			disabled := sv.Config != nil && sv.Config.Disabled
 			label := "停用"
@@ -190,21 +204,33 @@ func (a *App) connectorServer(c *ui.Context, sv protocol.McpServerInfo) {
 					a.updateMCPConnection(sv.Name)
 				}
 			}
-			removing := a.connectorUI.deleting == sv.Name
-			label = "移除"
-			if removing {
-				label = "确认移除"
+			anchor := a.settingsAction(c, "mcp-delete-"+sv.Name, "移除", settingsDanger, a.mcpBusy).Role(ui.RolePopUpButton).Expanded(a.connectorUI.deleting == sv.Name)
+			a.restoreConnectorFocus("mcp-delete-"+sv.Name, anchor)
+			if anchor.Clicked() {
+				a.connectorUI.deleting, a.mcpErr = sv.Name, ""
 			}
-			if a.settingsAction(c, "mcp-delete-"+sv.Name, label, settingsDanger, a.mcpBusy).Clicked() {
-				if removing {
-					a.deleteMCPServer(sv.Name)
-				} else {
-					a.connectorUI.deleting = sv.Name
+			open := a.connectorUI.deleting == sv.Name
+			components.Popover(c, anchor, &open, components.PopoverOptions{Key: "mcp-delete-confirm", Width: theme.ComposerMenuWidth, Label: "移除连接器确认"}, func(panel ui.Element) {
+				panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+				ui.Text(c, "移除连接器？").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
+				a.settingsNote(c, "将移除本地连接配置。", a.pal.Muted)
+				if a.mcpErr != "" {
+					a.settingsNote(c, a.mcpErr, a.pal.Danger)
 				}
-			}
-			if removing && a.settingsAction(c, "mcp-delete-cancel-"+sv.Name, "取消", settingsNeutral, a.mcpBusy).Clicked() {
+				ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+					if a.settingsAction(c, "mcp-delete-cancel-"+sv.Name, "取消", settingsNeutral, a.mcpBusy).Clicked() {
+						open = false
+						anchor.Focus()
+					}
+					if a.settingsAction(c, "mcp-delete-confirm-"+sv.Name, "移除", settingsDanger, a.mcpBusy).Clicked() {
+						a.deleteMCPServer(sv.Name)
+					}
+				})
+			})
+			if !open && a.connectorUI.deleting == sv.Name && !a.mcpBusy {
 				a.connectorUI.deleting = ""
 			}
+
 		})
 		if len(sv.Tools) > 0 {
 			ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
@@ -219,10 +245,15 @@ func (a *App) connectorServer(c *ui.Context, sv protocol.McpServerInfo) {
 			})
 		}
 	})
+	if a.connectorUI.expanded == sv.Name && a.connectorUI.deleting == "" && !a.connectorUI.creating && root.FocusWithin() && root.OverlayShortcut(0, ui.KeyEscape) {
+		a.connectorUI.expanded = ""
+		a.connectorUI.refocus = "mcp-details-" + sv.Name
+	}
 }
 
 func (a *App) beginMCPCreate() {
 	a.connectorUI.formEpoch++
+	a.connectorUI.formFocus = true
 	if a.connectorUI.editing != "" {
 		a.mcpDraft = mcpFormDraft{}
 	}
@@ -240,6 +271,7 @@ func (a *App) editMCPServer(name string) {
 			continue
 		}
 		a.connectorUI.formEpoch++
+		a.connectorUI.formFocus = true
 		a.mcpDraft = mcpFormDraft{name: sc.Name, command: sc.Command, url: sc.URL}
 		if len(sc.Args) > 0 {
 			data, _ := json.Marshal(sc.Args)
@@ -258,7 +290,7 @@ func (a *App) editMCPServer(name string) {
 			a.mcpDraft.scopes = strings.Join(sc.OAuth.Scopes, " ")
 			a.mcpDraft.clientSecretRequired = sc.OAuth.ClientSecretRequired
 		}
-		a.connectorUI.custom, a.connectorUI.creating = true, true
+		a.connectorUI.creating = true
 		a.connectorImport.active = false
 		a.connectorUI.editing = name
 		if legacySSE {
@@ -271,7 +303,10 @@ func (a *App) editMCPServer(name string) {
 }
 
 func mcpTransportLabel(sv protocol.McpServerInfo) string {
-	if sv.Config == nil || sv.Config.Type == "" {
+	if sv.Config == nil {
+		return "未知"
+	}
+	if sv.Config.Type == "" {
 		return "stdio"
 	}
 	if sv.Config.Type == "sse" {
@@ -314,19 +349,69 @@ type mcpFormDraft struct {
 	clientSecretRequired                                  bool
 }
 
+// Simple address configuration is anchored at its action; command mode uses
+// a drawer, and the expanded OAuth fields use a centered dialog.
+func (a *App) mcpFormOverlay(c *ui.Context, anchor ui.Element) {
+	if !a.connectorUI.creating {
+		return
+	}
+	width, height := c.Size()
+	dialog := a.mcpDraft.transport != 0 && a.connectorUI.advanced && a.mcpDraft.oauthEnabled && !a.connectorImport.active
+	drawer := a.connectorImport.active || a.mcpDraft.transport == 0 || (a.connectorUI.advanced && !dialog)
+	open := true
+	if !drawer && !dialog {
+		components.Popover(c, anchor, &open, components.PopoverOptions{Key: "mcp-form-popover", Width: theme.QuickCaptureWidth, Label: "连接器配置表单"}, func(panel ui.Element) {
+			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
+			ui.Scroll(c.Key("mcp-form-scroll")).FillWidth().MaxHeight(height - topBar(c) - theme.Space5).Children(func() { a.mcpForm(c, false) })
+		})
+	} else {
+		ui.DialogBase(c.Key("mcp-form-dialog"), &open, func(backdrop, panel ui.Element) {
+			backdrop.Background(a.pal.SettingsScrim)
+			if drawer {
+				backdrop.AlignItems(ui.End).Justify(ui.Start)
+				panel.Width(min(theme.ProviderConfirmWidth, width-theme.Space4)).Height(height).Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
+			} else {
+				backdrop.Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
+				panel.Width(min(theme.FormModalWidth, width-2*theme.Space4)).Height(min(theme.FormModalHeight, height-topBar(c)-theme.Space3-theme.Space4)).Padding(theme.Space4).Radius(theme.RadiusPopover)
+			}
+			panel.Background(a.pal.Bg).Border(theme.BorderHairline, a.pal.Hairline).Label("连接器配置表单")
+			ui.Scroll(c.Key("mcp-form-scroll")).Fill().MinHeight(0).Children(func() { a.mcpForm(c, true) })
+		})
+	}
+	if !open && !a.mcpBusy && a.connectorUI.creating {
+		a.closeMCPForm()
+	}
+}
+
+func (a *App) closeMCPForm() {
+	if a.mcpBusy {
+		return
+	}
+	a.connectorUI.creating = false
+	a.mcpErr = ""
+	if a.connectorUI.editing != "" {
+		a.connectorUI.refocus = "mcp-edit-" + a.connectorUI.editing
+	} else {
+		a.connectorUI.refocus = "mcp-custom-add"
+	}
+}
+
 // Advanced fields are hidden until requested; automatic OAuth discovery is the
 // default for new remote connections. All editing controls remain inert while saving.
-func (a *App) mcpForm(c *ui.Context) {
-	ui.Column(c).FillWidth().Disabled(a.mcpBusy).Padding(theme.Space3).Gap(theme.Space4).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Radius(theme.RadiusCard).Children(func() {
+func (a *App) mcpForm(c *ui.Context, card bool) {
+	form := ui.Column(c).FillWidth().Disabled(a.mcpBusy).Padding(theme.Space3).Gap(theme.Space4)
+	if card {
+		form.Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Radius(theme.RadiusCard)
+	}
+	form.Children(func() {
 		title := "其他 MCP 服务器"
 		if a.connectorUI.editing != "" {
 			title = "编辑连接器"
 		}
 		a.connectorHeading(c, title, "填地址或命令，或从 Claude Desktop、Cursor、VS Code 导入", nil)
-		w, _ := c.Size()
-		formInset := theme.ConnectorFormInset
-		if w < theme.NarrowViewportWidth {
-			formInset = 0
+		formInset := float32(0)
+		if a.mcpErr != "" {
+			a.settingsError(c, "连接器表单错误", a.mcpErr)
 		}
 		ui.Column(c).FillWidth().Padding(0, 0, 0, formInset).Gap(theme.Space2).Children(func() {
 			mode := 0
@@ -340,7 +425,9 @@ func (a *App) mcpForm(c *ui.Context) {
 			if a.connectorUI.editing != "" {
 				labels = labels[:2]
 			}
-			if a.settingsSegmentSized(c, &mode, true, labels...) {
+			modeChanged := a.settingsSegmentSized(c, &mode, true, labels...)
+			if modeChanged {
+				a.connectorUI.formFocus = true
 				a.mcpErr = ""
 				a.connectorImport.active = mode == 2
 				if mode == 2 {
@@ -358,7 +445,11 @@ func (a *App) mcpForm(c *ui.Context) {
 				return
 			}
 
-			a.settingsInput(c, &a.mcpDraft.name, "mcp-name", "名字", a.mcpBusy).Label("连接器名称").FillWidth()
+			name := a.settingsInput(c, &a.mcpDraft.name, "mcp-name", "名字", a.mcpBusy).Label("连接器名称").FillWidth()
+			if a.connectorUI.formFocus && !modeChanged && !a.mcpBusy {
+				name.Focus()
+				a.connectorUI.formFocus = false
+			}
 			a.mcpConnectionInputs(c, &a.mcpDraft, "mcp", a.mcpBusy)
 			if a.mcpDraft.transport != 0 {
 				title := "高级设置"
@@ -367,9 +458,12 @@ func (a *App) mcpForm(c *ui.Context) {
 				}
 				if a.settingsAction(c, "mcp-advanced", title, settingsQuiet, a.mcpBusy).Clicked() {
 					a.connectorUI.advanced = !a.connectorUI.advanced
+					a.connectorUI.formFocus = true
 				}
 				if a.connectorUI.advanced {
-					ui.Checkbox(c, &a.mcpDraft.oauthEnabled, "需要时使用浏览器登录").Label("mcp-oauth-enabled")
+					if ui.Checkbox(c, &a.mcpDraft.oauthEnabled, "需要时使用浏览器登录").Label("mcp-oauth-enabled").Changed() {
+						a.connectorUI.formFocus = true
+					}
 					if a.mcpDraft.oauthEnabled {
 						ui.Text(c, "通常会自动发现登录地址；仅在服务商要求时填写以下信息。").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
 						a.settingsInput(c, &a.mcpDraft.clientID, "mcp-client-id", "Client ID（可选）", a.mcpBusy).FillWidth()
@@ -383,9 +477,7 @@ func (a *App) mcpForm(c *ui.Context) {
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Justify(ui.End).Children(func() {
 				if a.settingsAction(c, "mcp-cancel", "取消", settingsNeutral, a.mcpBusy).Label("取消编辑连接器").Clicked() {
-					a.connectorUI.creating = false
-					a.mcpErr = ""
-					a.connectorUI.refocus = "mcp-custom-add"
+					a.closeMCPForm()
 				}
 				title := "添加"
 				if a.connectorUI.editing != "" {
@@ -425,6 +517,7 @@ func (a *App) addMCPServer() {
 		a.connectorUI.creating, a.connectorUI.advanced = false, false
 		a.connectorUI.editing, a.connectorUI.query = "", ""
 		a.connectorUI.expanded = sc.Name
+		a.connectorUI.refocus = "mcp-details-" + sc.Name
 	})
 }
 func (d mcpFormDraft) fields() business.MCPForm {

@@ -42,6 +42,41 @@ type imagePromptClient struct {
 	requests chan protocol.PromptRequest
 }
 
+func TestComposerRequiresTextWithAttachment(t *testing.T) {
+	ch := New("")
+	f := &imagePromptClient{newFakeClient(), make(chan protocol.PromptRequest, 1)}
+	ch.client, ch.sessionID = f, "s"
+	file, err := imageAttachment("photo.png", composerPNG(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch.acceptAttachments([]attachment{file}, nil)
+	tt := ui.NewTester(ch.ViewCompact, 360, 580)
+	tt.Frame()
+	if info, ok := tt.Access("发送"); !ok || !info.Disabled {
+		t.Fatal("an attachment without text must not enable sending")
+	}
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("  ")
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if len(ch.pending) != 1 || len(f.requests) != 0 {
+		t.Fatal("empty Enter sent or discarded the attachment")
+	}
+	tt.Type("看看")
+	tt.Key(0, ui.KeyEnter)
+	select {
+	case req := <-f.requests:
+		if len(req.Images) != 1 || strings.TrimSpace(req.Text) != "看看" {
+			t.Fatalf("send lost text or image: %+v", req)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("text and attachment were not sent")
+	}
+}
+
 func (f *imagePromptClient) Prompt(_ context.Context, req protocol.PromptRequest) error {
 	f.requests <- req
 	return nil
@@ -299,20 +334,20 @@ func TestComposerAtomicBotEdits(t *testing.T) {
 	}
 }
 
-func TestComposerMovesReferenceAndSelectionWithDraft(t *testing.T) {
-	mgr := NewManager(nil, nil, nil)
-	defer mgr.Close()
-	ch := mgr.Open(t.TempDir(), "", nil)
+func TestModelChangeKeepsReferenceAndSelectionWithDraft(t *testing.T) {
+	h := managerFixture(t)
+	h.manager.UseClient(h.client)
+	ch := h.manager.Open(t.TempDir(), "", nil)
+	h.ready(t, ch)
 	ch.input = "请 @bo 查一下"
 	ch.completeTypedMention('@', ch.mentionOptions("bot")[0], 5)
 	ch.pending = []attachment{{name: "note.txt"}}
-	var next *Chat
-	mgr.OnSelect = func(_, target *Chat) { next = target }
 	ch.switchModel("other")
-	if next == nil || next.input != "请 @bot 查一下" || len(next.pending) != 1 || ch.input != "" || len(ch.pending) != 0 {
-		t.Fatal("draft did not move together")
+	h.until(t, func() bool { return !ch.modelChanging })
+	if ch.input != "请 @bot 查一下" || len(ch.pending) != 1 || ch.model != "other" {
+		t.Fatal("model change lost draft")
 	}
-	doc := next.draftDocument()
+	doc := ch.draftDocument()
 	if _, caret := doc.Selection(); caret != 4 || doc.Text().AttributesAt(2).Attachment == nil {
 		t.Fatal("model change lost reference or caret")
 	}
@@ -377,6 +412,33 @@ func TestAttachmentReadKeepsDraftInOriginatingChat(t *testing.T) {
 		if ch.model != "original" || ch.planMode || ch.input != "draft" {
 			t.Fatal("attachment job lost its originating draft")
 		}
+	}
+}
+
+func TestAttachmentSelectionFinishesInOriginatingConversation(t *testing.T) {
+	h := managerFixture(t)
+	root := t.TempDir()
+	path := filepath.Join(root, "context.txt")
+	if err := os.WriteFile(path, []byte("选中的上下文"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	origin, other := h.manager.Open(root, "origin", nil), h.manager.Open(root, "other", nil)
+	origin.input, other.input = "原草稿", "另一份草稿"
+	h.manager.Show(origin)
+	origin.composer.picking = true
+	h.manager.Show(other)
+	origin.finishAttachmentSelection([]string{path}, nil, false)
+	h.until(t, func() bool { return origin.composer.loading == 0 })
+	if origin.composer.picking || origin.composer.refocus || len(origin.pending) != 1 || origin.pending[0].content != "选中的上下文" {
+		t.Fatal("late file selection lost the attachment or requested focus for a hidden conversation")
+	}
+	if len(other.pending) != 0 || other.input != "另一份草稿" || origin.input != "原草稿" {
+		t.Fatal("late file selection changed another conversation's draft")
+	}
+	h.manager.Show(origin)
+	origin.finishAttachmentSelection(nil, nil, false)
+	if !origin.composer.refocus {
+		t.Fatal("file selection in the visible conversation did not return focus to the composer")
 	}
 }
 
@@ -614,9 +676,15 @@ func TestComposerBotQueueStopAndResume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	f.workspacePath = f.name
 	ch.acceptAttachments([]attachment{f}, nil)
 	tt.Frame()
-	click("加入队列") // Image alone is a complete draft.
+	if info, ok := tt.Access("加入队列"); !ok || !info.Disabled {
+		t.Fatal("an image without text must not enable queueing")
+	}
+	click("消息输入")
+	tt.Type("看图")
+	click("加入队列")
 	if len(ch.pending) != 0 {
 		t.Fatal("queued image still in draft")
 	}
@@ -659,6 +727,12 @@ func TestComposerBotQueueStopAndResume(t *testing.T) {
 	r, err := store.Run(context.Background(), binding.Team, followUp.RunID)
 	if err != nil || r.Context != binding.ID || followUp.SessionID != ch.sessionID || len(followUp.Images) != 1 || followUp.Images[0] != *f.image || ch.Queue.Len(ch.sessionID) != 2 {
 		t.Fatalf("resumed Bot run=%+v prompt=%+v err=%v", r, followUp, err)
+	}
+	if followUp.Presentation == nil || len(followUp.Presentation.ImageWorkspace) != 1 || !followUp.Presentation.ImageWorkspace[0] {
+		t.Fatalf("queued workspace image metadata lost: %+v", followUp.Presentation)
+	}
+	if message := ch.lastUser(); message == nil || len(message.files) != 1 || message.files[0].workspacePath != f.name {
+		t.Fatalf("queued message lost workspace selection: %+v", message)
 	}
 }
 

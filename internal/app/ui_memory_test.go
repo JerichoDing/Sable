@@ -43,8 +43,8 @@ func TestMemoryNavEntry(t *testing.T) {
 	if a.nav != "memory" {
 		t.Fatalf("nav = %q, want memory", a.nav)
 	}
-	if !tt.HasText("跨会话的长期事实") {
-		t.Fatal("记忆页标题缺失")
+	if _, ok := tt.Find("新建记忆"); !ok {
+		t.Fatal("记忆页的新建入口缺失")
 	}
 }
 
@@ -74,6 +74,8 @@ func TestMemoryListSelectAndConflict(t *testing.T) {
 		t.Fatalf("selection = %s/%s", a.memSelScope, a.memSelName)
 	}
 
+	// 无 client 的预览显示读取失败；冲突回归进入已存在的编辑器状态。
+	a.memOverviewSelected = false
 	// 冲突横幅 + 放弃修改。
 	a.memConflict = true
 	tt.Frame()
@@ -245,9 +247,113 @@ func TestProjectMemoryEventRefreshesSelectedFileAndProtectsDraft(t *testing.T) {
 	}
 }
 
+func TestMemoryChangeRefreshesInactiveWorkspaceWithoutLosingDraft(t *testing.T) {
+	for _, dirty := range []bool{false, true} {
+		t.Run(map[bool]string{false: "clean", true: "edited"}[dirty], func(t *testing.T) {
+			a, f, q, _ := newMemoryAsyncTest(t)
+			memoryTestRead(t, a, f, q, "note.md", "original", "rev1")
+			if dirty {
+				a.memDraft.Value = "my draft"
+			}
+			a.projectRoot = "/project-b"
+			a.ensureMemoryContext()
+			a.projectMemoryChanged(protocol.Event{ProjectRoot: "/project-a", ResourceScope: "project", ResourceName: "note.md"})
+			if len(q.jobs) != 0 || a.memSelName != "" {
+				t.Fatal("inactive project update changed the active workspace")
+			}
+			f.read = protocol.ReadMemoryResponse{Content: "updated", Rev: "rev2"}
+			a.projectRoot = "/project-a"
+			a.ensureMemoryContext()
+			if dirty {
+				if len(q.jobs) != 0 || a.memDraft.Value != "my draft" || a.memRev != "rev1" || a.memWarn == "" {
+					t.Fatal("inactive update displaced the draft or failed to warn")
+				}
+				return
+			}
+			q.complete(t)()
+			if a.memDraft.Value != "updated" || a.memRev != "rev2" {
+				t.Fatal("clean inactive editor did not refresh on return")
+			}
+		})
+	}
+}
+
+func TestGlobalMemoryChangeReachesEveryWorkspaceEditor(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	f.read = protocol.ReadMemoryResponse{Content: "shared", Rev: "rev1"}
+	a.openMemFile("global", "profile.md")
+	q.complete(t)()
+	a.projectRoot = "/project-b"
+	a.ensureMemoryContext()
+	a.openMemFile("global", "profile.md")
+	q.complete(t)()
+	a.memDraft.Value = "project b edit"
+	a.projectMemoryChanged(protocol.Event{ResourceScope: "global", ResourceName: "profile.md"})
+	if a.memDraft.Value != "project b edit" || a.memWarn == "" || len(q.jobs) != 0 {
+		t.Fatal("global change did not preserve the active draft")
+	}
+	f.read = protocol.ReadMemoryResponse{Content: "new global content", Rev: "rev2"}
+	a.projectRoot = "/project-a"
+	a.ensureMemoryContext()
+	q.complete(t)()
+	if a.memDraft.Value != "new global content" || a.memRev != "rev2" {
+		t.Fatal("global change did not refresh the inactive workspace")
+	}
+}
+
+func TestMemoryChangeDuringSaveRechecksAfterCompletion(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	memoryTestRead(t, a, f, q, "note.md", "original", "rev1")
+	a.memDraft.Value = "submitted"
+	f.write = protocol.WriteMemoryResponse{Rev: "rev2"}
+	a.saveMemory(false)
+	saved := q.complete(t)
+	a.projectMemoryChanged(protocol.Event{ProjectRoot: a.projectRoot, ResourceScope: "project", ResourceName: "note.md"})
+	f.read = protocol.ReadMemoryResponse{Content: "latest", Rev: "rev3"}
+	saved()
+	// The save queues both a content re-read and a list refresh.
+	q.complete(t)()
+	q.complete(t)()
+	if a.memDraft.Value != "latest" || a.memRev != "rev3" {
+		t.Fatal("change received during save was not rechecked")
+	}
+}
+
+func TestMemoryChangeDuringSaveKeepsNewerEdit(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	memoryTestRead(t, a, f, q, "note.md", "original", "rev1")
+	a.memDraft.Value = "submitted"
+	f.write = protocol.WriteMemoryResponse{Rev: "rev2"}
+	a.saveMemory(false)
+	saved := q.complete(t)
+	a.memDraft.Value = "newer edit"
+	a.projectMemoryChanged(protocol.Event{ProjectRoot: a.projectRoot, ResourceScope: "project", ResourceName: "note.md"})
+	saved()
+	if a.memDraft.Value != "newer edit" || a.memRev != "rev2" || !a.memDraft.Dirty() || a.memWarn == "" {
+		t.Fatal("change during save displaced a newer draft or omitted the warning")
+	}
+	if len(q.jobs) != 1 {
+		t.Fatalf("unexpected content reload while newer edits exist: %d jobs", len(q.jobs))
+	}
+}
+
+func TestMemoryChangeInvalidatesOlderRead(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	f.read = protocol.ReadMemoryResponse{Content: "old", Rev: "rev1"}
+	a.openMemFile("project", "note.md")
+	old := q.complete(t)
+	f.read = protocol.ReadMemoryResponse{Content: "new", Rev: "rev2"}
+	a.projectMemoryChanged(protocol.Event{ProjectRoot: a.projectRoot, ResourceScope: "project", ResourceName: "note.md"})
+	q.complete(t)()
+	old()
+	if a.memDraft.Value != "new" || a.memRev != "rev2" {
+		t.Fatal("an older read replaced the content loaded after the change")
+	}
+}
+
 func TestMemoryAsyncListFailureIsNotEmptyAndRetainsCache(t *testing.T) {
 	a, f, q, tt := newMemoryAsyncTest(t)
-	if tt.HasText("无记忆文件") {
+	if tt.HasText("这里还没有记忆") {
 		t.Error("unqueried list reported empty")
 	}
 	f.err = errors.New("list unavailable")
@@ -255,7 +361,7 @@ func TestMemoryAsyncListFailureIsNotEmptyAndRetainsCache(t *testing.T) {
 	requireMemoryStatus(t, tt, "memory-list-loading")
 	q.complete(t)()
 	requireMemoryStatus(t, tt, "memory-list-error")
-	if tt.HasText("无记忆文件") {
+	if tt.HasText("这里还没有记忆") {
 		t.Fatal("failed list reported empty")
 	}
 	f.err = nil
@@ -274,7 +380,7 @@ func TestMemoryAsyncListFailureIsNotEmptyAndRetainsCache(t *testing.T) {
 	a.loadMemoryList()
 	q.complete(t)()
 	tt.Frame()
-	if !tt.HasText("无记忆文件") {
+	if !tt.HasText("这里还没有记忆") {
 		t.Fatal("successful empty response not represented")
 	}
 }
@@ -404,6 +510,59 @@ func TestMemoryAsyncVersionFailurePreservesDraftAndDisablesRestore(t *testing.T)
 	}
 }
 
+func TestMemoryRestoreVersionConfirmsReplacingDraft(t *testing.T) {
+	a, f, q, tt := newMemoryAsyncTest(t)
+	memoryTestRead(t, a, f, q, "note.md", "original", "rev1")
+	a.memDraft.Value = "unfinished edit"
+	f.read = protocol.ReadMemoryResponse{Content: "old version"}
+	a.openMemVersion("v1")
+	q.complete(t)()
+	tt.Frame()
+	if err := tt.Click("恢复此版本"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("恢复记忆版本确认"); !ok || a.memDraft.Value != "unfinished edit" || len(q.jobs) != 0 {
+		t.Fatal("restore replaced an unsaved draft without confirmation")
+	}
+	if err := tt.Click("取消恢复记忆版本"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.memDraft.Value != "unfinished edit" || !tt.Focused("恢复此版本") {
+		t.Fatal("cancelling restore lost the draft or focus")
+	}
+	if err := tt.Click("恢复此版本"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("确认恢复记忆版本"); err != nil {
+		t.Fatal(err)
+	}
+	f.write = protocol.WriteMemoryResponse{Rev: "rev2"}
+	q.complete(t)()
+	if len(f.writes) != 1 || f.writes[0].Content != "old version" || f.writes[0].Rev != "rev1" {
+		t.Fatalf("confirmed restore wrote the wrong content or revision: %+v", f.writes)
+	}
+}
+
+func TestMemoryRestoreVersionWaitsForConflictResolution(t *testing.T) {
+	a, f, q, tt := newMemoryAsyncTest(t)
+	memoryTestRead(t, a, f, q, "note.md", "original", "rev1")
+	a.memDraft.Value = "conflicting edit"
+	f.read = protocol.ReadMemoryResponse{Content: "old version"}
+	a.openMemVersion("v1")
+	q.complete(t)()
+	a.memConflict = true
+	tt.Frame()
+	if err := tt.Click("恢复此版本"); err != nil {
+		t.Fatal(err)
+	}
+	if a.memDraft.Value != "conflicting edit" || len(q.jobs) != 0 || a.memRestoreConfirm {
+		t.Fatal("restoring a snapshot bypassed an unresolved conflict")
+	}
+}
+
 func TestMemoryAsyncMutationFailuresPreserveDraft(t *testing.T) {
 	for _, operation := range []string{"write", "archive"} {
 		t.Run(operation, func(t *testing.T) {
@@ -459,6 +618,52 @@ func TestMemoryAsyncOldMutationDoesNotTouchNewSelection(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMemoryWorkspaceDraftAndPendingSaveStayWithTheirOwner(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	memoryTestRead(t, a, f, q, "same.md", "original", "rev1")
+	a.memDraft.Value = "submitted"
+	f.write = protocol.WriteMemoryResponse{Rev: "rev2"}
+	a.saveMemory(false)
+	saved := q.complete(t)
+	a.memDraft.Value = "newer edit"
+	a.projectRoot = "/project-b"
+	memoryTestRead(t, a, f, q, "same.md", "other project", "other rev")
+	saved()
+	if a.memDraft.Value != "other project" || a.memRev != "other rev" {
+		t.Fatal("background save changed the active workspace")
+	}
+	a.projectRoot = "/project-a"
+	a.ensureMemoryContext()
+	if a.memDraft.Value != "newer edit" || a.memRev != "rev2" || !a.memDraft.Dirty() || a.memDraft.Busy() {
+		t.Fatalf("original workspace lost its newer edit or save result: draft=%q rev=%q", a.memDraft.Value, a.memRev)
+	}
+}
+
+func TestMemoryWorkspaceRestoresDraftWhileSaveIsPending(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	memoryTestRead(t, a, f, q, "note.md", "original", "rev1")
+	a.memDraft.Value = "unsaved"
+	a.projectRoot = "/project-b"
+	a.ensureMemoryContext()
+	if a.memSelName != "" || a.memDraft.Value != "" {
+		t.Fatal("draft leaked to another workspace")
+	}
+	a.projectRoot = "/project-a"
+	a.ensureMemoryContext()
+	if a.memDraft.Value != "unsaved" || a.memRev != "rev1" || !a.memDraft.Dirty() {
+		t.Fatal("switching workspaces discarded the draft")
+	}
+	a.saveMemory(false)
+	a.projectRoot = "/project-b"
+	a.ensureMemoryContext()
+	a.projectRoot = "/project-a"
+	a.ensureMemoryContext()
+	if !a.memDraft.Busy() || a.memDraft.Value != "unsaved" {
+		t.Fatal("returning while saving lost the pending operation")
+	}
+	q.complete(t)()
 }
 
 func TestMemoryAsyncListRejectsOldProject(t *testing.T) {
@@ -607,6 +812,26 @@ func (f *revisionCheckingMemory) WriteMemory(_ context.Context, req protocol.Wri
 	return protocol.WriteMemoryResponse{Rev: f.read.Rev}, nil
 }
 
+func TestMemoryWorkspaceDraftKeepsOriginalRevision(t *testing.T) {
+	a, _, q, _ := newMemoryAsyncTest(t)
+	peer := &revisionCheckingMemory{}
+	a.memoryOverride = peer
+	peer.read = protocol.ReadMemoryResponse{Content: "original", Rev: "rev1"}
+	a.openMemFile("project", "note.md")
+	q.complete(t)()
+	a.memDraft.Value = "my edit"
+	a.projectRoot = "/project-b"
+	a.ensureMemoryContext()
+	peer.read = protocol.ReadMemoryResponse{Content: "external edit", Rev: "rev2"}
+	a.projectRoot = "/project-a"
+	a.ensureMemoryContext()
+	a.saveMemory(false)
+	q.complete(t)()
+	if len(peer.writes) != 1 || peer.writes[0].Rev != "rev1" || !a.memConflict || a.memDraft.Value != "my edit" || peer.read.Content != "external edit" {
+		t.Fatal("restored draft failed to protect against a newer server revision")
+	}
+}
+
 func TestMemoryConflictingSaveRequiresExplicitOverwrite(t *testing.T) {
 	a, _, q, tt := newMemoryAsyncTest(t)
 	peer := &revisionCheckingMemory{}
@@ -630,6 +855,11 @@ func TestMemoryConflictingSaveRequiresExplicitOverwrite(t *testing.T) {
 	if peer.read.Content != "other writer" || peer.writes[0].Rev != "base-rev" || !a.memDraft.Dirty() || a.memDraft.Value != "local edit" || a.memRev != "base-rev" {
 		t.Fatal("optimistic conflict clobbered the external revision or local draft")
 	}
+	tt.Key(ui.Cmd, ui.KeyS)
+	tt.Frame()
+	if len(q.jobs) != 0 || len(peer.writes) != 1 || peer.read.Content != "other writer" {
+		t.Fatal("save shortcut bypassed explicit conflict resolution")
+	}
 	if err := tt.Click("覆盖保存"); err != nil {
 		t.Fatal(err)
 	}
@@ -651,5 +881,261 @@ func TestMemoryLateResponseSettlesOnlyItsApp(t *testing.T) {
 	firstRead()
 	if a.memDraft.Value != "first" || a.memRev != "one" || b.memDraft.Value != "second unsaved" || b.memRev != "two" {
 		t.Fatal("same project/file in another App stole or discarded a completion")
+	}
+}
+
+func TestMemoryCreatePopoverPreservesDraftAndUsesCreateOnly(t *testing.T) {
+	a, f, q, tt := newMemoryAsyncTest(t)
+	seedWorkspaceResult(t, &a.memFiles, a.projectRoot, []protocol.MemoryFile{{Scope: "global", Name: "profile.md"}, {Scope: "project", Name: "project.md"}})
+	tt.Frame()
+	scheduleClick(t, tt, "项目记忆")
+	if _, ok := tt.Find("memory-file-profile.md"); ok {
+		t.Fatal("project filter retained global memory")
+	}
+	if _, ok := tt.Find("memory-file-project.md"); !ok {
+		t.Fatal("project filter hid project memory")
+	}
+	scheduleClick(t, tt, "新建记忆")
+	foundationRect(t, tt, "新建记忆表单")
+	scheduleClick(t, tt, "记忆文件名")
+	tt.Type("invalid/name")
+	scheduleClick(t, tt, "记忆内容")
+	tt.Type("durable content")
+	scheduleClick(t, tt, "保存新记忆")
+	if a.memoryCreation().err == "" || len(q.jobs) != 0 {
+		t.Fatal("invalid name was submitted")
+	}
+	scheduleClick(t, tt, "记忆文件名")
+	tt.Key(ui.Cmd, ui.KeyA)
+	tt.Type("decisions")
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if a.memoryCreation() == nil || a.memoryCreation().open || a.memoryCreation().content != "durable content" || !tt.Focused("新建记忆") {
+		t.Fatal("Escape did not preserve the draft and return focus to the entry")
+	}
+	scheduleClick(t, tt, "新建记忆")
+	f.err = errors.New("name exists")
+	scheduleClick(t, tt, "保存新记忆")
+	q.complete(t)()
+	if a.memoryCreation() == nil || a.memoryCreation().err == "" || a.memoryCreation().content != "durable content" {
+		t.Fatal("failed create discarded draft")
+	}
+	if len(f.writes) != 1 || !f.writes[0].CreateOnly || f.writes[0].ProjectRoot != a.projectRoot || f.writes[0].Name != "decisions.md" {
+		t.Fatalf("unsafe create request: %+v", f.writes)
+	}
+	f.err = nil
+	f.write = protocol.WriteMemoryResponse{Rev: "saved"}
+	tt.Frame()
+	scheduleClick(t, tt, "保存新记忆")
+	q.complete(t)()
+	if a.memoryCreation() != nil {
+		t.Fatal("successful create left draft open")
+	}
+}
+
+func TestMemoryCreateIgnoresLateCompletionAfterWorkspaceSwitch(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	a.memCreates = map[string]*memoryCreateDraft{a.projectRoot: {open: true, scope: 1, name: "notes", content: "keep"}}
+	a.createMemory(a.memoryCreation())
+	finish := q.complete(t)
+	a.projectRoot = "/project-b"
+	a.ensureMemoryContext()
+	finish()
+	if a.memoryCreation() != nil || a.memFiles.Current().Busy || a.memSelName != "" || len(f.writes) != 1 || f.writes[0].ProjectRoot != "/project-a" {
+		t.Fatal("late create changed the new workspace")
+	}
+}
+
+func TestMemoryArchiveConfirmationAndDirtyBack(t *testing.T) {
+	a, f, q, tt := newMemoryAsyncTest(t)
+	memoryTestRead(t, a, f, q, "project.md", "saved", "rev")
+	a.memDraft.Value = "unsaved"
+	tt.Frame()
+	scheduleClick(t, tt, "归档")
+	if len(q.jobs) != 0 {
+		t.Fatal("archive ran before confirmation")
+	}
+	scheduleClick(t, tt, "取消归档记忆")
+	if a.memSelName == "" || a.memDraft.Value != "unsaved" {
+		t.Fatal("cancel changed memory draft")
+	}
+	scheduleClick(t, tt, "返回记忆列表")
+	scheduleClick(t, tt, "继续编辑记忆")
+	if a.memDraft.Value != "unsaved" {
+		t.Fatal("back confirmation discarded draft")
+	}
+	scheduleClick(t, tt, "归档")
+	scheduleClick(t, tt, "确认归档记忆")
+	q.complete(t)()
+	if a.memSelName != "" || len(f.archives) != 1 {
+		t.Fatal("confirmed archive did not complete")
+	}
+}
+
+func TestMemorySwitchKeepsUnsavedDraftUntilConfirmed(t *testing.T) {
+	a, f, q, tt := newMemoryAsyncTest(t)
+	seedWorkspaceResult(t, &a.memFiles, a.projectRoot, []protocol.MemoryFile{{Scope: "project", Name: "one.md"}, {Scope: "project", Name: "two.md"}})
+	memoryTestRead(t, a, f, q, "one.md", "original", "rev")
+	a.memDraft.Value = "unsaved draft"
+	tt.Frame()
+	scheduleClick(t, tt, "memory-file-two.md")
+	if a.memSelName != "one.md" || len(q.jobs) != 0 {
+		t.Fatal("switch started before confirmation")
+	}
+	scheduleClick(t, tt, "取消切换记忆")
+	if a.memDraft.Value != "unsaved draft" {
+		t.Fatal("cancel discarded draft")
+	}
+	scheduleClick(t, tt, "memory-file-two.md")
+	f.read = protocol.ReadMemoryResponse{Content: "second", Rev: "rev2"}
+	scheduleClick(t, tt, "放弃修改并切换记忆")
+	q.complete(t)()
+	if a.memSelName != "two.md" || a.memDraft.Value != "second" {
+		t.Fatal("confirmed switch did not load target")
+	}
+}
+
+func TestMemoryCreateGlobalUsesGlobalStore(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	a.memCreates = map[string]*memoryCreateDraft{a.projectRoot: {open: true, scope: 0, name: "preferences.md", content: "Global preference"}}
+	a.createMemory(a.memoryCreation())
+	q.complete(t)()
+	if len(f.writes) != 1 || f.writes[0].ProjectRoot != "" || f.writes[0].Name != "preferences.md" || !f.writes[0].CreateOnly {
+		t.Fatalf("global create used the wrong store: %+v", f.writes)
+	}
+}
+
+func TestMemoryOverviewPreviewReadsAndReturnsFocus(t *testing.T) {
+	a, peer, queue, tt := newMemoryAsyncTest(t)
+	seedWorkspaceResult(t, &a.memFiles, a.projectRoot, []protocol.MemoryFile{{Scope: "project", Name: "notes.md"}})
+	peer.read = protocol.ReadMemoryResponse{Content: "真实记忆内容", Rev: "r1"}
+	tt.Frame()
+	scheduleClick(t, tt, "memory-file-notes.md")
+	if !a.memOverviewSelected || len(queue.jobs) != 1 {
+		t.Fatal("memory card did not start scoped preview read")
+	}
+	queue.complete(t)()
+	tt.Frame()
+	if !tt.HasText("真实记忆内容") || len(peer.reads) != 1 || peer.reads[0].ProjectRoot != a.projectRoot {
+		t.Fatal("preview did not show the scoped read")
+	}
+	scheduleClick(t, tt, "收起记忆详情")
+	if a.memSelName != "" || !tt.Focused("memory-file-notes.md") {
+		t.Fatal("closing preview did not restore card focus")
+	}
+	scheduleClick(t, tt, "memory-file-notes.md")
+	queue.complete(t)()
+	tt.Frame()
+	scheduleClick(t, tt, "编辑记忆")
+	if a.memOverviewSelected || a.memDraft.Value != "真实记忆内容" {
+		t.Fatal("editor did not retain the loaded revision and content")
+	}
+}
+
+func TestMemoryCreateDraftsStayWithTheirWorkspaces(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a, _, _, tt := newMemoryAsyncTest(t)
+		tt.SetDark(dark)
+		tt.Frame()
+		scheduleClick(t, tt, "新建记忆")
+		scheduleClick(t, tt, "记忆文件名")
+		tt.Type("alpha")
+		scheduleClick(t, tt, "记忆内容")
+		tt.Type("工作区 A 的内容")
+		a.projectRoot = "/project-b"
+		a.ensureMemoryContext()
+		tt.Frame()
+		if a.memoryCreation() != nil {
+			t.Fatal("first workspace draft leaked into the second")
+		}
+		scheduleClick(t, tt, "新建记忆")
+		scheduleClick(t, tt, "记忆文件名")
+		tt.Type("beta")
+		scheduleClick(t, tt, "记忆内容")
+		tt.Type("工作区 B 的内容")
+		a.projectRoot = "/project-a"
+		a.ensureMemoryContext()
+		tt.Frame()
+		if d := a.memoryCreation(); d == nil || d.open || d.name != "alpha" || d.content != "工作区 A 的内容" {
+			t.Fatal("returning lost the first workspace draft")
+		}
+		scheduleClick(t, tt, "新建记忆")
+		if !tt.Focused("记忆文件名") {
+			t.Fatal("returning did not focus the draft")
+		}
+		a.projectRoot = "/project-b"
+		a.ensureMemoryContext()
+		if d := a.memoryCreation(); d == nil || d.open || d.name != "beta" || d.content != "工作区 B 的内容" {
+			t.Fatal("returning lost the second workspace draft")
+		}
+	}
+}
+
+func TestMemoryCreateLateCompletionBelongsToOrigin(t *testing.T) {
+	for _, fail := range []bool{false, true} {
+		a, f, q, tt := newMemoryAsyncTest(t)
+		tt.Frame()
+		scheduleClick(t, tt, "新建记忆")
+		scheduleClick(t, tt, "记忆文件名")
+		tt.Type("alpha")
+		scheduleClick(t, tt, "记忆内容")
+		tt.Type("原项目内容")
+		scheduleClick(t, tt, "保存新记忆")
+		if fail {
+			f.err = errors.New("写入失败")
+		}
+		finish := q.complete(t)
+		f.err = nil
+		a.projectRoot = "/project-b"
+		a.ensureMemoryContext()
+		tt.Frame()
+		scheduleClick(t, tt, "新建记忆")
+		scheduleClick(t, tt, "记忆文件名")
+		tt.Type("beta")
+		scheduleClick(t, tt, "记忆内容")
+		tt.Type("新项目内容")
+		second := a.memoryCreation()
+		finish()
+		tt.Frame()
+		if a.memoryCreation() != second || !second.open || second.name != "beta" || second.content != "新项目内容" || second.err != "" {
+			t.Fatal("first completion changed the new workspace form")
+		}
+		a.projectRoot = "/project-a"
+		a.ensureMemoryContext()
+		tt.Frame()
+		if fail {
+			if d := a.memoryCreation(); d == nil || d.open || d.save.Busy() || d.name != "alpha" || d.content != "原项目内容" || d.err == "" {
+				t.Fatal("failed create did not retain the original draft")
+			}
+			if _, ok := tt.Find("新建记忆错误"); !ok {
+				t.Fatal("returning did not show the create error")
+			}
+		} else if a.memoryCreation() != nil {
+			t.Fatal("successful create revived its previous draft")
+		}
+		if len(f.writes) != 1 || f.writes[0].ProjectRoot != "/project-a" || !f.writes[0].CreateOnly {
+			t.Fatalf("wrong storage scope: %+v", f.writes)
+		}
+	}
+}
+
+func TestGlobalMemoryCreateRefreshesCurrentWorkspaceAfterSwitch(t *testing.T) {
+	a, f, q, _ := newMemoryAsyncTest(t)
+	d := a.newMemoryCreation()
+	d.scope, d.name, d.content = 0, "shared", "global content"
+	a.createMemory(d)
+	finish := q.complete(t)
+	a.projectRoot = "/project-b"
+	a.ensureMemoryContext()
+	a.nav = "chat"
+	finish()
+	if a.memoryCreation() != nil || len(f.writes) != 1 || f.writes[0].ProjectRoot != "" || len(q.jobs) != 1 {
+		t.Fatal("global write did not refresh the current workspace")
+	}
+	f.list = protocol.ListMemoryResponse{Files: []protocol.MemoryFile{{Scope: "global", Name: "shared.md"}}}
+	q.complete(t)()
+	list := a.memFiles.Current()
+	if !list.Loaded || len(list.Data) != 1 || list.Data[0].Name != "shared.md" || len(f.lists) != 1 || f.lists[0].ProjectRoot != "/project-b" {
+		t.Fatal("global memory was not reloaded for the current workspace")
 	}
 }

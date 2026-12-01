@@ -35,14 +35,16 @@ func (ch *Chat) messageRowView(c *ui.Context, row transcriptRow) {
 	isLast := row.chunkIdx == row.chunkCnt-1
 	multi := row.chunkCnt > 1
 	ui.Row(c).FillWidth().AlignItems(ui.Start).Children(func() {
-		// Single-chat identity lives in the title, as in DS. Keep a zero flex
-		// basis so long Markdown is not intrinsically measured each frame.
+		// Keep a zero flex basis so long Markdown is not intrinsically measured each frame.
 		col := ui.Column(c).Grow(1).Basis(0).MinWidth(0).MaxWidthPercent(ch.assistantWidthPercent()).AlignItems(ui.Start)
 		if isFirst || isLast {
 			col.Gap(theme.Space1)
 		}
 		col.Children(func() {
 			if isFirst {
+				if m.text != "" {
+					ch.assistantMessageHeading(c, m)
+				}
 				ch.thinkingBlock(c, m)
 				ch.toolsBlock(c, m)
 			}
@@ -137,6 +139,22 @@ func (ch *Chat) messageRowView(c *ui.Context, row transcriptRow) {
 	})
 }
 
+func (ch *Chat) assistantMessageHeading(c *ui.Context, m *message) {
+	name := "Sable"
+	if ch.team != nil && strings.TrimSpace(ch.team.binding.Name) != "" {
+		name = ch.team.binding.Name
+	}
+	ui.Row(c.Key("assistant-heading")).FillWidth().MinWidth(0).Gap(theme.Space2).AlignItems(ui.Center).
+		Label(fmt.Sprintf("消息作者 %d", m.id)).Children(func() {
+		ui.Box(c).Size(theme.AvatarSize, theme.AvatarSize).Radius(theme.RadiusSmall).Background(ch.pal.AccentTint).Center().Shrink(0).Children(func() {
+			ch.avatarView(c, whale.Options{Size: theme.ChatTitleAvatarSize, State: whale.Idle})
+		})
+		ui.Text(c, name).FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(ch.pal.Text).
+			MinWidth(0).Shrink(1).SingleLine().Ellipsis("…").Tooltip(name)
+		ch.messageTimestamp(c, m)
+	})
+}
+
 // Missing timestamps are left absent; no synthetic history dates are shown.
 func messageStartsTimeGroup(msgs []*message, i int) bool {
 	var prev time.Time
@@ -221,19 +239,39 @@ func (ch *Chat) userMessage(c *ui.Context, m *message) {
 		}
 		// Attachments already carry the user message. Do not draw an empty
 		// black pill underneath image/file-only submissions.
-		if m.text == "" {
+		if m.text == "" && m.quote == "" {
 			return
 		}
 		row := ui.Row(c.Key("user-row")).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Label(fmt.Sprintf("user-row-%d", m.id))
 		row.Children(func() {
 			ui.Spacer(c)
 			ch.copyMessageAction(c, row, m)
+			quote := ch.quoteMessageButton(c, m)
+			if !row.Hovered() && !row.FocusWithin() {
+				quote.Opacity(0)
+			}
+			edit := ch.editMessageButton(c, m)
+			if !row.Hovered() && !row.FocusWithin() && !(ch.messageEdit.open && ch.messageEdit.id == m.id) {
+				edit.Opacity(0)
+			}
+			more := ch.messageMoreButton(c, m)
+			if !row.Hovered() && !row.FocusWithin() && !(ch.messageMenu.open && ch.messageMenu.id == m.id) {
+				more.Opacity(0)
+			}
 			ch.resendAction(c, row, m)
 			// 用户在 Bubble/Flat 两种模式都保持同一黑白气泡语义。
 			ui.Box(c).MinWidth(0).MaxWidthPercent(float32(ch.DisplayPreferences().BubbleWidth)).Radius(theme.RadiusBubble).
 				Label(fmt.Sprintf("user-body-%d", m.id)).Background(ch.pal.UserBubble).
 				Padding(theme.ChatBubblePaddingY, theme.Space3).Children(func() {
-				ui.Text(c, m.text).Font(ch.DisplayPreferences().FontFamily).FontSize(ch.contentFontSize()).FontWeight(theme.WeightRegular).FixedLineHeight(ch.contentLineHeight(theme.ChatUserLine)).TextColor(ch.pal.OnUserBubble).Selectable()
+				ui.Column(c).MinWidth(0).Gap(theme.Space1).Children(func() {
+					if m.quote != "" {
+						ui.Text(c, "引用消息："+business.TruncateChatText(strings.Join(strings.Fields(m.quote), " "), 200)).
+							FontSize(theme.FontCaption).TextColor(ch.pal.OnUserBubble).Wrap().Label(fmt.Sprintf("已发送引用 %d", m.id)).Tooltip(m.quote)
+					}
+					if m.text != "" {
+						ui.Text(c, m.text).Font(ch.DisplayPreferences().FontFamily).FontSize(ch.contentFontSize()).FontWeight(theme.WeightRegular).FixedLineHeight(ch.contentLineHeight(theme.ChatUserLine)).TextColor(ch.pal.OnUserBubble).Selectable()
+					}
+				})
 			})
 		})
 	})
@@ -461,6 +499,9 @@ func (ch *Chat) transcriptView(c *ui.Context, paneWidth float32, msgs []*message
 				if ch.find.open && ch.find.index >= 0 && ch.find.index < len(ch.find.hits) && ch.find.hits[ch.find.index] == i {
 					content.Background(ch.pal.AccentTint).Radius(theme.RadiusInput).Border(theme.BorderHairline, ch.pal.AccentBorder).Label("当前查找结果")
 				}
+				if !ch.find.open && ch.messageLink.selected != "" && row.msg.entryID == ch.messageLink.selected && row.chunkIdx == 0 {
+					content.Background(ch.pal.AccentTint).Radius(theme.RadiusInput).Border(theme.BorderHairline, ch.pal.AccentBorder).Label("链接消息")
+				}
 				content.Children(func() {
 					if row.chunkIdx == 0 {
 						ch.messageTimeSeparator(c, msgs, row.msgIdx)
@@ -535,7 +576,7 @@ func (ch *Chat) queueStatusBanner(c *ui.Context) {
 		parts = append(parts, fmt.Sprintf("排队跟进 %d 条", ch.queueFollowUp))
 	}
 	ui.Row(c.Key("queue-status-wrap")).FillWidth().Shrink(0).Padding(0, chatPadX, theme.Space1, chatPadX).Justify(ui.Center).Children(func() {
-		ui.Row(c.Key("queue-status-banner")).MaxWidth(theme.ComposerMaxWidth).FillWidth().
+		ui.Row(c.Key("queue-status-banner")).MaxWidth(theme.ChatContentMaxWidth).FillWidth().
 			Padding(theme.Space1, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).
 			Radius(theme.RadiusControl).Background(ch.pal.AccentTint).
 			Border(theme.BorderHairline, ch.pal.AccentBorder).Label("排队状态提示").Children(func() {

@@ -361,12 +361,12 @@ func TestNavigationHistoryRefreshesVisibleStatus(t *testing.T) {
 		viewer.navigationSessionRow(c, row, false)
 	}, 500, 100)
 	tt.Frame()
-	if !tt.HasText("等待你的处理 · /project · 示例") {
+	if !tt.HasText("等待你的处理 · project · 示例") {
 		t.Fatal("waiting state was not shown in the history row")
 	}
 	target.runActive, target.question, target.unread, target.lastOutcome = false, nil, true, "failed"
 	tt.Frame()
-	if !tt.HasText("执行失败 · /project · 示例") || tt.HasText("等待你的处理 · /project · 示例") {
+	if !tt.HasText("执行失败 · project · 示例") || tt.HasText("等待你的处理 · project · 示例") {
 		t.Fatal("history row did not refresh after the run ended")
 	}
 }
@@ -678,6 +678,27 @@ func TestNavigationSearchHoverAndKeyboardShareHighlight(t *testing.T) {
 	tt.Frame()
 	if picked != "one" {
 		t.Fatalf("selected %q, want keyboard selection", picked)
+	}
+}
+
+func TestNavigationSearchRevealsSessionStatus(t *testing.T) {
+	h, _ := historyFixture(t)
+	root := t.TempDir()
+	ch := h.manager.Open(root, "stored", nil)
+	h.ready(t, ch)
+	ch.navigationSearchOpen = true
+	ch.navigationQuery = "历史"
+	ch.historySearch.query = "历史"
+	ch.historySearch.rows = []sessionMeta{{id: "other", projectRoot: root, name: "历史", archived: true}}
+	called, archived, pinned := false, false, false
+	ch.OnNavigationSessionReveal = func(a, p bool) { called, archived, pinned = true, a, p }
+	rows := ch.navigationSearchResults("历史")
+	if len(rows) != 1 {
+		t.Fatalf("unexpected results: %+v", rows)
+	}
+	ch.chooseNavigationSearchResult(rows[0])
+	if !called || !archived || pinned || ch.navigationSearchOpen {
+		t.Fatal("history search did not reveal the chosen archived session")
 	}
 }
 

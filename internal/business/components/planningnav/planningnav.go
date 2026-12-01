@@ -1,11 +1,10 @@
 // Package planningnav implements the Beautiful UI Planning sidebar navigation:
 // smart filters (All / Today / Next 7 Days / Completed), color-coded groups
-// with counts and inline add/delete, and tag filter chips.
+// with counts, an anchored add entry, delete actions, and tag filter chips.
 package planningnav
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 
@@ -18,6 +17,7 @@ type SmartFilter string
 
 const (
 	FilterAll       SmartFilter = "all"
+	FilterActive    SmartFilter = "active"
 	FilterToday     SmartFilter = "today"
 	FilterWeek      SmartFilter = "week"
 	FilterCompleted SmartFilter = "completed"
@@ -55,8 +55,6 @@ type Model struct {
 	Counts          Counts
 	Groups          []GroupItem
 	Tags            []TagItem
-	AddingGroup     bool
-	NewGroupName    string
 	Disabled        bool
 }
 
@@ -68,9 +66,7 @@ type Props struct {
 	OnSelectGroup   func(id string)
 	OnSelectTag     func(id string)
 	OnStartAddGroup func()
-	OnNewGroupName  func(string)
-	OnCommitGroup   func(name string)
-	OnCancelGroup   func()
+	GroupEditor     func(ui.Element)
 	OnDeleteGroup   func(id string)
 }
 
@@ -92,6 +88,7 @@ func View(c *ui.Context, props Props) ui.Element {
 			count int
 		}{
 			{FilterAll, "全部", m.Counts.All},
+			{FilterActive, "进行中", m.Counts.All - m.Counts.Completed},
 			{FilterToday, "今天", m.Counts.Today},
 			{FilterWeek, "未来 7 天", m.Counts.Week},
 			{FilterCompleted, "已完成", m.Counts.Completed},
@@ -114,7 +111,7 @@ func View(c *ui.Context, props Props) ui.Element {
 			Padding(0, theme.Space2).Children(func() {
 			ui.Text(c, "清单分组").FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).TextColor(p.Muted)
 			if props.OnStartAddGroup != nil {
-				components.Button(c, components.ButtonOptions{
+				anchor := components.Button(c, components.ButtonOptions{
 					Key:       "pnav-add-grp",
 					Label:     "新建",
 					AriaLabel: "新建分组",
@@ -124,58 +121,11 @@ func View(c *ui.Context, props Props) ui.Element {
 					Sound:     props.Sound,
 					OnClick:   props.OnStartAddGroup,
 				})
+				if props.GroupEditor != nil {
+					props.GroupEditor(anchor)
+				}
 			}
 		})
-
-		if m.AddingGroup {
-			draft := m.NewGroupName
-			ui.Column(c.Key("pnav-new-grp")).FillWidth().Gap(theme.Space1).Padding(0, theme.Space1).Children(func() {
-				components.TextInput(c, &draft, components.TextFieldOptions{
-					Key:         "pnav-new-grp-input",
-					Placeholder: "分组名称",
-					Label:   "分组名称",
-					Disabled:    m.Disabled,
-					OnChange: func(v string) {
-						if props.OnNewGroupName != nil {
-							props.OnNewGroupName(v)
-						}
-					},
-					OnSubmit: func(v string) {
-						if trimmed := strings.TrimSpace(v); trimmed != "" && props.OnCommitGroup != nil {
-							props.OnCommitGroup(trimmed)
-						}
-					},
-				})
-				ui.Row(c.Key("pnav-new-grp-acts")).FillWidth().Gap(theme.Space1).Justify(ui.End).Children(func() {
-					components.Button(c, components.ButtonOptions{
-						Key:      "pnav-new-grp-cancel",
-						Label:    "取消",
-						Variant:  components.VariantGhost,
-						Size:     components.SizeCompact,
-						Disabled: m.Disabled,
-						Sound:    props.Sound,
-						OnClick: func() {
-							if props.OnCancelGroup != nil {
-								props.OnCancelGroup()
-							}
-						},
-					})
-					components.Button(c, components.ButtonOptions{
-						Key:      "pnav-new-grp-save",
-						Label:    "创建",
-						Variant:  components.VariantPrimary,
-						Size:     components.SizeCompact,
-						Disabled: m.Disabled || strings.TrimSpace(draft) == "",
-						Sound:    props.Sound,
-						OnClick: func() {
-							if trimmed := strings.TrimSpace(draft); trimmed != "" && props.OnCommitGroup != nil {
-								props.OnCommitGroup(trimmed)
-							}
-						},
-					})
-				})
-			})
-		}
 
 		ui.Column(c.Key("pnav-groups")).FillWidth().Gap(theme.SpaceHalf).Children(func() {
 			if len(m.Groups) == 0 {
@@ -265,7 +215,7 @@ func renderNavRow(
 			btn.Background(components.ColorFade(c, btn, key+"-bg", bg))
 		}
 		btn.Children(func() {
-			ui.Row(c.Key(key+"-left")).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+			ui.Row(c.Key(key + "-left")).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 				if dot != (ui.Color{}) {
 					ui.Box(c.Key(key+"-dot")).Size(theme.Space2, theme.Space2).Radius(theme.RadiusPill).Background(dot)
 				}

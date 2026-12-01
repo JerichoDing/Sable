@@ -62,7 +62,7 @@ func TestBeautifulUIPagesThemeResizeAndInteractiveWiring(t *testing.T) {
 		{
 			id:       "team",
 			setup:    func(a *App) { a.settingsOpen = false; a.nav = "team" },
-			mustFind: "会话",
+			mustFind: "刷新团队",
 		},
 		{
 			id:       "files",
@@ -76,7 +76,7 @@ func TestBeautifulUIPagesThemeResizeAndInteractiveWiring(t *testing.T) {
 				a.nav = "memory"
 				a.memSelScope, a.memSelName = "", ""
 			},
-			mustFind: "打开来源 user_profile.md",
+			mustFind: "memory-file-user_profile.md",
 		},
 		{
 			id:       "planning",
@@ -179,8 +179,8 @@ func TestBeautifulUIPagesThemeResizeAndInteractiveWiring(t *testing.T) {
 	tt.SetDark(false)
 	tt.SetSize(1280, 800)
 	tt.Frame()
-	if err := tt.Click("打开来源 user_profile.md"); err != nil {
-		t.Fatalf("Context Card open click failed: %v", err)
+	if err := tt.Click("memory-file-user_profile.md"); err != nil {
+		t.Fatalf("memory card open click failed: %v", err)
 	}
 	tt.Frame()
 	if a.memSelScope != "global" || a.memSelName != "user_profile.md" {
@@ -188,6 +188,9 @@ func TestBeautifulUIPagesThemeResizeAndInteractiveWiring(t *testing.T) {
 	}
 
 	// Verify switching back to chat preserves composer draft after full tour + resizes.
+	if err := tt.Click("工作区工具"); err != nil {
+		t.Fatalf("open navigation menu failed: %v", err)
+	}
 	if err := tt.Click("会话"); err != nil {
 		t.Fatalf("nav back to chat failed: %v", err)
 	}

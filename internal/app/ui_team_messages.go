@@ -129,7 +129,7 @@ func (a *App) teamGroupConversation(c *ui.Context) {
 					if currentGroup.Mode == "everyone" {
 						hint = "发送消息开始协作。当前为「全员发言」模式：未点名时按顺序交给全体成员。"
 					}
-					a.settingsNote(c, hint, a.pal.Muted)
+					a.teamGroupEmptyState(c, icons.Users, "开始团队协作", "暂无群消息。", hint)
 				}
 				if u.groupHasOlder && len(u.groupPosts) > 0 {
 					ui.Row(c).FillWidth().Justify(ui.Center).Children(func() {
@@ -144,31 +144,7 @@ func (a *App) teamGroupConversation(c *ui.Context) {
 				}
 				for _, post := range u.groupPosts {
 					postView := ui.Column(c.Key(post.ID)).FillWidth().Padding(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
-						label := "你"
-						if post.AuthorName != "" {
-							label = post.AuthorName
-						}
-						body := post.Text
-						if post.Kind == "goal" {
-							label = "目标任务"
-							switch {
-							case strings.HasPrefix(post.Text, "[目标草案]"):
-								body = "已请 Admin 制定目标计划。"
-							case strings.HasPrefix(post.Text, "[目标阶段任务]"):
-								body = "已安排成员执行阶段任务。"
-							default:
-								body = "已请 Admin 核对阶段结果和验收证据。"
-							}
-							body += " 在群目标中查看计划、阶段和证据。"
-						}
-						if post.Kind == "handoff" {
-							label = "协作交接"
-							body = "已将任务交给群成员；可在协作交接中查看来源、任务和进展。"
-						}
-						if post.Kind == "result" {
-							label = "协作回传"
-							body = "本批交接已结算，已安排请求者读取结果并继续原任务。"
-						}
+						label, body := groupPostDisplay(post)
 						a.settingsNote(c, label, a.pal.Muted)
 						ui.Text(c, body).FontSize(theme.FontBody).TextColor(a.pal.Text).Wrap()
 						if post.Goal != "" {
@@ -213,6 +189,34 @@ func (a *App) teamGroupConversation(c *ui.Context) {
 	if !u.busy && root.OverlayShortcut(0, ui.KeyEscape) {
 		a.escapeGroupPage()
 	}
+}
+
+// groupPostDisplay keeps system records understandable in both the group
+// conversation and its read-only directory preview.
+func groupPostDisplay(post team.GroupPost) (string, string) {
+	label := "你"
+	if post.AuthorName != "" {
+		label = post.AuthorName
+	}
+	body := post.Text
+	switch post.Kind {
+	case "goal":
+		label = "目标任务"
+		switch {
+		case strings.HasPrefix(post.Text, "[目标草案]"):
+			body = "已请 Admin 制定目标计划。"
+		case strings.HasPrefix(post.Text, "[目标阶段任务]"):
+			body = "已安排成员执行阶段任务。"
+		default:
+			body = "已请 Admin 核对阶段结果和验收证据。"
+		}
+		body += " 在群目标中查看计划、阶段和证据。"
+	case "handoff":
+		label, body = "协作交接", "已将任务交给群成员；可在协作交接中查看来源、任务和进展。"
+	case "result":
+		label, body = "协作回传", "本批交接已结算，已安排请求者读取结果并继续原任务。"
+	}
+	return label, body
 }
 
 type groupRunKey struct{ team, context, run string }

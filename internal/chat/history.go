@@ -10,6 +10,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/protocol"
+	"sable/internal/team"
 	"sable/internal/theme"
 )
 
@@ -40,6 +41,7 @@ type historyState struct {
 	pointerKnown       bool
 	glide              searchGlide
 	reveal             bool
+	refocus            bool
 	chosen             *navigationSearchResult
 	cancel             context.CancelFunc
 	visible            bool
@@ -49,6 +51,7 @@ type historyState struct {
 
 type historyReader struct {
 	continueOffline         bool
+	refocus                 bool
 	only, loading, resuming bool
 	errMore                 bool
 	next                    int
@@ -76,11 +79,58 @@ func (m *Manager) Inspect(root, id string) *Chat {
 	return ch
 }
 
+// OpenConversation opens an existing conversation for composing. A
+// history preview already in progress is superseded by the SDK's full replay;
+// simply opening an archived conversation does not change its status.
+func (m *Manager) OpenConversation(root, id string) *Chat {
+	root = filepath.Clean(root)
+	ch := m.views[id]
+	if ch != nil && (ch.team != nil || ch.projectRoot != root) {
+		return nil
+	}
+	if ch == nil {
+		ch = m.openModel(root, id, nil, nil, false)
+		ch.history.only, ch.connecting = true, false
+	}
+	if ch.history.only {
+		if ch.history.loading {
+			ch.history.generation++
+			ch.history.loading = false
+		}
+		m.continueHistory(ch)
+	}
+	ch.FocusComposer()
+	return ch
+}
+
+// InspectTeam reads an authorized Bot context without starting its Agent.
+func (m *Manager) InspectTeam(binding team.Context, actor string) (*Chat, error) {
+	if binding.Team == "" || binding.Bot == "" || binding.ID == "" || binding.SessionID == "" || actor == "" {
+		return nil, fmt.Errorf("无效的团队会话")
+	}
+	if ch := m.views[binding.SessionID]; ch != nil {
+		if ch.team == nil || ch.team.binding.Team != binding.Team || ch.team.binding.ID != binding.ID || ch.team.binding.Bot != binding.Bot || ch.projectRoot != binding.ProjectRoot {
+			return nil, fmt.Errorf("会话身份不匹配")
+		}
+		return ch, nil
+	}
+	ch := m.openModel(binding.ProjectRoot, binding.SessionID, nil, &teamConversation{binding: binding, actor: actor}, false)
+	ch.history.only, ch.connecting, ch.ready = true, false, nil
+	m.readHistory(ch, true)
+	return ch, nil
+}
+
 func (m *Manager) readHistory(ch *Chat, reset bool) {
-	c, ok := m.Client().(historyClient)
-	if !ok {
+	client := m.Client()
+	c, ok := client.(historyClient)
+	if client == nil || (ch.team == nil && !ok) {
 		ch.history.err = "历史服务未连接，请重连后重试"
 		return
+	}
+	var target *teamConversation
+	if ch.team != nil {
+		copy := *ch.team
+		target = &copy
 	}
 	if ch.history.loading {
 		return
@@ -94,15 +144,36 @@ func (m *Manager) readHistory(ch *Chat, reset bool) {
 		req.Offset, req.Revision = 0, ""
 	}
 	go func() {
-		res, err := c.ReadSession(context.Background(), req)
+		var res protocol.ReadSessionResponse
+		var err error
+		if target == nil {
+			res, err = c.ReadSession(context.Background(), req)
+		} else {
+			_, host, e := m.teamConnection(client)
+			if e != nil {
+				err = e
+			} else {
+				b := target.binding
+				res, err = host.ReadHistory(context.Background(), b.Team, target.actor, b.ID, req.Revision, req.Offset, req.Limit)
+				if err == nil {
+					for _, event := range res.Events {
+						if event.SessionID != b.SessionID {
+							err = fmt.Errorf("历史消息与当前上下文不匹配")
+							break
+						}
+					}
+				}
+			}
+		}
 		m.dispatch(func() {
-			if !ch.history.only || ch.history.generation != generation {
+			if !ch.history.only || m.Client() != client || ch.history.generation != generation || (target != nil && !ch.sameHistoryContext(target)) {
 				return
 			}
 			ch.history.loading = false
 			if err != nil {
 				ch.history.err = err.Error()
 				ch.history.errMore = !reset
+				ch.messageLink.waiting = false
 				m.changed()
 				return
 			}
@@ -114,6 +185,7 @@ func (m *Manager) readHistory(ch *Chat, reset bool) {
 				applyHistoryEvent(ch, e)
 			}
 			ch.history.next, ch.history.revision = res.NextOffset, res.Revision
+			ch.advanceMessageLink()
 			m.changed()
 		})
 	}()
@@ -187,6 +259,9 @@ func (ch *Chat) searchHistory(more bool) {
 	roots := []string{ch.projectRoot}
 	if ch.team == nil && h.allProjects && ch.manager.ProjectRoots != nil {
 		roots = slices.Clone(ch.manager.ProjectRoots())
+		if !slices.Contains(roots, ch.projectRoot) {
+			roots = append(roots, ch.projectRoot)
+		}
 	}
 	req := protocol.SearchSessionsRequest{Revision: h.revision, ProjectRoots: roots, Query: ch.navigationQuery, Archive: orDefault(h.archive, "active"), Offset: offset, Limit: 50}
 	client := ch.manager.Client()
@@ -244,29 +319,65 @@ func (ch *Chat) searchHistory(more bool) {
 	}()
 }
 
-func (m *Manager) archiveSession(source *Chat, root, id string, archived bool) {
+func (m *Manager) refreshOrdinaryHistorySearch() {
+	for _, ch := range m.views {
+		if ch.team == nil && ch.navigationSearchOpen {
+			ch.searchHistory(false)
+		}
+	}
+}
+
+func (m *Manager) archiveSession(source *Chat, root, id string, archived bool, done func(error)) {
+	finish := func(err error) {
+		if done != nil {
+			done(err)
+		} else if err != nil {
+			source.SetStatusError(err)
+		}
+	}
 	if target := m.views[id]; target != nil && target.team != nil {
-		source.SetStatusError(fmt.Errorf("请从团队入口管理 Bot 专属会话"))
+		finish(fmt.Errorf("请从团队入口管理 Bot 专属会话"))
 		return
 	}
-	c, ok := m.Client().(historyClient)
+	client := m.Client()
+	c, ok := client.(historyClient)
 	if !ok {
 		source.archiveError = "归档服务未连接"
-		source.SetStatusError(fmt.Errorf("归档服务未连接"))
+		finish(fmt.Errorf("归档服务未连接"))
 		return
 	}
 	if m.archiving[id] {
+		finish(fmt.Errorf("会话正在更新，请稍后重试"))
 		return
 	}
 	source.archiveError = ""
+	if m.archiveRevision == nil {
+		m.archiveRevision = make(map[string]uint64)
+	}
+	m.archiveRevision[id]++
 	m.archiving[id] = true
+	archiveDone, acceptances := m.trackArchiveAcceptance(id)
 	go func() {
-		err := c.SetSessionArchived(context.Background(), protocol.SetSessionArchivedRequest{ProjectRoot: root, SessionID: id, Archived: archived})
+		for _, pending := range acceptances {
+			<-pending
+		}
+		var err error
+		if m.Client() != client {
+			err = fmt.Errorf("连接已更换，请重试归档操作")
+		} else {
+			err = c.SetSessionArchived(context.Background(), protocol.SetSessionArchivedRequest{ProjectRoot: root, SessionID: id, Archived: archived})
+		}
 		m.dispatch(func() {
+			defer close(archiveDone)
+			m.forgetArchiveAcceptance(id, archiveDone)
 			delete(m.archiving, id)
+			if m.Client() != client {
+				err = fmt.Errorf("连接已更换，请重新检查归档状态")
+				m.Refresh(root)
+			}
 			if err != nil {
 				source.archiveError = err.Error()
-				source.SetStatusError(err)
+				finish(err)
 				m.changed()
 				return
 			}
@@ -276,6 +387,9 @@ func (m *Manager) archiveSession(source *Chat, root, id string, archived bool) {
 				i = len(m.directory[root]) - 1
 			}
 			m.directory[root][i].archived = archived
+			if archived {
+				m.directory[root][i].pinned = false
+			}
 			m.updateDirectory(root)
 			m.Refresh(root)
 			for _, ch := range m.views {
@@ -283,6 +397,7 @@ func (m *Manager) archiveSession(source *Chat, root, id string, archived bool) {
 					ch.searchHistory(false)
 				}
 			}
+			finish(nil)
 			m.changed()
 		})
 	}()
@@ -311,10 +426,20 @@ func (ch *Chat) historyFooter(c *ui.Context) {
 					ch.manager.readHistory(ch, false)
 				}
 			}
-			if textAction(c.Key("history-reload"), ch.pal, "重新加载历史记录", "重新加载", false, ch.history.loading, false, false).Clicked() {
+			reload := textAction(c.Key("history-reload"), ch.pal, "重新加载历史记录", "重新加载", false, ch.history.loading, false, false)
+			if ch.history.refocus && !ch.history.loading && ch.history.err != "" {
+				reload.Focus()
+				ch.history.refocus = false
+			}
+			if reload.Clicked() {
 				ch.manager.readHistory(ch, true)
 			}
-			if textAction(c.Key("history-continue"), ch.pal, "继续此会话", "继续此会话", false, ch.history.loading || (ch.history.err != "" && !ch.history.continueOffline), true, false).Clicked() {
+			continueButton := textAction(c.Key("history-continue"), ch.pal, "继续此会话", "继续此会话", false, ch.history.loading || (ch.history.err != "" && !ch.history.continueOffline), true, false)
+			if ch.history.refocus && !ch.history.loading && ch.history.err == "" {
+				continueButton.Focus()
+				ch.history.refocus = false
+			}
+			if continueButton.Clicked() {
 				ch.manager.continueHistory(ch)
 			}
 		})

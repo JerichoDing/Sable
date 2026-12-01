@@ -112,7 +112,8 @@ func (c *managerClient) CreateSession(_ context.Context, req protocol.SessionReq
 	}
 	return protocol.SessionResponse{SessionID: req.SessionID, ResolvedModel: "test/model", ReplayEvents: &count}, nil
 }
-func (c *managerClient) Events() <-chan protocol.Event { return c.events }
+func (c *managerClient) MoveSession(context.Context, protocol.MoveSessionRequest) error { return nil }
+func (c *managerClient) Events() <-chan protocol.Event                                  { return c.events }
 func (c *managerClient) Prompt(_ context.Context, req protocol.PromptRequest) error {
 	c.prompts <- req
 	return nil

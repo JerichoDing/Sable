@@ -17,7 +17,6 @@ import (
 	"github.com/egoist/mygo/ui/markdown"
 
 	"sable/internal/business"
-	"sable/internal/business/components"
 	"sable/internal/components"
 	"sable/internal/memory"
 	"sable/internal/protocol"
@@ -27,7 +26,16 @@ import (
 // All fields are owned by this App's UI thread. A worker receives only its
 // captured RPC request and ticket, never a mutable draft or a global cache.
 type memoryPageState struct {
-	memFiles                                workspaceList[[]protocol.MemoryFile]
+	memFiles workspaceList[[]protocol.MemoryFile]
+	*memoryEditorState
+	memEditors     map[string]*memoryEditorState
+	memoryOverride memoryAPI
+	memFilter      int
+	memCreates     map[string]*memoryCreateDraft
+}
+
+// Each workspace owns its editor and its in-flight operation guards.
+type memoryEditorState struct {
 	memSelScope, memSelName                 string
 	memDraft                                business.DraftForm[string]
 	memRev                                  string
@@ -37,7 +45,12 @@ type memoryPageState struct {
 	memArchive                              business.MutationGuard
 	memViewVersion                          string
 	memViewContent                          business.AsyncResource[string]
-	memoryOverride                          memoryAPI
+	memOverviewSelected, memOverviewReveal  bool
+	memOverviewFocus                        string
+	memPending                              *protocol.MemoryFile
+	memArchiveConfirm, memBackConfirm       bool
+	memRestoreConfirm                       bool
+	memChanged                              bool
 }
 
 type memoryAPI interface {
@@ -57,23 +70,69 @@ func (a *App) memoryClient() memoryAPI {
 const memoryDisconnected = "sidecar 未连接，请连接后重试"
 
 func (a *App) ensureMemoryContext() {
-	if a.memFiles.EnsureScope(a.projectRoot) {
-		a.clearMemorySelection()
+	oldRoot := a.memFiles.Current().Scope
+	if a.memoryEditorState == nil {
+		a.memoryEditorState = &memoryEditorState{}
 	}
+	if a.memEditors == nil {
+		a.memEditors = make(map[string]*memoryEditorState)
+		a.memEditors[oldRoot] = a.memoryEditorState
+	}
+	if a.memFiles.EnsureScope(a.projectRoot) {
+		if draft := a.memCreates[oldRoot]; draft != nil {
+			draft.open = false
+		}
+		a.memPending = nil
+		a.memArchiveConfirm, a.memBackConfirm, a.memRestoreConfirm = false, false, false
+		a.memEditors[oldRoot] = a.memoryEditorState
+		if a.memEditors[a.projectRoot] == nil {
+			a.memEditors[a.projectRoot] = &memoryEditorState{}
+		}
+		a.memoryEditorState = a.memEditors[a.projectRoot]
+	}
+	a.refreshChangedMemoryEditor()
+}
+
+// Re-read clean editors after an external change. Never replace an edit,
+// preview, or active mutation; the next save still checks its original rev.
+func (a *App) refreshChangedMemoryEditor() {
+	e := a.memoryEditorState
+	if !e.memChanged || e.memDraft.Busy() || e.memArchive.Busy() {
+		return
+	}
+	e.memChanged = false
+	if e.memSelName == "" {
+		return
+	}
+	if e.memDraft.Dirty() || e.memViewVersion != "" || e.memConflict {
+		e.memWarn = "记忆已更新；编辑中的内容已保留，保存时会核对版本"
+		return
+	}
+	e.memVersions.Invalidate()
+	a.openMemFile(e.memSelScope, e.memSelName)
 }
 
 func (a *App) clearMemorySelection() {
-	a.memSelScope, a.memSelName, a.memRev = "", "", ""
-	a.memDraft.Open("")
-	a.memVersions.Invalidate()
-	a.memArchive.Invalidate()
-	a.memPreviewMode, a.memConflict = false, false
-	a.memWarn, a.memWriteError, a.memArchiveError = "", "", ""
-	a.closeMemoryPreview()
+	a.memoryEditorState.clear()
+}
+
+func (e *memoryEditorState) clear() {
+	e.memSelScope, e.memSelName, e.memRev = "", "", ""
+	e.memOverviewSelected, e.memOverviewReveal = false, false
+	e.memPending = nil
+	e.memDraft.Open("")
+	e.memVersions.Invalidate()
+	e.memArchive.Invalidate()
+	e.memPreviewMode, e.memConflict, e.memArchiveConfirm, e.memBackConfirm, e.memRestoreConfirm = false, false, false, false, false
+	e.memWarn, e.memWriteError, e.memArchiveError = "", "", ""
+	e.memViewVersion = ""
+	e.memChanged = false
+	e.memViewContent.Invalidate()
 }
 
 func (a *App) closeMemoryPreview() {
 	a.memViewVersion = ""
+	a.memRestoreConfirm = false
 	a.memViewContent.Invalidate()
 }
 
@@ -127,19 +186,38 @@ func (a *App) selectedMemoryBudgetLimit() int {
 func (a *App) memoryView(c *ui.Context) {
 	a.ensureMemoryContext()
 	list, read, preview := a.memFiles.Current(), a.memVersions.Current(), a.memViewContent.Current()
-	if a.memSelName != "" && a.memViewVersion == "" {
+	if a.memSelName != "" && !a.memOverviewSelected && a.memViewVersion == "" && !a.memConflict {
 		c.OnShortcut(ui.Cmd, ui.KeyS, func() {
-			a.saveMemory(a.memConflict)
+			a.saveMemory(false)
 		})
 	}
 	ui.Column(c).Fill().Padding(topBar(c)+theme.Space2, pagePad, theme.Space4, pagePad).
 		Gap(theme.Space3).Children(func() {
-		ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.End).Gap(theme.Space3).Wrap().Children(func() {
-			ui.Column(c).Grow(1).MinWidth(180).Children(func() {
-				a.pageHeading(c, "记忆", "跨会话的长期事实（三层）")
+		if a.memSelName == "" || a.memOverviewSelected {
+			ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.End).Gap(theme.Space3).Wrap().Children(func() {
+				ui.Column(c).Grow(1).MinWidth(180).Children(func() {
+					a.pageHeading(c, "记忆", "留住值得反复使用的上下文，让每次开始都更轻松。")
+				})
+				a.memoryHealthBar(c)
+				a.memoryCreateButton(c)
 			})
-			a.memoryHealthBar(c)
-		})
+		} else {
+			width, _ := c.Size()
+			ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+				a.memoryBackButton(c)
+				ui.Box(c).Grow(1)
+				if width-a.frameLayout.sidebar >= theme.NarrowViewportWidth {
+					a.memoryHealthBar(c)
+				}
+			})
+		}
+		if a.memSelName == "" || a.memOverviewSelected {
+			if draft := a.memoryCreation(); draft != nil && !draft.open && draft.err != "" {
+				a.settingsError(c, "新建记忆错误", draft.err)
+			}
+			a.memoryOverview(c, list.Data, list.Loaded, list.Busy, list.Err)
+			return
+		}
 		ui.Row(c).Gap(theme.Space4).FillWidth().Grow(1).MinHeight(0).Label("memory-content-row").Children(func() {
 			// 左列最大占内容区 38%，窄窗为编辑器与动作保留多数宽度。
 			ui.Column(c).Width(theme.PaneListWidth).MaxWidthPercent(38).FillHeight().Shrink(0).Gap(theme.Space2).Children(func() {
@@ -171,48 +249,6 @@ func (a *App) memoryView(c *ui.Context) {
 			})
 			// 右侧：编辑器 + 动作。
 			ui.Column(c).Basis(0).Grow(1).MinWidth(0).FillHeight().Gap(theme.Space2).Children(func() {
-				if a.memSelName == "" {
-					if len(list.Data) > 0 {
-						items := make([]bizcomponents.ContextCardsCardItem, 0, len(list.Data))
-						for _, f := range list.Data {
-							excerpt := "点击打开以查看或编辑该层长期记忆内容"
-							if business.IsBudgetOver(f) {
-								excerpt = "字符数已超该层预算建议，点击打开精简内容"
-							}
-							items = append(items, bizcomponents.ContextCardsCardItem{
-								ID:         f.Scope + "/" + f.Name,
-								Title:      f.Name,
-								Excerpt:    excerpt,
-								SourceType: "MEMORY",
-								Location:   memScopeLabel(f.Scope) + " · " + f.Name,
-								Meta:       itoa(f.Chars) + " 字符",
-								CanOpen:    (business.MemoryPolicy{Root: a.projectRoot, Scope: f.Scope, Name: f.Name}).Addressable(),
-							})
-						}
-						ui.Scroll(c.Key("memory-context-cards")).Grow(1).FillWidth().Children(func() {
-							bizcomponents.ContextCards(c, bizcomponents.ContextCardsProps{
-								Model: bizcomponents.ContextCardsModel{
-									Key:    "memory-overview-cards",
-									Header: "长期记忆片段",
-									Items:  items,
-								},
-								Sound: a.clickAudioService(),
-								OnOpen: func(item bizcomponents.ContextCardsCardItem) {
-									for _, f := range list.Data {
-										if f.Scope+"/"+f.Name == item.ID {
-											a.openMemFile(f.Scope, f.Name)
-											return
-										}
-									}
-								},
-							})
-						})
-					} else {
-						ui.Box(c).Grow(1)
-					}
-					ui.Text(c, "选择左侧文件查看与编辑").FontSize(theme.FontBody).TextColor(a.pal.Muted)
-					return
-				}
 				a.memoryEditorStatus(c)
 				// 冲突横幅（警告语义：WarningTint 底 + Warning 左侧色条）。
 				if a.memConflict {
@@ -240,12 +276,32 @@ func (a *App) memoryView(c *ui.Context) {
 							FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.AccentInk).
 							SingleLine().Ellipsis("…").Tooltip(a.memViewVersion)
 						ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-							restoreBlocked := a.memoryWriteBlocked() || !preview.Loaded || preview.Busy || preview.Err != ""
-							a.ghostButton(c, "memory-version-restore", "恢复此版本", restoreBlocked, func() {
+							restoreBlocked := a.memoryWriteBlocked() || a.memConflict || !preview.Loaded || preview.Busy || preview.Err != ""
+							restore := func() {
 								a.memDraft.Value = preview.Data
 								a.closeMemoryPreview()
 								a.saveMemory(false)
+							}
+							anchor := a.ghostButton(c, "memory-version-restore", "恢复此版本", restoreBlocked, func() {
+								if a.memDraft.Dirty() {
+									a.memRestoreConfirm = true
+								} else {
+									restore()
+								}
 							}).Disabled(restoreBlocked).Shrink(0)
+							components.Popover(c, anchor, &a.memRestoreConfirm, components.PopoverOptions{Key: "memory-restore-confirm", Width: theme.ComposerMenuWidth, Label: "恢复记忆版本确认"}, func(panel ui.Element) {
+								panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+								a.settingsNote(c, "恢复此版本会替换未保存的修改。", a.pal.Muted)
+								ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+									if a.settingsAction(c, "memory-restore-cancel", "继续编辑", settingsNeutral, restoreBlocked).Label("取消恢复记忆版本").Clicked() {
+										a.memRestoreConfirm = false
+										anchor.Focus()
+									}
+									if a.settingsAction(c, "memory-restore-accept", "替换并恢复", settingsDanger, restoreBlocked).Label("确认恢复记忆版本").Clicked() {
+										restore()
+									}
+								})
+							})
 							a.ghostButton(c, "memory-version-close", "关闭预览", false, a.closeMemoryPreview).Shrink(0)
 						})
 						switch {
@@ -347,13 +403,32 @@ func (a *App) memoryView(c *ui.Context) {
 					}
 					busy := a.memoryWriteBlocked()
 					a.ghostButton(c, "memory-save", saveLabel, busy, func() { a.saveMemory(a.memConflict) }).Disabled(busy).Shrink(0)
-					components.Kbd(c, "⌘S")
+					if !a.memConflict {
+						components.Kbd(c, "⌘S")
+					}
 					if a.memSelScope == "project" {
 						archiveLabel := "归档"
 						if a.memArchive.Busy() {
 							archiveLabel = "归档中…"
 						}
-						a.ghostButton(c, "memory-archive", archiveLabel, busy, func() { a.archiveMemory() }).Disabled(busy).Shrink(0)
+						anchor := a.ghostButton(c, "memory-archive", archiveLabel, busy, func() { a.memArchiveConfirm = true }).Disabled(busy).Shrink(0)
+						components.Popover(c, anchor, &a.memArchiveConfirm, components.PopoverOptions{Key: "memory-archive-confirm", Width: theme.ComposerMenuWidth, Label: "归档记忆确认"}, func(panel ui.Element) {
+							panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+							message := "归档此项目记忆？历史内容将保留。"
+							if dirty {
+								message = "归档会丢弃未保存的修改，历史内容仍会保留。"
+							}
+							a.settingsNote(c, message, a.pal.Muted)
+							ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+								if a.settingsAction(c, "memory-archive-cancel", "取消", settingsNeutral, a.memArchive.Busy()).Label("取消归档记忆").Clicked() {
+									a.memArchiveConfirm = false
+									anchor.Focus()
+								}
+								if a.settingsAction(c, "memory-archive-confirm", "归档", settingsDanger, a.memArchive.Busy()).Label("确认归档记忆").Clicked() {
+									a.archiveMemory()
+								}
+							})
+						})
 					}
 					ui.Box(c).Grow(1)
 					if len(read.Data) > 0 {
@@ -433,6 +508,7 @@ func (a *App) memHistoryList(c *ui.Context) {
 func (a *App) openMemVersion(version string) {
 	a.ensureMemoryContext()
 	id := a.memoryIdentity()
+	editor := a.memoryEditorState
 	if !id.Addressable() || version == "" || a.memVersions.Current().Busy || a.memArchive.Busy() {
 		return
 	}
@@ -454,7 +530,7 @@ func (a *App) openMemVersion(version string) {
 	a.launchWorkspaceIO(func() func() {
 		res, err := client.ReadMemory(context.Background(), req)
 		return func() {
-			if a.memoryIdentity() == id && finishWorkspaceLoad(&a.memViewContent, t, res.Content, err) {
+			if editor.memSelScope == id.Scope && editor.memSelName == id.Name && finishWorkspaceLoad(&editor.memViewContent, t, res.Content, err) {
 				a.invalidate()
 			}
 		}
@@ -490,7 +566,30 @@ func (a *App) memRow(c *ui.Context, f protocol.MemoryFile) {
 		}
 	})
 	if row.Clicked() {
-		a.openMemFile(f.Scope, f.Name)
+		if !selected && a.memDraft.Dirty() {
+			target := f
+			a.memPending = &target
+		} else {
+			a.openMemFile(f.Scope, f.Name)
+		}
+	}
+	open := a.memPending != nil && a.memPending.Scope == f.Scope && a.memPending.Name == f.Name
+	components.Popover(c, row, &open, components.PopoverOptions{Key: "memory-switch-" + f.Scope + "-" + f.Name, Width: theme.ComposerMenuWidth, Label: "切换记忆确认"}, func(panel ui.Element) {
+		panel.AttachTo(row, ui.AnchorTopEnd, ui.AnchorBottomEnd).Gap(theme.Space2)
+		a.settingsNote(c, "切换会放弃当前未保存的修改。", a.pal.Muted)
+		blocked := a.memDraft.Busy() || a.memArchive.Busy()
+		ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+			if a.settingsAction(c, "memory-switch-cancel", "继续编辑", settingsNeutral, blocked).Label("取消切换记忆").Clicked() {
+				open = false
+				row.Focus()
+			}
+			if a.settingsAction(c, "memory-switch-confirm", "放弃并打开", settingsDanger, blocked).Label("放弃修改并切换记忆").Clicked() {
+				a.openMemFile(f.Scope, f.Name)
+			}
+		})
+	})
+	if !open && a.memPending != nil && a.memPending.Scope == f.Scope && a.memPending.Name == f.Name {
+		a.memPending = nil
 	}
 }
 
@@ -508,19 +607,17 @@ func memScopeLabel(scope string) string {
 }
 
 func (a *App) projectMemoryChanged(e protocol.Event) {
-	if e.MemoryContext != nil || (e.ResourceScope != "global" && e.ProjectRoot != a.projectRoot) {
+	if e.MemoryContext != nil {
 		return
 	}
 	a.ensureMemoryContext()
-	if a.memSelName == e.ResourceName && a.memSelScope == e.ResourceScope && !a.memDraft.Busy() && !a.memArchive.Busy() {
-		if a.memDraft.Dirty() || a.memViewVersion != "" {
-			a.memWarn = "记忆已更新；编辑中的内容已保留，保存时会核对版本"
-		} else {
-			a.memVersions.Invalidate()
-			a.openMemFile(e.ResourceScope, e.ResourceName)
+	for root, editor := range a.memEditors {
+		if (e.ResourceScope == "global" || root == e.ProjectRoot) && editor.memSelName == e.ResourceName && editor.memSelScope == e.ResourceScope {
+			editor.memChanged = true
 		}
 	}
-	if a.nav == "memory" {
+	a.refreshChangedMemoryEditor()
+	if a.nav == "memory" && (e.ResourceScope == "global" || e.ProjectRoot == a.projectRoot) {
 		a.refreshMemoryAfterMutation()
 	}
 }
@@ -542,6 +639,7 @@ func (a *App) requestMemoryList(replace bool) {
 
 func (a *App) openMemFile(scope, name string) {
 	a.ensureMemoryContext()
+	editor := a.memoryEditorState
 	id := business.MemoryPolicy{Root: a.projectRoot, Scope: scope, Name: name}
 	if a.memoryIdentity() != id {
 		a.clearMemorySelection()
@@ -570,12 +668,12 @@ func (a *App) openMemFile(scope, name string) {
 	a.launchWorkspaceIO(func() func() {
 		res, err := client.ReadMemory(context.Background(), req)
 		return func() {
-			if a.memoryIdentity() != id || !finishWorkspaceLoad(&a.memVersions, t, res.Versions, err) {
+			if editor.memSelScope != id.Scope || editor.memSelName != id.Name || !finishWorkspaceLoad(&editor.memVersions, t, res.Versions, err) {
 				return
 			}
 			if err == nil {
-				a.memDraft.Open(res.Content)
-				a.memRev, a.memConflict, a.memWarn = res.Rev, false, ""
+				editor.memDraft.Open(res.Content)
+				editor.memRev, editor.memConflict, editor.memWarn = res.Rev, false, ""
 			}
 			a.invalidate()
 		}
@@ -589,6 +687,7 @@ func (a *App) saveMemory(overwrite bool) {
 		return
 	}
 	id := a.memoryIdentity()
+	editor := a.memoryEditorState
 	var req protocol.WriteMemoryRequest
 	t, err := a.memDraft.Start(id.Root, func(content string) error {
 		var err error
@@ -613,17 +712,22 @@ func (a *App) saveMemory(overwrite bool) {
 		res, err := client.WriteMemory(context.Background(), req)
 		err = memory.Classify(err)
 		return func() {
-			if a.memoryIdentity() != id || !a.memDraft.Finish(t, err) {
+			if editor.memSelScope != id.Scope || editor.memSelName != id.Name || !editor.memDraft.Finish(t, err) {
 				return
 			}
 			switch {
 			case memory.IsRevConflict(err):
-				a.memConflict = true
+				editor.memConflict = true
 			case err != nil:
-				a.memWriteError = err.Error()
+				editor.memWriteError = err.Error()
 			default:
-				a.memRev, a.memWarn, a.memConflict = res.Rev, res.Warn, false
-				a.refreshMemoryAfterMutation()
+				editor.memRev, editor.memWarn, editor.memConflict = res.Rev, res.Warn, false
+				if a.projectRoot == id.Root || id.Scope == "global" {
+					a.refreshMemoryAfterMutation()
+				}
+			}
+			if a.projectRoot == id.Root && a.memoryEditorState == editor {
+				a.refreshChangedMemoryEditor()
 			}
 			a.invalidate()
 		}
@@ -634,6 +738,7 @@ func (a *App) saveMemory(overwrite bool) {
 func (a *App) archiveMemory() {
 	a.ensureMemoryContext()
 	id := a.memoryIdentity()
+	editor := a.memoryEditorState
 	if a.memoryWriteBlocked() || id.Scope != "project" || !id.Addressable() {
 		return
 	}
@@ -653,14 +758,19 @@ func (a *App) archiveMemory() {
 	a.launchWorkspaceIO(func() func() {
 		err := client.ArchiveMemory(context.Background(), req)
 		return func() {
-			if a.memoryIdentity() != id || !a.memArchive.Finish(t) {
+			if editor.memSelScope != id.Scope || editor.memSelName != id.Name || !editor.memArchive.Finish(t) {
 				return
 			}
 			if err != nil {
-				a.memArchiveError = err.Error()
+				editor.memArchiveError = err.Error()
 			} else {
-				a.clearMemorySelection()
-				a.refreshMemoryAfterMutation()
+				editor.clear()
+				if a.projectRoot == id.Root {
+					a.refreshMemoryAfterMutation()
+				}
+			}
+			if a.projectRoot == id.Root && a.memoryEditorState == editor {
+				a.refreshChangedMemoryEditor()
 			}
 			a.invalidate()
 		}

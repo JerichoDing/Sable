@@ -44,22 +44,9 @@ echo "准备 sidecar 依赖..."
 )
 
 cd "$ROOT_DIR"
+export SABLE_BUILD_ENV="$ENV_NAME"
 if [[ "$ENV_NAME" == "test" ]]; then
-  # 测试包：独立名称与 Bundle ID（可与生产版并存），并在二进制中固化测试环境。
-  # 构建期间临时改写 mygo.json，退出（含失败/中断）时恢复。
-  cp mygo.json mygo.json.build-backup
-  trap 'mv -f "$ROOT_DIR/mygo.json.build-backup" "$ROOT_DIR/mygo.json"' EXIT
-  python3 - <<'PY'
-import json
-with open("mygo.json") as f:
-    cfg = json.load(f)
-cfg["name"] = cfg["name"] + " Test"
-cfg["identifier"] = cfg["identifier"] + ".test"
-cfg["slug"] = cfg.get("slug", "sable") + "-test"
-with open("mygo.json", "w") as f:
-    json.dump(cfg, f, ensure_ascii=False, indent=2)
-    f.write("\n")
-PY
+  # MyGo config supplies the test-only name, bundle identifier and URL scheme.
   export MYGO_LDFLAGS="${MYGO_LDFLAGS:-} -X sable/internal/appenv.buildEnv=test"
   echo "构建 Sable Test（数据目录 ~/.sable-test）..."
   go tool mygo build ${ARGS[@]+"${ARGS[@]}"}

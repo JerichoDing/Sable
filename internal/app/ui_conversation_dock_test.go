@@ -497,3 +497,30 @@ func TestConversationDockClosingStartingTerminalReleasesLatePTY(t *testing.T) {
 		t.Fatal("late PTY leaked or reopened closed workspace")
 	}
 }
+
+func TestDetailWorkspaceShortcutsReturnToTheirEntry(t *testing.T) {
+	for _, item := range []struct{ label, kind string }{{"打开会话文件", "files"}, {"打开会话终端", "terminal"}} {
+		t.Run(item.kind, func(t *testing.T) {
+			a := dockTestApp(t)
+			tt := ui.NewTester(a.view, 1320, 1600)
+			dockClick(t, tt, "消息输入")
+			tt.Type("保留草稿")
+			dockClick(t, tt, "会话详情")
+			dockClick(t, tt, item.label)
+			d := a.currentDock()
+			if d == nil || !d.returnToDetails || d.tabs[d.active].kind != item.kind {
+				t.Fatal("shortcut did not open the owning workspace")
+			}
+			dockClick(t, tt, "返回会话详情")
+			if !a.chat.PanelOpen() || !tt.Focused(item.label) {
+				t.Fatal("closing workspace did not restore detail entry focus")
+			}
+			dockClick(t, tt, "消息输入")
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Key(ui.Cmd, ui.KeyC)
+			if tt.Clipboard() != "保留草稿" {
+				t.Fatal("workspace shortcut lost the draft")
+			}
+		})
+	}
+}

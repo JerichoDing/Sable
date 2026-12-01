@@ -185,20 +185,12 @@ func matchingModels(models []protocol.ModelInfo, query string) []protocol.ModelI
 // focus=保留默认环；expanded=Press+箭头旋转；selected=行勾选；
 // loading/error/empty 分开反馈；刷新期间保留已有候选，错误提供重试。
 func (ch *Chat) modelChip(c *ui.Context) {
-	ch.modelChipView(c, false)
+	ch.modelPickerView(c, false)
 }
 
-func (ch *Chat) headerModelChip(c *ui.Context) {
-	ch.modelChipView(c, true)
-}
-
-func (ch *Chat) modelChipView(c *ui.Context, iconOnly bool) {
-	ch.modelPickerView(c, iconOnly, false)
-}
-
-func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
+func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 	s, p := &ch.modelSelector, ch.pal
-	owner := "header"
+	owner := "composer"
 	if wide {
 		owner = "detail"
 	}
@@ -214,31 +206,33 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 			}
 		}
 	}
-	botControls := ch.team != nil && ch.team.binding.Kind == "direct" && !ch.isQueuedConversation() && (len(ch.modelControls.ThinkingLevels) > 1 || len(ch.modelControls.ServiceTiers) > 1)
-	chip := ui.ButtonBase(c.Key("model-chip")).Padding(theme.Space1, theme.Space2).
-		Gap(theme.Space1).Radius(theme.RadiusSmall).AlignItems(ui.Center).MinWidth(0).
-		Label("模型 " + name).Disabled(ch.history.only || ch.compacting || ch.team != nil && !botControls).Role(ui.RolePopUpButton).Expanded(s.open && s.anchor == owner)
-	if iconOnly {
-		chip.Size(theme.ControlHeightPill, theme.ControlHeightPill).Shrink(0).Padding(0).Center().
-			Radius(theme.RadiusComposer).Border(theme.BorderHairline, p.Hairline).Tooltip("模型 " + name)
+	disabled := ch.history.only || ch.deleting || ch.compacting || ch.modelChanging || ch.streaming() || ch.runActive || ch.preparing || ch.attachmentReadPending() || ch.hasQueuedModelWork() || ch.isQueuedConversation()
+	if ch.deleting {
+		s.open = false
 	}
+	chip := ui.ButtonBase(c.Key("model-chip")).Padding(theme.Space1, theme.Space2).
+		Gap(theme.Space1).Radius(theme.RadiusSmall).AlignItems(ui.Center).MinWidth(0).Shrink(1).
+		Label("模型 " + name).Disabled(disabled).Role(ui.RolePopUpButton).Expanded(s.open && s.anchor == owner)
 	if wide {
 		chip.Label("会话模型 "+name).FillWidth().Height(theme.DetailModelHeight).PaddingX(theme.Space3).
 			Radius(theme.RadiusInput).Border(theme.BorderHairline, p.Hairline)
+	}
+	if ch.hasQueuedModelWork() {
+		chip.Tooltip("请先处理排队消息，再切换模型")
 	}
 	if chip.Clicked() {
 		s.open = !s.open || s.anchor != owner
 		s.anchor = owner
 		if s.open {
-			s.query, s.highlight, s.reveal = "", ch.model, true
+			s.query, s.highlight, s.chosen, s.reveal = "", ch.currentModelID(), "", true
 		}
 	}
 	if chip.Shortcut(0, ui.KeyDown) || chip.Shortcut(0, ui.KeyUp) {
-		s.open, s.query, s.highlight, s.reveal = true, "", ch.model, true
+		s.open, s.query, s.highlight, s.chosen, s.reveal = true, "", ch.currentModelID(), "", true
 		s.anchor = owner
 	}
 	bg := ui.Transparent
-	if iconOnly || wide {
+	if wide {
 		bg = p.Card
 	}
 	if chip.Hovered() {
@@ -282,9 +276,6 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 			return
 		}
 		assets.Model(c, modelID, "", theme.IconBody)
-		if iconOnly {
-			return
-		}
 		// 触发器最多 200 宽文字：长 ID 不挤走输入栏发送按钮。
 		ui.Text(c, name).FontSize(theme.FontCaption).FontWeight(theme.WeightRegular).
 			TextColor(p.Muted).SingleLine().Ellipsis("…").MaxWidth(200).MinWidth(0)
@@ -298,21 +289,10 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 	if s.anchor != owner {
 		return
 	}
-	if ch.team != nil && !botControls {
-		s.open = false
-		return
-	}
 	ui.PopoverBase(c.Key("model-dropdown"), chip, &s.open, func(panel ui.Element) {
 		w, _ := c.Size()
 		components.StylePopoverPanel(c, panel, -theme.Space1).Width(min(modelSelectorWidth, w-2*theme.Space1)).Margin(theme.Space1, theme.Space1, 0, 0).
 			Padding(theme.Space2).Gap(theme.Space2).Label("模型列表")
-		if botControls {
-			ch.modelTurnControls(c)
-			if panel.OverlayShortcut(0, ui.KeyEscape) {
-				s.open, s.refocus = false, true
-			}
-			return
-		}
 		search := ui.TextInputBase(c.Key("model-search"), &s.query).FillWidth().
 			Padding(theme.Space2).Radius(theme.RadiusInput).Background(p.Surface).
 			FontSize(theme.FontBody).TextColor(p.Text).Label("搜索模型").
@@ -358,7 +338,7 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 				ch.modelOption(c, search, m)
 			}
 		})
-		ui.Text(c, "切换模型：空会话立即生效，已有消息时用于新会话。").
+		ui.Text(c, "切换后用于当前会话的下一条消息。").
 			FontSize(theme.FontCaption).TextColor(p.Muted)
 		if ch.OnRetryModels != nil && ch.modelsError != "" {
 			if textAction(c.Key("retry-models"), p, "重试加载模型", "重试加载模型", false, false, false, true).Clicked() {
@@ -389,10 +369,13 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 	})
 	if s.chosen != "" {
 		id := s.chosen
-		s.chosen, s.open, s.refocus = "", false, true
-		ch.switchModel(id)
+		s.chosen = ""
+		if s.open && slices.ContainsFunc(matchingModels(ch.models, s.query), func(m protocol.ModelInfo) bool { return m.ID == id }) {
+			s.open, s.refocus = false, true
+			ch.switchModel(id)
+		}
 	}
-	if s.refocus {
+	if s.refocus && !ch.modelChanging {
 		chip.Focus()
 		s.refocus = false
 	}
@@ -400,7 +383,7 @@ func (ch *Chat) modelPickerView(c *ui.Context, iconOnly, wide bool) {
 
 func (ch *Chat) modelOption(c *ui.Context, search ui.Element, m protocol.ModelInfo) {
 	s, p := &ch.modelSelector, ch.pal
-	selected, highlighted := m.ID == ch.model, m.ID == s.highlight
+	selected, highlighted := m.ID == ch.currentModelID(), m.ID == s.highlight
 	row := ui.ButtonBase(c.Key("model-option-" + m.ID)).FillWidth().Padding(theme.Space2).
 		Gap(theme.Space2).Radius(theme.RadiusSmall).AlignItems(ui.Center).
 		Label("选择模型 " + m.ID).Checked(selected).KeepFocus()

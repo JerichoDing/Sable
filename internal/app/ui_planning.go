@@ -12,6 +12,7 @@ import (
 
 	"sable/internal/business"
 	bizcomponents "sable/internal/business/components"
+	"sable/internal/components"
 	"sable/internal/planning"
 	"sable/internal/theme"
 )
@@ -56,37 +57,45 @@ func (r *workspaceList[T]) load(a *App, replace bool, fetch func() (T, error)) {
 	a.invalidate()
 }
 
-type planTodoDraft struct{ planNewTitle, planNewDue string }
 type planningRow struct{ entity, id string }
 
+type planningQuickDraft struct {
+	title, due, notes, err string
+	save                   business.MutationGuard
+}
+
 type planningPageState struct {
-	planTab              int // 0=清单, 1=日历, 2=提醒, 3=系统同步
-	planTodos            workspaceList[[]planning.Todo]
-	planEvents           workspaceList[[]planning.CalendarEvent]
-	planRems             workspaceList[[]planning.Reminder]
-	planGroups           workspaceList[[]planning.Group]
-	planTags             workspaceList[[]planning.Tag]
-	planSyncConns        []planning.NativeConnection
-	planSyncConflicts    []planning.SyncConflict
-	planSyncBusy         bool
-	planFilter           bizcomponents.PlanningNavSmartFilter
-	planSelectedGroupID  string
-	planSelectedTagID    string
-	planSelectedTodoID   string
-	planCalendarMode     bizcomponents.CalendarGridMode
-	planCalendarAnchor   time.Time
-	planDraft            business.DraftForm[planTodoDraft]
-	planEdit             *planningEditor
-	planEditorSave       business.MutationGuard
-	planDeleteID         planningRow
-	planCompleting       map[planningRow]*business.MutationGuard
-	planQuery, planErr   string
-	planQuickOpen        bool
-	planQuickTitle       string
-	planQuickDue         string
-	planQuickErr         string
-	planNewGroupName     string
-	planNewTagName       string
+	planTab             int // 0=清单, 1=日历, 2=提醒, 3=系统同步
+	planNavOpen         bool
+	planNavRefocus      bool
+	planTodos           workspaceList[[]planning.Todo]
+	planEvents          workspaceList[[]planning.CalendarEvent]
+	planRems            workspaceList[[]planning.Reminder]
+	planGroups          workspaceList[[]planning.Group]
+	planTags            workspaceList[[]planning.Tag]
+	planSyncConns       []planning.NativeConnection
+	planSyncConflicts   []planning.SyncConflict
+	planSyncBusy        bool
+	planFilter          bizcomponents.PlanningNavSmartFilter
+	planSelectedGroupID string
+	planSelectedTagID   string
+	planSelectedTodoID  string
+	planDetailRefocus   string
+	planDueOpenID       string
+	planDueMonth        time.Time
+	planCalendarMode    bizcomponents.CalendarGridMode
+	planCalendarAnchor  time.Time
+	planEdit            *planningEditor
+	planEditorSave      business.MutationGuard
+	planDeleteID        planningRow
+	planCompleting      map[planningRow]*business.MutationGuard
+	planQuery, planErr  string
+	planQuickOpen       bool
+	planQuickRefocus    bool
+	planQuickSource     string
+	planQuickEpoch      uint64
+	planQuickDrafts     map[string]*planningQuickDraft
+	planNewTagName      string
 }
 
 func (a *App) ensurePlanningContext() {
@@ -97,7 +106,7 @@ func (a *App) ensurePlanningContext() {
 	a.planRems.EnsureScope(a.projectRoot)
 	a.planGroups.EnsureScope(a.projectRoot)
 	a.planTags.EnsureScope(a.projectRoot)
-	a.planDraft.Open(planTodoDraft{})
+	a.planQuickOpen, a.planQuickRefocus = false, false
 	a.openPlanningEditor(nil)
 	a.planCompleting, a.planDeleteID = nil, planningRow{}
 	a.planTab, a.planQuery = 0, ""
@@ -128,7 +137,10 @@ func (a *App) planningLoadError() string {
 	return ""
 }
 
-func (a *App) refreshPlanning() { a.requestPlanning(true) }
+func (a *App) refreshPlanning() {
+	a.planErr = ""
+	a.requestPlanning(true)
+}
 
 func (a *App) requestPlanning(replace bool) {
 	a.ensurePlanningContext()
@@ -199,6 +211,10 @@ func (a *App) planRowGuard(entity, id string) *business.MutationGuard {
 // planningView renders the Beautiful UI 3-pane Planning workspace.
 func (a *App) planningView(c *ui.Context) {
 	a.ensurePlanningContext()
+	width, _ := c.Size()
+	if a.planEdit != nil && a.planEdit.entity == "group" && (a.planTab != 0 || (width-a.frameLayout.sidebar-2*pagePad < theme.NarrowViewportWidth && !a.planNavOpen)) && !a.planEditorSave.Busy() {
+		a.openPlanningEditor(nil)
+	}
 	if a.planFilter == "" {
 		a.planFilter = bizcomponents.PlanningNavFilterAll
 	}
@@ -212,10 +228,12 @@ func (a *App) planningView(c *ui.Context) {
 		a.pageHeading(c, "规划", "任务清单、日历网格、提醒与系统同步")
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Wrap().Children(func() {
 			if segmented(c, &a.planTab, "清单", "日历", "提醒", "系统同步") {
+				a.planNavOpen = false
 				a.refreshPlanning()
 			}
 			ui.Box(c).Grow(1)
-			a.namedGhostButton(c, "planning-quick-capture", "快速记录 (⌘⇧T)", false, a.openPlanningQuickCapture)
+			quick := a.ghostButton(c, "planning-quick-capture", "新建任务 (⌘⇧T)", false, func() { a.togglePlanningQuickCapture("page") }).Label("planning-quick-capture")
+			a.planningQuickCapturePopover(c, quick, "page")
 			label := "刷新"
 			if loading {
 				label = "刷新中…"
@@ -229,11 +247,11 @@ func (a *App) planningView(c *ui.Context) {
 		if errText != "" {
 			ui.Text(c, errText).FontSize(theme.FontCaption).TextColor(a.pal.Danger).SingleLine().Ellipsis("…").Tooltip(errText)
 		}
-		if a.planEdit != nil {
-			a.planningEditorView(c)
-			return
+		if draft := a.planningQuickDraft(); !a.planQuickOpen && draft.err != "" {
+			ui.Text(c, draft.err).Label("新建任务错误").FontSize(theme.FontCaption).TextColor(a.pal.Danger).SingleLine().Ellipsis("…").Tooltip(draft.err)
 		}
-		ui.TextInput(c, &a.planQuery).Label("planning-search").Placeholder("搜索任务、日程或标签…").FillWidth()
+		search := ui.TextInput(c, &a.planQuery).Label("planning-search").Placeholder("搜索任务、日程或标签…").FillWidth()
+		protectIMEEscape(search)
 		switch a.planTab {
 		case 1:
 			a.planCalendarTab(c)
@@ -245,10 +263,12 @@ func (a *App) planningView(c *ui.Context) {
 			a.planThreePaneTodoTab(c)
 		}
 	})
+	a.planningEditorOverlay(c)
 }
 
 func (a *App) planThreePaneTodoTab(c *ui.Context) {
-	todos := a.planTodos.Current().Data
+	todoState := a.planTodos.Current()
+	todos := todoState.Data
 	groups := a.planGroups.Current().Data
 	tags := a.planTags.Current().Data
 	now := time.Now()
@@ -263,11 +283,17 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 		groupNames[g.ID] = g.Name
 	}
 	for _, td := range todos {
+		counts.All++
+		if td.GroupID != nil && *td.GroupID != "" {
+			groupCounts[*td.GroupID]++
+		}
+		for _, tg := range td.Tags {
+			tagCounts[tg.ID]++
+		}
 		if td.Status == planning.TodoStatusCompleted {
 			counts.Completed++
 			continue
 		}
-		counts.All++
 		if td.DueAt != nil {
 			if *td.DueAt <= endToday {
 				counts.Today++
@@ -275,12 +301,6 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 			if *td.DueAt <= endWeek {
 				counts.Week++
 			}
-		}
-		if td.GroupID != nil && *td.GroupID != "" {
-			groupCounts[*td.GroupID]++
-		}
-		for _, tg := range td.Tags {
-			tagCounts[tg.ID]++
 		}
 	}
 	navGroups := make([]bizcomponents.PlanningNavGroupItem, 0, len(groups))
@@ -304,61 +324,113 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 	}
 
 	filtered := a.filteredPlanTodos(todos, endToday, endWeek)
-	var selectedTodo *planning.Todo
-	for i := range filtered {
-		if filtered[i].ID == a.planSelectedTodoID {
-			selectedTodo = &filtered[i]
-			break
+	if a.planSelectedTodoID != "" {
+		visible := false
+		for _, td := range filtered {
+			visible = visible || td.ID == a.planSelectedTodoID
+		}
+		if !visible {
+			a.planSelectedTodoID, a.planDueOpenID = "", ""
 		}
 	}
 
 	w, _ := c.Size()
-	narrow := w < theme.NarrowViewportWidth
+	narrow := w-a.frameLayout.sidebar-2*pagePad < theme.NarrowViewportWidth
 
+	navigation := func() {
+		bizcomponents.PlanningNav(c, bizcomponents.PlanningNavProps{
+			Model: bizcomponents.PlanningNavModel{
+				Key:             "planning-nav",
+				ActiveFilter:    a.planFilter,
+				SelectedGroupID: a.planSelectedGroupID,
+				SelectedTagID:   a.planSelectedTagID,
+				Counts:          counts,
+				Groups:          navGroups,
+				Tags:            navTags,
+			},
+			Sound: a.clickAudioService(),
+			OnSelectFilter: func(f bizcomponents.PlanningNavSmartFilter) {
+				a.planFilter = f
+				a.planSelectedGroupID = ""
+				a.planSelectedTagID = ""
+				if narrow {
+					a.planNavOpen, a.planNavRefocus = false, true
+				}
+			},
+			OnSelectGroup: func(id string) {
+				a.planSelectedGroupID = id
+				a.planSelectedTagID = ""
+				if narrow {
+					a.planNavOpen, a.planNavRefocus = false, true
+				}
+			},
+			OnSelectTag: func(id string) {
+				if a.planSelectedTagID == id {
+					a.planSelectedTagID = ""
+				} else {
+					a.planSelectedTagID = id
+				}
+				if narrow {
+					a.planNavOpen, a.planNavRefocus = false, true
+				}
+			},
+			OnStartAddGroup: func() {
+				a.openPlanningEditor(&planningEditor{entity: "group"})
+			},
+			GroupEditor: func(anchor ui.Element) { a.planningGroupEditorPopover(c, anchor) },
+		})
+	}
+	if !narrow {
+		a.planNavOpen = false
+	}
 	ui.Row(c.Key("planning-three-pane")).Fill().Gap(theme.Space3).AlignItems(ui.Stretch).Children(func() {
 		if !narrow {
-			ui.Box(c.Key("planning-nav-pane")).Width(210).Shrink(0).FillHeight().Children(func() {
-				bizcomponents.PlanningNav(c, bizcomponents.PlanningNavProps{
-					Model: bizcomponents.PlanningNavModel{
-						Key:             "planning-nav",
-						ActiveFilter:    a.planFilter,
-						SelectedGroupID: a.planSelectedGroupID,
-						SelectedTagID:   a.planSelectedTagID,
-						Counts:          counts,
-						Groups:          navGroups,
-						Tags:            navTags,
-					},
-					Sound: a.clickAudioService(),
-					OnSelectFilter: func(f bizcomponents.PlanningNavSmartFilter) {
-						a.planFilter = f
-						a.planSelectedGroupID = ""
-						a.planSelectedTagID = ""
-					},
-					OnSelectGroup: func(id string) {
-						a.planSelectedGroupID = id
-						a.planSelectedTagID = ""
-					},
-					OnSelectTag: func(id string) {
-						if a.planSelectedTagID == id {
-							a.planSelectedTagID = ""
-						} else {
-							a.planSelectedTagID = id
-						}
-					},
-					OnStartAddGroup: func() {
-						a.openPlanningEditor(&planningEditor{entity: "group"})
-					},
-				})
-			})
+			ui.Box(c.Key("planning-nav-pane")).Width(210).Shrink(0).FillHeight().Children(navigation)
 		}
 
 		// Middle pane: Quick create + TodoRow list
 		ui.Column(c.Key("planning-center-pane")).Grow(1).Basis(0).MinWidth(0).FillHeight().Gap(theme.Space2).Children(func() {
-			a.planNewTodoRow(c)
+			if narrow {
+				anchor := a.ghostButton(c, "planning-nav-popup", "筛选与分组", false, func() { a.planNavOpen = !a.planNavOpen }).Label("规划筛选与分组").Role(ui.RolePopUpButton).Expanded(a.planNavOpen)
+				if a.planNavRefocus {
+					anchor.Focus()
+					a.planNavRefocus = false
+				}
+				components.Popover(c, anchor, &a.planNavOpen, components.PopoverOptions{Key: "planning-nav-menu", Width: theme.SidebarWidth, Label: "规划筛选与分组菜单"}, func(panel ui.Element) {
+					panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart)
+					ui.Scroll(c.Key("planning-nav-menu-scroll")).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(navigation)
+				})
+			}
+			filter := -1
+			if a.planSelectedGroupID == "" && a.planSelectedTagID == "" {
+				switch a.planFilter {
+				case bizcomponents.PlanningNavFilterAll:
+					filter = 0
+				case bizcomponents.PlanningNavFilterActive:
+					filter = 1
+				case bizcomponents.PlanningNavFilterCompleted:
+					filter = 2
+				}
+			}
+			if segmented(c, &filter, "全部任务", "进行中", "已完成") {
+				a.planFilter = []bizcomponents.PlanningNavSmartFilter{bizcomponents.PlanningNavFilterAll, bizcomponents.PlanningNavFilterActive, bizcomponents.PlanningNavFilterCompleted}[filter]
+				a.planSelectedGroupID, a.planSelectedTagID = "", ""
+			}
 			ui.Scroll(c.Key("planning-todo-list")).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 					if len(filtered) == 0 {
-						ui.Text(c, "（暂无匹配的任务——输入标题回车创建或按 ⌘⇧T 快速记录）").
+						message := "暂无匹配的任务，请调整搜索或筛选条件。"
+						switch {
+						case !todoState.Loaded && todoState.Busy:
+							message = "正在加载任务…"
+						case !todoState.Loaded && (todoState.Err != "" || a.planErr != ""):
+							message = "任务加载失败，请点击刷新重试。"
+						case !todoState.Loaded:
+							message = "尚未加载任务，请点击刷新。"
+						case len(todos) == 0 && strings.TrimSpace(a.planQuery) == "" && a.planSelectedGroupID == "" && a.planSelectedTagID == "" && a.planFilter == bizcomponents.PlanningNavFilterAll:
+							message = "还没有任务，可点击“新建任务”添加。"
+						}
+						ui.Text(c, message).Label("任务列表状态").Description(message).
 							FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 						return
 					}
@@ -391,6 +463,7 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 								GroupName:     gName,
 								ExternalBadge: extBadge,
 								Selected:      td.ID == a.planSelectedTodoID,
+								Focus:         td.ID == a.planDetailRefocus,
 								Busy:          a.planRowBusy("todo", td.ID),
 							},
 							Sound: a.clickAudioService(),
@@ -398,88 +471,122 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 								a.togglePlanTodo(todoCopy, done)
 							},
 							OnSelect: func(_ string) {
-								a.planSelectedTodoID = todoCopy.ID
+								a.planDueOpenID = ""
+								if a.planSelectedTodoID == todoCopy.ID {
+									a.planSelectedTodoID = ""
+								} else {
+									a.planSelectedTodoID = todoCopy.ID
+								}
 							},
 							OnDelete: func(_ string) {
-								a.deletePlanTodo(todoCopy.ID)
+								a.planDeleteID = planningRow{"todo", todoCopy.ID}
+								a.planErr = ""
 							},
+							DeletePopover: func(anchor ui.Element) { a.planTodoDeletePopover(c, anchor, todoCopy) },
 						})
+						if a.planDetailRefocus == td.ID {
+							a.planDetailRefocus = ""
+						}
+						if td.ID == a.planSelectedTodoID {
+							a.planTodoInlineDetail(c, td, now)
+						}
 					}
 				})
 			})
 		})
 
-		// Right detail pane (when wide enough and a todo is selected)
-		if !narrow && selectedTodo != nil {
-			td := *selectedTodo
-			ui.Column(c.Key("planning-detail-pane")).Width(280).Shrink(0).FillHeight().
-				Padding(theme.Space3).Gap(theme.Space3).Radius(theme.RadiusCard).
-				Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
-				ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
-					ui.Text(c, td.Title).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).
-						TextColor(a.pal.Text).Wrap().Grow(1).MinWidth(0)
-					a.namedGhostButton(c, "planning-detail-edit", "编辑", false, func() { a.editPlanTodo(td) })
-				})
-				if td.Notes != "" {
-					ui.Text(c, td.Notes).FontSize(theme.FontSecondary).TextColor(a.pal.Muted).Wrap()
+	})
+}
+
+// Details stay with their task on both narrow and wide windows.
+func (a *App) planTodoInlineDetail(c *ui.Context, td planning.Todo, now time.Time) {
+	root := ui.Column(c.Key("planning-detail-pane")).FillWidth().Shrink(0).
+		Padding(theme.Space3).Gap(theme.Space3).Radius(theme.RadiusCard).
+		Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline)
+	root.Children(func() {
+		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+			ui.Text(c, td.Title).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).
+				TextColor(a.pal.Text).Wrap().Grow(1).MinWidth(0)
+			a.namedGhostButton(c, "planning-detail-edit", "编辑", false, func() { a.editPlanTodo(td) })
+			a.namedGhostButton(c, "planning-detail-close", "收起", false, func() { a.planSelectedTodoID, a.planDetailRefocus, a.planDueOpenID = "", td.ID, "" })
+		})
+		if td.Notes != "" {
+			ui.Text(c, td.Notes).FontSize(theme.FontSecondary).TextColor(a.pal.Muted).Wrap()
+		}
+		var curDue *time.Time
+		if td.DueAt != nil {
+			t := time.UnixMilli(*td.DueAt)
+			curDue = &t
+		}
+		dueText := "未设置截止时间"
+		if curDue != nil {
+			dueText = curDue.Format("2006-01-02 15:04")
+		}
+		ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+			ui.Text(c, "截止时间").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+			anchor := a.ghostButton(c, "planning-due-"+td.ID, dueText, a.planRowBusy("todo", td.ID), func() {
+				if a.planDueOpenID == td.ID {
+					a.planDueOpenID = ""
+				} else {
+					a.planDueOpenID = td.ID
+					a.planDueMonth = time.Time{}
 				}
-				var curDue *time.Time
-				if td.DueAt != nil {
-					t := time.UnixMilli(*td.DueAt)
-					curDue = &t
-				}
-				ui.Text(c, "截止时间").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+			}).Label("设置任务截止时间 " + td.Title).Role(ui.RolePopUpButton).Expanded(a.planDueOpenID == td.ID)
+			open := a.planDueOpenID == td.ID
+			components.Popover(c, anchor, &open, components.PopoverOptions{Key: "planning-due-picker", Width: theme.QuickCaptureWidth, Label: "选择任务截止日期"}, func(panel ui.Element) {
+				panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart)
 				bizcomponents.DateTimePicker(c, bizcomponents.DateTimePickerProps{
-					Model: bizcomponents.DateTimePickerModel{
-						Key:   "todo-due-" + td.ID,
-						Value: curDue,
-						Now:   now,
-					},
-					Sound: a.clickAudioService(),
-					OnChange: func(next *time.Time) {
-						a.updateTodoDueAt(td, next)
-					},
-				})
-				remItems := make([]bizcomponents.ReminderListItem, 0, len(td.Reminders))
-				for _, r := range td.Reminders {
-					remItems = append(remItems, bizcomponents.ReminderListItem{
-						ID:           r.ID,
-						Title:        r.Origin,
-						TimeLabel:    time.UnixMilli(r.TriggerAt).Format("01-02 15:04"),
-						Status:       r.Status,
-						Acknowledged: r.Status == planning.ReminderStatusAcknowledged,
-					})
-				}
-				bizcomponents.ReminderList(c, bizcomponents.ReminderListProps{
-					Model: bizcomponents.ReminderListModel{
-						Key:   "todo-rems-" + td.ID,
-						Title: "提醒",
-						Items: remItems,
-					},
-					Sound: a.clickAudioService(),
-					OnAddPreset: func(offsetMinutes int) {
-						offset := time.Duration(offsetMinutes) * time.Minute
-						base := now.Add(time.Hour)
-						if curDue != nil {
-							base = curDue.Add(offset)
-						} else if offset > 0 {
-							base = now.Add(offset)
-						}
-						a.createTodoReminder(td.ID, base)
-					},
-					OnDelete: func(remID string) {
-						a.deletePlanReminder(remID)
-					},
-					OnAck: func(remID string) {
-						a.acknowledgePlanReminder(remID)
-					},
-					OnSnooze: func(remID string, minutes int) {
-						a.snoozePlanReminder(remID, minutes)
-					},
+					Model:         bizcomponents.DateTimePickerModel{Key: "todo-due-" + td.ID, Value: curDue, Month: a.planDueMonth, Now: now},
+					Sound:         a.clickAudioService(),
+					OnMonthChange: func(month time.Time) { a.planDueMonth = month },
+					OnChange:      func(next *time.Time) { a.updateTodoDueAt(td, next); a.planDueOpenID = ""; anchor.Focus() },
 				})
 			})
+			if !open && a.planDueOpenID == td.ID {
+				a.planDueOpenID = ""
+			}
+		})
+		remItems := make([]bizcomponents.ReminderListItem, 0, len(td.Reminders))
+		for _, r := range td.Reminders {
+			remItems = append(remItems, bizcomponents.ReminderListItem{
+				ID:           r.ID,
+				Title:        r.Origin,
+				TimeLabel:    time.UnixMilli(r.TriggerAt).Format("01-02 15:04"),
+				Status:       r.Status,
+				Acknowledged: r.Status == planning.ReminderStatusAcknowledged,
+			})
 		}
+		bizcomponents.ReminderList(c, bizcomponents.ReminderListProps{
+			Model: bizcomponents.ReminderListModel{
+				Key:   "todo-rems-" + td.ID,
+				Title: "提醒",
+				Items: remItems,
+			},
+			Sound: a.clickAudioService(),
+			OnAddPreset: func(offsetMinutes int) {
+				offset := time.Duration(offsetMinutes) * time.Minute
+				base := now.Add(time.Hour)
+				if curDue != nil {
+					base = curDue.Add(offset)
+				} else if offset > 0 {
+					base = now.Add(offset)
+				}
+				a.createTodoReminder(td.ID, base)
+			},
+			OnDelete: func(remID string) {
+				a.deletePlanReminder(remID)
+			},
+			OnAck: func(remID string) {
+				a.acknowledgePlanReminder(remID)
+			},
+			OnSnooze: func(remID string, minutes int) {
+				a.snoozePlanReminder(remID, minutes)
+			},
+		})
 	})
+	if root.FocusWithin() && root.OverlayShortcut(0, ui.KeyEscape) {
+		a.planSelectedTodoID, a.planDetailRefocus, a.planDueOpenID = "", td.ID, ""
+	}
 }
 
 func (a *App) filteredPlanTodos(todos []planning.Todo, endToday, endWeek int64) []planning.Todo {
@@ -491,7 +598,7 @@ func (a *App) filteredPlanTodos(todos []planning.Todo, endToday, endWeek int64) 
 				continue
 			}
 		} else {
-			if td.Status == planning.TodoStatusCompleted {
+			if a.planFilter != bizcomponents.PlanningNavFilterAll && td.Status == planning.TodoStatusCompleted {
 				continue
 			}
 			if a.planFilter == bizcomponents.PlanningNavFilterToday && (td.DueAt == nil || *td.DueAt > endToday) {
@@ -522,62 +629,6 @@ func (a *App) filteredPlanTodos(todos []planning.Todo, endToday, endWeek int64) 
 		out = append(out, td)
 	}
 	return out
-}
-
-func (a *App) planNewTodoRow(c *ui.Context) {
-	draft := &a.planDraft.Value
-	busy := a.planDraft.Busy()
-	ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-		in := ui.TextInput(c, &draft.planNewTitle).Label("planning-new-title").
-			Placeholder("添加任务标题，回车创建…").Grow(1).MinWidth(0).Disabled(busy)
-		ui.TextInput(c, &draft.planNewDue).Label("planning-new-due").
-			Placeholder("YYYY-MM-DD HH:MM").Width(170).Disabled(busy)
-		create := func() {
-			req, err := business.BuildCreateTodoRequest(draft.planNewTitle, draft.planNewDue)
-			if err != nil {
-				a.planErr = err.Error()
-				return
-			}
-			svc, _, _ := a.planningHost()
-			if svc == nil {
-				a.planErr = "规划数据库未就绪"
-				return
-			}
-			t, startErr := a.planDraft.Start(a.projectRoot, nil)
-			if startErr != nil {
-				return
-			}
-			a.planErr = ""
-			var grpPtr *string
-			if a.planSelectedGroupID != "" {
-				g := a.planSelectedGroupID
-				grpPtr = &g
-			}
-			projectRoot := a.projectRoot
-			a.launchWorkspaceIO(func() func() {
-				_, err := svc.CreateTodo(context.Background(), planning.CreateTodoInput{
-					Title:       req.Title,
-					DueAt:       req.DueAt,
-					GroupID:     grpPtr,
-					WorkspaceID: projectRoot,
-				})
-				return func() {
-					a.planDraft.Finish(t, err)
-					if err != nil {
-						a.planErr = "创建任务失败：" + err.Error()
-					} else {
-						a.planDraft.Open(planTodoDraft{})
-						a.requestPlanning(true)
-					}
-					a.invalidate()
-				}
-			})
-		}
-		if in.Submitted() {
-			create()
-		}
-		a.namedGhostButton(c, "planning-new-submit", "添加", busy || strings.TrimSpace(draft.planNewTitle) == "", create)
-	})
 }
 
 func (a *App) togglePlanTodo(td planning.Todo, completed bool) {
@@ -636,19 +687,56 @@ func (a *App) updateTodoDueAt(td planning.Todo, next *time.Time) {
 	})
 }
 
+func (a *App) planTodoDeletePopover(c *ui.Context, anchor ui.Element, td planning.Todo) {
+	row := planningRow{"todo", td.ID}
+	open := a.planDeleteID == row
+	busy := a.planRowBusy(row.entity, row.id)
+	components.Popover(c, anchor, &open, components.PopoverOptions{Key: "planning-delete-" + td.ID, Width: theme.ComposerMenuWidth, Label: "删除任务确认"}, func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
+		a.settingsNote(c, "删除此任务？此操作无法撤销。", a.pal.Muted)
+		if a.planErr != "" {
+			a.settingsError(c, "删除任务错误", a.planErr)
+		}
+		ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
+			if a.settingsAction(c, "planning-delete-cancel", "取消", settingsNeutral, busy).Label("取消删除任务").Clicked() {
+				open = false
+				anchor.Focus()
+			}
+			if a.settingsAction(c, "planning-delete-confirm", "确认删除", settingsDanger, busy).Label("确认删除任务").Clicked() {
+				a.deletePlanTodo(td.ID)
+			}
+		})
+	})
+	if !open && !busy && a.planDeleteID == row {
+		a.planDeleteID = planningRow{}
+	}
+}
+
 func (a *App) deletePlanTodo(id string) {
 	svc, _, _ := a.planningHost()
 	if svc == nil {
 		return
 	}
+	g := a.planRowGuard("todo", id)
+	ticket, ok := g.Start(a.projectRoot)
+	if !ok {
+		return
+	}
+	scope := a.projectRoot
 	a.launchWorkspaceIO(func() func() {
 		err := svc.DeleteTodo(context.Background(), id)
 		return func() {
+			if !g.Finish(ticket) || a.projectRoot != scope {
+				return
+			}
 			if err != nil {
 				a.planErr = "删除任务失败：" + err.Error()
 			} else {
 				if a.planSelectedTodoID == id {
 					a.planSelectedTodoID = ""
+				}
+				if a.planDeleteID == (planningRow{"todo", id}) {
+					a.planDeleteID = planningRow{}
 				}
 				a.planErr = ""
 				a.requestPlanning(true)
@@ -874,12 +962,12 @@ func (a *App) planSyncTab(c *ui.Context) {
 	ui.Scroll(c.Key("planning-sync-scroll")).Grow(1).FillWidth().Children(func() {
 		bizcomponents.NativeSyncPanel(c, bizcomponents.NativeSyncPanelProps{
 			Model: bizcomponents.NativeSyncPanelModel{
-				Key:             "planning-eventkit-sync",
-				CalendarAuth:    calStatus,
-				RemindersAuth:   remStatus,
-				Connections:     conns,
-				Conflicts:       conflicts,
-				Syncing:         a.planSyncBusy,
+				Key:           "planning-eventkit-sync",
+				CalendarAuth:  calStatus,
+				RemindersAuth: remStatus,
+				Connections:   conns,
+				Conflicts:     conflicts,
+				Syncing:       a.planSyncBusy,
 			},
 			Sound: a.clickAudioService(),
 			OnRequestAuth: func(kind string) {

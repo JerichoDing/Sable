@@ -42,9 +42,6 @@ const (
 func FormatPermissionPreview(raw string) string   { return chatcore.FormatPermissionPreview(raw) }
 func TruncateChatText(s string, limit int) string { return chatcore.TruncateChatText(s, limit) }
 func CanSend(in SendPreconditions) bool           { return chatcore.CanSend(in) }
-func ShouldRecreateOnModelSwitch(hasTeam, streaming, compacting bool, msgCount int) bool {
-	return chatcore.ShouldRecreateOnModelSwitch(hasTeam, streaming, compacting, msgCount)
-}
 
 func ParseTypedMentionRange(text string, caret int) (rune, int, string, bool) {
 	return chatcore.ParseTypedMentionRange(text, caret)

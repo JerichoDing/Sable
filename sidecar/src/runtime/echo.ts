@@ -2,8 +2,8 @@
 // 迁出：mock 不属于「核心调度」职责，留在编排层会稀释 session.ts；
 // session.ts 以 `export { echoSessionFactory } from "./runtime/echo"`
 // 维持原导出面（main.ts 的 import 路径不变）。
-import type { CompactionResult, Event, SessionRequest } from "../protocol";
-import type { LocalSession, SessionFactory } from "../session";
+import type { CompactionResult, Event, PromptImage, RolePurpose, SessionRequest } from "../protocol";
+import type { LocalSession, PromptTurnContext, SessionFactory } from "../session";
 
 let counter = 0;
 const nextId = () =>
@@ -19,14 +19,14 @@ export class EchoSession implements LocalSession {
   private closed = false;
   private aborted = false;
   private activePrompt = false;
-  private steered: string[] = [];
+  private steered: Array<{ text: string; quote?: string }> = [];
 
   constructor(id: string, emit: (e: Event) => void) {
     this.id = id;
     this.emit = emit;
   }
 
-  async prompt(text: string): Promise<void> {
+  async prompt(text: string, _images?: PromptImage[], _role?: RolePurpose, context?: PromptTurnContext): Promise<void> {
     if (this.closed) throw new Error("session closed");
     this.aborted = false;
     this.activePrompt = true;
@@ -57,6 +57,7 @@ export class EchoSession implements LocalSession {
       messageId: "user-1",
       role: "user",
       text,
+		...(context?.quote ? { quote: context.quote } : {}),
     });
     this.emit({
       type: "message-start",
@@ -102,10 +103,11 @@ export class EchoSession implements LocalSession {
       });
       let steerSeq = 0;
       while (!this.aborted && this.steered.length > 0) {
-        const nextText = this.steered.shift()!;
+        const next = this.steered.shift()!;
+        const nextText = next.text;
         steerSeq++;
         this.emit({ type: "message-start", sessionId: this.id, messageId: `user-steer-${steerSeq}`, role: "user" });
-        this.emit({ type: "message-end", sessionId: this.id, messageId: `user-steer-${steerSeq}`, role: "user", text: nextText });
+        this.emit({ type: "message-end", sessionId: this.id, messageId: `user-steer-${steerSeq}`, role: "user", text: nextText, ...(next.quote ? { quote: next.quote } : {}) });
         this.emit({ type: "message-start", sessionId: this.id, messageId: `assistant-steer-${steerSeq}`, role: "assistant" });
         const steerReply = `echo steer: ${nextText}`;
         this.emit({ type: "message-delta", sessionId: this.id, text: steerReply });
@@ -129,11 +131,11 @@ export class EchoSession implements LocalSession {
     }
   }
 
-  async steer(text: string): Promise<boolean> {
+  async steer(text: string, _images?: PromptImage[], quote?: string): Promise<boolean> {
     if (this.closed || this.aborted || !this.activePrompt) {
       return false;
     }
-    this.steered.push(text);
+    this.steered.push({ text, quote });
     return true;
   }
 

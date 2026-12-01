@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -67,23 +68,26 @@ func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	var memoryRev string
-	for i, instructions := range []string{"BOT_CONFIG_BEFORE", "BOT_CONFIG_AFTER"} {
+	for i, instructions := range []string{"BOT_CONFIG_BEFORE", "BOT_CONFIG_AFTER", "BOT_CONFIG_AFTER", "BOT_CONFIG_AFTER", "BOT_CONFIG_AFTER", "BOT_CONFIG_AFTER"} {
 		memory, err := h.WriteMemory(ctx, "t", "worker", "c", "global", "user_profile.md", instructions+"_MEMORY", memoryRev)
 		if err != nil {
 			t.Fatal(err)
 		}
 		memoryRev = memory.Rev
-		b, err := s.Bot(ctx, "t", "worker")
-		if err != nil {
-			t.Fatal(err)
-		}
-		b.Instructions = instructions
-		if err := s.UpdateBot(ctx, "main", b); err != nil {
-			t.Fatal(err)
+		if i < 2 {
+			b, err := s.Bot(ctx, "t", "worker")
+			if err != nil {
+				t.Fatal(err)
+			}
+			b.Instructions = instructions
+			if err := s.UpdateBot(ctx, "main", b); err != nil {
+				t.Fatal(err)
+			}
 		}
 		id := fmt.Sprintf("config-%d", i)
-		effort := []string{"high", "low"}[i]
-		if _, err := h.Submit(ctx, "t", "worker", "c", id, id, Prompt{Text: "respond locally", ThinkingLevel: effort}); err != nil {
+		effort := []string{"high", "low", "low", "high", "low", "high"}[i]
+		plan := i == 2 || i == 4
+		if _, err := h.Submit(ctx, "t", "worker", "c", id, id, Prompt{Text: "respond locally", ThinkingLevel: effort, ReadOnly: plan}); err != nil {
 			t.Fatal(err)
 		}
 		ended := false
@@ -99,6 +103,20 @@ func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
 				if event.Type == protocol.EventSessionEnd && event.RunID == id {
 					if event.Outcome != "succeeded" {
 						t.Fatal(event)
+					}
+					if event.Capabilities == nil || event.Capabilities.ReadOnly != plan {
+						t.Fatalf("run capabilities do not reflect mode: %+v", event.Capabilities)
+					}
+					for _, tool := range event.Capabilities.AdvertisedTools {
+						if plan && (tool == "write" || tool == "edit" || tool == "bash") {
+							t.Fatalf("plan mode exposed write-capable tool %q", tool)
+						}
+					}
+					if (i == 3 || i == 5) && !slices.Contains(event.Capabilities.AdvertisedTools, "write") {
+						t.Fatalf("automatic mode did not restore write capability: %+v", event.Capabilities)
+					}
+					if (i == 3 || i == 5) && !slices.Contains(event.Capabilities.AdvertisedTools, "memory_write") {
+						t.Fatalf("automatic mode did not restore memory tool: %+v", event.Capabilities)
 					}
 					ended = true
 				}
@@ -117,12 +135,239 @@ func TestHostRealSDKBotConfigurationChangesBeforeNextRun(t *testing.T) {
 			if !strings.Contains(prompt.system, instructions) {
 				t.Fatal("stored Bot instructions did not reach the SDK system message")
 			}
-			if i == 1 && strings.Contains(prompt.system, "BOT_CONFIG_BEFORE") {
+			if i > 0 && strings.Contains(prompt.system, "BOT_CONFIG_BEFORE") {
 				t.Fatal("stale live Bot instructions remained in the next run")
 			}
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
 		}
+		if i == 4 {
+			binding, err := s.ContextBinding(ctx, "t", "worker", "c")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := c.CloseSession(ctx, protocol.CloseSessionRequest{SessionID: binding.SessionID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func TestHostRealSDKScopedModelSelection(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PI_SIDECAR_SESSION_MODE", "")
+	s, _ := fixture(t)
+	models := make(chan string, 1)
+	localModel(t, s, func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model string `json:"model"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		models <- body.Model
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, err := pi.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h := NewHost(s, c)
+	defer h.Disconnect()
+	opened, err := h.OpenContext(ctx, "t", "worker", "c", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.SetContextModel(ctx, "t", "outsider", "c", "team-fixture/local2"); err == nil {
+		t.Fatal("unauthorized actor changed the model")
+	}
+	if _, err := c.SetSessionModel(ctx, protocol.SetSessionModelRequest{SessionID: opened.SessionID, Model: "team-fixture/local2"}); err == nil {
+		t.Fatal("unscoped model change reached a Bot session")
+	}
+	binding, err := s.ContextBinding(ctx, "t", "worker", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SetSessionModel(ctx, protocol.SetSessionModelRequest{SessionID: opened.SessionID, Model: "team-fixture/local2", ProjectRoot: binding.ProjectRoot, Scope: &protocol.SessionScope{TeamID: "t", BotID: "worker", ContextID: "other"}}); err == nil {
+		t.Fatal("another scope changed the model")
+	}
+	selected, err := h.SetContextModel(ctx, "t", "worker", "c", "team-fixture/local2")
+	if err != nil || selected.ResolvedModel != "team-fixture/local2" {
+		t.Fatalf("selection: %+v %v", selected, err)
+	}
+	if err := c.CloseSession(ctx, protocol.CloseSessionRequest{SessionID: opened.SessionID}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := h.OpenContext(ctx, "t", "worker", "c", true)
+	if err != nil || reopened.ResolvedModel != selected.ResolvedModel {
+		t.Fatalf("reopen: %+v %v", reopened, err)
+	}
+	bot, err := s.Bot(ctx, "t", "worker")
+	if err != nil || bot.Model != "team-fixture/local" {
+		t.Fatalf("session change modified the Bot default: %+v %v", bot, err)
+	}
+	if _, err := h.Submit(ctx, "t", "worker", "c", "selected-model", "selected-model", Prompt{Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case model := <-models:
+		if model != "local2" {
+			t.Fatalf("model request = %q", model)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	for {
+		select {
+		case event := <-c.Events():
+			if err := h.HandleEvent(event); err != nil {
+				t.Fatal(err)
+			}
+			if event.Type == protocol.EventSessionEnd && event.RunID == "selected-model" {
+				if event.Outcome != "succeeded" {
+					t.Fatal(event)
+				}
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+}
+
+func TestHostRealSDKBotWelcomeIsActionableAndScoped(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("PI_SIDECAR_SESSION_MODE", "")
+	s, _ := fixture(t)
+	requests := make(chan string, 1)
+	localModel(t, s, func(w http.ResponseWriter, r *http.Request) {
+		var body any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+			return
+		}
+		data, _ := json.Marshal(body)
+		requests <- string(data)
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"reply\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"fixture\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	c, err := pi.Connect(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	h := NewHost(s, c)
+	defer h.Disconnect()
+	opened, err := h.OpenContext(ctx, "t", "worker", "c", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened.ReplayEvents == nil || *opened.ReplayEvents != 1 {
+		t.Fatalf("welcome replay count: %+v", opened)
+	}
+	var welcome protocol.Event
+	select {
+	case welcome = <-c.Events():
+		if !welcome.Replay || welcome.EntryID != "sable-welcome" || welcome.Role != "assistant" || !strings.Contains(welcome.Text, "Worker") {
+			t.Fatalf("welcome event: %+v", welcome)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	history, err := h.ReadHistory(ctx, "t", "worker", "c", "", 0, 1)
+	if err != nil || history.Total != 1 || len(history.Events) != 1 || history.Events[0].EntryID != welcome.EntryID {
+		t.Fatalf("empty session history: %+v %v", history, err)
+	}
+	if preview, err := h.ProjectSessionPreview(ctx, "t", "worker", "c"); err != nil || preview != welcome.Text {
+		t.Fatalf("welcome preview: %q %v", preview, err)
+	}
+	if _, err := h.Submit(ctx, "t", "worker", "c", "welcome-run", "welcome-run", Prompt{Text: "hello"}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case body := <-requests:
+		if strings.Contains(body, welcome.Text) {
+			t.Fatal("application welcome was sent to the model")
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	for {
+		select {
+		case event := <-c.Events():
+			if err := h.HandleEvent(event); err != nil {
+				t.Fatal(err)
+			}
+			if event.Type == protocol.EventSessionEnd && event.RunID == "welcome-run" {
+				if event.Outcome != "succeeded" {
+					t.Fatal(event)
+				}
+				goto ended
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+ended:
+	if err := c.CloseSession(ctx, protocol.CloseSessionRequest{SessionID: opened.SessionID}); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := h.OpenContext(ctx, "t", "worker", "c", true)
+	if err != nil || reopened.ReplayEvents == nil || *reopened.ReplayEvents < 3 {
+		t.Fatalf("reopened: %+v %v", reopened, err)
+	}
+	history, err = h.ReadHistory(ctx, "t", "worker", "c", "", 0, 1)
+	if err != nil || history.Total < 3 || history.Events[0].EntryID != welcome.EntryID {
+		t.Fatalf("welcome did not survive send: %+v %v", history, err)
+	}
+	if err := h.DeleteMessage(ctx, "t", "outsider", "c", welcome.EntryID); err == nil {
+		t.Fatal("unauthorized welcome deletion")
+	}
+	if err := h.DeleteMessage(ctx, "t", "worker", "c", welcome.EntryID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.ReadHistory(ctx, "t", "worker", "c", history.Revision, 0, 1); err == nil {
+		t.Fatal("stale page survived welcome deletion")
+	}
+	after, err := h.ReadHistory(ctx, "t", "worker", "c", "", 0, 1)
+	if err != nil || len(after.Events) == 0 || after.Events[0].EntryID == welcome.EntryID {
+		t.Fatalf("welcome deletion: %+v %v", after, err)
+	}
+	root := t.TempDir()
+	if err := s.SetProjectBots(ctx, "t", "main", root, nil, []string{"worker"}); err != nil {
+		t.Fatal(err)
+	}
+	project, err := s.CreateProjectContext(ctx, "t", "main", root, "worker")
+	if err != nil {
+		t.Fatal(err)
+	}
+	projectOpen, err := h.OpenContext(ctx, "t", "main", project.ID, true)
+	if err != nil || projectOpen.ReplayEvents == nil || *projectOpen.ReplayEvents != 1 {
+		t.Fatalf("project welcome: %+v %v", projectOpen, err)
+	}
+	if err := h.DeleteMessage(ctx, "t", "main", project.ID, welcome.EntryID); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.CloseSession(ctx, protocol.CloseSessionRequest{SessionID: projectOpen.SessionID}); err != nil {
+		t.Fatal(err)
+	}
+	projectOpen, err = h.OpenContext(ctx, "t", "main", project.ID, true)
+	if err != nil || projectOpen.ReplayEvents == nil || *projectOpen.ReplayEvents != 0 {
+		t.Fatalf("deleted empty welcome reappeared: %+v %v", projectOpen, err)
+	}
+	empty, err := h.ReadHistory(ctx, "t", "main", project.ID, "", 0, 1)
+	if err != nil || empty.Total != 0 {
+		t.Fatalf("deleted empty welcome history: %+v %v", empty, err)
+	}
+	if preview, err := h.ProjectSessionPreview(ctx, "t", "main", project.ID); err != nil || preview != "" {
+		t.Fatalf("deleted welcome remained as preview: %q %v", preview, err)
 	}
 }
 
@@ -326,6 +571,7 @@ func localModelWithReasoning(t *testing.T, s *Store, reasoning bool, handler htt
 	model := map[string]any{"providers": map[string]any{"team-fixture": map[string]any{
 		"baseUrl": server.URL + "/v1", "api": "openai-completions", "apiKey": "local-test-only",
 		"models": []any{map[string]any{"id": "local", "name": "Local fixture", "reasoning": reasoning, "compat": map[string]bool{"supportsReasoningEffort": reasoning}, "input": []string{"text"}, "contextWindow": 32000, "maxTokens": 1000,
+			"cost": map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}, map[string]any{"id": "local2", "name": "Second fixture", "reasoning": reasoning, "input": []string{"text"}, "contextWindow": 32000, "maxTokens": 1000,
 			"cost": map[string]int{"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}}}}}}
 	data, err := json.Marshal(model)
 	if err != nil {

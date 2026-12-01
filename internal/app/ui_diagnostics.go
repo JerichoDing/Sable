@@ -102,7 +102,7 @@ func (a *App) buildDiagnosticsSnapshot() diagnostics.Snapshot {
 		MCPServerCount: len(a.mcpConfig),
 		SkillCount:     len(a.agentSkills),
 		SessionID:      sessionID,
-		MessageStyle:   orDefaultText(a.messageStyle, "bubble"),
+		MessageStyle:   orDefaultText(a.messageStyle, "flat"),
 		Appearance:     orDefaultText(a.appearance, "system"),
 		ColorTheme:     orDefaultText(a.colorTheme, "deepseek"),
 		RecentErrors:   recentErrs,

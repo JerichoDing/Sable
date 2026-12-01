@@ -2,7 +2,7 @@
 
 ## 1. 目的、适用场景与边界
 
-日期与时间选择器：今天/明天/下周一/无日期快捷项 + 迷你月历网格 + 可选具体时间开关（默认 23:59）。
+日期与时间选择器：今天/明天/下周一/无日期快捷项 + 迷你月历网格 + 有时间切换回调时显示具体时间开关（默认 23:59）。
 
 - **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/datetimepicker`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/datetimepicker/datetimepicker.go`

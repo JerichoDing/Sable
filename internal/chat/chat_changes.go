@@ -21,7 +21,8 @@ import (
 
 // changesState 是面板状态（chat 域；单实例）。
 type changesState struct {
-	loading bool
+	loading     bool
+	fromDetails bool
 	// staged/changes 分组快照。
 	staged   []git.FileStatus
 	changes  []git.FileStatus
@@ -39,6 +40,7 @@ type changesState struct {
 
 // toggleChanges 开关面板（headerRow 按钮）。
 func (ch *Chat) toggleChanges() {
+	ch.changes.fromDetails = false
 	ch.togglePanel(panelChanges)
 	if ch.rightPanel == panelChanges {
 		ch.sessionDrawer = false
@@ -125,7 +127,14 @@ func (ch *Chat) changesPanel(c *ui.Context) {
 			// 头部：分支 + 摘要 + 刷新。
 			ui.Box(c).Height(chatHeaderH).FillWidth().Shrink(0).Children(func() {
 				ui.Row(c).Fill().AlignItems(ui.Center).Padding(0, theme.Space3).Gap(theme.Space2).Children(func() {
-					ui.Text(c, "Changes").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).
+					if ch.changes.fromDetails {
+						if ch.detailAction(c, "changes-back", "返回会话详情", icons.ChevronLeft, false, false).Clicked() {
+							ch.changes.fromDetails = false
+							ch.RestoreDetails()
+							ch.RefocusDetailEntry("detail-changes")
+						}
+					}
+					ui.Text(c, "文件变更").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).
 						TextColor(ch.pal.Text)
 					if ch.changes.branch != "" {
 						ui.Text(c, ch.changes.branch).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
@@ -143,8 +152,9 @@ func (ch *Chat) changesPanel(c *ui.Context) {
 			// 内容。
 			ui.Scroll(c.Key("changes-panel")).Fill().MinHeight(0).Grow(1).Children(func() {
 				ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
+					ui.Text(c, "显示当前工作目录的 Git 改动，可能包含其他会话的更改。").FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Wrap()
 					if ch.changes.notRepo {
-						ui.Text(c, "（当前目录不是 Git 仓库）").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
+						ui.Text(c, "当前工作目录不是 Git 仓库").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
 						return
 					}
 					if ch.changes.err != "" {

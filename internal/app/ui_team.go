@@ -18,11 +18,14 @@ type teamUIState struct {
 	recordReturn                                *teamRecordReturn
 	recordFocus                                 string
 	groupNotice                                 string // last archive result, shown above the group list
+	groupArchiveConfirm                         bool
+	privateReleaseID                            string
 	pageScrolls                                 map[string]*ui.ScrollState
 	formDrafts                                  map[string]*teamFormDraft
 	formActionFocus                             string
 	asyncFocus                                  *teamAsyncFocus
-	copySource                                  *teamFormDraft
+	copyDraft                                   *team.Bot
+	copyOpen                                    bool
 	detailChat                                  *chat.Chat
 	routes                                      business.RouteHistory[teamRouteFrame]
 	groupRouteFocus                             string
@@ -38,6 +41,9 @@ type teamUIState struct {
 	automationPages                             map[string]*botAutomationPage
 	deliveryErr                                 string
 	groupOpen                                   string
+	groupExpanded                               string
+	groupPreview                                groupInlinePreview
+	teamDetailReveal                            bool
 	groupActivityOpen                           bool
 	groupActivityHadFocus, groupComposerRefocus bool
 	groupActivityOwner                          string
@@ -86,12 +92,19 @@ func teamMessage(err error) string { return business.TranslateTeamError(err) }
 // teamJob snapshots inputs at the caller, serializes writes/refreshes and only
 // publishes on the UI dispatcher. A failed mutation never clears its draft.
 func (a *App) teamJob(teamID string, action func(context.Context, *team.Store) error, success func()) {
-	a.teamOperation(teamID, action, success, true, false)
+	a.teamOperation(teamID, action, success, true, false, false)
+}
+
+// These form completions depend only on the committed write, not on the
+// subsequent roster read. Finish them even if that read fails so a saved
+// create or delete cannot be accidentally submitted a second time.
+func (a *App) teamSavedJob(teamID string, action func(context.Context, *team.Store) error, success func()) {
+	a.teamOperation(teamID, action, success, true, false, true)
 }
 func (a *App) teamReadJob(teamID string, action func(context.Context, *team.Store) error, success func()) {
-	a.teamOperation(teamID, action, success, false, false)
+	a.teamOperation(teamID, action, success, false, false, false)
 }
-func (a *App) teamOperation(teamID string, action func(context.Context, *team.Store) error, success func(), mutation, preserveError bool) {
+func (a *App) teamOperation(teamID string, action func(context.Context, *team.Store) error, success func(), mutation, preserveError, finishOnCommit bool) {
 	u := &a.teamUI
 	if u.busy {
 		return
@@ -218,8 +231,15 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 			if u.teamID != originTeam && u.teamID != teamID {
 				// Closing a cross-team detail can restore its parent while this
 				// request is in flight. Never publish the child's roster into it.
-				if err == nil && success != nil {
+				if (err == nil || mutated && finishOnCommit) && success != nil {
 					success()
+				}
+				if err != nil {
+					message := teamMessage(err)
+					if mutated {
+						message = "操作已保存，但团队状态刷新失败：" + message
+					}
+					a.showActionError(errors.New(message))
 				}
 				if u.refreshPending {
 					u.refreshPending = false
@@ -229,6 +249,9 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 				return
 			}
 			if err != nil {
+				if mutated && finishOnCommit && success != nil {
+					success()
+				}
 				message := teamMessage(err)
 				if priorError != "" {
 					message = priorError + "；状态刷新失败：" + message
@@ -237,9 +260,12 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 				if mutated {
 					u.err = "操作已保存，但刷新失败；请刷新列表确认。" + u.err
 				}
+				if a.settingsOpen || a.nav != "team" && !a.teamDetailVisible() {
+					a.showActionError(errors.New(u.err))
+				}
 				if u.refreshPending {
 					u.refreshPending = false
-					a.teamOperation(u.teamID, nil, nil, false, true)
+					a.teamOperation(u.teamID, nil, nil, false, true, false)
 				}
 				a.invalidate()
 				return
@@ -281,6 +307,9 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 					break
 				}
 			}
+			if u.groupPreview.team == teamID && u.groupPreview.group == u.groupExpanded {
+				u.groupPreview.stale = true
+			}
 			if a.sessionManager != nil {
 				for _, ch := range a.sessionManager.All() {
 					ch.SetTeamMainActor(teamID, u.actor)
@@ -291,7 +320,7 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 			}
 			if u.refreshPending {
 				u.refreshPending = false
-				a.teamOperation(u.teamID, nil, nil, false, u.err != "")
+				a.teamOperation(u.teamID, nil, nil, false, u.err != "", false)
 			}
 			a.invalidate()
 		})
@@ -306,6 +335,9 @@ func (a *App) teamOperation(teamID string, action func(context.Context, *team.St
 func (a *App) refreshTeam() { a.teamJob(a.teamUI.teamID, nil, nil) }
 
 func (a *App) refreshTeamAfterRun() {
+	if a.teamUI.groupPreview.group != "" {
+		a.teamUI.groupPreview.stale = true
+	}
 	if a.teamUI.busy {
 		a.teamUI.refreshPending = true
 		return

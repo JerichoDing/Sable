@@ -13,7 +13,7 @@ func TestTeamGoalUICreatePauseResumeCancelAndDraft(t *testing.T) {
 		tt := foundationTester(a, 880, 580, a.teamView)
 		tt.SetDark(dark)
 		tt.Frame()
-		scheduleClick(t, tt, "team-group-open-messages")
+		selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 		scheduleClick(t, tt, "group-goal")
 		scheduleClick(t, tt, "编辑目标标题")
 		tt.Type("Check release")
@@ -70,7 +70,7 @@ func TestTeamGoalUIFailedDraftRetainsInput(t *testing.T) {
 	a := groupConversationTestApp(t)
 	tt := foundationTester(a, 880, 580, a.teamView)
 	tt.Frame()
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	scheduleClick(t, tt, "group-goal")
 	a.groupComposer().goalTitle = strings.Repeat("x", 81)
 	a.groupComposer().goalObjective = "retained"

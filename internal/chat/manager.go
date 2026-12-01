@@ -24,9 +24,11 @@ type Manager struct {
 	// TeamRecordReturn supplies a scoped parent action for a run inspection or
 	// a new working directory, including ordinary conversations.
 	// The application owns navigation; Chat only renders the action.
-	TeamRecordReturn func(*Chat) (string, func())
-	TeamConnection   func(Client) (*team.Store, *team.Host, error)
-	OnTeamChanged    func()
+	TeamRecordReturn        func(*Chat) (string, func())
+	TeamConnection          func(Client) (*team.Store, *team.Host, error)
+	OnTeamChanged           func()
+	OnProjectArchiveChanged func(team.Context, string, bool)
+	OnProjectStateUncertain func(team.Context, string)
 	// AttachObserver runs off the UI thread before a connection is published.
 	// Its observer shares the existing reader, persisting events before UI delivery.
 	AttachObserver        func(context.Context, Client) (EventObserver, error)
@@ -59,9 +61,14 @@ type Manager struct {
 	OnRunFinished    func(RunCompletion)
 	// ConfigureClient runs off the UI thread after dialing and before any
 	// CreateSession, so native tools see the host capabilities at construction.
-	ConfigureClient func(context.Context, Client) error
-	ProjectRoots    func() []string
-	archiving       map[string]bool
+	ConfigureClient    func(context.Context, Client) error
+	ProjectRoots       func() []string
+	archiving          map[string]bool
+	archiveRevision    map[string]uint64
+	promptAcceptance   map[string]map[chan struct{}]struct{}
+	archiveAcceptance  map[string]chan struct{}
+	sidebarPreview     bool
+	projectPagePreview bool
 }
 
 type EventObserver interface {
@@ -96,7 +103,7 @@ func NewManager(win *mygo.Window, factory func() *Chat, dispatch func(func())) *
 		dispatch = func(fn func()) { fn() }
 	}
 	return &Manager{win: win, factory: factory, dispatch: dispatch, views: make(map[string]*Chat),
-		archiving: make(map[string]bool), visible: make(map[*Chat]bool), directory: make(map[string][]sessionMeta),
+		archiving: make(map[string]bool), archiveRevision: make(map[string]uint64), visible: make(map[*Chat]bool), directory: make(map[string][]sessionMeta),
 		refreshGeneration: make(map[string]uint64), refreshing: make(map[string]int)}
 }
 
@@ -203,7 +210,7 @@ func (m *Manager) useClient(c Client, observer EventObserver) {
 		_ = c.Close()
 		return
 	}
-	oldObserver := m.observer
+	oldClient, oldObserver := m.client, m.observer
 	m.client, m.observer = c, observer
 	m.mu.Unlock()
 	if oldObserver != nil {
@@ -224,6 +231,20 @@ func (m *Manager) useClient(c Client, observer EventObserver) {
 		}()
 	}
 	for _, ch := range m.views {
+		if oldClient != nil && oldClient != c {
+			if ch.history.loading {
+				ch.history.generation++
+				ch.history.loading = false
+				m.readHistory(ch, true)
+			}
+			if h := &ch.historySearch; h.loading || h.pending {
+				h.invalidate()
+				h.loading, h.pending = false, false
+				if ch.navigationSearchOpen {
+					ch.searchHistory(false)
+				}
+			}
+		}
 		m.prepare(ch)
 	}
 	m.RefreshAll("")
@@ -290,6 +311,10 @@ func (m *Manager) prepare(ch *Chat) {
 	if c == nil {
 		return
 	}
+	if ch.modelChanging {
+		ch.modelChanging, ch.modelUncertain = false, true
+		ch.modelChangeEpoch++
+	}
 	if ch.ready == nil || ch.ready.closed {
 		ch.ready = &sessionReady{done: make(chan struct{})}
 	}
@@ -306,7 +331,7 @@ func (m *Manager) prepare(ch *Chat) {
 		ThinkingLevel: ch.thinkingLevel, EfficiencyMode: ch.efficiencyMode}
 	// Reconnect the model that actually owns this conversation. During a cold
 	// history resume the SDK restores the branch's model and thinking entry.
-	if ch.history.resuming {
+	if ch.history.resuming || ch.modelUncertain {
 		req.Model, req.ThinkingLevel = "", ""
 	} else if ch.sessionModel != "" {
 		req.Model = ch.sessionModel
@@ -317,6 +342,7 @@ func (m *Manager) prepare(ch *Chat) {
 		scoped = &copy
 	}
 	reuse := !ch.history.resuming
+	initialGroupPending := ch.initialGroupPending && scoped == nil
 	go func() {
 		var res protocol.SessionResponse
 		var latest team.Run
@@ -325,6 +351,13 @@ func (m *Manager) prepare(ch *Chat) {
 			res, latest, err = m.prepareTeam(c, *scoped, reuse)
 		} else {
 			res, err = c.CreateSession(context.Background(), req)
+			if err == nil && res.SessionID == req.SessionID && initialGroupPending {
+				if mover, ok := c.(sessionMoveClient); ok {
+					err = mover.MoveSession(context.Background(), protocol.MoveSessionRequest{ProjectRoot: req.ProjectRoot, SessionID: req.SessionID, GroupRoot: ""})
+				} else {
+					err = fmt.Errorf("会话分组服务未连接")
+				}
+			}
 		}
 		m.dispatch(func() {
 			if m.Client() != c || ch.ready != ready {
@@ -344,6 +377,13 @@ func (m *Manager) prepare(ch *Chat) {
 				}
 			} else {
 				ch.applyModelBinding(res)
+				if initialGroupPending {
+					ch.initialGroupPending = false
+				}
+				if ch.modelUncertain && res.ResolvedModel != "" && ch.team == nil {
+					ch.model = res.ResolvedModel
+				}
+				ch.modelUncertain = false
 			}
 			ch.mu.Unlock()
 			if err == nil && ch.team != nil {
@@ -376,6 +416,9 @@ func (m *Manager) finishReady(ch *Chat, err error) {
 	if ch.ready != nil && !ch.ready.closed {
 		ch.ready.err, ch.ready.closed = err, true
 		close(ch.ready.done)
+		if err != nil {
+			ch.messageLink.waiting = false
+		}
 	}
 }
 
@@ -384,6 +427,7 @@ func (m *Manager) finishReplay(ch *Chat) {
 	if r != nil && r.responded && (r.expected == nil || r.received >= *r.expected) {
 		ch.history.resuming = false
 		m.finishReady(ch, nil)
+		ch.advanceMessageLink()
 	}
 }
 
@@ -405,6 +449,7 @@ func (m *Manager) Close() {
 	m.client, m.events = nil, nil
 	m.mu.Unlock()
 	for _, ch := range m.views {
+		ch.stopMentionFiles()
 		if ch.runCancel != nil {
 			ch.runCancel()
 		}

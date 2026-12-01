@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -103,6 +104,28 @@ func TestVaultSaveAndBindUseConsistentLockOrder(t *testing.T) {
 	}
 	if err := s.SaveSecret(ctx, "t", "tiny", "abc", "", true, nil); err == nil {
 		t.Fatal("short secret saved")
+	}
+}
+
+func TestHistoryRedactsAttachmentPresentationAndPreviews(t *testing.T) {
+	s, _ := fixture(t)
+	if err := s.SaveSecret(context.Background(), "t", "sample", "fixture-secret", "purpose", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	redact, err := s.historyRedactor("t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []protocol.SessionInfo{{Name: "fixture-secret", FirstMessage: "fixture-secret", LastMessage: "fixture-secret"}}
+	events := []protocol.Event{{Text: "fixture-secret", Quote: "fixture-secret", Images: []protocol.PromptImage{{Name: "fixture-secret.png"}}, Presentation: &protocol.MessagePresentation{Text: "fixture-secret", Attachments: []protocol.TextAttachment{{Name: "fixture-secret.txt", Content: "fixture-secret"}}}}}
+	redactSessionRows(rows, redact)
+	redactHistoryEvents(events, redact)
+	encoded, err := json.Marshal(struct {
+		Rows   []protocol.SessionInfo
+		Events []protocol.Event
+	}{rows, events})
+	if err != nil || strings.Contains(string(encoded), "fixture-secret") {
+		t.Fatalf("secret remained in history: %s (%v)", encoded, err)
 	}
 }
 func TestDBOnlyRestorePreservesExistingVault(t *testing.T) {

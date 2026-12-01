@@ -15,14 +15,14 @@ import (
 
 // Model holds the controlled picker state.
 type Model struct {
-	Key        string
-	Value      *time.Time // nil means no due date
-	Month      time.Time  // visible calendar month (defaults to Value or Now)
-	Now        time.Time  // injected clock for deterministic tests
-	HasTime    bool
-	Hour       int
-	Minute     int
-	Disabled   bool
+	Key      string
+	Value    *time.Time // nil means no due date
+	Month    time.Time  // visible calendar month (defaults to Value or Now)
+	Now      time.Time  // injected clock for deterministic tests
+	HasTime  bool
+	Hour     int
+	Minute   int
+	Disabled bool
 }
 
 // Props binds the model and selection callbacks.
@@ -76,7 +76,7 @@ func View(c *ui.Context, props Props) ui.Element {
 
 	root.Children(func() {
 		// Quick presets row.
-		ui.Row(c.Key(key+"-presets")).FillWidth().Wrap().Gap(theme.Space1).Children(func() {
+		ui.Row(c.Key(key + "-presets")).FillWidth().Wrap().Gap(theme.Space1).Children(func() {
 			today := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, now.Location())
 			tomorrow := today.AddDate(0, 0, 1)
 			nextMon := NextMonday(now)
@@ -110,7 +110,7 @@ func View(c *ui.Context, props Props) ui.Element {
 
 		// Month navigation header.
 		firstOfMonth := time.Date(month.Year(), month.Month(), 1, 0, 0, 0, 0, now.Location())
-		ui.Row(c.Key(key+"-mhdr")).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+		ui.Row(c.Key(key + "-mhdr")).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			components.Button(c, components.ButtonOptions{
 				Key:       key + "-prev",
 				Label:     "‹",
@@ -144,7 +144,7 @@ func View(c *ui.Context, props Props) ui.Element {
 
 		// Weekday header + mini grid.
 		weekdays := []string{"一", "二", "三", "四", "五", "六", "日"}
-		ui.Row(c.Key(key+"-wd")).FillWidth().Justify(ui.SpaceBetween).Children(func() {
+		ui.Row(c.Key(key + "-wd")).FillWidth().Justify(ui.SpaceBetween).Children(func() {
 			for _, w := range weekdays {
 				ui.Text(c, w).FontSize(theme.FontCaption).TextColor(p.Muted).Grow(1).Basis(0).MinWidth(0)
 			}
@@ -184,31 +184,33 @@ func View(c *ui.Context, props Props) ui.Element {
 								props.OnChange(&v)
 							}
 						},
-					})
+					}).Grow(1).Basis(0).MinWidth(0)
 				}
 			})
 		}
 
 		// Optional explicit time toggle.
-		ui.Row(c.Key(key+"-time-row")).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
-			label := "默认当天 23:59"
-			if m.HasTime {
-				label = fmt.Sprintf("时间 %02d:%02d", hour, minute)
-			}
-			ui.Text(c, label).FontSize(theme.FontCaption).TextColor(p.Muted)
-			hasTime := m.HasTime
-			components.Switch(c, &hasTime, components.SwitchOptions{
-				Key:       key + "-time-sw",
-				Label: "指定具体时间",
-				Disabled:  m.Disabled,
-				Sound:     props.Sound,
-				OnChange: func(on bool) {
-					if props.OnToggleTime != nil {
-						props.OnToggleTime(on)
-					}
-				},
+		if props.OnToggleTime != nil {
+			ui.Row(c.Key(key + "-time-row")).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
+				label := "默认当天 23:59"
+				if m.HasTime {
+					label = fmt.Sprintf("时间 %02d:%02d", hour, minute)
+				}
+				ui.Text(c, label).FontSize(theme.FontCaption).TextColor(p.Muted)
+				hasTime := m.HasTime
+				components.Switch(c, &hasTime, components.SwitchOptions{
+					Key:      key + "-time-sw",
+					Label:    "指定具体时间",
+					Disabled: m.Disabled,
+					Sound:    props.Sound,
+					OnChange: func(on bool) {
+						if props.OnToggleTime != nil {
+							props.OnToggleTime(on)
+						}
+					},
+				})
 			})
-		})
+		}
 	})
 	return root
 }

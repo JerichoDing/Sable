@@ -98,13 +98,17 @@ func (a *App) connectorImportForm(c *ui.Context) {
 		}
 	}
 	ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Justify(ui.End).Children(func() {
-		if a.settingsAction(c, "mcp-import-rescan", "重新扫描", settingsQuiet, state.loading || a.mcpBusy).Clicked() {
+		rescan := a.settingsAction(c, "mcp-import-rescan", "重新扫描", settingsQuiet, state.loading || a.mcpBusy)
+		if a.connectorUI.formFocus && !state.loading && !a.mcpBusy {
+			rescan.Focus()
+			a.connectorUI.formFocus = false
+		}
+		if rescan.Clicked() {
 			a.scanConnectorImports()
 		}
 		ui.Box(c).Grow(1)
 		if a.settingsAction(c, "mcp-import-cancel", "取消", settingsNeutral, a.mcpBusy).Clicked() {
-			a.connectorUI.creating = false
-			a.connectorUI.refocus = "mcp-custom-add"
+			a.closeMCPForm()
 		}
 		if a.settingsAction(c, "mcp-import-confirm", fmt.Sprintf("导入 %d 个", count), settingsNeutral, a.mcpBusy || state.loading || count == 0).Clicked() {
 			a.importSelectedConnectors()
@@ -128,5 +132,6 @@ func (a *App) importSelectedConnectors() {
 		a.connectorImport = connectorImportState{epoch: a.connectorImport.epoch + 1}
 		a.connectorUI.creating = false
 		a.connectorUI.editing = ""
+		a.connectorUI.refocus = "mcp-custom-add"
 	})
 }

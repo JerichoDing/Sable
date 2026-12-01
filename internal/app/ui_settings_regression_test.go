@@ -123,7 +123,7 @@ func TestSettingsScheduleControlsStayInsideCard(t *testing.T) {
 		tt.Frame()
 		for _, label := range []string{"auto-minutes", "auto-maxruns", "auto-window-start", "auto-window-end"} {
 			r, ok := tt.Find(label)
-			if !ok || r.W < 70 || r.X+r.W > 823 {
+			if !ok || r.W < 70 || r.X+r.W > 880-theme.Space3 {
 				t.Fatalf("schedule input outside card: %s %+v", label, r)
 			}
 		}
@@ -132,7 +132,7 @@ func TestSettingsScheduleControlsStayInsideCard(t *testing.T) {
 				t.Fatal(err)
 			}
 			field, ok := tt.Find("auto-at")
-			if !ok || field.X+field.W > 823 || field.W < 80 {
+			if !ok || field.X+field.W > 880-theme.Space3 || field.W < 80 {
 				t.Fatalf("time field clipped in %s: %+v", mode, field)
 			}
 		}

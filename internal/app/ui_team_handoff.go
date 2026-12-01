@@ -3,11 +3,46 @@ package app
 import (
 	"context"
 	"github.com/egoist/mygo/ui"
+	"sable/internal/chat"
 	"sable/internal/team"
 	"sable/internal/theme"
 	"sable/internal/whale"
 	"strings"
 )
+
+func groupHandoffStatus(work team.Handoff, views map[groupRunKey]*chat.Chat) (string, team.GroupDelivery) {
+	state := "等待投递"
+	if work.State == "cancelled" {
+		state = "已取消等待"
+	} else if work.State == "settled" {
+		state = "已结算 · " + teamRunLabel(work.Outcome)
+	} else if work.Run != "" {
+		state = teamRunLabel(work.Outcome)
+		if work.Outcome == "succeeded" || work.Outcome == "failed" {
+			state = "等待子任务回传"
+		}
+	}
+	delivery := team.GroupDelivery{Team: work.Team, Context: work.Context, Bot: work.Target, Run: work.Run, State: "pending", Outcome: work.Outcome}
+	if work.Run != "" {
+		delivery.State = "accepted"
+	}
+	if work.State == "open" && (work.Outcome == "succeeded" || work.Outcome == "failed") {
+		delivery.State, delivery.Run = "pending", ""
+	}
+	if work.State == "cancelled" || work.State == "settled" {
+		delivery.State, delivery.Run = "cancelled", ""
+	}
+	if delivery.Run != "" {
+		if view := views[groupRunKey{delivery.Team, delivery.Context, delivery.Run}]; view != nil {
+			if view.AwaitingUser() {
+				state = "等待处理"
+			} else if view.AwaitingRunReconciliation() {
+				state = "结果待确认"
+			}
+		}
+	}
+	return state, delivery
+}
 
 // Shared native focus/hover/press. Mutations disable while busy; cancellation
 // requires a reason, and navigation/errors preserve the group-specific draft.
@@ -33,36 +68,7 @@ func (a *App) teamHandoffPanel(c *ui.Context) {
 			}
 			for _, work := range u.handoffs {
 				ui.Column(c.Key(work.ID)).FillWidth().Padding(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
-					state := "等待投递"
-					if work.State == "cancelled" {
-						state = "已取消等待"
-					} else if work.State == "settled" {
-						state = "已结算 · " + teamRunLabel(work.Outcome)
-					} else if work.Run != "" {
-						state = teamRunLabel(work.Outcome)
-						if work.Outcome == "succeeded" || work.Outcome == "failed" {
-							state = "等待子任务回传"
-						}
-					}
-					delivery := team.GroupDelivery{Team: work.Team, Context: work.Context, Bot: work.Target, Run: work.Run, State: "pending", Outcome: work.Outcome}
-					if work.Run != "" {
-						delivery.State = "accepted"
-					}
-					if work.State == "open" && (work.Outcome == "succeeded" || work.Outcome == "failed") {
-						delivery.State, delivery.Run = "pending", ""
-					}
-					if work.State == "cancelled" || work.State == "settled" {
-						delivery.State, delivery.Run = "cancelled", ""
-					}
-					if delivery.Run != "" {
-						if view := views[groupRunKey{delivery.Team, delivery.Context, delivery.Run}]; view != nil {
-							if view.AwaitingUser() {
-								state = "等待处理"
-							} else if view.AwaitingRunReconciliation() {
-								state = "结果待确认"
-							}
-						}
-					}
+					state, delivery := groupHandoffStatus(work, views)
 					ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 						whale.View(c, whale.Options{Look: teamLook(bots[work.Target]), Size: theme.SessionAvatarSize, State: groupDeliveryAvatarState(delivery, views), Motion: a.botMotion, Live: true, Pet: true, ID: work.Team + "\x00" + work.Target})
 						ui.Text(c, name(work.From)+" → "+name(work.Target)+" · "+state).FontSize(theme.FontCaption).TextColor(a.pal.Text).Grow(1).MinWidth(0).Wrap()

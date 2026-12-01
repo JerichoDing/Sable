@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
@@ -56,5 +58,57 @@ func TestWorkspacePickerKeepsDraftUntilSelectionAndSwitch(t *testing.T) {
 	a.chat.Close()
 	if a.term != nil {
 		a.term.Close()
+	}
+}
+
+func TestSidebarProjectPickerReportsErrorsAndPreservesCurrentProject(t *testing.T) {
+	a := newDialogTestApp()
+	original := t.TempDir()
+	a.projectRoot, a.projectRoots = original, []string{original}
+	var pending func() func()
+	a.workspaceIOLaunch = func(work func() func()) { pending = work }
+	var paths []string
+	var pickErr error
+	a.workspacePicker = func(mygo.OpenDialogOptions) ([]string, error) { return paths, pickErr }
+	tt := ui.NewTester(a.view, 1000, 700)
+	tt.Frame()
+	finish := func() {
+		t.Helper()
+		if pending == nil {
+			t.Fatal("picker was not launched")
+		}
+		pending()()
+		pending = nil
+		tt.Frame()
+	}
+	if err := tt.Click("添加项目文件夹"); err != nil {
+		t.Fatal(err)
+	}
+	pickErr = errors.New("dialog unavailable")
+	finish()
+	if a.projectRoot != original || a.workspacePicking || !strings.Contains(a.actionError, "选择项目文件夹失败：dialog unavailable") || !tt.HasText("选择项目文件夹失败：dialog unavailable") {
+		t.Fatal("picker failure was hidden or changed the current project")
+	}
+	if err := tt.Click("关闭操作提示"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("添加项目文件夹"); err != nil {
+		t.Fatal(err)
+	}
+	pickErr, paths = nil, []string{filepath.Join(t.TempDir(), "removed")}
+	finish()
+	if a.projectRoot != original || a.workspacePicking || !strings.Contains(a.actionError, "切换项目文件夹失败：工作区不是目录") || !tt.HasText(a.actionError) {
+		t.Fatal("invalid selected directory was hidden or changed the current project")
+	}
+	if err := tt.Click("关闭操作提示"); err != nil {
+		t.Fatal(err)
+	}
+	if err := tt.Click("添加项目文件夹"); err != nil {
+		t.Fatal(err)
+	}
+	paths = nil
+	finish()
+	if a.actionError != "" || a.projectRoot != original || a.workspacePicking {
+		t.Fatal("cancel should leave the project and error state unchanged")
 	}
 }

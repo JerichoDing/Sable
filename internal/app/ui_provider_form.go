@@ -16,6 +16,52 @@ type providerFormDraft struct {
 	presetID, selection, baseURL, apiKey, message string
 }
 
+// Unsaved values belong to one provider and one open editor session.
+type providerSessionDraft struct {
+	provider   providerFormDraft
+	custom     customModelDraft
+	customKey  string
+	inspection providerInspectionState
+	err        string
+}
+
+func (a *App) providerDraftKey() string {
+	if a.providerDraft.selection == "自定义模型" {
+		return customProviderChoice
+	}
+	return a.providerDraft.presetID
+}
+
+func (a *App) rememberProviderDraft() {
+	key := a.providerDraftKey()
+	if !a.providerFormOpen || key == "" {
+		return
+	}
+	a.syncProviderInspection()
+	inspection := a.providerInspection
+	inspection.models = slices.Clone(inspection.models)
+	inspection.busy = false
+	if a.providerDrafts == nil {
+		a.providerDrafts = make(map[string]providerSessionDraft)
+	}
+	a.providerDrafts[key] = providerSessionDraft{provider: a.providerDraft, custom: a.modelDraft,
+		customKey: a.customAPIKey, inspection: inspection, err: a.channelSaveError}
+}
+
+func (a *App) restoreProviderDraft(id string) bool {
+	draft, ok := a.providerDrafts[id]
+	if !ok {
+		return false
+	}
+	epoch := a.providerInspection.epoch
+	a.providerDraft, a.modelDraft, a.customAPIKey = draft.provider, draft.custom, draft.customKey
+	a.channelSaveError = draft.err
+	a.providerInspection = draft.inspection
+	a.providerInspection.epoch = epoch
+	a.providerInspection.models = slices.Clone(draft.inspection.models)
+	return true
+}
+
 func (a *App) syncModelConfig(res protocol.ListModelsResponse) { a.publishModelConfig(res, true) }
 
 // A successful write carries a fresh authoritative list, superseding any read
@@ -30,6 +76,18 @@ func (a *App) publishModelConfig(res protocol.ListModelsResponse, reconcileEdito
 func (a *App) applyModelConfig(res protocol.ListModelsResponse, reconcileEditor bool) {
 	a.channelPresets, a.channelProviders = res.Presets, res.Providers
 	a.subscriptions = res.Subscriptions
+	if a.providerOverview != "" {
+		found := false
+		for _, p := range res.Providers {
+			found = found || p.ID == a.providerOverview
+		}
+		for _, p := range res.Subscriptions {
+			found = found || (p.ID == a.providerOverview && p.LoggedIn)
+		}
+		if !found {
+			a.providerOverview, a.providerOverviewFocus = "", ""
+		}
+	}
 	if reconcileEditor && a.providerEditing != "" {
 		found := false
 		for _, p := range res.Providers {
@@ -114,7 +172,13 @@ func (a *App) modelForm(c *ui.Context) {
 		if a.providerDraft.selection == "自定义模型" {
 			selected = customProviderChoice
 		}
-		if a.providerSelect(c, &selected).Changed() {
+		selector := a.providerSelect(c, &selected)
+		if a.providerFormOpen && a.providerEditorFocus {
+			a.focusProviderEditor(selector, &a.providerEditorFocus)
+		} else if a.providerFormOpen && a.providerSelectorFocus {
+			a.focusProviderEditor(selector, &a.providerSelectorFocus)
+		}
+		if selector.Changed() {
 			a.selectModelProvider(c, selected)
 		}
 		for _, subscription := range a.subscriptions {
@@ -192,10 +256,13 @@ func (a *App) saveProvider() {
 		BaseURL: strings.TrimSpace(a.providerDraft.baseURL), APIKey: strings.TrimSpace(a.providerDraft.apiKey), Models: a.selectedProviderModels()}
 	a.providerDraft.message = ""
 	a.submitModelConfig(client, req, func() {
-		a.providerFormOpen, a.providerEditing = false, ""
-		a.providerDraft.apiKey = ""
-		a.resetProviderInspection()
-		a.providerDraft.message = "已保存；已启用的模型可用于新会话。"
+		if a.providerFormOpen {
+			a.finishProviderSave(req.ProviderID)
+		} else {
+			a.providerDraft.apiKey = ""
+			a.resetProviderInspection()
+			a.providerDraft.message = "已保存；已启用的模型可用于新会话。"
+		}
 		a.useFirstProviderModel(req.ProviderID)
 	})
 }
@@ -203,7 +270,9 @@ func (a *App) saveProvider() {
 // Selection is the action: account subscriptions start the default official
 // browser flow, while API-key presets populate their existing configuration.
 func (a *App) selectModelProvider(c *ui.Context, id string) {
+	a.rememberProviderDraft()
 	if a.providerFormOpen {
+		a.providerSelectorFocus = true
 		a.providerEditing = ""
 		for _, p := range a.channelProviders {
 			if p.ID == id {
@@ -222,6 +291,7 @@ func (a *App) selectModelProvider(c *ui.Context, id string) {
 	a.resetProviderInspection()
 	a.subscription.err, a.subscription.logoutID = "", ""
 	a.providerDraft.apiKey, a.customAPIKey, a.channelSaveError = "", "", ""
+	a.modelDraft = customModelDraft{}
 	for _, p := range a.subscriptions {
 		if p.ID == id {
 			a.providerDraft.presetID, a.providerDraft.selection, a.providerDraft.baseURL = p.ID, p.Name, ""
@@ -238,11 +308,14 @@ func (a *App) selectModelProvider(c *ui.Context, id string) {
 	a.cancelSelectedSubscription()
 	if id == customProviderChoice {
 		a.providerDraft = providerFormDraft{selection: "自定义模型"}
+		a.modelDraft, a.customAPIKey = customModelDraft{}, ""
+		a.restoreProviderDraft(id)
 		return
 	}
 	for _, p := range a.channelPresets {
 		if p.ID == id {
 			a.selectProvider(p)
+			a.restoreProviderDraft(id)
 			return
 		}
 	}

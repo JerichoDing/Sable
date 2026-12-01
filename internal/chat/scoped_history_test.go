@@ -55,6 +55,28 @@ func scopedHistoryFixture(t *testing.T) (*managerHarness, *Chat, *scopedHistoryC
 	h.manager.views[b.SessionID] = ch
 	return h, ch, c
 }
+
+func TestScopedHistoryRedactsAttachmentPresentation(t *testing.T) {
+	h, _, client := scopedHistoryFixture(t)
+	store, host, err := h.manager.teamConnection(client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveSecret(context.Background(), client.binding.Team, "sample", "fixture-secret", "purpose", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	client.readHook = func(_ context.Context, req protocol.ReadSessionRequest) (protocol.ReadSessionResponse, error) {
+		return protocol.ReadSessionResponse{Events: []protocol.Event{{Type: protocol.EventMessageEnd, SessionID: req.SessionID, Role: "user", Text: "fixture-secret", Quote: "fixture-secret", Presentation: &protocol.MessagePresentation{Text: "fixture-secret", Attachments: []protocol.TextAttachment{{Name: "fixture-secret.txt", Content: "fixture-secret"}}, ImageNames: []string{"fixture-secret.png"}}}}, NextOffset: -1}, nil
+	}
+	result, err := host.ReadHistory(context.Background(), client.binding.Team, client.binding.Bot, client.binding.ID, "", 0, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := result.Events[0]
+	if e.Text != "[secret:SAMPLE]" || e.Quote != "[secret:SAMPLE]" || e.Presentation.Text != "[secret:SAMPLE]" || e.Presentation.Attachments[0].Content != "[secret:SAMPLE]" || e.Presentation.Attachments[0].Name != "[secret:SAMPLE].txt" || e.Presentation.ImageNames[0] != "[secret:SAMPLE].png" {
+		t.Fatalf("history presentation was not redacted: %+v", e)
+	}
+}
 func TestScopedHistorySearchUsesAuthorizedContext(t *testing.T) {
 	h, ch, c := scopedHistoryFixture(t)
 	ch.historySearch.allProjects = true
@@ -378,5 +400,32 @@ func TestScopedHistoryRevisionConflictCanReloadUI(t *testing.T) {
 	r := <-c.reads
 	if r.Offset != 0 || r.Revision != "" {
 		t.Fatal("reload did not discard stale revision")
+	}
+}
+
+func TestInspectTeamReadsAuthorizedHistoryWithoutStartingAgent(t *testing.T) {
+	h, original, c := scopedHistoryFixture(t)
+	binding, actor := original.team.binding, original.team.actor
+	delete(h.manager.views, binding.SessionID)
+	ch, err := h.manager.InspectTeam(binding, actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.until(t, func() bool { return !ch.history.loading })
+	if !ch.history.only || len(ch.messages) != 1 || ch.messages[0].text != "history page" {
+		t.Fatal("team inspection did not load read-only history")
+	}
+	select {
+	case req := <-c.reads:
+		if req.Scope == nil || req.Scope.TeamID != binding.Team || req.Scope.ContextID != binding.ID || req.SessionID != binding.SessionID {
+			t.Fatalf("incorrect scope: %+v", req)
+		}
+	default:
+		t.Fatal("no scoped history request")
+	}
+	select {
+	case <-c.requests:
+		t.Fatal("inspection started an Agent")
+	default:
 	}
 }

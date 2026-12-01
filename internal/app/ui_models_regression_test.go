@@ -41,6 +41,97 @@ func modelsRegressionApp(t *testing.T) *App {
 	return a
 }
 
+func TestProviderDrawerRetainsIsolatedDraftsAcrossVendorSwitches(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(fmt.Sprint(dark), func(t *testing.T) {
+			a := modelsRegressionApp(t)
+			tt := ui.NewTester(a.view, 1180, 900)
+			tt.SetDark(dark)
+			tt.Frame()
+			click := func(label string) {
+				t.Helper()
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			choose := func(label string) { click("选择模型厂商"); click(label) }
+			typeField := func(label, value string) {
+				t.Helper()
+				field, ok := tt.AccessByRole(ui.RoleTextField, label)
+				if !ok {
+					t.Fatalf("missing field %q", label)
+				}
+				tt.ClickAt(field.Bounds.X+field.Bounds.W/2, field.Bounds.Y+field.Bounds.H/2)
+				tt.Type(value)
+				tt.Frame()
+			}
+			click("添加服务商")
+			choose("Anthropic")
+			click("服务商高级设置")
+			click("厂商 URL")
+			tt.Key(ui.Cmd, ui.KeyA)
+			tt.Type("https://anthropic.example/v1")
+			click("厂商 API Key")
+			tt.Type("anthropic-draft-key")
+			a.syncProviderInspection()
+			a.finishProviderInspection(a.providerInspection.epoch, "fetch", nil, protocol.InspectProviderResponse{Models: []protocol.PresetModel{{ID: "first", Name: "First"}}}, nil)
+			tt.Frame()
+			click("选用拉取模型 first")
+			oldEpoch := a.providerInspection.epoch
+			a.providerInspection.busy = true
+			choose("OpenAI")
+			if req := a.currentProviderRequest(); req.ProviderID != "openai" || req.APIKey != "" || strings.Contains(req.BaseURL, "anthropic.example") {
+				t.Fatal("previous vendor's credentials or URL leaked into the new request")
+			}
+			click("厂商 API Key")
+			tt.Type("openai-draft-key")
+			choose("Anthropic")
+			if req := a.currentProviderRequest(); req.ProviderID != "anthropic" || req.BaseURL != "https://anthropic.example/v1" || req.APIKey != "anthropic-draft-key" {
+				t.Fatal("returning to the vendor lost its isolated draft")
+			}
+			if a.providerInspection.busy || !a.providerInspection.fetched || len(a.providerInspection.models) != 1 || !a.providerInspection.models[0].Enabled {
+				t.Fatal("returning to the vendor lost its model choice or retained a cancelled operation")
+			}
+			if models := a.selectedProviderModels(); models == nil || len(*models) != 1 || (*models)[0].ID != "first" || !(*models)[0].Enabled {
+				t.Fatal("restored model choice would not be included in the save request")
+			}
+			a.finishProviderInspection(oldEpoch, "fetch", nil, protocol.InspectProviderResponse{Models: []protocol.PresetModel{{ID: "stale"}}}, nil)
+			if len(a.providerInspection.models) != 1 || a.providerInspection.models[0].ID != "first" {
+				t.Fatal("late inspection from an earlier selection replaced the restored draft")
+			}
+			choose("OpenAI")
+			if req := a.currentProviderRequest(); req.ProviderID != "openai" || req.APIKey != "openai-draft-key" {
+				t.Fatal("second vendor's draft was not restored")
+			}
+			choose("自定义模型")
+			if a.providerDraft.selection != "自定义模型" {
+				t.Fatalf("custom provider not selected: %+v; text=%v", a.providerDraft, tt.Texts())
+			}
+			typeField("厂商 ID", "custom-draft")
+			typeField("URL", "https://custom.example/v1")
+			typeField("自定义 API Key", "custom-draft-key")
+			choose("Anthropic")
+			if req := a.currentProviderRequest(); req.ProviderID != "anthropic" || req.APIKey != "anthropic-draft-key" || a.customAPIKey != "" {
+				t.Fatal("custom credentials leaked into a preset provider")
+			}
+			choose("自定义模型")
+			if req := a.currentProviderRequest(); req.ProviderID != "custom-draft" || req.BaseURL != "https://custom.example/v1" || req.APIKey != "custom-draft-key" {
+				t.Fatalf("custom provider's draft was not restored: %+v", req)
+			}
+			click("取消服务商编辑")
+			if a.providerDrafts != nil || a.providerDraft.apiKey != "" || a.customAPIKey != "" {
+				t.Fatal("closing the editor retained unsaved credentials")
+			}
+			click("添加服务商")
+			choose("Anthropic")
+			if req := a.currentProviderRequest(); req.APIKey != "" || req.BaseURL == "https://anthropic.example/v1" {
+				t.Fatal("a new editor session restored the cancelled draft")
+			}
+		})
+	}
+}
+
 func modelSettingsSnapshot(t *testing.T, tt *ui.Tester, name string) {
 	t.Helper()
 	if dir := os.Getenv("PILOT_MODEL_REGRESSION_DIR"); dir != "" {
@@ -109,7 +200,7 @@ func TestModelSettingsFetchedListLongNamesAndEmptySearch(t *testing.T) {
 			tt.Frame()
 			foundationInside(t, foundationRect(t, tt, "选用拉取模型 claude-sonnet-4.5"), 420, 480)
 			if err := tt.Click("选用拉取模型 claude-sonnet-4.5"); err != nil {
-				t.Fatal(err)
+				t.Fatalf("%v; visible=%v", err, tt.Texts())
 			}
 			if !a.providerInspection.models[0].Enabled {
 				t.Fatal("long name prevented selection")
@@ -136,6 +227,10 @@ func TestModelSettingsSaveDropdownAndRemovalAtWindowSizes(t *testing.T) {
 				a := modelsRegressionApp(t)
 				tt := ui.NewTester(a.view, size[0], size[1])
 				tt.SetDark(dark)
+				tt.Frame()
+				if err := tt.Click("查看服务商 anthropic"); err != nil {
+					t.Fatal(err)
+				}
 				tt.Frame()
 				if err := tt.Click("编辑厂商 anthropic"); err != nil {
 					t.Fatal(err)
@@ -282,6 +377,10 @@ func TestModelSettingsCustomFieldsAndExpandedRows(t *testing.T) {
 			}, 640, 720)
 			manage.SetDark(dark)
 			manage.Frame()
+			if err := manage.Click("查看服务商 anthropic"); err != nil {
+				t.Fatal(err)
+			}
+			manage.Frame()
 			if err := manage.Click("编辑厂商 anthropic"); err != nil {
 				t.Fatal(err)
 			}
@@ -315,6 +414,10 @@ func TestModelProviderAddCancelAndBusySelection(t *testing.T) {
 	if err := tt.Click("添加服务商"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	if !tt.Focused("选择模型厂商") {
+		t.Fatal("provider selection did not receive focus when adding")
+	}
 	if a.providerDraft.presetID != "" {
 		t.Fatal("add preselected a saved provider")
 	}
@@ -324,15 +427,17 @@ func TestModelProviderAddCancelAndBusySelection(t *testing.T) {
 	if err := tt.Click("Anthropic"); err != nil {
 		t.Fatal(err)
 	}
+	tt.Frame()
+	if !tt.Focused("厂商 API Key") {
+		t.Fatal("saved provider key did not receive focus after selection")
+	}
 	if err := tt.Click("厂商 API Key"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Type("unsaved-secret")
 	a.subscription.busy = true
 	tt.Frame()
-	if err := tt.Click("编辑厂商 openai"); err != nil {
-		t.Fatal(err)
-	}
+	_ = tt.Click("编辑厂商 openai") // The open drawer blocks interaction with the page behind it.
 	if a.providerEditing != "anthropic" {
 		t.Fatal("busy login allowed another provider editor")
 	}
@@ -343,5 +448,105 @@ func TestModelProviderAddCancelAndBusySelection(t *testing.T) {
 	}
 	if a.providerDraft.apiKey != "" || a.providerFormOpen || len(a.channelProviders) != 2 {
 		t.Fatal("cancel retained a key or modified saved providers")
+	}
+	tt.Frame()
+	if !tt.Focused("添加服务商") {
+		t.Fatal("cancel did not return focus to add provider")
+	}
+}
+
+func TestProviderDrawerKeepsIMECompositionAndDiscardsKeyOnCancel(t *testing.T) {
+	for _, field := range []string{"厂商 URL", "厂商 API Key"} {
+		t.Run(field, func(t *testing.T) {
+			a := modelsRegressionApp(t)
+			tt := ui.NewTester(a.view, 1180, 780)
+			tt.Frame()
+			for _, label := range []string{"添加服务商", "选择模型厂商", "Anthropic", "厂商 API Key"} {
+				if err := tt.Click(label); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			tt.Type("unsaved-secret")
+			if field == "厂商 URL" {
+				if err := tt.Click("服务商高级设置"); err != nil {
+					t.Fatal(err)
+				}
+				tt.Frame()
+			}
+			if !tt.Focused(field) {
+				if err := tt.Click(field); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if a.providerDraft.apiKey != "unsaved-secret" {
+				t.Fatalf("key changed before composition: %q", a.providerDraft.apiKey)
+			}
+			tt.Compose("zhongwen", 8)
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if !a.providerFormOpen || !tt.Focused(field) {
+				t.Fatal("composition Escape closed the provider drawer or lost focus")
+			}
+			tt.Compose("", 0)
+			if a.providerDraft.apiKey != "unsaved-secret" {
+				t.Fatal("composition changed the committed provider key")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if a.providerFormOpen || a.providerDraft.apiKey != "" || !tt.Focused("添加服务商") {
+				t.Fatal("Escape after composition did not discard the key and return to its entry")
+			}
+		})
+	}
+}
+
+func TestProviderOverviewExpandsAndConfirmsRemovalAtEntry(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a := modelsRegressionApp(t)
+		tt := ui.NewTester(a.view, 1180, 900)
+		tt.SetDark(dark)
+		tt.Frame()
+		if err := tt.Click("查看服务商 anthropic"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if a.providerFormOpen || !tt.HasText("服务地址 · https://api.anthropic.com") || !tt.HasText("模型 · claude-sonnet-4.5") {
+			t.Fatal("provider overview did not show saved configuration")
+		}
+		modelSettingsSnapshot(t, tt, fmt.Sprintf("provider-overview-%v", dark))
+		if err := tt.Click("移除服务商 anthropic"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if err := tt.Click("取消移除服务商"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if a.providerDeleteID != "" || len(a.channelProviders) != 2 || !tt.Focused("移除服务商 anthropic") {
+			t.Fatal("cancel changed provider state or lost focus")
+		}
+		if err := tt.Click("编辑厂商 anthropic"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !a.providerFormOpen || a.providerEditing != "anthropic" {
+			t.Fatal("edit did not open provider drawer")
+		}
+		if !tt.Focused("厂商 API Key") {
+			t.Fatal("provider key did not receive focus when editing")
+		}
+		if err := tt.Click("取消服务商编辑"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !tt.Focused("编辑厂商 anthropic") || a.providerOverview != "anthropic" {
+			t.Fatal("drawer did not return to provider overview")
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if a.providerOverview != "" || !tt.Focused("查看服务商 anthropic") {
+			t.Fatal("Escape did not close the overview and return focus")
+		}
 	}
 }

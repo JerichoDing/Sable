@@ -12,6 +12,14 @@ import (
 	"strings"
 )
 
+func teamGoalStateLabel(state string) string {
+	labels := map[string]string{"draft": "等待 Admin 制定计划", "active": "进行中", "paused": "已暂停", "completed": "已完成", "cancelled": "已取消"}
+	if label := labels[state]; label != "" {
+		return label
+	}
+	return state
+}
+
 // State matrix: native focus/hover/press; pending work disables mutations;
 // open/closed retains drafts; errors and revision conflicts retain all input.
 func (a *App) teamGoalPanel(c *ui.Context) {
@@ -28,8 +36,7 @@ func (a *App) teamGoalContent(c *ui.Context, g team.Goal, deliveries map[string]
 	views := a.groupRunViews()
 	ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(u.busy).Children(func() {
 		if g.ID != "" {
-			states := map[string]string{"draft": "等待 Admin 制定计划", "active": "进行中", "paused": "已暂停", "completed": "已完成", "cancelled": "已取消"}
-			ui.Text(c, g.Plan.Title+" · "+states[g.State]).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).Wrap()
+			ui.Text(c, g.Plan.Title+" · "+teamGoalStateLabel(g.State)).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).Wrap()
 			a.settingsNote(c, g.Plan.Objective, a.pal.Text)
 			if g.Plan.Acceptance != "" {
 				a.settingsNote(c, "总验收："+g.Plan.Acceptance, a.pal.Text)

@@ -60,12 +60,23 @@ func (ch *Chat) copyMessageButton(c *ui.Context, m *message) ui.Element {
 	return b
 }
 
+func (ch *Chat) quoteMessageButton(c *ui.Context, m *message) ui.Element {
+	b := ch.messageAction(c, fmt.Sprintf("引用消息 %d", m.id), "引用消息", icons.Quote, strings.TrimSpace(m.text) == "" || !m.done, false)
+	if b.Clicked() {
+		ch.composer.quote = m.text
+		ch.composerRefocus = true
+		ch.invalidate()
+	}
+	return b
+}
+
 // Keep actions in normal flow. Even at 100% bubble width or on the final
 // Markdown line, neither the controls nor their hit targets overlap content.
 func (ch *Chat) assistantMessageFooter(c *ui.Context, m *message) {
 	ui.Row(c.Key("reply-footer")).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-		ch.messageTimestamp(c, m)
 		ch.copyMessageButton(c, m)
+		ch.quoteMessageButton(c, m)
+		ch.messageMoreButton(c, m)
 		if ch.messageAction(c, fmt.Sprintf("下载消息 %d", m.id), "下载 Markdown", icons.Download, m.exportBusy, false).Clicked() {
 			ch.downloadMessage(m)
 		}

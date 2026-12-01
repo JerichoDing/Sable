@@ -78,7 +78,8 @@ func TestDSChromeComposerGrowsAndSendsMultiline(t *testing.T) {
 		tt.SetDark(dark)
 		tt.Frame()
 		initial := auditInside(t, tt, "composer-card", 420, 580)
-		if initial.H > theme.ComposerMinHeight+theme.Space2 {
+		// The mode selector occupies the second composer row.
+		if initial.H > theme.ComposerMinHeight+theme.ComposerActionSize+2*theme.Space2 {
 			t.Fatalf("empty composer too tall: %+v", initial)
 		}
 		if err := tt.Click("消息输入"); err != nil {

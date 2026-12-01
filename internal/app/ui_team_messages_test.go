@@ -405,7 +405,10 @@ func TestTeamGroupMessageUIQueuesOnceKeepsDraftAndReloads(t *testing.T) {
 		tt := foundationTester(a, 880, 580, a.teamView)
 		tt.SetDark(dark)
 		tt.Frame()
-		scheduleClick(t, tt, "team-group-open-messages")
+		selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
+		if _, ok := tt.Find("开始团队协作"); !ok {
+			t.Fatal("empty group did not show its collaboration state")
+		}
 		scheduleClick(t, tt, "群消息输入")
 		tt.Type("@Research check evidence")
 		var pending []func()
@@ -420,6 +423,9 @@ func TestTeamGroupMessageUIQueuesOnceKeepsDraftAndReloads(t *testing.T) {
 		if a.teamUI.err != "" || len(a.teamUI.groupPosts) != 1 || a.groupComposer().text != "" {
 			t.Fatal(a.teamUI.err, a.teamUI.groupPosts)
 		}
+		if _, ok := tt.Find("开始团队协作"); ok {
+			t.Fatal("empty state remained after a real group message was saved")
+		}
 		p := a.teamUI.groupPosts[0]
 		if len(p.Deliveries) != 1 || p.Deliveries[0].Name != "Research" || p.Deliveries[0].State != "pending" {
 			t.Fatal(p)
@@ -428,7 +434,7 @@ func TestTeamGroupMessageUIQueuesOnceKeepsDraftAndReloads(t *testing.T) {
 		scheduleClick(t, tt, "群消息输入")
 		tt.Type("retained draft")
 		scheduleClick(t, tt, "group-back")
-		scheduleClick(t, tt, "team-group-open-messages")
+		selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 		if a.groupComposer().text != "retained draft" || len(a.teamUI.groupPosts) != 1 {
 			t.Fatal("navigation lost draft/history")
 		}
@@ -451,7 +457,7 @@ func TestGroupRouteStackReturnsOneLevelAtATime(t *testing.T) {
 	a := groupConversationTestApp(t)
 	a.teamUI.tab = 1
 	tt := foundationTester(a, 880, 700, a.teamView)
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	if a.teamUI.routes.Len() != 1 || a.teamUI.groupOpen != "messages" {
 		t.Fatal("opening a group did not record its team-list parent")
 	}
@@ -501,7 +507,7 @@ func TestGroupComposerMultilineAndMentionDoNotPostEarly(t *testing.T) {
 		a.displayPrefs.EnterInsertsNewline = enterNewline
 		tt := foundationTester(a, 880, 580, a.teamView)
 		tt.Frame()
-		scheduleClick(t, tt, "team-group-open-messages")
+		selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 		scheduleClick(t, tt, "群消息输入")
 		tt.Type("@Res")
 		tt.Frame()
@@ -541,7 +547,7 @@ func TestTeamGroupMessageUIRejectsUnknownMentionWithoutLosingText(t *testing.T) 
 	a := groupConversationTestApp(t)
 	tt := foundationTester(a, 880, 580, a.teamView)
 	tt.Frame()
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	scheduleClick(t, tt, "群消息输入")
 	tt.Type("@Res")
 	tt.Frame()
@@ -560,7 +566,7 @@ func TestTeamGroupMessageUIRejectsUnknownMentionWithoutLosingText(t *testing.T) 
 func TestGroupComposerChangeRecipientsWithoutEditingBody(t *testing.T) {
 	a := groupConversationTestApp(t)
 	tt := foundationTester(a, 880, 580, a.teamView)
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	scheduleClick(t, tt, "群消息输入")
 	tt.Type("请复核")
 	for _, name := range []string{"Research", "Writer"} {
@@ -582,7 +588,7 @@ func TestGroupComposerChangeRecipientsWithoutEditingBody(t *testing.T) {
 func TestGroupComposerSelectRemoveAndDeliverAll(t *testing.T) {
 	a := groupConversationTestApp(t)
 	tt := foundationTester(a, 880, 580, a.teamView)
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	d := a.groupComposer()
 	selectName := func(label string) {
 		t.Helper()
@@ -607,7 +613,7 @@ func TestGroupComposerSelectRemoveAndDeliverAll(t *testing.T) {
 		t.Fatalf("Backspace did not remove exactly the last token: %+v", d)
 	}
 	scheduleClick(t, tt, "group-back")
-	scheduleClick(t, tt, "team-group-open-messages")
+	selectTeamGroupAction(t, a, tt, "messages", "team-group-open-")
 	scheduleClick(t, tt, "发送")
 	posts := a.teamUI.groupPosts
 	if len(posts) != 1 || posts[0].Text != "@all" || len(posts[0].Deliveries) != len(a.teamUI.bots) || d.hasMessage() {

@@ -30,7 +30,7 @@ func TestDetailModelMenuOwnsOnePopup(t *testing.T) {
 		}
 	}
 	if count > 1 {
-		t.Fatal("header and detail rendered duplicate menus")
+		t.Fatal("composer and detail rendered duplicate menus")
 	}
 	tt.Type("beta")
 	tt.Key(0, ui.KeyEnter)
@@ -42,29 +42,31 @@ func TestDetailModelMenuOwnsOnePopup(t *testing.T) {
 		t.Fatal("model selection returned focus to the wrong trigger")
 	}
 	clickModel(t, tt, "模型 Shared model")
-	if ch.modelSelector.anchor != "header" {
-		t.Fatal("header could not acquire menu")
+	if ch.modelSelector.anchor != "composer" {
+		t.Fatal("composer could not acquire menu")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	if ch.modelSelector.open || !tt.Focused("模型 Shared model") {
-		t.Fatal("header Escape lost focus")
+		t.Fatal("composer Escape lost focus")
 	}
 }
 
 func TestDetailModelKeepsActualSessionVisible(t *testing.T) {
 	ch := selectorFixture()
 	ch.rightPanel = panelDetails
+	ch.client = newFakeClient()
+	ch.sessionID = "session"
 	ch.sessionModel = "alpha/second"
 	ch.messages = []*message{{id: 1, mine: true, done: true, text: "existing"}}
 	tt := ui.NewTester(func(c *ui.Context) { ch.ViewInShell(c, true) }, 1100, 700)
 	clickModel(t, tt, "会话模型 Second model")
 	clickModel(t, tt, "选择模型 beta/shared")
-	if ch.sessionModel != "alpha/second" || len(ch.messages) != 1 {
-		t.Fatal("next-session selection changed current session")
+	if ch.sessionModel != "beta/shared" || len(ch.messages) != 1 {
+		t.Fatal("model switch lost current history")
 	}
-	if _, ok := tt.Find("会话模型 Second model"); !ok || !tt.HasText("新会话使用：Shared model") {
-		t.Fatal("actual and next model were conflated")
+	if _, ok := tt.Find("会话模型 Shared model"); !ok {
+		t.Fatal("detail did not show the current model")
 	}
 }
 

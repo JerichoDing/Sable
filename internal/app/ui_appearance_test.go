@@ -23,6 +23,10 @@ func TestUIMessageStyleSettingPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	if err := tt.Click("气泡"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if err := tt.Click("平铺"); err != nil {
 		t.Fatal(err)
 	}

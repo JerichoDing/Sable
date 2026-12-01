@@ -224,10 +224,11 @@ func (a *App) settingsTextArea(c *ui.Context, key string, value *string, label, 
 	})
 }
 
-func (a *App) settingsField(c *ui.Context, value *string, label, title, placeholder string, password bool) {
+func (a *App) settingsField(c *ui.Context, value *string, label, title, placeholder string, password bool) ui.Element {
+	var input ui.Element
 	ui.Column(c.Key("field-" + label)).FillWidth().MinWidth(0).Gap(theme.Space1).Children(func() {
 		ui.Text(c, title).FontSize(theme.FontSecondary).FontWeight(theme.WeightRegular).TextColor(a.pal.Muted)
-		input := a.settingsInput(c, value, label, placeholder, a.channelSaving)
+		input = a.settingsInput(c, value, label, placeholder, a.channelSaving)
 		if a.needsSettingsLabel(label) {
 			input.Label(title)
 		}
@@ -235,6 +236,7 @@ func (a *App) settingsField(c *ui.Context, value *string, label, title, placehol
 			input.Password()
 		}
 	})
+	return input
 }
 
 func (a *App) settingsNote(c *ui.Context, text string, color ui.Color) ui.Element {

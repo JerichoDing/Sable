@@ -37,7 +37,7 @@ func TestComposerAddMenuPlacementAndKeyboard(t *testing.T) {
 					t.Fatalf("incorrect menu width or gap: panel=%+v plus=%+v", panel, plus)
 				}
 				previousBottom := panel.Y + theme.MenuPadding + theme.MenuBorderWidth
-				for _, label := range []string{"添加文件", "添加图片", "@bot / 引用文件"} {
+				for _, label := range []string{"添加文件", "添加图片", "@bot / 引用文件", "添加工作区上下文"} {
 					row := auditInside(t, tt, label, float32(width), 300)
 					if row.H < theme.MenuRowHeight || row.Y < previousBottom || row.X < panel.X || row.X+row.W > panel.X+panel.W {
 						t.Fatalf("menu row clipped or overlapping: %s %+v", label, row)
@@ -77,8 +77,8 @@ func TestComposerAddMenuPlacementAndKeyboard(t *testing.T) {
 				}
 				tt.Key(0, ui.KeyEscape)
 				tt.Frame()
-				if ch.composer.plusOpen || ch.input != "保留草稿" {
-					t.Fatal("dismiss changed draft or kept popup open")
+				if ch.composer.plusOpen || ch.input != "保留草稿" || !tt.Focused("添加") {
+					t.Fatal("Escape changed draft or did not return focus to the trigger")
 				}
 				if err := tt.Click("添加"); err != nil {
 					t.Fatal(err)
@@ -100,6 +100,43 @@ func TestComposerAddMenuPlacementAndKeyboard(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestComposerAddMenuSkipsDisabledItemsAtAttachmentLimit(t *testing.T) {
+	ch := New("")
+	ch.input = "保留草稿"
+	for i := 0; i < maxAttachments; i++ {
+		ch.pending = append(ch.pending, attachment{name: fmt.Sprintf("file-%d.txt", i), content: "x"})
+	}
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	tt.Frame()
+	if err := tt.Click("添加"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if !tt.Focused("@bot / 引用文件") {
+		t.Fatal("opening focused a disabled attachment action")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !tt.Focused("添加工作区上下文") {
+		t.Fatal("Down skipped the available workspace action")
+	}
+	tt.Key(0, ui.KeyDown)
+	tt.Frame()
+	if !tt.Focused("@bot / 引用文件") {
+		t.Fatal("Down did not wrap past disabled attachment actions")
+	}
+	tt.Key(0, ui.KeyUp)
+	tt.Frame()
+	if !tt.Focused("添加工作区上下文") {
+		t.Fatal("Up did not wrap past disabled attachment actions")
+	}
+	tt.Key(0, ui.KeyEscape)
+	tt.Frame()
+	if ch.composer.plusOpen || !tt.Focused("添加") || ch.input != "保留草稿" || len(ch.pending) != maxAttachments {
+		t.Fatal("Escape lost the trigger, draft, or attachments")
 	}
 }
 

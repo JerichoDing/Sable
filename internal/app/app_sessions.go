@@ -23,6 +23,8 @@ func (a *App) workspaceDialogOptions() mygo.OpenDialogOptions {
 // newChat 建一个 Chat（主会话由 Attach 连接，并排的注入共享连接）。
 func (a *App) newChat() *chat.Chat {
 	ch := chat.New(a.model)
+	ch.OnActionError = a.showActionError
+	ch.CanCopyMessageLink = func() bool { return a.messageLink.registrationErr == nil }
 	ch.Sound = a.clickAudioService()
 	ch.SecretPrompts = func(c *ui.Context) { a.chatSecretPrompts(c, ch) }
 	ch.MentionMembers = func() []string {
@@ -35,6 +37,7 @@ func (a *App) newChat() *chat.Chat {
 		return names
 	}
 	ch.NavigationSearchItems = func(query string) []chat.NavigationSearchItem { return a.navigationSearchItems(ch, query) }
+	ch.OnNavigationSearchIntent = func() { a.fileSearch.openGeneration++ }
 	ch.OnToggleSplit, ch.OnFork = a.toggleSplit, a.forkToSplit
 	ch.OnToggleSidebar = a.toggleSidebar
 	ch.SidebarCollapsed = func() bool { return a.frameLayout.rail }
@@ -45,6 +48,92 @@ func (a *App) newChat() *chat.Chat {
 	ch.PurposeLookup = a.sessionPurpose
 	ch.CharacterSettings = func(c *ui.Context) { a.sessionCharacterSettingsView(c, ch) }
 	ch.WorkspaceRoot = func() string { return a.projectRoot }
+	ch.OnProjectOpen = a.openProject
+	ch.OnNavigationSessionReveal = a.revealSidebarSessionStatus
+	ch.OnSessionMoveReveal = func(from, group, sessionID, origin string, pinned bool) string {
+		if a.chat != ch || a.frameLayout.rail {
+			return ""
+		}
+		if strings.HasPrefix(origin, "project-page") {
+			if a.nav != "project" || a.projectDetailRoot != from {
+				return ""
+			}
+		} else if a.nav != "chat" && a.nav != "project" || a.settingsOpen {
+			return ""
+		}
+		if pinned {
+			a.sidebarReveal = "session:" + sessionID
+			a.pinnedCollapsed = false
+			return "pinned"
+		}
+		if len(a.projectRoots) == 0 {
+			a.sidebarReveal = "session:" + sessionID
+			a.sessionsCollapsed = false
+			return "sidebar"
+		}
+		if group == "" {
+			a.sidebarReveal = "session:" + sessionID
+			a.sessionsCollapsed = false
+			return "project-"
+		}
+		if !slices.Contains(a.projectRoots, group) {
+			return ""
+		}
+		if a.projectCollapsed == nil {
+			a.projectCollapsed = make(map[string]bool)
+			for _, root := range a.projectRoots {
+				a.projectCollapsed[root] = true
+			}
+		}
+		a.projectCollapsed[group] = false
+		a.sidebarReveal = "session:" + sessionID
+		return "project-" + group
+	}
+	ch.OnSessionPinReveal = func(group, sessionID, origin string, pinned bool) string {
+		if a.chat != ch || a.frameLayout.rail || a.settingsOpen {
+			return ""
+		}
+		if strings.HasPrefix(origin, "project-page") {
+			if a.nav != "project" || a.projectDetailRoot != group {
+				return ""
+			}
+			if pinned {
+				return "project-page-pinned"
+			}
+			return "project-page"
+		}
+		if a.nav != "chat" && a.nav != "project" {
+			return ""
+		}
+		if !pinned && normalizeSidebarSessionStatus(a.sidebarSessionStatus) == "archived" {
+			a.sidebarDisplayRefocus = true
+			return ""
+		}
+		return ch.OnSessionMoveReveal(group, group, sessionID, origin, pinned)
+	}
+	ch.OnSessionArchiveReveal = func(group, sessionID, origin string, archived bool) string {
+		if a.chat != ch || a.frameLayout.rail || a.settingsOpen {
+			return ""
+		}
+		if strings.HasPrefix(origin, "project-page") {
+			if a.nav == "project" && a.projectDetailRoot == group {
+				a.projectPage.newFocus = true
+			}
+			return ""
+		}
+		if a.nav != "chat" && a.nav != "project" {
+			return ""
+		}
+		filter := normalizeSidebarSessionStatus(a.sidebarSessionStatus)
+		if archived && filter == "active" || !archived && filter == "archived" {
+			a.sidebarDisplayRefocus = true
+			return ""
+		}
+		if origin == "pinned" {
+			return ch.OnSessionMoveReveal(group, group, sessionID, origin, false)
+		}
+		return origin
+	}
 	ch.ExtraArchivedItems = a.archivedTeamItems
 	ch.SetDetailWidth(a.detailWidth)
 	ch.OnDetailWidthChanged = func(width float32) {
@@ -98,6 +187,9 @@ func (a *App) newChat() *chat.Chat {
 		a.onMain(func() { a.invalidate() })
 	})
 	ch.OnSessionStarted = func(projectRoot, sessionID string) {
+		if ch.IsProjectConversation() {
+			a.refreshProjectPreviewForRoot(projectRoot)
+		}
 		go func() {
 			dir, err := a.workbench.Ensure(projectRoot, sessionID)
 			if err != nil {
@@ -105,6 +197,11 @@ func (a *App) newChat() *chat.Chat {
 			}
 			ch.SetWorkbench(dir)
 		}()
+	}
+	ch.OnSessionContentChanged = func() {
+		if ch.IsProjectConversation() {
+			a.refreshProjectPreviewForRoot(ch.ProjectRoot())
+		}
 	}
 	ch.TrustedProject = func(root string) bool {
 		if a.settingsStore == nil {

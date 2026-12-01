@@ -353,6 +353,7 @@ type fakeClient struct {
 	questions   []protocol.ResolveQuestionRequest
 	created     []string // CreateSession 的 projectRoot 记录（PP-07 断言）
 	createdReqs []protocol.SessionRequest
+	modelReqs   []protocol.SetSessionModelRequest
 }
 
 func newFakeClient() *fakeClient { return &fakeClient{prompted: make(chan struct{}, 1)} }
@@ -384,6 +385,13 @@ func (f *fakeClient) CompactSession(_ context.Context, _ protocol.CompactSession
 }
 func (f *fakeClient) SetThinkingLevel(_ context.Context, req protocol.SetThinkingLevelRequest) (protocol.SetThinkingLevelResponse, error) {
 	return protocol.SetThinkingLevelResponse{Level: req.Level, Available: []string{"off", "minimal", "low", "medium", "high"}}, nil
+}
+
+func (f *fakeClient) SetSessionModel(_ context.Context, req protocol.SetSessionModelRequest) (protocol.SetSessionModelResponse, error) {
+	f.mu.Lock()
+	f.modelReqs = append(f.modelReqs, req)
+	f.mu.Unlock()
+	return protocol.SetSessionModelResponse{SessionID: req.SessionID, ResolvedModel: req.Model}, nil
 }
 
 func (f *fakeClient) InstallSkill(_ context.Context, _ protocol.InstallSkillRequest) (protocol.InstallSkillResponse, error) {

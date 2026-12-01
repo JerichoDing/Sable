@@ -462,6 +462,7 @@ type (
 
 const (
 	PlanningNavFilterAll       = planningnav.FilterAll
+	PlanningNavFilterActive    = planningnav.FilterActive
 	PlanningNavFilterToday     = planningnav.FilterToday
 	PlanningNavFilterWeek      = planningnav.FilterWeek
 	PlanningNavFilterCompleted = planningnav.FilterCompleted

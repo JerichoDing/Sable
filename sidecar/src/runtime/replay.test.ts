@@ -4,7 +4,14 @@
 import { describe, expect, it } from "bun:test";
 import { SessionManager, type SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { Event } from "../protocol";
-import { buildReplay } from "./replay";
+import { buildReplay as sdkBuildReplay } from "./replay";
+
+// Fixture-only adapter: synthetic trees use their supplied entries as a branch.
+function buildReplay(sid: string, manager: Pick<SessionManager, "getEntries">, emit: (e: Event) => void): () => void {
+  const branch = "getBranch" in manager ? manager.getBranch as SessionManager["getBranch"] : () => manager.getEntries();
+  return sdkBuildReplay(sid, { getEntries: () => manager.getEntries(), getBranch: () => branch.call(manager) }, emit);
+}
+import { quotedPayload, quoteEntryType, validPresentation } from "./quoted-message";
 
 /** 造一个 message entry 夹具。 */
 function msgEntry(message: unknown, id?: string, parentId: string | null = null): SessionEntry {
@@ -14,6 +21,71 @@ function msgEntry(message: unknown, id?: string, parentId: string | null = null)
 const SID = "sess-replay";
 
 describe("buildReplay", () => {
+  it("restores image names only when metadata matches the image blocks", () => {
+    const sm = SessionManager.inMemory();
+    const image = { type: "image" as const, mimeType: "image/png", data: "AA==" };
+    const presentation = { text: "问题", attachments: [], imageNames: ["docs/screen.png"], imageWorkspace: [true] };
+    expect(validPresentation(presentation, "问题", 1)).toBe(true);
+    expect(validPresentation(presentation, "问题", 2)).toBe(false);
+    expect(validPresentation({ ...presentation, imageNames: ["../screen.png"] }, "问题", 1)).toBe(false);
+    expect(validPresentation({ ...presentation, imageWorkspace: [] }, "问题", 1)).toBe(false);
+    expect(validPresentation({ ...presentation, imageWorkspace: ["yes"] }, "问题", 1)).toBe(false);
+    sm.appendCustomEntry(quoteEntryType, { text: "问题", presentation });
+    sm.appendMessage({ role: "user", content: [{ type: "text", text: "问题" }, image], timestamp: 1 });
+    sm.appendCustomEntry(quoteEntryType, { text: "问题", presentation });
+    sm.appendMessage({ role: "user", content: [{ type: "text", text: "问题" }, image, image], timestamp: 2 });
+    const events: Event[] = [];
+    buildReplay(SID, sm, e => events.push(e))();
+    expect(events[0].images?.[0].name).toBe("docs/screen.png");
+    expect(events[1].images?.map(i => i.name)).toEqual(["图片 1", "图片 2"]);
+    expect(events[1].presentation).toBeUndefined();
+  });
+  it("preserves relative context paths and rejects unsafe presentation paths", () => {
+    const presentation = { text: "问题", attachments: [{ name: "folder.with.dot/README", content: "内容" }] };
+    const expanded = "问题\n\n**附件：folder.with.dot/README**\n\n```\n内容\n```";
+    expect(validPresentation(presentation, expanded)).toBe(true);
+    expect(validPresentation({ ...presentation, attachments: [{ ...presentation.attachments[0], workspace: "yes" }] }, expanded)).toBe(false);
+    for (const name of ["/absolute", "../outside", "dir/../outside", "dir//file", "dir/./file"]) {
+      const bad = { ...presentation, attachments: [{ name, content: "内容" }] };
+      expect(validPresentation(bad, `问题\n\n**附件：${name}**\n\n\`\`\`\n内容\n\`\`\``)).toBe(false);
+    }
+    const sm = SessionManager.inMemory();
+    sm.appendCustomEntry(quoteEntryType, { text: expanded, presentation });
+    sm.appendMessage({ role: "user", content: expanded, timestamp: 1 });
+    const events: Event[] = [];
+    buildReplay(SID, sm, e => events.push(e))();
+    expect(events[0]).toMatchObject({ text: "问题", presentation });
+  });
+  it("restores attachment cards only when metadata matches the exact user message", () => {
+    const sm = SessionManager.inMemory();
+    const presentation = { text: "问题", attachments: [{ name: "说明.md", content: "内容\n```\n仍是正文" }] };
+    const expanded = `问题\n\n**附件：说明.md**\n\n\`\`\`md\n内容\n\`\`\`\n仍是正文\n\`\`\``;
+    const wire = quotedPayload(expanded, "引用");
+    sm.appendMessage({ role: "user", content: wire, timestamp: 1 });
+    sm.appendCustomEntry(quoteEntryType, { text: expanded, quote: "引用", presentation: { ...presentation, text: "伪造" } });
+    sm.appendMessage({ role: "user", content: wire, timestamp: 2 });
+    sm.appendCustomEntry(quoteEntryType, { text: expanded, quote: "引用", presentation });
+    sm.appendMessage({ role: "user", content: wire, timestamp: 3 });
+    const events: Event[] = [];
+    buildReplay(SID, sm, e => events.push(e))();
+    expect(events[0]).toMatchObject({ text: wire });
+    expect(events[1]).toMatchObject({ text: wire });
+    expect(events[2]).toMatchObject({ text: "问题", quote: "引用", presentation });
+  });
+  it("only restores quotes when matching metadata is the message parent", () => {
+    const sm = SessionManager.inMemory();
+    const wire = quotedPayload("question", "a </quoted_message> & b");
+    sm.appendMessage({ role: "user", content: wire, timestamp: 1 });
+    sm.appendCustomEntry(quoteEntryType, { text: "question", quote: "wrong" });
+    sm.appendMessage({ role: "user", content: wire, timestamp: 2 });
+    sm.appendCustomEntry(quoteEntryType, { text: "question", quote: "a </quoted_message> & b" });
+    sm.appendMessage({ role: "user", content: wire, timestamp: 3 });
+    const events: Event[] = [];
+    buildReplay(SID, sm, e => events.push(e))();
+    expect(events.map(e => [e.text, e.quote])).toEqual([
+      [wire, undefined], [wire, undefined], ["question", "a </quoted_message> & b"],
+    ]);
+  });
   it("message timestamps survive replay; missing dates are not fabricated",()=>{
     const events:Event[]=[];
     const fallback={...msgEntry({role:"assistant",content:[]}),timestamp:"2020-01-02T03:04:05.000Z"};
@@ -222,4 +294,18 @@ it("replays images as typed blocks without base64 in message text", () => {
  buildReplay(SID,{getEntries:()=>[msgEntry({role:"user",content:[{type:"text",text:"look"},{type:"image",mimeType:"image/png",data:"aGVsbG8="}]})]},e=>events.push(e))();
  expect(events[0]?.text).toBe("look");
  expect(events[0]?.images).toEqual([{name:"图片 1",mimeType:"image/png",data:"aGVsbG8="}]);
+});
+
+it("deletion hides only the chosen entry on the active branch", async () => {
+  const { deleteMessageFromContext } = await import("./message-deletion");
+  const sm = SessionManager.inMemory();
+  const user = sm.appendMessage({ role: "user", content: "same", timestamp: 1 });
+  const keep = sm.appendMessage({ role: "user", content: "same", timestamp: 1 });
+  deleteMessageFromContext({ sessionManager: sm, isIdle: true, refreshContext() {} }, user);
+  const render = () => { const events: Event[] = []; buildReplay(SID, sm, e => events.push(e))(); return events; };
+  expect(render().map(e => e.entryId)).toEqual([keep]);
+  // A marker on an abandoned branch must not hide its target in this branch.
+  sm.branch(keep);
+  sm.appendMessage({ role: "user", content: "later", timestamp: 2 });
+  expect(render().map(e => e.entryId)).toContain(user);
 });

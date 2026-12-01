@@ -9,42 +9,6 @@ import (
 	"sable/internal/protocol"
 )
 
-func TestWelcomeGreetingPeriodsAndRender(t *testing.T) {
-	loc := time.Local
-	cases := []struct {
-		hour       int
-		wantPeriod string
-		wantText   string
-	}{
-		{2, "night", "夜深了"},
-		{9, "morning", "早上好"},
-		{15, "afternoon", "下午好"},
-		{21, "evening", "晚上好"},
-	}
-	for _, tc := range cases {
-		at := time.Date(2026, 11, 24, tc.hour, 30, 0, 0, loc)
-		p, text := welcomeGreeting(at)
-		if p != tc.wantPeriod || text != tc.wantText {
-			t.Fatalf("hour %d: got (%q, %q), want (%q, %q)", tc.hour, p, text, tc.wantPeriod, tc.wantText)
-		}
-	}
-
-	ch := New("")
-	ch.projectRoot = "/tmp/demo-workspace"
-	ch.clock = func() time.Time { return time.Date(2026, 11, 24, 9, 0, 0, 0, loc) }
-	tt := ui.NewTester(func(c *ui.Context) { ch.ViewInShell(c, false) }, 900, 620)
-	tt.Frame()
-
-	if _, ok := tt.Find("聊天欢迎区"); !ok {
-		t.Fatal("welcome container missing")
-	}
-	for _, want := range []string{"早上好", "demo-workspace", "⌘N", "⌘B"} {
-		if !tt.HasText(want) {
-			t.Fatalf("expected %q on welcome screen", want)
-		}
-	}
-}
-
 func TestChatTurnRailWideVsNarrowAndJump(t *testing.T) {
 	ch := New("")
 	ch.messages = []*message{

@@ -182,8 +182,8 @@ func TestTeamPrivateModelOptionsReachHost(t *testing.T) {
 	h.ready(t, ch)
 	tt := ui.NewTester(ch.View, 880, 580)
 	clickModel(t, tt, "模型 owned")
-	if _, ok := tt.Find("搜索模型"); ok {
-		t.Fatal("private chat offered to replace the Host's model")
+	if _, ok := tt.Find("搜索模型"); !ok {
+		t.Fatal("private chat did not offer session model selection")
 	}
 	clickModel(t, tt, "思考强度 高")
 	clickModel(t, tt, "服务速度 优先（用量较高）")

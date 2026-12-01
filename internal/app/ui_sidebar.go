@@ -3,12 +3,14 @@
 package app
 
 import (
+	"fmt"
 	"path/filepath"
 	"runtime"
 	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	bizcomponents "sable/internal/business/components"
 	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/theme"
@@ -33,7 +35,8 @@ func topBar(c *ui.Context) float32 {
 // when the window is narrow).
 func (a *App) sidebar(c *ui.Context) {
 	if a.chat != nil {
-		a.chat.OnNavigate = func() { a.nav = "chat" }
+		a.chat.OnNavigate = func() { a.nav, a.settingsOpen = "chat", false }
+		a.chat.SidebarActive = func() bool { return a.nav == "chat" && !a.settingsOpen }
 	}
 	if !a.teamUI.loaded && !a.teamUI.busy && a.teamUI.err == "" && a.teamRuntime != nil {
 		a.refreshTeam()
@@ -51,13 +54,17 @@ func (a *App) sidebar(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Padding(top, theme.SidebarPad, theme.SidebarPad, theme.SidebarPad).Gap(theme.Space1).DragWindow().Children(func() {
 		a.sidebarTopBar(c)
+		a.sidebarNewSession(c)
+		planning := a.navItem(c, iconPlan, "planning", "规划")
+		a.planningQuickCapturePopover(c, planning, "sidebar")
+		a.planningQuickErrorAction(c, false)
+		bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
+			Key: "sidebar-connectors", Icon: icons.Plug, Label: "连接器",
+			Selected: a.settingsOpen && a.settingsTab == "connectors", Sound: a.clickAudioService(),
+			OnClick: func() { a.openSettingsTo("connectors") },
+		})
 		a.searchField(c)
-
-		for _, rt := range coreWorkspaceRoutes() {
-			if isConversationRoute(rt.id) {
-				a.navItem(c, rt.icon, rt.id, rt.label)
-			}
-		}
+		a.sidebarMore(c)
 		ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
 			ui.Scroll(c.Key("bot-list")).FillWidth().MaxHeightPercent(theme.SidebarBotsMaxPercent).
 				Gap(theme.SpaceHalf).Children(func() {
@@ -67,6 +74,7 @@ func (a *App) sidebar(c *ui.Context) {
 			ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).FillWidth().Grow(1).MinHeight(0).
 				Gap(theme.SpaceHalf).Children(func() {
 				a.sidebarConversationsSection(c)
+				a.sidebarProjectsSection(c)
 				a.sidebarGroupsSection(c)
 				a.sidebarToolsSection(c)
 			})
@@ -78,6 +86,26 @@ func (a *App) sidebar(c *ui.Context) {
 	if a.chat != nil {
 		a.chat.SidebarOverlays(c)
 	}
+}
+
+func (a *App) sidebarMore(c *ui.Context) {
+	anchor := bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
+		Key: "sidebar-more", Icon: icons.Dots, Label: "更多", Sound: a.clickAudioService(),
+		OnClick: func() { a.sidebarMoreOpen = !a.sidebarMoreOpen },
+	}).Role(ui.RolePopUpButton).Expanded(a.sidebarMoreOpen)
+	components.Popover(c, anchor, &a.sidebarMoreOpen, components.PopoverOptions{Key: "sidebar-more-menu", Width: theme.SidebarWidth, Label: "更多页面"}, func(panel ui.Element) {
+		panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart).Role(ui.RoleMenu).FocusGroup(ui.Vertical)
+		for _, item := range []routeItem{{iconUsers, "team", "团队"}, {iconPlan, "planning", "规划"}, {iconMemory, "memory", "记忆"}} {
+			item := item
+			row := components.MenuItem(c, components.MenuItemOptions{Key: "more-" + item.id, Icon: item.icon, Label: item.label, OnClick: func() {
+				a.sidebarMoreOpen = false
+				a.navigate(item.id)
+			}})
+			if item.id == "team" {
+				row.AutoFocus()
+			}
+		}
+	})
 }
 
 func (a *App) workspaceDisplayName() string {
@@ -200,7 +228,9 @@ func (a *App) sourceSwitcher(c *ui.Context) {
 		case chosen == "action:bootstrap-chief":
 			a.bootstrapChiefTeam()
 		case strings.HasPrefix(chosen, "ws:"):
-			_ = a.switchWorkspace(strings.TrimPrefix(chosen, "ws:"))
+			if err := a.switchWorkspace(strings.TrimPrefix(chosen, "ws:")); err != nil {
+				a.showActionError(fmt.Errorf("切换项目文件夹失败：%w", err))
+			}
 		case strings.HasPrefix(chosen, "team:"):
 			tid := strings.TrimPrefix(chosen, "team:")
 			if !a.teamUI.busy && tid != a.teamUI.teamID {
@@ -225,8 +255,12 @@ func (a *App) chooseWorkspaceDirectoryAndSwitch() {
 		paths, err := pick(opts)
 		return func() {
 			a.workspacePicking = false
-			if err == nil && len(paths) > 0 {
-				_ = a.switchWorkspace(paths[0])
+			if err != nil {
+				a.showActionError(fmt.Errorf("选择项目文件夹失败：%w", err))
+			} else if len(paths) > 0 {
+				if err := a.switchWorkspace(paths[0]); err != nil {
+					a.showActionError(fmt.Errorf("切换项目文件夹失败：%w", err))
+				}
 			}
 			a.invalidate()
 		}

@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/chat"
-	"sable/internal/protocol"
 	"sable/internal/orchestration/automation"
+	"sable/internal/protocol"
 	"sable/internal/team"
 )
 

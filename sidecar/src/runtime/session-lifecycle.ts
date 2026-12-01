@@ -4,15 +4,21 @@ import { hasReadOnlyNativeActions, isNativeActionReadOnlyAllowed } from "../nati
 // not the Pi agent loop. A view switch must never construct a second Agent.
 import { validRolePurpose } from "../prompt";
 import { randomUUID } from "node:crypto";
-import type { Event, PromptRequest, SessionRequest, SessionResponse, RunStatusResponse, SessionScope, QuiesceRunRequest, QuiesceRunResponse, SteerSessionRequest, SteerSessionResponse } from "../protocol";
+import type { DeleteSessionMessageRequest, EditSessionMessageRequest, Event, PromptRequest, SessionRequest, SessionResponse, RunStatusResponse, SessionScope, QuiesceRunRequest, QuiesceRunResponse, SteerSessionRequest, SteerSessionResponse, SetSessionModelRequest, SetSessionModelResponse } from "../protocol";
+import { validPresentation } from "./quoted-message";
 import { ERR_CODE_RUN_NOT_ACTIVE } from "../protocol";
 import type { RpcContext } from "../rpc";
 import type { LocalSession } from "../session";
-import { projectKey, sessionMetadata } from "./session-metadata";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { lstat } from "node:fs/promises";
+import { deleteMessageFromContext } from "./message-deletion";
+import { editMessageInContext } from "./message-edit";
+import { projectKey, sessionMetadata, welcomeEntryID } from "./session-metadata";
 import { SessionMetadataStore } from "./session-metadata";
-import { scopeKey, scopedAgentRoot } from "./store";
+import { scopeKey, scopedAgentRoot, sessionDirFor } from "./store";
 import { RunAlreadyAcceptedError, RunReceipts } from "./run-receipts";
 import { activeSessionSpan, setActiveSessionSpan, startSableSpan } from "./telemetry";
+import { redactSecretsDeep } from "./secrets";
 
 interface Run {
   id: string;
@@ -38,17 +44,60 @@ interface LiveSession {
   replayCount?: number;
   run?: Run;
   usedRuns: Set<string>;
+  readOnly?: boolean;
+  automaticTools?: string[];
 }
 
 class SessionLifecycle {
   private readonly live = new Map<string, LiveSession>();
   private readonly creating = new Map<string, Promise<SessionResponse>>();
   private readonly creationBindings = new Map<string, {project:string;scope:string;owner?:AbortSignal}>();
+  private readonly pendingManagers = new Map<string, { project: string; scope: string; owner?: AbortSignal; manager: SessionManager; automaticTools?: string[] }>();
   private readonly quiescing = new Set<string>();
   private readonly retiring = new Map<string, Promise<QuiesceRunResponse>>();
   private readonly retiredRuns = new Set<string>();
+  private readonly mutations = new Set<string>();
+
+  reserveMutation(id: string): () => void {
+    if (typeof id !== "string" || !id || this.mutations.has(id) || this.creating.has(id) || this.quiescing.has(id)) throw new Error("session is changing");
+    this.mutations.add(id);
+    return () => { this.mutations.delete(id); };
+  }
+
+  async setSessionModel(req: SetSessionModelRequest, ctx: RpcContext): Promise<SetSessionModelResponse> {
+    if (typeof req.sessionId !== "string" || !req.sessionId || typeof req.model !== "string" || !req.model || req.model.length > 512) throw new Error("invalid session model");
+    const entry = this.entry(ctx, req.sessionId);
+    if (!entry?.session) throw new Error("session not found");
+    if (entry.scope) {
+      if (!req.scope || !req.projectRoot || scopeKey(req.scope) !== entry.scope || projectKey(req.projectRoot) !== entry.project) throw new Error("session scope mismatch");
+    } else if (req.scope || req.projectRoot) throw new Error("session scope mismatch");
+    if (entry.run) throw new Error("会话运行期间不能切换模型");
+    if (!entry.session.setSessionModel) throw new Error("当前运行时不支持切换模型");
+    const release = this.reserveMutation(req.sessionId);
+    try {
+      const previous = entry.response?.resolvedModel;
+      const result = await entry.session.setSessionModel(req.model);
+      if (result.sessionId !== req.sessionId || result.resolvedModel !== req.model) throw new Error("模型切换结果不匹配");
+      if (entry.scope) {
+        try { await entry.metadata!.setModel(entry.project, req.sessionId, req.model); }
+        catch (error) {
+          try {
+            if (!previous) throw new Error("missing previous model");
+            await entry.session.setSessionModel(previous);
+          } catch {
+            await entry.session.close();
+            throw new Error("模型保存失败且无法恢复原模型，请重新连接会话", { cause: error });
+          }
+          throw error;
+        }
+      }
+      entry.response = { ...entry.response!, ...result };
+      return result;
+    } finally { release(); }
+  }
 
   async quiesce(req: QuiesceRunRequest, ctx: RpcContext): Promise<QuiesceRunResponse> {
+    if (this.mutations.has(req.sessionId)) throw new Error("session is changing");
     const receipts = new RunReceipts(req);
     if (typeof req.runId !== "string" || !req.runId || req.runId.length > 128) throw new Error("invalid runId");
     const verify = () => {
@@ -125,10 +174,83 @@ class SessionLifecycle {
     return session;
   }
 
+  async deleteMessage(req: DeleteSessionMessageRequest, ctx: RpcContext): Promise<void> {
+    const project = projectKey(req.projectRoot);
+    scopeKey(req.scope);
+    const release = this.reserveMutation(req.sessionId);
+    try {
+      if (this.pendingManagers.has(req.sessionId)) throw new Error("session is changing");
+      this.assertScope(ctx, req.sessionId, req.scope);
+      const entry = this.entry(ctx, req.sessionId);
+      if (req.entryId === welcomeEntryID) {
+        if (!entry && ctx.sessions.has(req.sessionId)) throw new Error("untracked live session");
+        if (!req.scope || (entry && (entry.project !== project || entry.run))) throw new Error("welcome message cannot be deleted in this session");
+        const metadata = new SessionMetadataStore(scopedAgentRoot({ projectRoot: project, scope: req.scope }));
+        await metadata.deleteWelcome(project, req.sessionId);
+        return;
+      }
+      if (entry) {
+        if (entry.project !== project) throw new Error("session project mismatch");
+        if (entry.run) throw new Error("会话正在运行，请等待完成后删除消息");
+        const session = this.session(ctx, req.sessionId);
+        if (!session.deleteMessage) throw new Error("当前会话不支持删除消息");
+        session.deleteMessage(req.entryId);
+        return;
+      }
+      if (ctx.sessions.has(req.sessionId)) throw new Error("untracked live session");
+      const dir = sessionDirFor(project, scopedAgentRoot({ projectRoot: project, scope: req.scope }));
+      const infos = await SessionManager.list(project, dir);
+      const hit = infos.find(info => info.id === req.sessionId && projectKey(info.cwd) === project);
+      if (!hit) throw new Error("session history not found");
+      const stat = await lstat(hit.path);
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("invalid session history file");
+      ctx.signal?.throwIfAborted();
+      ctx.requestSignal?.throwIfAborted();
+      const manager = SessionManager.open(hit.path, dir);
+      const header = manager.getHeader();
+      if (!header || header.id !== req.sessionId || projectKey(header.cwd) !== project) throw new Error("session history changed");
+      deleteMessageFromContext({ sessionManager: manager, isIdle: true, refreshContext() {} }, req.entryId);
+    } finally { release(); }
+  }
+
+  async editMessage(req: EditSessionMessageRequest, ctx: RpcContext): Promise<void> {
+    const project = projectKey(req.projectRoot);
+    scopeKey(req.scope);
+    const release = this.reserveMutation(req.sessionId);
+    try {
+      if (this.pendingManagers.has(req.sessionId)) throw new Error("session is changing");
+      this.assertScope(ctx, req.sessionId, req.scope);
+      const entry = this.entry(ctx, req.sessionId);
+      if (entry) {
+        if (entry.project !== project) throw new Error("session project mismatch");
+        if (entry.run) throw new Error("会话正在运行，请等待完成后编辑消息");
+        const session = this.session(ctx, req.sessionId);
+        if (!session.editMessage) throw new Error("当前会话不支持编辑消息");
+        session.editMessage(req.entryId, req.expectedText, req.text);
+        return;
+      }
+      if (ctx.sessions.has(req.sessionId)) throw new Error("untracked live session");
+      const dir = sessionDirFor(project, scopedAgentRoot({ projectRoot: project, scope: req.scope }));
+      const infos = await SessionManager.list(project, dir);
+      const hit = infos.find(info => info.id === req.sessionId && projectKey(info.cwd) === project);
+      if (!hit) throw new Error("session history not found");
+      const stat = await lstat(hit.path);
+      if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("invalid session history file");
+      ctx.signal?.throwIfAborted();
+      ctx.requestSignal?.throwIfAborted();
+      const manager = SessionManager.open(hit.path, dir);
+      const header = manager.getHeader();
+      if (!header || header.id !== req.sessionId || projectKey(header.cwd) !== project) throw new Error("session history changed");
+      editMessageInContext({ sessionManager: manager, isIdle: true, refreshContext() {} }, req.entryId, req.expectedText, req.text);
+    } finally { release(); }
+  }
+
   async create(req: SessionRequest, ctx: RpcContext): Promise<SessionResponse> {
     if (req.sessionId && this.quiescing.has(req.sessionId)) throw new Error("session is being quiesced");
+    if (req.sessionId && this.mutations.has(req.sessionId)) throw new Error("session is changing");
     const project = projectKey(req.projectRoot);
     const scope = scopeKey(req.scope);
+    let pending: { project: string; scope: string; owner?: AbortSignal; manager: SessionManager; automaticTools?: string[] } | undefined;
     if (req.botConfig !== undefined && (!scope || !req.botConfig || typeof req.botConfig.name !== "string" || !req.botConfig.name.trim() ||
       [...req.botConfig.name].length > 40 || typeof req.botConfig.instructions !== "string" ||
       Buffer.byteLength(req.botConfig.instructions) > 32768 || !Number.isSafeInteger(req.botConfig.revision) || req.botConfig.revision < 1)) {
@@ -137,15 +259,18 @@ class SessionLifecycle {
     if (req.groupConversation !== undefined && (typeof req.groupConversation !== "boolean" || req.groupConversation && !scope)) throw new Error("group conversation requires a product scope");
     if (req.directModelControls && (!scope || req.groupConversation)) throw new Error("Bot private chat required for scoped model controls");
     req = {...req, botCapabilities: capabilityManifest(req)};
-    const configuration = scope ? JSON.stringify([req.model ?? "",req.botConfig?.name ?? "",req.botConfig?.instructions ?? "",req.botConfig?.revision ?? 0,req.groupConversation ?? false,req.botCapabilities ?? null,req.directModelControls ?? false]) : String(req.projectTrusted === true);
+    const configuration = scope ? JSON.stringify([req.model ?? "",req.botConfig?.name ?? "",req.botConfig?.instructions ?? "",req.botConfig?.revision ?? 0,req.groupConversation ?? false,req.botCapabilities ?? null,req.directModelControls ?? false,req.readOnly === true]) : JSON.stringify([req.projectTrusted === true, req.readOnly === true]);
     const environment = scope ? JSON.stringify([req.groupNotice ?? "",req.protectedPaths ?? [],req.botSecrets ?? []]) : "";
     let replacing: LiveSession | undefined;
     if (req.sessionId) {
       // Re-check after every awaited creator: a waiting caller may have begun a
       // configuration replacement before this continuation resumes.
       while (this.creating.has(req.sessionId)) await this.creating.get(req.sessionId);
+      pending = this.pendingManagers.get(req.sessionId);
+      if (pending && (pending.project !== project || pending.scope !== scope || pending.owner !== ctx.signal)) throw new Error("session project/scope/owner mismatch");
       ctx.requestSignal?.throwIfAborted();
       if (this.quiescing.has(req.sessionId)) throw new Error("session is being quiesced");
+      if (this.mutations.has(req.sessionId)) throw new Error("session is changing");
       const existing = this.entry(ctx, req.sessionId);
       if (existing) {
         if (existing.project !== project) throw new Error("session project mismatch");
@@ -155,7 +280,12 @@ class SessionLifecycle {
           replacing = existing;
         } else if (scope && existing.configuration !== configuration) {
           if (existing.run) throw new Error("cannot reconfigure a running Bot");
-          if ((req.botConfig?.revision ?? 0) <= JSON.parse(existing.configuration!)[3]) throw new Error("stale Bot configuration");
+          const oldConfiguration = JSON.parse(existing.configuration!);
+          const nextConfiguration = JSON.parse(configuration);
+          // A mode change replaces the toolchain without changing the Bot's
+          // revision. All Bot configuration changes still require a newer one.
+          if (JSON.stringify(oldConfiguration.slice(0, -1)) !== JSON.stringify(nextConfiguration.slice(0, -1)) &&
+              (req.botConfig?.revision ?? 0) <= oldConfiguration[3]) throw new Error("stale Bot configuration");
           replacing = existing;
         } else if (scope && existing.environment !== environment) {
           if (existing.run) throw new Error("cannot reconfigure a running Bot");
@@ -179,6 +309,13 @@ class SessionLifecycle {
       if (!replacing && ctx.sessions.has(req.sessionId)) throw new Error("session already open");
     }
     const create = async () => {
+      const sessionManager = replacing?.session?.sessionManagerForReplacement?.() ?? pending?.manager;
+      const automaticTools = replacing && !replacing.readOnly ? replacing.session?.activeToolsForReplacement?.() : replacing?.automaticTools ?? pending?.automaticTools;
+      if (req.sessionId && sessionManager && !pending) {
+        const id = req.sessionId;
+        this.pendingManagers.set(id, { project, scope, owner: ctx.signal, manager: sessionManager, automaticTools });
+        ctx.signal?.addEventListener("abort", () => { if (this.pendingManagers.get(id)?.manager === sessionManager) this.pendingManagers.delete(id); }, { once: true });
+      }
       if (replacing) {
         await replacing.session!.close();
         ctx.sessions.delete(req.sessionId!);
@@ -187,6 +324,8 @@ class SessionLifecycle {
       entry.configuration = configuration;
       entry.environment = environment;
       entry.scope = scope;
+      entry.readOnly = req.readOnly === true;
+      entry.automaticTools = automaticTools;
       entry.metadata = scope ? new SessionMetadataStore(scopedAgentRoot(req)) : sessionMetadata;
       const native = ctx.native ? {
         has: (capability: string) => ctx.native!.has(capability) && (!req.readOnly || hasReadOnlyNativeActions(capability)),
@@ -197,7 +336,8 @@ class SessionLifecycle {
           return ctx.native!.call({sessionId:entry.session.id,runId:run.id,projectRoot:project,capability,action,args,timeoutMs}, AbortSignal.any(signals));
         },
       } : undefined;
-      const result = await ctx.sessionFactory({ ...req, projectRoot: project }, (event) => {
+      const savedModel = scope && req.sessionId ? (await entry.metadata.read(project)).models?.[req.sessionId] : undefined;
+      const result = await ctx.sessionFactory({ ...req, projectRoot: project, ...(savedModel ? { model: savedModel } : {}) }, (event) => {
         // Only the prompt settlement below can report a terminal run. Echo and
         // older adapters may also emit session-end; those would ring twice.
         if (event.type === "session-end") return;
@@ -215,13 +355,17 @@ class SessionLifecycle {
           ...(run ? { runId: run.id } : {}),
           ...(entry.replaying ? { replay: true } : {}),
         });
-      }, { native });
+      }, { native, sessionManager, activeTools: automaticTools, restoreAutomaticTools: !req.readOnly && (!!scope || !!(replacing || pending)) });
       if (ctx.signal?.aborted || ctx.requestSignal?.aborted) { await result.session.close(); throw new Error("connection closed during session creation"); }
       if ((req.sessionId && result.session.id !== req.sessionId) || ctx.sessions.has(result.session.id)) {
         await result.session.close().catch(() => {});
         throw new Error("session ID mismatched or already owned by a live instance");
       }
       entry.session = result.session;
+      if (scope && req.directModelControls && req.botConfig) {
+        try { await entry.metadata.ensureWelcome(project, result.session.id, redactSecretsDeep(req.botConfig.name, req.botSecrets)); }
+        catch (error) { await result.session.close().catch(() => {}); throw error; }
+      }
       if (scope) entry.receipts = new RunReceipts({ projectRoot: project, scope: req.scope!, sessionId: result.session.id });
       entry.response = { sessionId: result.session.id, modelControls: result.session.modelControls?.(),
         resolvedModel: result.resolvedModel, textOnlyModel: result.textOnlyModel, modelFallback: result.modelFallback };
@@ -241,13 +385,23 @@ class SessionLifecycle {
       // Existing client compatibility: initial restore still replays once;
       // the app-level session manager buffers early events before attaching UI.
       entry.replaying = true;
-      try { if (!replacing || !req.reuseLive) result.session.replay?.(); }
+      try {
+        if (!replacing || !req.reuseLive) {
+          const welcome = scope ? (await entry.metadata.read(project)).welcomes?.[result.session.id] : undefined;
+          if (welcome && !welcome.deleted) {
+            entry.replayCount = (entry.replayCount ?? 0) + 1;
+            ctx.emit({ type: "message-end", sessionId: result.session.id, messageId: "hist-welcome", entryId: welcomeEntryID, role: "assistant", text: welcome.text, replay: true });
+          }
+          result.session.replay?.();
+        }
+      }
       catch (error) {
         ctx.sessions.delete(result.session.id);
         await result.session.close().catch(() => {});
         throw error;
       } finally { entry.replaying = false; }
       entry.response.replayEvents = entry.replayCount ?? 0;
+      if (req.sessionId) this.pendingManagers.delete(req.sessionId);
       return entry.response;
     };
     if (req.sessionId) this.creationBindings.set(req.sessionId,{project,scope,owner:ctx.signal});
@@ -259,9 +413,18 @@ class SessionLifecycle {
     }
   }
 
+  discardPending(ctx: RpcContext, id: string, project?: string, scope?: SessionScope): void {
+    const pending = this.pendingManagers.get(id);
+    if (!pending) return;
+    if (pending.owner !== ctx.signal || (project !== undefined && (pending.scope !== scopeKey(scope) || pending.project !== projectKey(project)))) throw new Error("session project/scope/owner mismatch");
+    this.pendingManagers.delete(id);
+  }
+
   async prompt(req: PromptRequest, ctx: RpcContext): Promise<void> {
+	if (req.quote !== undefined && typeof req.quote !== "string") throw new Error("invalid quote");
+	if (req.presentation !== undefined && !validPresentation(req.presentation, req.text, req.images?.length ?? 0)) throw new Error("invalid message presentation");
     if (this.quiescing.has(req.sessionId) || this.retiredRuns.has(JSON.stringify([req.sessionId,req.runId]))) throw new Error("run/session has been quiesced");
-    if (this.creating.has(req.sessionId)) throw new Error("session configuration is changing");
+    if (this.creating.has(req.sessionId) || this.mutations.has(req.sessionId)) throw new Error("session configuration is changing");
     if (req.automation && (req.thinkingLevel !== undefined || req.serviceTier !== undefined) && this.entry(ctx,req.sessionId)?.scope) throw new Error("自动化运行不接受私聊模型选项");
     if (!validRolePurpose(req.rolePurpose)) throw new Error("invalid rolePurpose");
     const session = this.session(ctx, req.sessionId);
@@ -347,6 +510,8 @@ class SessionLifecycle {
                     planningContext: req.planningContext,
                     vaultContext: req.vaultContext,
                     skillMentions: req.skillMentions,
+					quote: req.quote,
+					presentation: req.presentation,
                   });
                   outcome = await settle();
                   if (outcome === "succeeded" && !req.automation && !ctx.signal?.aborted) {
@@ -391,6 +556,8 @@ class SessionLifecycle {
   async steer(req: SteerSessionRequest, ctx: RpcContext): Promise<SteerSessionResponse> {
     if (!req.sessionId) throw new Error("sessionId is required");
     if (typeof req.text !== "string") throw new Error("text is required");
+	if (req.quote !== undefined && typeof req.quote !== "string") throw new Error("invalid quote");
+	if (req.presentation !== undefined && !validPresentation(req.presentation, req.text, req.images?.length ?? 0)) throw new Error("invalid message presentation");
     const session = this.session(ctx, req.sessionId);
     const entry = this.entry(ctx, req.sessionId);
     if (!entry?.run || entry.run.cancelled || entry.run.interrupted || (req.runId && entry.run.id !== req.runId)) {
@@ -399,7 +566,7 @@ class SessionLifecycle {
     if (!session.steer) {
       return { accepted: false, code: ERR_CODE_RUN_NOT_ACTIVE };
     }
-    const accepted = await session.steer(req.text, req.images);
+    const accepted = await session.steer(req.text, req.images, req.quote, req.presentation);
     if (!accepted || !entry.run || entry.run.cancelled || entry.run.interrupted || (req.runId && entry.run.id !== req.runId)) {
       return { accepted: false, code: ERR_CODE_RUN_NOT_ACTIVE };
     }

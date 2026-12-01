@@ -99,7 +99,7 @@ func (m *Manager) drain() {
 		if e.Replay {
 			m.finishReplay(ch)
 		}
-		if e.Type == protocol.EventPermissionRequest || e.Type == protocol.EventQuestionRequest {
+		if e.Type == protocol.EventPermissionRequest || e.Type == protocol.EventQuestionRequest || ((m.sidebarPreview || m.projectPagePreview) && e.Type == protocol.EventMessageEnd && !e.Replay) {
 			m.updateDirectory(ch.projectRoot)
 		}
 	}
@@ -161,6 +161,10 @@ func (m *Manager) disconnect(c Client) {
 		ch.connecting, ch.connErr = false, "sidecar 连接已断开；任务不会自动重跑"
 		ch.preparing, ch.deleting = false, false
 		ch.mu.Unlock()
+		if ch.modelChanging {
+			ch.modelChanging, ch.modelUncertain = false, true
+			ch.modelChangeEpoch++
+		}
 		if ch.compacting {
 			ch.compacting, ch.compactionNotice = false, "压缩被连接中断；可重连后检查历史"
 		}
@@ -194,6 +198,11 @@ func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Conte
 		return
 	}
 	ready := ch.ready
+	accepted, archiveDone := m.trackPromptAcceptance(req.SessionID)
+	// Only a message sent from an already archived conversation restores it.
+	// A later explicit archive action must not be undone by a slow prompt.
+	restoreArchived := ch.archived || archiveDone != nil
+	archiveRevision := m.archiveRevision[req.SessionID]
 	go func() {
 		var err error
 		select {
@@ -201,6 +210,9 @@ func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Conte
 			err = ready.err
 		case <-ctx.Done():
 			err = ctx.Err()
+		}
+		if err == nil {
+			err = waitArchiveAcceptance(ctx, archiveDone)
 		}
 		if err == nil {
 			if c := m.Client(); c != nil {
@@ -214,8 +226,17 @@ func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Conte
 				_ = c.Abort(context.Background(), protocol.AbortRequest{SessionID: req.SessionID, RunID: req.RunID})
 			}
 		}
+		// A later archive choice must reach the sidecar after this prompt's
+		// acceptance, which itself restores archived sessions.
+		m.finishPromptAcceptance(req.SessionID, accepted)
 		if err == nil {
-			m.dispatch(func() { m.Refresh(ch.projectRoot) })
+			m.dispatch(func() {
+				if restoreArchived && ch.archived && !m.archiving[req.SessionID] && m.archiveRevision[req.SessionID] == archiveRevision {
+					m.archiveSession(ch, ch.projectRoot, req.SessionID, false, nil)
+				} else {
+					m.Refresh(ch.projectRoot)
+				}
+			})
 		}
 		if err != nil {
 			m.dispatch(func() {

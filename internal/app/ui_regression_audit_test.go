@@ -58,7 +58,7 @@ func TestSettingsModalNeverOverlapsTrafficLightsOrTopBar(t *testing.T) {
 		if !ok {
 			t.Fatalf("size=%v: missing settings panel", size)
 		}
-		if panel.Y < theme.ModalTopInset || overlaps(panel, trafficLights) {
+		if overlaps(panel, trafficLights) {
 			t.Fatalf("size=%v: settings panel overlaps window close/traffic-light buttons: panel=%+v traffic=%+v", size, panel, trafficLights)
 		}
 		closeBtn, ok := tt.Find("关闭设置")

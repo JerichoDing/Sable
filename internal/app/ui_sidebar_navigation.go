@@ -9,16 +9,41 @@ import (
 )
 
 type appRoute struct {
-	nav     string
-	teamID  string
-	groupID string
+	nav         string
+	teamID      string
+	groupID     string
+	projectRoot string
 }
 
 func (a *App) currentRoute() appRoute {
-	return appRoute{nav: a.nav, teamID: a.teamUI.teamID, groupID: a.teamUI.groupOpen}
+	r := appRoute{nav: a.nav, teamID: a.teamUI.teamID, groupID: a.teamUI.groupOpen}
+	if a.nav == "project" {
+		r.projectRoot = a.projectDetailRoot
+	}
+	return r
+}
+
+func (a *App) openProject(root string) {
+	if root == "" {
+		return
+	}
+	a.projectOpenEpoch++
+	a.settingsOpen = false
+	if a.nav != "project" || a.projectDetailRoot != root {
+		a.navigation.Push(a.currentRoute())
+		a.projectPage.loaded = false
+	}
+	a.projectDetailRoot, a.nav = root, "project"
+	if a.projectCollapsed == nil {
+		a.projectCollapsed = make(map[string]bool)
+	}
+	a.projectCollapsed[root] = false
+	a.invalidate()
 }
 
 func (a *App) navigate(nav string) {
+	a.projectOpenEpoch++
+	a.settingsOpen = false
 	cur := a.currentRoute()
 	next := appRoute{nav: nav, teamID: a.teamUI.teamID}
 	if nav == "team" {
@@ -37,9 +62,20 @@ func (a *App) navigate(nav string) {
 	if nav == "computer" {
 		a.refreshComputer()
 	}
+	if nav == "memory" {
+		a.loadMemoryOnEntry()
+	}
+	if nav == "review" {
+		a.loadReviewOnEntry()
+	}
 }
 
 func (a *App) applyRoute(r appRoute) {
+	a.projectOpenEpoch++
+	if r.nav == "project" {
+		a.projectDetailRoot, a.nav = r.projectRoot, "project"
+		return
+	}
 	if r.teamID != "" && r.teamID != a.teamUI.teamID {
 		a.teamReadJob(r.teamID, nil, nil)
 	}
@@ -59,6 +95,12 @@ func (a *App) applyRoute(r appRoute) {
 	a.nav = r.nav
 	if r.nav == "computer" {
 		a.refreshComputer()
+	}
+	if r.nav == "memory" {
+		a.loadMemoryOnEntry()
+	}
+	if r.nav == "review" {
+		a.loadReviewOnEntry()
 	}
 }
 

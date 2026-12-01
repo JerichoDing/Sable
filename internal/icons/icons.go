@@ -35,6 +35,8 @@ var (
 	Gauge        = strokeIcon(`<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/>`)
 	Trash        = strokeIcon(`<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>`)
 	Sliders      = strokeIcon(`<path d="M4 8h7M15 8h5M4 16h5M13 16h7"/><path d="M13 5.5v5M11 13.5v5"/>`)
+	Grid         = strokeIcon(`<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>`)
+	List         = strokeIcon(`<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>`)
 	Memory       = strokeIcon(`<path d="M6 4h10.5A2 2 0 0 1 18.5 6v12a2 2 0 0 1-2 2H6z"/><path d="M6 4v16"/><path d="M10 9h5M10 13h3.5"/><path d="M14.5 4v4.5l1.2-1 1.3 1V4"/>`)
 	Terminal     = strokeIcon(`<rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="m7.5 9.5 3 3-3 3"/><path d="M12.5 15.5H17"/>`)
 	TaskList     = strokeIcon(`<path d="M16 5H3"/><path d="M11 12H3"/><path d="M11 19H3"/><path d="M21 16V5"/><circle cx="18" cy="16" r="3"/>`)

@@ -23,6 +23,8 @@ echo "准备 sidecar 依赖..."
 )
 
 echo "启动 Sable 开发环境（Ctrl-C 退出）..."
+export SABLE_BUILD_ENV=dev
+export SABLE_ENV=dev
 cd "$ROOT_DIR"
 if [[ "$OSTYPE" == darwin* ]]; then
   # security -v 仍可能列出已撤销的证书。MyGo 0.10.0 会忽略名称后的错误标记。

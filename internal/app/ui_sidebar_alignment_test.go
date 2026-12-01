@@ -26,9 +26,9 @@ func TestMusicSidebarGeometryAndRoutes(t *testing.T) {
 				switcher := foundationRect(t, tt, "切换工作区")
 				tools := foundationRect(t, tt, "工作区工具")
 				search := foundationRect(t, tt, "搜索会话")
-				chatNav := foundationRect(t, tt, "会话")
-				if switcher.X+switcher.W > tools.X || switcher.Y+switcher.H > search.Y || search.Y+search.H > chatNav.Y || tools.X+tools.W > width {
-					t.Fatalf("sidebar vertical stack overlap: switcher=%+v tools=%+v search=%+v chatNav=%+v", switcher, tools, search, chatNav)
+				more := foundationRect(t, tt, "更多")
+				if switcher.X+switcher.W > tools.X || switcher.Y+switcher.H > search.Y || search.Y+search.H > more.Y || tools.X+tools.W > width {
+					t.Fatalf("sidebar vertical stack overlap: switcher=%+v tools=%+v search=%+v more=%+v", switcher, tools, search, more)
 				}
 				for _, label := range []string{"打开设置", "Agent 状态"} {
 					r := foundationRect(t, tt, label)
@@ -43,6 +43,9 @@ func TestMusicSidebarGeometryAndRoutes(t *testing.T) {
 				}
 				if a.nav != "files" {
 					t.Fatal("sidebar navItem failed")
+				}
+				if err := tt.Click("工作区工具"); err != nil {
+					t.Fatal(err)
 				}
 				if err := tt.Click("会话"); err != nil {
 					t.Fatal(err)
@@ -145,15 +148,79 @@ func TestSidebarSearchRevealsSelectedSession(t *testing.T) {
 	if !ok || !row.Checked || a.chat.SessionID() != "code" || a.nav != "chat" {
 		t.Fatalf("selected session not revealed: route=%s id=%s row=%+v", a.nav, a.chat.SessionID(), row)
 	}
+	scheduleClick(t, tt, "打开设置")
+	if row, ok := tt.Access("会话 代码审查"); !ok || row.Checked {
+		t.Fatal("hidden conversation remained selected on the settings page")
+	}
+	scheduleClick(t, tt, "会话 代码审查")
+	if a.settingsOpen || a.nav != "chat" {
+		t.Fatal("selecting the sidebar conversation did not leave settings")
+	}
 	scheduleClick(t, tt, "收起侧栏")
 	scheduleClick(t, tt, "展开侧栏")
 	if row, ok := tt.Access("会话 代码审查"); !ok || !row.Checked {
 		t.Fatal("layout toggle lost the selected session")
 	}
 	scheduleClick(t, tt, "分区 最近对话")
-	scheduleClick(t, tt, "新会话")
+	scheduleClick(t, tt, "新建会话")
 	if row, ok := tt.Access("会话 界面设计"); !ok || !row.Checked {
 		t.Fatal("creating a session from a folded section left its selection hidden")
+	}
+}
+
+func TestSidebarNewSessionIsVisibleWhenSectionsAreCollapsed(t *testing.T) {
+	a := groupTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	a.projectChats = map[string]*chat.Chat{}
+	old := a.sessionManager.Open(a.projectRoot, "existing", nil)
+	a.chat, a.chats[0] = old, old
+	a.sessionsCollapsed, a.botsCollapsed = true, true
+	tt := ui.NewTester(a.view, 880, 680)
+	tt.Frame()
+	if err := tt.Click("消息输入"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("保留草稿")
+	scheduleClick(t, tt, "新建会话")
+	tt.Frame()
+	if a.chat == old || a.chat.ActiveSessionGroup() != "" || a.sessionsCollapsed || !tt.Focused("消息输入") {
+		t.Fatal("sidebar new session did not reveal an independent focused composer")
+	}
+	a.showManagedSession(a.chat, old)
+	tt.Frame()
+	if field, ok := tt.Access("消息输入"); !ok || field.Value != "保留草稿" {
+		t.Fatalf("new session removed the previous draft: %+v", field)
+	}
+}
+
+func TestNewSessionRevealsActiveRowFromArchiveFilter(t *testing.T) {
+	for _, shortcut := range []bool{false, true} {
+		t.Run(fmt.Sprint("shortcut=", shortcut), func(t *testing.T) {
+			a := groupTestApp(t)
+			a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+			t.Cleanup(a.sessionManager.Close)
+			a.sessionManager.OnSelect = a.showManagedSession
+			old := a.sessionManager.Open(a.projectRoot, "existing", nil)
+			a.chat, a.chats[0] = old, old
+			a.sidebarSessionStatus = "archived"
+			tt := ui.NewTester(a.view, 880, 680)
+			tt.Frame()
+			if shortcut {
+				tt.Key(ui.Cmd, ui.KeyN)
+			} else if err := tt.Click("新建会话"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.chat == old || a.sidebarSessionStatus != "all" || !tt.Focused("消息输入") {
+				t.Fatal("new session did not reveal an active focused conversation")
+			}
+			row, ok := tt.Access("会话 新会话")
+			if !ok || !row.Checked {
+				t.Fatal("new session selection was hidden by the archive filter")
+			}
+		})
 	}
 }
 

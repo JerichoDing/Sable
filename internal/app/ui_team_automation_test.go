@@ -238,7 +238,7 @@ func TestTeamAutomationUICreateDraftPauseQueueAndCancel(t *testing.T) {
 		tt := foundationTester(a, 880, 980, a.teamView)
 		tt.SetDark(dark)
 		tt.Frame()
-		scheduleClick(t, tt, "team-automations-"+bot.ID)
+		selectTeamBotAction(t, a, tt, bot.ID, "team-automations-")
 		scheduleClick(t, tt, "新建定时任务")
 		scheduleClick(t, tt, "编辑定时任务名称")
 		tt.Type("Check workspace")
@@ -289,7 +289,7 @@ func TestTeamAutomationUICreateDraftPauseQueueAndCancel(t *testing.T) {
 			t.Fatal(p.history)
 		}
 		scheduleClick(t, tt, "返回团队")
-		scheduleClick(t, tt, "team-automations-"+bot.ID)
+		selectTeamBotAction(t, a, tt, bot.ID, "team-automations-")
 		if len(p.history) != 1 || p.history[0].State != "cancelled" {
 			t.Fatal("history did not reload")
 		}

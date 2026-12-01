@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -10,6 +11,7 @@ import (
 	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/orchestration/queue"
+	"sable/internal/protocol"
 	"sable/internal/theme"
 )
 
@@ -41,7 +43,7 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 							ImageCount: len(qm.Images),
 						})
 					}
-					ui.Scroll(c.Key("composer-queue-box")).Label("排队列表").FillWidth().MaxWidth(theme.ComposerMaxWidth).MaxHeight(3 * theme.ControlHeightRow).Children(func() {
+					ui.Scroll(c.Key("composer-queue-box")).Label("排队列表").FillWidth().MaxWidth(theme.ChatContentMaxWidth).MaxHeight(3 * theme.ControlHeightRow).Children(func() {
 						props := bizcomponents.MessageQueueProps{
 							Model: bizcomponents.MessageQueueModel{
 								Key:        "chat-queue",
@@ -96,12 +98,13 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 			Label:     "composer-card",
 			Mode:      bizcomponents.PromptBarModePill,
 			Multiline: multiline,
-			MaxWidth:  theme.ComposerMaxWidth,
+			MaxWidth:  theme.ChatContentMaxWidth,
 			MinHeight: theme.ComposerMinHeight,
 			Padding:   theme.ChatGlassPadding,
 			Gap:       theme.Space2,
 			Focused:   ch.composer.editorFocused,
 		}, func() {
+			ch.composerQuote(c)
 			ch.attachmentTray(c)
 			editor := func() {
 				area := ch.messageEditor(c)
@@ -127,9 +130,17 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 					ch.sendButton(c)
 				}
 			})
+			if !hasFiles {
+				ui.Row(c.Key("composer-mode-row")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
+					ch.modelChip(c)
+					ch.composerMode(c)
+				})
+			}
 			if hasFiles {
 				ui.Row(c.Key("attachment-actions")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 					ch.composerPlus(c)
+					ch.modelChip(c)
+					ch.composerMode(c)
 					ui.Text(c, ch.attachmentUsage()).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 					ch.sendButton(c)
 				})
@@ -140,6 +151,9 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 		}
 		if ch.attachmentReadPending() {
 			ui.Text(c, "正在添加附件，完成后可发送或切换模式。").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
+		}
+		if ch.modelChanging {
+			ui.Text(c, "正在切换模型…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
 		}
 		if ch.unsupportedDraftImages() {
 			ui.Text(c, "当前会话模型不支持图片输入，移除图片后可发送文字。").FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
@@ -165,22 +179,91 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 // Model chip chevron uses the same artwork as provider selectors.
 var iconChevronDown = icons.ChevronDown
 
-// switchModel 切换模型：空会话直接以新模型重建（无感）；有内容的
-// 会话不动（当前会话继续原模型），下次新会话生效。
+// switchModel applies an explicit selection to the current idle session.
 func (ch *Chat) switchModel(id string) {
-	p := ch.promptPolicy()
-	if ch.model == id || !p.CanSwitchModel() {
+	if id == "" || id == ch.currentModelID() || ch.isQueuedConversation() || ch.history.only || ch.streaming() || ch.runActive || ch.compacting || ch.preparing || ch.modelChanging || ch.deleting || ch.attachmentReadPending() || ch.hasQueuedModelWork() {
 		return
 	}
-	moveDraft := business.ShouldRecreateOnModelSwitch(p.HasTeam, p.Streaming, p.Compacting, len(ch.messages))
-	if moveDraft && ch.attachmentReadPending() {
+	sid := ch.currentSessionID()
+	if sid == "" {
+		ch.model = id
+		ch.invalidate()
 		return
 	}
-	ch.model = id
-	if moveDraft {
-		ch.newSessionWithDraft()
+	ch.mu.RLock()
+	client := ch.client
+	ch.mu.RUnlock()
+	if client == nil || ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil) {
+		ch.composer.notice = "会话尚未连接，无法切换模型"
+		return
 	}
+	if ch.team != nil && ch.manager == nil {
+		ch.composer.notice = "团队运行服务未连接，无法切换模型"
+		return
+	}
+	ch.modelChanging, ch.composer.notice = true, ""
+	ch.modelChangeEpoch++
+	epoch := ch.modelChangeEpoch
+	ch.modelSelector.refocus = false
+	ch.FocusComposer()
+	var target *teamConversation
+	if ch.team != nil {
+		copy := *ch.team
+		target = &copy
+	}
+	ch.launchUIWork(func() {
+		var res protocol.SetSessionModelResponse
+		var err error
+		if target != nil {
+			_, host, connectionErr := ch.manager.teamConnection(client)
+			err = connectionErr
+			if err == nil {
+				res, err = host.SetContextModel(context.Background(), target.binding.Team, target.actor, target.binding.ID, id)
+			}
+		} else {
+			res, err = client.SetSessionModel(context.Background(), protocol.SetSessionModelRequest{SessionID: sid, Model: id})
+		}
+		ch.onMain(func() {
+			if ch.currentSessionID() != sid || ch.modelChangeEpoch != epoch {
+				return
+			}
+			ch.modelChanging = false
+			if ch.manager != nil && ch.manager.Client() != client {
+				ch.modelUncertain = true
+				ch.composer.notice = "连接已更换，请检查当前模型"
+				if ch.Queue != nil {
+					ch.Queue.Evaluate(sid)
+				}
+				ch.invalidate()
+				return
+			}
+			if err == nil && (res.SessionID != sid || res.ResolvedModel != id) {
+				err = errors.New("模型切换结果不匹配")
+			}
+			if err != nil {
+				ch.composer.notice = "切换模型失败：" + err.Error()
+			} else {
+				ch.model = res.ResolvedModel
+				ch.applyModelBinding(protocol.SessionResponse{SessionID: sid, ResolvedModel: res.ResolvedModel, TextOnlyModel: res.TextOnlyModel, ModelControls: res.ModelControls})
+			}
+			if ch.Queue != nil {
+				ch.Queue.Evaluate(sid)
+			}
+			ch.invalidate()
+		})
+	})
 	ch.invalidate()
+}
+
+func (ch *Chat) hasQueuedModelWork() bool {
+	return ch.Queue != nil && ch.currentSessionID() != "" && len(ch.Queue.Snapshot(ch.currentSessionID())) > 0
+}
+
+func (ch *Chat) currentModelID() string {
+	if ch.sessionModel != "" {
+		return ch.sessionModel
+	}
+	return ch.model
 }
 
 func (ch *Chat) promptPolicy() business.PromptPolicy {
@@ -189,10 +272,10 @@ func (ch *Chat) promptPolicy() business.PromptPolicy {
 
 func (ch *Chat) sendPreconditions() business.SendPreconditions {
 	return business.SendPreconditions{
-		PromptPolicy: ch.promptPolicy(), Draft: ch.input, AttachmentCount: len(ch.pending),
+		PromptPolicy: ch.promptPolicy(), Draft: ch.input,
 		Queued: ch.isQueuedConversation(), TeamBlocked: ch.teamBlocked(),
 		ReadOnly: ch.history.only, Deleting: ch.deleting,
-		SessionUnready:     ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil || ch.manager.Client() == nil),
+		SessionUnready:     ch.modelChanging || ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil || ch.manager.Client() == nil),
 		UnsupportedImages:  ch.unsupportedDraftImages(),
 		LoadingAttachments: ch.attachmentReadPending(),
 	}
