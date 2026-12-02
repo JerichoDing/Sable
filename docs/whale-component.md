@@ -16,19 +16,18 @@ whale.View(c.Key("assistant-avatar"), whale.Options{
     State: whale.Thinking,
     Live: true,
     Gaze: true,
-    Pokeable: true,
-    Label: "逗逗鲸鱼",
+    Label: "角色形象",
 })
 ```
 
-静态历史消息使用 `whale.Options{Size: theme.AvatarSize}`。布局尺寸来自 theme；轮廓坐标是原始美术数据的例外，不按间距阶梯取整。`c.Key` 决定实例生命周期；`ID` 决定 Lively 下的眨眼相位与四种小动作分配。`Pokeable` 创建原生按钮，不应嵌套在另一个按钮内。
+静态历史消息使用 `whale.Options{Size: theme.AvatarSize}`。布局尺寸来自 theme；轮廓坐标是原始美术数据的例外，不按间距阶梯取整。`c.Key` 决定实例生命周期；`ID` 决定 Lively 下的眨眼相位与四种小动作分配。
 
-- `Normal`：状态动效、可选抚摸/点击/视线反馈；静止时没有额外眨眼，与源默认值相同。
+- `Normal`：状态动效、可选抚摸和视线反馈；静止时没有额外眨眼，与源默认值相同。
 - `Quiet`：只保留状态动效。
 - `Lively`：增加 idle/alert 眨眼、idle 小动作和无限提醒跳动。
 - 系统 `ReduceMotion` 或 `Disabled`：所有层保持静态；不创建自驱动刷新。
 
-通用设置中的“角色动效”持久化这三档，默认 `Normal`；保存成功后同步现有和新建 Chat、侧栏、搜索、Bot 管理与形象预览。历史消息和静态形状选项仍不启用持续动效。`Lively` 的空闲角色在关键帧静止区间等待下一次动作，运动区间按 `WhaleFrameInterval` 绘制；多个角色或其他动画同时可见时仍可能频繁绘制。系统减少动态效果优先。切换为安静或系统减少动态效果时会取消正在进行的点击反馈，恢复设置后不重播旧动作。
+通用设置中的“角色动效”持久化这三档，默认 `Normal`；保存成功后同步现有和新建 Chat、侧栏、搜索、Bot 管理与形象预览。历史消息和静态形状选项仍不启用持续动效。`Lively` 的空闲角色在关键帧静止区间等待下一次动作，运动区间按 `WhaleFrameInterval` 绘制；多个角色或其他动画同时可见时仍可能频繁绘制。系统减少动态效果优先。
 
 所有时长、关键帧、缓动类型、抚摸与视线幅度位于 `internal/theme/whale.go`；颜色经 `PaletteFor`。鲸鱼墨色为亮色 `#4d6bfe`、暗色 `#6a84ff`，暗色值与 UI accent 有意不同，来自参考 `inks.js`。
 
@@ -45,7 +44,6 @@ whale.View(c.Key("assistant-avatar"), whale.Options{
 | alert | Normal/Quiet 跳两次；Lively 循环 |
 | done / 运行结束转 idle | 1.8s 单次挤压回弹 |
 | hover（Live + Pet） | 抚摸倾斜、蹭动、延迟出现的弯眼；离开后恢复 |
-| press/click（Pokeable） | 0.8s 跳起转圈；结束回到当前业务状态 |
 | focus | 原生按钮焦点环；Enter/Space 同样可触发 |
 | selected | 由外层选择控件承担；透明眼睛透出选中背景 |
 | disabled / ReduceMotion | 静态且不接受点击动效 |
@@ -53,7 +51,7 @@ whale.View(c.Key("assistant-avatar"), whale.Options{
 ## 接入
 
 - 聊天标题：随真实 Pi 状态改变；标题按钮行为保留。
-- 会话详情、欢迎页：大尺寸视线跟随与点击反馈。
+- 会话详情、欢迎页：大尺寸视线跟随。
 - 等首个内容：思考鲸鱼；历史消息头像静态。
 - 公共 Bot identity 头像：映射 running/waiting/failed/offline，外层禁用时停止。
 - `chat_whale.go` 只投影已有消息/工具/提问/压缩状态。read/search 等为 searching，写工具为 working，消息工具为 sending；用户确认优先显示 alert。
@@ -68,7 +66,7 @@ whale.View(c.Key("assistant-avatar"), whale.Options{
 
 上行为 Chrome 执行固定参考 SVG/CSS，下行为原生渲染。统一 100 DIP、亮色、480ms；顺序为 idle/thinking/searching/working/sending/orbit/waiting/alert/done。九种状态的每通道平均绝对像素差为 0.235–0.470 / 255。该证据验证轮廓、遮罩与姿态，**不是跨渲染器逐像素零差声明**；边缘抗锯齿存在差别。GIF 是原生绘制帧，30fps 导出预览；运行时目标为 60fps。
 
-自动检查覆盖源码关键帧、有限动画收尾、点击实例隔离、键盘操作、hover 延迟与恢复、镂空眼睛、固定纹理身份、减少动态效果和 Pi 状态投影。新增 UI 测试运行 `-count=5`；完整验证命令为 `go build ./...`、`go test -p 1 ./internal/...`。`-p 1` 避免并行包测试与长流式帧预算测试争用 CPU。
+自动检查覆盖源码关键帧、有限动画收尾、hover 延迟与恢复、镂空眼睛、固定纹理身份、减少动态效果和 Pi 状态投影。新增 UI 测试运行 `-count=5`；完整验证命令为 `go build ./...`、`go test -p 1 ./internal/...`。`-p 1` 避免并行包测试与长流式帧预算测试争用 CPU。
 
 本轮最终验证：`go build ./...`、`go test -p 1 ./internal/...` 全部通过；`go test ./internal/whale -count=5` 与 `TestWhaleFollowsAgentActivity -count=5` 通过。完整回归包含 50KB 长流式帧预算验收。
 
@@ -100,7 +98,7 @@ look := whale.RandomLook("stable-bot-id")
 
 角色几何来自用户提供的截图，已转换为可缩放轮廓和透明胶囊眼睛，见 `internal/whale/reference_shapes.go`（包含原图 SHA-256）。`scripts/generate-avatar-shapes.py` 可用 Pillow/NumPy/SciPy 重新生成；这些工具不是应用运行依赖。源图中小图标分辨率有限，轮廓做了亚像素平滑；没有将所找到的另一版本公开重建应用的八种形状冒充这张图中的十三种形状。
 
-截图不提供逐帧时序。新形状接入现有的 DS-Bot 状态动效、视线、抚摸、点击和减少动态效果；星形/十字/六边形工作时摇摆，方块/双瓣/豆子/蛋形/拱形工作时挤压回弹。这里对齐截图中的视觉与角色选择体验，不宣称验证过 Grok Bot 全状态的原始时序。
+截图不提供逐帧时序。新形状接入现有的 DS-Bot 状态动效、视线、抚摸和减少动态效果；星形/十字/六边形工作时摇摆，方块/双瓣/豆子/蛋形/拱形工作时挤压回弹。这里对齐截图中的视觉与角色选择体验，不宣称验证过 Grok Bot 全状态的原始时序。
 
 ![角色形状一览](previews/character-shapes.png)
 

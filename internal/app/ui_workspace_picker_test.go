@@ -81,34 +81,24 @@ func TestSidebarProjectPickerReportsErrorsAndPreservesCurrentProject(t *testing.
 		pending = nil
 		tt.Frame()
 	}
-	if err := tt.Click("添加项目文件夹"); err != nil {
-		t.Fatal(err)
-	}
+	scheduleClick(t, tt, "添加项目文件夹")
+	scheduleClick(t, tt, "选择已有文件夹")
 	pickErr = errors.New("dialog unavailable")
 	finish()
-	if a.projectRoot != original || a.workspacePicking || !strings.Contains(a.actionError, "选择项目文件夹失败：dialog unavailable") || !tt.HasText("选择项目文件夹失败：dialog unavailable") {
-		t.Fatal("picker failure was hidden or changed the current project")
+	if a.projectRoot != original || !tt.HasText("dialog unavailable") {
+		t.Fatal("picker error lost")
 	}
-	if err := tt.Click("关闭操作提示"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("添加项目文件夹"); err != nil {
-		t.Fatal(err)
-	}
+	scheduleClick(t, tt, "选择已有文件夹")
 	pickErr, paths = nil, []string{filepath.Join(t.TempDir(), "removed")}
 	finish()
-	if a.projectRoot != original || a.workspacePicking || !strings.Contains(a.actionError, "切换项目文件夹失败：工作区不是目录") || !tt.HasText(a.actionError) {
-		t.Fatal("invalid selected directory was hidden or changed the current project")
+	if a.projectRoot != original || !strings.Contains(a.projectCreate.problem, "目录不可访问") {
+		t.Fatal("invalid selected directory changed workspace")
 	}
-	if err := tt.Click("关闭操作提示"); err != nil {
-		t.Fatal(err)
-	}
-	if err := tt.Click("添加项目文件夹"); err != nil {
-		t.Fatal(err)
-	}
+	before := a.projectCreate.primary()
+	scheduleClick(t, tt, "更改")
 	paths = nil
 	finish()
-	if a.actionError != "" || a.projectRoot != original || a.workspacePicking {
-		t.Fatal("cancel should leave the project and error state unchanged")
+	if before != a.projectCreate.primary() || a.projectRoot != original {
+		t.Fatal("cancel changed workspace")
 	}
 }

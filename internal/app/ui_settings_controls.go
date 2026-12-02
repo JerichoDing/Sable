@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -89,6 +88,17 @@ func (a *App) settingsActionStyle(c *ui.Context, key, title string, kind setting
 	if a.needsSettingsLabel(key) {
 		aria = title
 	}
+	glyph := actionGlyph(title)
+	if glyph != nil {
+		tone := a.pal.Muted
+		if kind == settingsDanger {
+			tone = a.pal.Danger
+		}
+		if kind == settingsPrimary {
+			tone = a.pal.AccentInk
+		}
+		return components.IconButton(c, components.IconButtonOptions{Key: key, Icon: glyph, Label: aria, Tooltip: title, Disabled: disabled, Tone: tone, Sound: a.clickAudioService()}).Description(title)
+	}
 	variant := components.VariantNeutral
 	if soft {
 		variant = components.VariantSoft
@@ -134,13 +144,6 @@ func (a *App) settingsControlFeedback(c *ui.Context, el ui.Element, base ui.Colo
 		} else {
 			el.Background(a.pal.Press.Over(base))
 		}
-	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if !disabled && el.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		el.AnimatePose(pose, ui.Snappy)
 	}
 }
 
@@ -229,6 +232,16 @@ func (a *App) settingsField(c *ui.Context, value *string, label, title, placehol
 	ui.Column(c.Key("field-" + label)).FillWidth().MinWidth(0).Gap(theme.Space1).Children(func() {
 		ui.Text(c, title).FontSize(theme.FontSecondary).FontWeight(theme.WeightRegular).TextColor(a.pal.Muted)
 		input = a.settingsInput(c, value, label, placeholder, a.channelSaving)
+		if a.providerFormOpen && input.Submitted() && !input.Composing() && !a.providerDiscard && !a.channelSaving && !a.providerInspection.busy {
+			if a.providerDraft.selection == "自定义模型" || len(a.channelPresets) == 0 && len(a.subscriptions) == 0 {
+				a.addModel()
+			} else if a.providerDraft.presetID != "" {
+				a.saveProvider()
+			}
+		}
+		if a.providerFormOpen && input.Changed() {
+			a.providerDirty = true
+		}
 		if a.needsSettingsLabel(label) {
 			input.Label(title)
 		}
@@ -248,7 +261,7 @@ func (a *App) settingsNote(c *ui.Context, text string, color ui.Color) ui.Elemen
 // complete text stays selectable, scrollable and available to assistive tools;
 // keyboard focus uses the native ring, and the enclosing route owns Escape.
 func (a *App) settingsError(c *ui.Context, key, message string) {
-	ui.Scroll(c.Key(key).Key(message)).Label(key).FillWidth().MinWidth(0).MaxHeight(theme.InlineErrorMaxHeight).Shrink(0).Focusable().Children(func() {
+	ui.Scroll(c.Key(key).Key(message)).Scrollbars(false).Label(key).FillWidth().MinWidth(0).MaxHeight(theme.InlineErrorMaxHeight).Shrink(0).Focusable().Children(func() {
 		a.settingsNote(c, message, a.pal.Danger).Selectable()
 	})
 }
@@ -270,7 +283,7 @@ func (a *App) modelIdentity(c *ui.Context, id, provider, name, subtitle string) 
 
 // Settings adds trigger clearance to the shared, already animated surface.
 func (a *App) settingsMenuSurface(c *ui.Context, panel ui.Element) {
-	popoverSurface(c, panel, -theme.Space1).Margin(theme.Space1, 0, 0, 0)
+	popoverSurface(c, panel).Margin(theme.Space1, 0, 0, 0)
 }
 
 // DS segmented control: a 34-DIP neutral track and equal regular-weight items.
@@ -278,23 +291,7 @@ func (a *App) settingsSegment(c *ui.Context, selected *int, labels ...string) bo
 	return a.settingsSegmentSized(c, selected, false, labels...)
 }
 
-// segmentMotion delegates to components.SegmentMotion so settings forms and
-// foundation Segmented share the exact same EaseOut sliding-thumb engine.
-type segmentMotion struct {
-	components.SegmentMotion
-}
-
-func (m *segmentMotion) position(target float32, now time.Time, reduced bool) (float32, bool) {
-	return m.Position(target, now, reduced)
-}
-
 func (a *App) settingsSegmentSized(c *ui.Context, selected *int, fill bool, labels ...string) bool {
-	return a.settingsSegmentWithMotion(c, selected, fill, nil, labels...)
-}
-
-// settingsSegmentWithMotion delegates to foundation components.Segmented in
-// BarStyle mode, unifying thumb paint, ReduceMotion, and EventTick audio.
-func (a *App) settingsSegmentWithMotion(c *ui.Context, selected *int, fill bool, motion *segmentMotion, labels ...string) bool {
 	opts := components.SegmentedOptions{
 		Labels:    labels,
 		FillWidth: fill,
@@ -304,9 +301,6 @@ func (a *App) settingsSegmentWithMotion(c *ui.Context, selected *int, fill bool,
 	}
 	if !fill {
 		opts.Width = theme.SettingsSegmentWidth
-	}
-	if motion != nil {
-		opts.Motion = &motion.SegmentMotion
 	}
 	return components.Segmented(c, selected, opts)
 }

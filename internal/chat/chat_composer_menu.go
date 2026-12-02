@@ -10,13 +10,13 @@ import (
 
 // The add menu opens above its trigger. The detail menu overrides only the
 // attachment and origin, not the shared surface or its entrance.
-func (ch *Chat) composerAddMenuSurface(c *ui.Context, panel, button ui.Element, offset float32) {
-	components.StylePopoverPanel(c, panel, offset).AttachTo(button, ui.AnchorTopStart, ui.AnchorBottomStart).
+func (ch *Chat) composerAddMenuSurface(c *ui.Context, panel, button ui.Element) {
+	components.StylePopoverPanel(c, panel).AttachTo(button, ui.AnchorTopStart, ui.AnchorBottomStart).
 		Margin(0, 0, theme.Space2, 0).Label("添加菜单").Role(ui.RoleMenu).
 		Width(theme.ComposerAddMenuWidth).Padding(theme.MenuPadding).Gap(theme.SpaceHalf).TransformOrigin(0, 1)
 }
 
-// States: default left-aligned ink; hover neutral fill; press fill + scale;
+// States: default left-aligned ink; hover neutral fill; immediate press fill;
 // native keyboard focus ring; disabled inert. These actions have no selected
 // state. Pointer-open does not paint a synthetic selected first row.
 func (ch *Chat) composerMenuButton(c *ui.Context, label string, disabled bool) ui.Element {
@@ -31,13 +31,6 @@ func (ch *Chat) composerMenuButton(c *ui.Context, label string, disabled bool) u
 		bg = ch.pal.Press
 	}
 	row.Background(components.ColorFade(c, row, "menu-hover", bg))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if !disabled && row.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		row.AnimatePose(pose, ui.Snappy)
-	}
 	return row
 }
 

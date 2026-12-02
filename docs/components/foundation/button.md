@@ -105,7 +105,7 @@ button.IconButton(c, button.IconButtonOptions{
 |---|---|---|
 | `default` | `Primary`: `Accent`/`OnAccent`；`Secondary`: `Secondary`/`OnSecondary`；`Neutral`: `Card`/`Hairline`/`Text`；`Ghost`: 透明/`Text`；`Danger`: `Card`/`Danger` | 静态，零重绘 |
 | `hover` | `AccentHover` / `SecondaryHover` / `Hover.Over(base)` | `motion.ColorFade`（120ms，`ReduceMotion` 直切） |
-| `press` | `Press.Over(base)` + 微缩放 | `ReduceMotion` 时不缩放 |
+| `press` | `Press.Over(base)` | 按下、释放当帧更新，按钮几何保持固定 |
 | `focus` | MyGo 原生焦点环（`FocusRing` 对比度 ≥ 3:1） | Tab 可达，Enter/Space 激活 |
 | `selected` | `AccentTint` + `AccentInk` + `Checked(true)` | 选中态即时绘制 |
 | `disabled` | 降不透明度 + `Disabled(true)` | 屏蔽点击、悬停与音效 |

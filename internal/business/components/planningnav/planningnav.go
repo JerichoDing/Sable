@@ -17,6 +17,7 @@ type SmartFilter string
 
 const (
 	FilterAll       SmartFilter = "all"
+	FilterPending   SmartFilter = "pending"
 	FilterActive    SmartFilter = "active"
 	FilterToday     SmartFilter = "today"
 	FilterWeek      SmartFilter = "week"
@@ -40,6 +41,7 @@ type TagItem struct {
 
 // Counts holds item counts for smart filters.
 type Counts struct {
+	Active    int
 	All       int
 	Today     int
 	Week      int
@@ -88,7 +90,8 @@ func View(c *ui.Context, props Props) ui.Element {
 			count int
 		}{
 			{FilterAll, "全部", m.Counts.All},
-			{FilterActive, "进行中", m.Counts.All - m.Counts.Completed},
+			{FilterPending, "待处理", m.Counts.All - m.Counts.Completed - m.Counts.Active},
+			{FilterActive, "进行中", m.Counts.Active},
 			{FilterToday, "今天", m.Counts.Today},
 			{FilterWeek, "未来 7 天", m.Counts.Week},
 			{FilterCompleted, "已完成", m.Counts.Completed},

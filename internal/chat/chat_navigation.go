@@ -73,6 +73,7 @@ func (ch *Chat) OpenNavigationSearch(initialQuery string) {
 		ch.OnNavigationSearchIntent()
 	}
 	ch.navigationQuery = initialQuery
+	ch.historySearch.category = 0
 	ch.historySearch.archive = "all"
 	ch.historySearch.allProjects = ch.team == nil
 	ch.historySearch.cursor, ch.historySearch.chosen, ch.historySearch.reveal, ch.historySearch.cursorKey = 0, nil, false, ""
@@ -164,12 +165,14 @@ func (ch *Chat) sidebarSessions(c *ui.Context, revealID string, sessions []sessi
 				row.Border(theme.BorderHairline, ch.pal.FocusRing)
 			}
 			row.Children(func() {
-				ui.Box(c).Size(theme.SidebarBotAvatar, theme.SidebarBotAvatar).Shrink(0).Children(func() {
-					whale.View(c, whale.Options{
-						Size: theme.SidebarBotAvatar, Look: ch.sessionAvatarLook(s), State: ch.navigationAvatarState(s),
-						Motion: ch.characterMotion, Live: true, Pet: !disabled, ID: ch.navigationAvatarID(s),
+				if !strings.HasPrefix(origin, "project-") || strings.HasPrefix(origin, "project-page") {
+					ui.Box(c).Size(theme.SidebarBotAvatar, theme.SidebarBotAvatar).Shrink(0).Children(func() {
+						whale.View(c, whale.Options{
+							Size: theme.SidebarBotAvatar, Look: ch.sessionAvatarLook(s), State: ch.navigationAvatarState(s),
+							Motion: ch.characterMotion, Live: true, Pet: !disabled, ID: ch.navigationAvatarID(s),
+						})
 					})
-				})
+				}
 				weight := theme.WeightRegular
 				if s.current {
 					weight = theme.WeightMedium
@@ -376,7 +379,7 @@ func (ch *Chat) navigationSessions(c *ui.Context, list *ui.ListState, sessions [
 		}
 		ui.List(c, list, len(sessions), func(i int) {
 			ch.navigationSessionRow(c, sessions[i], rail)
-		}).Grow(1).MinHeight(0).FillWidth().Gap(gap)
+		}).Scrollbars(false).Grow(1).MinHeight(0).FillWidth().Gap(gap)
 		if ch.directoryError != "" && ch.manager != nil && !rail {
 			ui.Text(c, ch.directoryError).FontSize(theme.FontSecondary).TextColor(ch.pal.Danger)
 			if textAction(c.Key("retry-nav-sessions"), ch.pal, "重试会话列表", "重新加载会话", false, false, false, true).Clicked() {
@@ -458,7 +461,7 @@ func (ch *Chat) navigationSessionMeta(s sessionMeta) sessionMeta {
 
 func (ch *Chat) sessionRow(c *ui.Context, s sessionMeta) { ch.navigationSessionRow(c, s, false) }
 
-// Row states: transparent default, Hover, Press+scale, native focus ring;
+// Row states: transparent default, Hover, Press fill, native focus ring;
 // selected=Press+check+Checked; streaming/compaction=real Disabled. Deletion
 // lives in the native context menu (secondary click / Shift+F10), so the entire
 // 54-DIP row remains a single selection target with no permanent trash column.
@@ -521,13 +524,6 @@ func (ch *Chat) navigationSessionSearchRow(c *ui.Context, s sessionMeta, rail bo
 		if (s.current && s.searchKey == "") || (s.highlighted && !gliding) || (!disabled && row.Pressed()) {
 			row.Background(ch.pal.Press)
 		}
-		if !c.Preferences().ReduceMotion {
-			pose := ui.Pose{}
-			if !disabled && row.Pressed() {
-				pose.Scale = theme.PressScalePill
-			}
-			row.AnimatePose(pose, ui.Snappy)
-		}
 		row.Children(func() {
 			ui.Box(c).Size(avatar, avatar).Shrink(0).Children(func() {
 				whale.View(c, whale.Options{Size: avatar, Look: ch.sessionAvatarLook(s), State: ch.navigationAvatarState(s), Motion: ch.characterMotion,
@@ -547,8 +543,11 @@ func (ch *Chat) navigationSessionSearchRow(c *ui.Context, s sessionMeta, rail bo
 				if s.current {
 					weight = theme.WeightLabel
 				}
-				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(weight).TextColor(ch.pal.Text).
-					SingleLine().MinWidth(0).Ellipsis("…").Label("session-name-" + s.id)
+				query := ""
+				if s.searchKey != "" {
+					query = ch.navigationQuery
+				}
+				ch.searchTitle(c, title, query, weight).MinWidth(0).Label("session-name-" + s.id)
 				ui.Text(c, preview).FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).SingleLine().MinWidth(0).Ellipsis("…")
 			})
 		})
@@ -681,16 +680,13 @@ func (ch *Chat) sidebarDialogs(c *ui.Context) {
 			if ch.ExtraArchivedItems != nil {
 				teamItems = ch.ExtraArchivedItems()
 			}
-			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+			ui.Row(c).FillWidth().Padding(0, theme.ComposerActionSize+theme.Space1, 0, 0).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 				ui.Text(c, "已归档的对话").FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).TextColor(ch.pal.Text).Grow(1)
 				if loading && (len(rows) > 0 || len(teamItems) > 0) {
 					ui.Text(c, "正在同步…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
 				}
 				if ch.iconAction(c, "refresh-archive", "刷新已归档对话", icons.Refresh, false, loading).Clicked() {
 					ch.reloadArchivedSessions()
-				}
-				if ch.iconAction(c, "close", "关闭已归档对话", icons.Close, false, false).Clicked() {
-					ch.archiveOpen = false
 				}
 			})
 			if ch.directoryError != "" {
@@ -736,12 +732,12 @@ func (ch *Chat) sidebarDialogs(c *ui.Context) {
 							ch.manager.archiveSession(ch, s.projectRoot, s.id, false, nil)
 						}
 					})
-				}).Gap(theme.SidebarListGap).FillWidth().Height(listH)
+				}).Scrollbars(false).Gap(theme.SidebarListGap).FillWidth().Height(listH)
 			}
 			if len(teamItems) > 0 {
 				ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 					ui.Text(c, "已隐藏的团队成员与群聊").FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).TextColor(ch.pal.Muted)
-					ui.Scroll(c.Key("archived-team-items")).FillWidth().MaxHeight(theme.SidebarSearchHeight / 2).Gap(theme.Space1).Children(func() {
+					ui.Scroll(c.Key("archived-team-items")).Scrollbars(false).FillWidth().MaxHeight(theme.SidebarSearchHeight / 2).Gap(theme.Space1).Children(func() {
 						for _, item := range teamItems {
 							item := item
 							ui.Row(c.Key("arch-team-" + item.ID)).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
@@ -780,12 +776,9 @@ func (ch *Chat) sidebarDialogs(c *ui.Context) {
 	ch.backgroundDialog(c)
 }
 
-func (ch *Chat) sidebarDialogHeading(c *ui.Context, title, closeLabel string, open *bool) {
+func (ch *Chat) sidebarDialogHeading(c *ui.Context, title string) {
 	ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Text(c, title).FontSize(theme.FontTitle).TextColor(ch.pal.Text).Grow(1)
-		if ch.iconAction(c, "close", closeLabel, icons.Close, false, false).Clicked() {
-			*open = false
-		}
 	})
 }
 
@@ -794,7 +787,7 @@ func (ch *Chat) backgroundDialog(c *ui.Context) {
 		return
 	}
 	ch.dialog(c, "background-sessions", &ch.backgroundOpen, theme.SidebarSearchWidth, func() {
-		ch.sidebarDialogHeading(c, "后台任务", "关闭后台任务", &ch.backgroundOpen)
+		ch.sidebarDialogHeading(c, "后台任务")
 		var rows []sessionMeta
 		if ch.manager != nil {
 			rows = ch.manager.backgroundRows()

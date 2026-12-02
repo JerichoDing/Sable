@@ -84,7 +84,7 @@ func TestProjectWithoutTeamOffersTeamCreation(t *testing.T) {
 		tt.Frame()
 		scheduleClick(t, tt, "编辑团队名称")
 		tt.Type("Project Team")
-		scheduleClick(t, tt, "team-form-save")
+		scheduleClick(t, tt, "保存 Bot")
 		if a.teamUI.actor == "" || len(a.teamUI.bots) != 1 {
 			t.Fatal("team creation did not create a usable Main Bot")
 		}

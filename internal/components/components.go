@@ -238,23 +238,9 @@ func ColorFade(c *ui.Context, el ui.Element, key string, target ui.Color) ui.Col
 	return motion.ColorFade(c, el, key, target)
 }
 
-func Rotation(c *ui.Context, el ui.Element, key string, target float32) float32 {
-	return motion.Rotation(c, el, key, target)
-}
-
 func EdgeShown(c *ui.Context, el ui.Element, shown bool) float32 {
 	return motion.EdgeShown(c, el, shown)
 }
-
-func PopupEntrance(c *ui.Context, panel ui.Element, offsetY float32) {
-	motion.PopupEntrance(c, panel, offsetY)
-}
-
-func DialogEntrance(c *ui.Context, panel ui.Element, offsetY float32) {
-	motion.DialogEntrance(c, panel, offsetY)
-}
-
-func IconEntrance(c *ui.Context, icon ui.Element) { motion.IconEntrance(c, icon) }
 
 // Overlay
 type (
@@ -263,11 +249,12 @@ type (
 	MenuItemOptions       = overlay.MenuItemOptions
 	DialogOptions         = overlay.DialogOptions
 	ModalOptions          = overlay.ModalOptions
+	ModalActionsOptions   = overlay.ModalActionsOptions
 	ConfirmDialogOptions  = overlay.ConfirmDialogOptions
 )
 
-func StylePopoverPanel(c *ui.Context, panel ui.Element, offsetY float32) ui.Element {
-	return overlay.StylePopoverPanel(c, panel, offsetY)
+func StylePopoverPanel(c *ui.Context, panel ui.Element) ui.Element {
+	return overlay.StylePopoverPanel(c, panel)
 }
 
 func Popover(c *ui.Context, anchor ui.Element, open *bool, opts PopoverOptions, body func(panel ui.Element)) {
@@ -296,6 +283,8 @@ func Modal(c *ui.Context, open *bool, opts ModalOptions, body func()) {
 	overlay.Modal(c, open, opts, body)
 }
 
+func ModalActions(c *ui.Context, opts ModalActionsOptions) { overlay.ModalActions(c, opts) }
+
 func ConfirmDialog(c *ui.Context, open *bool, opts ConfirmDialogOptions) {
 	overlay.ConfirmDialog(c, open, opts)
 }
@@ -308,7 +297,6 @@ func TooltipBox(c *ui.Context, title, detail string) ui.Element {
 type (
 	TabItem           = selection.TabItem
 	TabsOptions       = selection.TabsOptions
-	SegmentMotion     = selection.SegmentMotion
 	SegmentedOptions  = selection.SegmentedOptions
 	SwitchOptions     = selection.SwitchOptions
 	CheckboxOptions   = selection.CheckboxOptions

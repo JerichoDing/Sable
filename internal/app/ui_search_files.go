@@ -61,6 +61,9 @@ func (a *App) fileSearchRoots() []string {
 // Search each known project off the UI thread. The same directory exclusions
 // as the file tree apply; WalkDir does not traverse symbolic links.
 func findProjectFiles(ctx context.Context, roots []string, query string) ([]searchFile, error) {
+	return findProjectFileMatches(ctx, roots, query, 8)
+}
+func findProjectFileMatches(ctx context.Context, roots []string, query string, limit int) ([]searchFile, error) {
 	var result []searchFile
 	var firstErr error
 	needle := strings.ToLower(query)
@@ -114,7 +117,7 @@ func findProjectFiles(ctx context.Context, roots []string, query string) ([]sear
 			}
 		}
 		sort.Strings(paths)
-		for _, rel := range business.FilterMentionFiles(paths, query, 8) {
+		for _, rel := range business.FilterMentionFiles(paths, query, min(len(paths), limit)) {
 			result = append(result, searchFile{root: root, relative: rel})
 		}
 	}
@@ -165,7 +168,9 @@ func (a *App) searchFileItems(query string) []chat.NavigationSearchItem {
 }
 
 func (a *App) startFileSearch(roots []string, query, scope string, keepMatches bool) {
-	s := &a.fileSearch
+	a.loadFileSearch(&a.fileSearch, roots, query, scope, keepMatches, 8)
+}
+func (a *App) loadFileSearch(s *fileSearchState, roots []string, query, scope string, keepMatches bool, limit int) {
 	// A new search supersedes a still-pending open from an earlier result.
 	s.openGeneration++
 	if s.cancel != nil {
@@ -180,7 +185,7 @@ func (a *App) startFileSearch(roots []string, query, scope string, keepMatches b
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
 	a.launchWorkspaceIO(func() func() {
-		matches, err := findProjectFiles(ctx, roots, query)
+		matches, err := findProjectFileMatches(ctx, roots, query, limit)
 		return func() {
 			cancelled := ctx.Err() != nil
 			cancel()

@@ -51,7 +51,7 @@ func buildBeautifulPalette(dark bool) Palette {
 		SecondaryTint:        secondarySrc.Alpha(0.11),
 		SecondaryBorder:      secondarySrc.Alpha(0.32),
 		OnSecondary:          ui.Hex("#ffffff"),
-		FocusRing:            ui.Hex("#cf313a"),
+		FocusRing:            ui.Hex("#707070"),
 		PopoverFill:          ui.Hex("#ffffff"),
 		PopoverEdge:          ui.RGBA(17, 24, 39, 0.12),
 		PopoverShadow:        ui.RGBA(0, 0, 0, 0.16),
@@ -106,7 +106,6 @@ func buildBeautifulPalette(dark bool) Palette {
 		WhaleBody:            ui.Hex("#cf313a"),
 		WhaleBelly:           ui.Hex("#ffffff"),
 		WhaleShade:           ui.Hex("#000000"),
-		VortexRipple:         ui.Hex("#ffadaa"),
 		VortexSheen:          ui.Hex("#ffffff"),
 		VortexSheenWarm:      ui.Hex("#ffd5d3"),
 		VortexRim:            ui.RGBA(255, 255, 255, 0.22),
@@ -137,7 +136,7 @@ func buildBeautifulPalette(dark bool) Palette {
 		p.SecondaryTint = secondarySrc.Alpha(0.16)
 		p.SecondaryBorder = secondarySrc.Alpha(0.35)
 		p.OnSecondary = ui.Hex("#ffffff")
-		p.FocusRing = ui.Hex("#ff848b")
+		p.FocusRing = ui.Hex("#bdbdbd")
 		p.PopoverFill = ui.Hex("#25262c")
 		p.PopoverEdge = ui.RGBA(255, 255, 255, 0.14)
 		p.PopoverShadow = ui.RGBA(0, 0, 0, 0.38)

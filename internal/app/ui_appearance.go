@@ -50,6 +50,13 @@ func (a *App) messagePreferencesRows(c *ui.Context) {
 	if a.messageStyle != "bubble" {
 		a.messageWidthRow(c, "正文宽度", p.FlatWidth, func(value int) { p.FlatWidth = value; a.setDisplayPreferences(p) })
 	}
+	a.settingsRow(c, "显示工具调用", "", func() {
+		value := !p.HideToolCalls
+		if a.settingsSwitch(c, &value, "切换工具调用显示", false).Changed() {
+			p.HideToolCalls = !value
+			a.setDisplayPreferences(p)
+		}
+	})
 	a.settingsRow(c, "显示思考过程", "", func() {
 		value := p.ShowThinking
 		if a.settingsSwitch(c, &value, "切换思考显示", false).Changed() {
@@ -83,6 +90,7 @@ func (a *App) inputPreferenceRow(c *ui.Context) {
 func (a *App) setDisplayPreferences(p chat.DisplayPreferences) {
 	p = p.Normalized()
 	if !a.saveAppearance(func(s *settings.Settings) {
+		s.HideToolCalls = p.HideToolCalls
 		s.ShowThinking = p.ShowThinking
 		s.EnterInsertsNewline = p.EnterInsertsNewline
 		s.BubbleWidth = p.BubbleWidth
@@ -106,16 +114,39 @@ func (a *App) setDisplayPreferences(p chat.DisplayPreferences) {
 
 // AppKit segmented appearance switcher matching mygo-music (System / Light / Dark).
 func (a *App) appearanceRow(c *ui.Context) {
-	a.settingsRow(c, "外观", "跟随系统或固定浅色 / 深色界面", func() {
-		modes := []string{"system", "light", "dark"}
-		idx := 0
-		for i, m := range modes {
-			if a.appearance == m {
-				idx = i
+	ui.Row(c.Key("appearance-previews")).FillWidth().Gap(theme.Space2).Children(func() {
+		for _, item := range []struct{ id, label string }{{"light", "浅色"}, {"dark", "深色"}, {"system", "跟随系统"}} {
+			selected := a.appearance == item.id || item.id == "system" && a.appearance == ""
+			button := ui.ButtonBase(c.Key(item.id)).Grow(1).Basis(0).MinWidth(0).Padding(theme.Space2).Radius(theme.RadiusControl).Label(item.label).Checked(selected)
+			line := a.pal.Hairline
+			if selected {
+				line = a.pal.Accent
 			}
-		}
-		if segmented(c.Key("appearance"), &idx, "跟随系统", "浅色", "深色") {
-			a.setAppearance(modes[idx])
+			if button.FocusVisible() {
+				line = a.pal.FocusRing
+			}
+			button.Border(theme.BorderHairline, line).Background(a.pal.Card).Children(func() {
+				preview := func(p theme.Palette) {
+					ui.Column(c).Grow(1).MinWidth(0).Height(theme.ControlHeightRow).Padding(theme.Space1).Radius(theme.RadiusControl).Gap(theme.Space1).Background(p.Sidebar).Children(func() {
+						ui.Box(c).FillWidth().Height(theme.Space1).Radius(theme.RadiusControl).Background(p.Card)
+						ui.Box(c).WidthPercent(50).Height(theme.Space1).Radius(theme.RadiusControl).Background(p.LineStrong)
+					})
+				}
+				ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+					ui.Row(c).FillWidth().Children(func() {
+						if item.id != "dark" {
+							preview(theme.PaletteFor(ui.LightTheme(), a.accent, a.colorTheme))
+						}
+						if item.id != "light" {
+							preview(theme.PaletteFor(ui.DarkTheme(), a.accent, a.colorTheme))
+						}
+					})
+					ui.Text(c, item.label).FontSize(theme.FontCaption).TextColor(a.pal.Text)
+				})
+			})
+			if button.Clicked() {
+				a.setAppearance(item.id)
+			}
 		}
 	})
 }

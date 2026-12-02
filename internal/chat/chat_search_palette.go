@@ -1,8 +1,10 @@
 package chat
 
 import (
-	"github.com/egoist/mygo/ui"
 	"slices"
+	"strings"
+
+	"github.com/egoist/mygo/ui"
 
 	bizcomponents "sable/internal/business/components"
 	"sable/internal/components"
@@ -64,7 +66,24 @@ func (ch *Chat) navigationSearchResults(query string) []navigationSearchResult {
 	for _, s := range sessions {
 		results = append(results, navigationSearchResult{key: "session:" + s.projectRoot + "\x00" + s.id, section: ch.historyResultSection(), session: &s})
 	}
-	return append(results, commands...)
+	rows := append(results, commands...)
+	category := ch.historySearch.category
+	if category == 0 {
+		return rows
+	}
+	return slices.DeleteFunc(rows, func(r navigationSearchResult) bool {
+		switch category {
+		case 1:
+			return r.session == nil && r.section != "对话" && r.section != "会话" && r.section != "群聊"
+		case 2:
+			return r.section != "项目"
+		case 3:
+			return r.section != "Bot"
+		case 4:
+			return r.section != "文件"
+		}
+		return false
+	})
 }
 
 // Keep the user's highlighted identity stable when a history response inserts
@@ -141,13 +160,6 @@ func (ch *Chat) navigationSearchInput(c *ui.Context, key string) (ui.Element, bo
 				bg = ch.pal.Press
 			}
 			button.Background(components.ColorFade(c, button, "clear-bg", bg))
-			if !c.Preferences().ReduceMotion {
-				pose := ui.Pose{}
-				if button.Pressed() {
-					pose.Scale = theme.PressScaleIcon
-				}
-				button.AnimatePose(pose, ui.Snappy)
-			}
 			button.Children(func() {
 				ui.Icon(c, icons.Close).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
 			})
@@ -172,11 +184,28 @@ func (ch *Chat) navigationSearchInput(c *ui.Context, key string) (ui.Element, bo
 	if search.Focused() {
 		rowBox.BorderColor(ch.pal.FocusRing)
 	}
+	if components.Segmented(c, &ch.historySearch.category, components.SegmentedOptions{Key: "search-categories", Labels: []string{"全部", "会话", "项目", "Bot", "文件"}, AriaLabels: []string{"搜索全部", "筛选会话", "筛选项目", "筛选 Bot", "筛选文件"}, FillWidth: true}) {
+		ch.historySearch.cursor, ch.historySearch.cursorKey, ch.historySearch.chosen = -1, "", nil
+		ch.navigationSearchList = ui.ListState{}
+	}
 	return search, cleared
 }
 
 // The visible highlight tracks the same flattened index used by the keyboard.
 // Each result retains its own stable key as asynchronous history arrives.
+func (ch *Chat) searchTitle(c *ui.Context, title, query string, weight int) ui.Element {
+	runes, needle := []rune(title), []rune(strings.TrimSpace(query))
+	if len(needle) > 0 {
+		for i := 0; i+len(needle) <= len(runes); i++ {
+			end := i + len(needle)
+			if strings.EqualFold(string(runes[i:end]), string(needle)) {
+				return ui.RichText(c, ui.Span{Text: string(runes[:i]), Weight: weight}, ui.Span{Text: string(runes[i:end]), Weight: theme.WeightBold, Background: ch.pal.AccentTint, Underline: true}, ui.Span{Text: string(runes[end:]), Weight: weight}).FontSize(theme.FontBody).TextColor(ch.pal.Text).SingleLine().Ellipsis("…")
+			}
+		}
+	}
+	return ui.Text(c, title).FontSize(theme.FontBody).FontWeight(weight).TextColor(ch.pal.Text).SingleLine().Ellipsis("…")
+}
+
 func (ch *Chat) navigationSearchResultsView(c *ui.Context, search ui.Element, rows []navigationSearchResult) {
 	h := &ch.historySearch
 	if len(rows) == 0 {
@@ -231,13 +260,6 @@ func (ch *Chat) navigationSearchResultsView(c *ui.Context, search ui.Element, ro
 				if (selected && !gliding) || row.Pressed() {
 					row.Background(ch.pal.Press)
 				}
-				if !c.Preferences().ReduceMotion {
-					pose := ui.Pose{}
-					if row.Pressed() {
-						pose.Scale = theme.PressScalePill
-					}
-					row.AnimatePose(pose, ui.Snappy)
-				}
 				row.Children(func() {
 					if item.Look != nil {
 						avatarID := item.AvatarID
@@ -249,7 +271,7 @@ func (ch *Chat) navigationSearchResultsView(c *ui.Context, search ui.Element, ro
 						ui.Box(c).Size(theme.SessionAvatarSize, theme.SessionAvatarSize).Shrink(0).Center().Children(func() { ui.Icon(c, item.Icon).Size(theme.IconBody, theme.IconBody).TextColor(ch.pal.Muted) })
 					}
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
-						ui.Text(c, item.Title).FontSize(theme.FontBody).TextColor(ch.pal.Text).SingleLine().Ellipsis("…")
+						ch.searchTitle(c, item.Title, ch.navigationQuery, theme.WeightRegular)
 						if item.Subtitle != "" {
 							ui.Text(c, item.Subtitle).FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…")
 						}
@@ -259,7 +281,7 @@ func (ch *Chat) navigationSearchResultsView(c *ui.Context, search ui.Element, ro
 					ch.chooseNavigationSearchResult(r)
 				}
 			})
-		}).Grow(1).MinHeight(0).FillWidth().Gap(theme.SidebarListGap).Draw(func(p *ui.Painter, bounds ui.Rect) {
+		}).Scrollbars(false).Grow(1).MinHeight(0).FillWidth().Gap(theme.SidebarListGap).Draw(func(p *ui.Painter, bounds ui.Rect) {
 			h.glide.draw(p, bounds, h.cursorKey, ch.pal)
 		})
 	})

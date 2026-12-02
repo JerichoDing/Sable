@@ -62,7 +62,7 @@ func TestMentionFilesRefreshAfterWorkspaceChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if ch.input != "@a/b/c/new.txt " {
+	if ch.input != "" || len(ch.pending) != 1 || ch.pending[0].workspacePath != "a/b/c/new.txt" {
 		t.Fatalf("selected file = %q", ch.input)
 	}
 }

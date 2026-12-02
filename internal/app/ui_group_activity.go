@@ -164,7 +164,7 @@ func (a *App) groupActivityDock(c *ui.Context) {
 		label += fmt.Sprintf(" · 另有 %d 项", len(items)-1)
 	}
 	button := ui.ButtonBase(c.Key("group-activity")).FillWidth().MinHeight(theme.ControlHeightPill).
-		PaddingX(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusPill).AlignItems(ui.Center).
+		PaddingX(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusControl).AlignItems(ui.Center).
 		Label("查看群成员状态：" + label).Tooltip(label).Disabled(u.busy || a.sessionManager == nil).
 		Expanded(u.groupActivityOpen)
 	a.teamRecordRefocus("group-activity", button)
@@ -186,9 +186,9 @@ func (a *App) groupActivityDock(c *ui.Context) {
 	ui.PopoverBase(c.Key("group-activity-list"), button, &u.groupActivityOpen, func(panel ui.Element) {
 		u.groupActivityHadFocus = u.groupActivityHadFocus || panel.FocusWithin()
 		width, height := c.Size()
-		popoverSurface(c, panel, -theme.Space1).Width(min(theme.SidebarSearchWidth, width-theme.Space4*2)).MaxHeight(height - theme.Space4*2).
+		popoverSurface(c, panel).Width(min(theme.SidebarSearchWidth, width-theme.Space4*2)).MaxHeight(height - theme.Space4*2).
 			Padding(theme.Space2).Label("群成员活动")
-		ui.Scroll(c.Key("group-activity-scroll")).FillWidth().MaxHeight(height - theme.Space5*3).Children(func() {
+		ui.Scroll(c.Key("group-activity-scroll")).Scrollbars(false).FillWidth().MaxHeight(height - theme.Space5*3).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 				for _, activity := range items {
 					rowLabel := activity.name + " · " + activity.label

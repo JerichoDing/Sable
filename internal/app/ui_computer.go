@@ -104,7 +104,7 @@ func (a *App) computerView(c *ui.Context) {
 	}
 	root.Children(func() {
 		a.settingsReturnHeader(c, "computer")
-		ui.Scroll(c.Key("computer-page")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+		ui.Scroll(c.Key("computer-page")).Scrollbars(false).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(a.managementPageTop(c, "computer"), padX, theme.Space5, padX).Gap(theme.Space4).Children(func() {
 				a.pageHeading(c, "电脑控制", "Cua Driver 托管操控 · Apple Vision OCR · 随时急停")
 				ui.Text(c, "Agent 通过受管 cua-driver 操控其他桌面应用（严禁自操作 Sable 界面）。授权仅在本次运行有效；急停快捷键 "+computerStopLabel()+" 会立即撤销全部会话授权。").

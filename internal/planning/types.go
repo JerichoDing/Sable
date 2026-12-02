@@ -15,8 +15,9 @@ var (
 )
 
 const (
-	TodoStatusOpen      = "open"
-	TodoStatusCompleted = "completed"
+	TodoStatusOpen       = "open"
+	TodoStatusInProgress = "in_progress"
+	TodoStatusCompleted  = "completed"
 
 	PriorityLow    = "low"
 	PriorityMedium = "medium"
@@ -156,16 +157,16 @@ type CalendarEvent struct {
 // Filters & Mutation Inputs
 
 type TodoFilter struct {
-	Status             string `json:"status,omitempty"` // "" | "all" | "open" | "completed"
-	Priority           string `json:"priority,omitempty"`
-	GroupID            string `json:"groupId,omitempty"`
-	TagID              string `json:"tagId,omitempty"`
-	WorkspaceID        string `json:"workspaceId,omitempty"`
-	DueBefore          *int64 `json:"dueBefore,omitempty"`
-	DueAfter           *int64 `json:"dueAfter,omitempty"`
-	Query              string `json:"query,omitempty"`
-	IncludeCompleted   bool   `json:"includeCompleted,omitempty"`
-	Limit              int    `json:"limit,omitempty"`
+	Status           string `json:"status,omitempty"` // "" | "all" | "open" | "completed"
+	Priority         string `json:"priority,omitempty"`
+	GroupID          string `json:"groupId,omitempty"`
+	TagID            string `json:"tagId,omitempty"`
+	WorkspaceID      string `json:"workspaceId,omitempty"`
+	DueBefore        *int64 `json:"dueBefore,omitempty"`
+	DueAfter         *int64 `json:"dueAfter,omitempty"`
+	Query            string `json:"query,omitempty"`
+	IncludeCompleted bool   `json:"includeCompleted,omitempty"`
+	Limit            int    `json:"limit,omitempty"`
 }
 
 type CreateTodoInput struct {

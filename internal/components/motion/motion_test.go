@@ -1,13 +1,11 @@
 package motion
 
 import (
-	"bytes"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 
-	"sable/internal/icons"
 	"sable/internal/theme"
 )
 
@@ -46,51 +44,6 @@ func TestCopyFeedbackDeadlineAndAnnouncement(t *testing.T) {
 	tt.Advance(theme.CopyFeedbackHold / 2)
 	if active || tt.FramePending() || len(tt.Announcements()) != 0 {
 		t.Fatal("deadline did not silently clear the indicator")
-	}
-}
-
-func TestFeedbackRespectsReducedMotion(t *testing.T) {
-	for _, reduced := range []bool{false, true} {
-		t.Run(map[bool]string{false: "animated", true: "reduced"}[reduced], func(t *testing.T) {
-			active := false
-			var color ui.Color
-			var angle float32
-			tt := ui.NewTester(func(c *ui.Context) {
-				p := theme.PaletteFor(c.Theme())
-				button := ui.ButtonBase(c.Key("feedback")).Size(theme.ControlHeightPill, theme.ControlHeightPill).Label("切换反馈")
-				target, rotation := p.Card, float32(0)
-				if active {
-					target, rotation = p.Hover, 180
-				}
-				color = ColorFade(c, button, "color", target)
-				angle = Rotation(c, button, "rotation", rotation)
-				button.Background(color).Rotate(angle)
-				if button.Clicked() {
-					active = !active
-				}
-			}, 100, 100)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
-			tt.Frame()
-			before := color
-			if err := tt.Click("切换反馈"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			tt.Advance(theme.ColorFade / 2)
-			tt.Frame()
-			middleColor, middleAngle := color, angle
-			tt.Advance(theme.ColorFade * 2)
-			tt.Frame()
-			if color == before || angle != 180 {
-				t.Fatalf("feedback did not reach target: color=%v angle=%v", color, angle)
-			}
-			if reduced && (middleColor != color || middleAngle != angle) {
-				t.Fatal("reduced motion did not switch directly to the target")
-			}
-			if !reduced && (middleColor == before || middleColor == color || middleAngle <= 0 || middleAngle >= 180) {
-				t.Fatalf("feedback did not animate through intermediate values: color=%v angle=%v", middleColor, middleAngle)
-			}
-		})
 	}
 }
 
@@ -187,187 +140,32 @@ func TestReducedColorFeedbackDoesNotScheduleFrames(t *testing.T) {
 	}
 }
 
-func TestDialogEntranceLifecycleAndReducedMotion(t *testing.T) {
-	for _, reduced := range []bool{false, true} {
-		t.Run(map[bool]string{false: "animated", true: "reduced"}[reduced], func(t *testing.T) {
-			open, value := false, "draft"
-			tt := ui.NewTester(func(c *ui.Context) {
-				if ui.Button(c, "打开").Label("打开对话框").Clicked() {
-					open = true
-				}
-				ui.DialogBase(c.Key("dialog"), &open, func(back, panel ui.Element) {
-					back.Background(theme.PaletteFor(c.Theme()).CardShade)
-					panel.Size(280, 130).Background(theme.PaletteFor(c.Theme()).Card).Padding(theme.Space3).Gap(theme.Space3)
-					DialogEntrance(c, panel, theme.Space3)
-					ui.TextInput(c, &value).Label("草稿").AutoFocus()
-					if ui.Button(c, "关闭").Label("关闭对话框").Clicked() {
-						open = false
-					}
-				})
-			}, 500, 400)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
-			tt.Frame()
-			for i := 0; i < 2; i++ {
-				if err := tt.Click("打开对话框"); err != nil {
-					t.Fatal(err)
-				}
-				if !tt.Focused("草稿") {
-					t.Fatal("entrance stole input focus")
-				}
-				first := tt.Image().RGBAAt(250, 245)
-				tt.Advance(theme.MotionBase / 2)
-				tt.Frame()
-				if changed := first != tt.Image().RGBAAt(250, 245); changed == reduced {
-					t.Fatalf("visual change = %v, reduced = %v, reopening = %v", changed, reduced, i != 0)
-				}
-				tt.Advance(2 * theme.MotionSlow)
-				if tt.FramePending() {
-					t.Fatal("entrance kept requesting frames after settling")
-				}
-				tt.Key(0, ui.KeyEscape)
-				tt.Frame()
-				if open {
-					t.Fatal("Escape did not close dialog")
-				}
-			}
-		})
-	}
-}
-
-func TestRestoringMotionDoesNotReplayAlreadyMountedPopup(t *testing.T) {
-	open := false
+func TestPressAndReleasePaintImmediately(t *testing.T) {
+	var shown, target ui.Color
 	tt := ui.NewTester(func(c *ui.Context) {
-		anchor := ui.ButtonBase(c).Size(80, 32).Label("菜单")
-		if anchor.Clicked() {
-			open = !open
+		p := theme.PaletteFor(c.Theme())
+		b := ui.ButtonBase(c).Label("按钮").Size(60, 32)
+		target = p.Card
+		if b.Hovered() {
+			target = p.Hover
 		}
-		ui.PopoverBase(c, anchor, &open, func(panel ui.Element) {
-			PopupEntrance(c, panel, theme.Space1)
-			panel.Size(120, 64).Background(theme.PaletteFor(c.Theme()).Accent)
-		})
-	}, 240, 160)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	if err := tt.Click("菜单"); err != nil {
-		t.Fatal(err)
-	}
-	first := bytes.Clone(tt.Image().Pix)
-	tt.SetPreferences(ui.Preferences{})
-	if tt.FramePending() || !bytes.Equal(tt.Image().Pix, first) {
-		t.Fatal("restoring motion replayed the entrance of an open popup")
-	}
-}
-
-func TestConfirmationIconEntranceRespectsReducedMotion(t *testing.T) {
-	for _, reduced := range []bool{false, true} {
-		t.Run(map[bool]string{false: "animated", true: "reduced"}[reduced], func(t *testing.T) {
-			tt := ui.NewTester(func(c *ui.Context) {
-				ui.Box(c).Fill().Center().Children(func() {
-					icon := ui.Icon(c, icons.Check).Size(theme.IconBody, theme.IconBody).TextColor(theme.PaletteFor(c.Theme()).Text)
-					IconEntrance(c, icon)
-				})
-			}, 100, 100)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
-			tt.Frame()
-			first := append([]byte(nil), tt.Image().Pix...)
-			tt.Advance(theme.MotionBase / 2)
-			tt.Frame()
-			if changed := !bytes.Equal(first, tt.Image().Pix); changed == reduced {
-				t.Fatalf("icon changed = %v, reduced motion = %v", changed, reduced)
-			}
-			tt.Advance(theme.MotionSlow * 2)
-			if tt.FramePending() {
-				t.Fatal("confirmation icon did not settle")
-			}
-		})
-	}
-}
-
-func TestDialogEntranceAcceptsInputBeforeSettling(t *testing.T) {
-	open, value := true, ""
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.DialogBase(c.Key("dialog"), &open, func(back, panel ui.Element) {
-			panel.Size(280, 130).Background(theme.PaletteFor(c.Theme()).Card).Padding(theme.Space3)
-			DialogEntrance(c, panel, -theme.Space2)
-			ui.TextInput(c, &value).Label("输入").AutoFocus()
-		})
-	}, 500, 400)
+		if b.Pressed() {
+			target = p.Press
+		}
+		shown = ColorFade(c, b, "button-bg", target)
+		b.Background(shown)
+	}, 160, 100)
+	tt.Move(120, 80)
+	tt.Move(20, 16)
+	tt.Advance(theme.ColorFade / 3)
+	tt.Press(20, 16)
 	tt.Frame()
-	tt.Type("hello")
-	tt.Advance(theme.MotionBase)
-	tt.Frame()
-	if value != "hello" || !tt.Focused("输入") {
-		t.Fatal("entrance lost text or focus")
+	if shown != target {
+		t.Fatal("press waited for hover animation")
 	}
-}
-
-func TestPopupEntrancePreservesFocusAndDismissal(t *testing.T) {
-	for _, reduced := range []bool{false, true} {
-		t.Run(map[bool]string{false: "animated", true: "reduced"}[reduced], func(t *testing.T) {
-			open, value := false, ""
-			tt := ui.NewTester(func(c *ui.Context) {
-				anchor := ui.Button(c, "菜单").Label("打开菜单")
-				if anchor.Clicked() {
-					open = !open
-				}
-				ui.PopoverBase(c.Key("popup"), anchor, &open, func(panel ui.Element) {
-					PopupEntrance(c, panel, -theme.Space1)
-					panel.Size(220, 90).Padding(theme.Space2).Background(theme.PaletteFor(c.Theme()).Accent).Label("弹出面板")
-					ui.TextInput(c, &value).Label("菜单输入").AutoFocus()
-				})
-			}, 500, 300)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
-			tt.Frame()
-			if err := tt.Click("打开菜单"); err != nil {
-				t.Fatal(err)
-			}
-			if !tt.Focused("菜单输入") {
-				t.Fatal("popup did not focus input")
-			}
-			r, ok := tt.Find("弹出面板")
-			if !ok {
-				t.Fatal("missing popup")
-			}
-			x, y := int(r.X+r.W/2), int(r.Y+r.H-theme.Space2)
-			first := tt.Image().RGBAAt(x, y)
-			tt.Advance(theme.MotionBase / 2)
-			tt.Frame()
-			if changed := first != tt.Image().RGBAAt(x, y); changed == reduced {
-				t.Fatalf("popup visual change = %v, reduced = %v", changed, reduced)
-			}
-			tt.Type("query")
-			tt.Advance(theme.MotionBase)
-			tt.Frame()
-			if value != "query" || !tt.Focused("菜单输入") {
-				t.Fatal("popup entrance interfered with input")
-			}
-			tt.Key(0, ui.KeyEscape)
-			tt.Frame()
-			if open {
-				t.Fatal("Escape did not dismiss popup")
-			}
-		})
-	}
-}
-
-func TestDialogEntranceStopsWhenReducedMotionTurnsOn(t *testing.T) {
-	open := true
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.DialogBase(c.Key("dialog"), &open, func(back, panel ui.Element) {
-			panel.Size(280, 130).Background(theme.PaletteFor(c.Theme()).Accent)
-			DialogEntrance(c, panel, theme.Space3)
-		})
-	}, 500, 400)
+	tt.Release(20, 16)
 	tt.Frame()
-	tt.Advance(theme.MotionBase / 4)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	settled := tt.Image().RGBAAt(250, 245)
-	tt.Advance(theme.MotionBase)
-	tt.Frame()
-	if tt.Image().RGBAAt(250, 245) != settled {
-		t.Fatal("entrance continued after enabling reduced motion")
-	}
-	if tt.FramePending() {
-		t.Fatal("entrance kept requesting frames after reduced motion")
+	if shown != target {
+		t.Fatal("release animated back from the pressed state")
 	}
 }

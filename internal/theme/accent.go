@@ -29,6 +29,11 @@ func UseAccent(t *ui.Theme, p Palette) {
 	t.Accent, t.AccentText = p.Accent, p.OnAccent
 	t.AccentHover, t.AccentPressed = p.AccentHover, p.Accent
 	t.Focus = p.FocusRing
+	// Canvas-backed MyGo controls (including the terminal) resolve their private
+	// overlay bars from the theme. An explicit transparent color avoids fallback.
+	invisible := ui.Color{R: 1}
+	t.Scrollbar = invisible
+	t.ScrollbarStyle = ui.ScrollbarStyle{Track: invisible, Thumb: invisible, Hover: invisible, Active: invisible, TrackWidth: math.SmallestNonzeroFloat32, ThumbWidth: math.SmallestNonzeroFloat32}
 	t.Selection = p.Accent.Alpha(0.28)
 }
 
@@ -83,13 +88,11 @@ func applyAccent(p *Palette, color ui.Color) {
 	if p.Dark {
 		p.AccentTint = color.Alpha(0.16)
 		p.AccentBorder = color.Alpha(0.35)
-		p.FocusRing = p.AccentInk
 		p.ChartLine = p.AccentInk
 		p.ChartFill = color.Alpha(0.16)
 	} else {
 		p.AccentTint = color.Alpha(0.11)
 		p.AccentBorder = color.Alpha(0.32)
-		p.FocusRing = p.AccentInk
 		p.ChartLine = color
 		p.ChartFill = color.Alpha(0.12)
 	}

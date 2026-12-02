@@ -9,8 +9,8 @@ import (
 )
 
 type BackgroundRequest struct {
-	ProjectRoot, SessionID, Model, Text string
-	Grant                               protocol.AutomationGrant
+	ProjectRoot, SessionID, Model, Text, Name string
+	Grant                                     protocol.AutomationGrant
 }
 
 // RunBackground is called from a worker; all view mutations stay on the UI
@@ -48,6 +48,8 @@ func (m *Manager) RunBackground(ctx context.Context, req BackgroundRequest, repo
 		}
 		target.automationGrant = &grant
 		target.appendUser(req.Text, nil)
+		target.lastUser().automationSource = true
+		target.lastUser().automationName = req.Name
 		target.messages = append(target.messages, target.newReply())
 		runID, sessionID = newRunID(), target.sessionID
 		runCtx, cancel := context.WithCancel(ctx)
@@ -63,7 +65,7 @@ func (m *Manager) RunBackground(ctx context.Context, req BackgroundRequest, repo
 			return
 		}
 		m.updateDirectory(req.ProjectRoot)
-		m.submit(target, protocol.PromptRequest{SessionID: sessionID, RunID: runID, Text: req.Text, Automation: &grant}, runCtx)
+		m.submit(target, protocol.PromptRequest{SessionID: sessionID, RunID: runID, Text: req.Text, Presentation: &protocol.MessagePresentation{Text: req.Text, Attachments: []protocol.TextAttachment{}, AutomationSource: true, AutomationName: req.Name}, Automation: &grant}, runCtx)
 		started <- nil
 		m.changed()
 	})

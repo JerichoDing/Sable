@@ -156,10 +156,14 @@ func (ch *Chat) editorCommand(name string, services ui.Services) bool {
 	return true
 }
 
-func (ch *Chat) messageEditor(c *ui.Context) ui.Element {
+func (ch *Chat) messageEditor(c *ui.Context, welcome bool, minHeight float32) ui.Element {
 	doc := ch.draftDocument()
 	services := c.Services()
-	opts := richtext.EditorOptions{Label: "消息输入", Placeholder: "发消息…", Font: ui.Font{Size: theme.FontBody}, NoMarkdown: true,
+	placeholder := "输入消息…"
+	if welcome {
+		placeholder = "你好，Sable！"
+	}
+	opts := richtext.EditorOptions{Label: "消息输入", Placeholder: placeholder, Font: ui.Font{Size: theme.FontBody, LineHeight: theme.ComposerLineHeight / theme.FontBody}, NoMarkdown: true, NoScrollbar: true,
 		Theme:     &richtext.Theme{Text: ch.pal.Text, Muted: ch.pal.Muted, Caret: ch.pal.Text},
 		OnCommand: func(name string) bool { return ch.editorCommand(name, services) },
 		OnKey: func(key ui.Key, mods ui.Modifiers) bool {
@@ -201,6 +205,8 @@ func (ch *Chat) messageEditor(c *ui.Context) ui.Element {
 		area.Description(ch.input)
 	}
 	h, _ := doc.ContentHeight()
-	return area.Height(min(12*theme.ComposerLineHeight, max(theme.ComposerLineHeight, h)) + 2*theme.SpaceHalf).
-		Grow(1).Basis(0).MinWidth(0).MarginX(theme.Space2)
+	_, windowHeight := c.Size()
+	minEditor := minHeight - 3*theme.Space2 - theme.ComposerActionSize - 2*theme.ChatGlassBorder
+	limit := max(minEditor, min(12*theme.ComposerLineHeight, windowHeight/3))
+	return area.Height(min(limit, max(minEditor, h))).FillWidth().Shrink(0).MinWidth(0)
 }

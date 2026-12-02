@@ -21,6 +21,8 @@ type teamUIState struct {
 	groupArchiveConfirm                         bool
 	privateReleaseID                            string
 	pageScrolls                                 map[string]*ui.ScrollState
+	formBaseline                                *teamFormDraft
+	formDiscard, formRefocus                    bool
 	formDrafts                                  map[string]*teamFormDraft
 	formActionFocus                             string
 	asyncFocus                                  *teamAsyncFocus
@@ -82,7 +84,7 @@ type teamUIState struct {
 	teamID, actor, selected, query, err, mode, teamName, deleteID, copyID string
 	draft                                                                 team.Bot
 	role                                                                  int
-	roleMotion                                                            segmentMotion
+
 	// Tests can run the same jobs through a deterministic UI queue.
 	work func(func())
 }

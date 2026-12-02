@@ -687,7 +687,7 @@ func (a *App) projectArchiveButton(c *ui.Context, binding team.Context, actor, r
 			if current != "" && !slices.Contains(choices, current) {
 				choices = append(choices, current)
 			}
-			ui.Scroll(c.Key("project-move-options")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
+			ui.Scroll(c.Key("project-move-options")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
 				for _, destination := range choices {
 					destination := destination
 					label := "独立对话"
@@ -938,7 +938,7 @@ func (a *App) projectArchiveButton(c *ui.Context, binding team.Context, actor, r
 					s.open = false
 					anchor.Focus()
 				}
-				if a.settingsAction(c, "confirm-project-archive", "归档", settingsDanger, s.busy).Label("确认归档项目会话").Clicked() {
+				if a.settingsAction(c, "confirm-project-archive", "归档", settingsPrimary, s.busy).Label("确认归档项目会话").Clicked() {
 					apply(true)
 				}
 			})
@@ -1037,7 +1037,9 @@ func (a *App) sidebarProjectBotRows(c *ui.Context, root string, state *projectSi
 				row.ScrollIntoView()
 			}
 			row.Children(func() {
-				ui.Icon(c, icons.Folder).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted).Shrink(0)
+				if pinnedOnly {
+					ui.Icon(c, icons.Folder).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted).Shrink(0)
+				}
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
 					ui.Text(c, title).FontSize(theme.FontSecondary).TextColor(a.pal.Text).FillWidth().MinWidth(0).SingleLine().Ellipsis("…")
 					if a.sidebarSessionPreview {
@@ -1162,7 +1164,7 @@ func (a *App) projectBotPicker(c *ui.Context) {
 		panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).FocusGroup(ui.Vertical)
 		ui.Text(c, "选择项目 Bot").FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).TextColor(a.pal.Text)
 		ui.Text(c, "选择要在此项目中使用的 Bot；已有会话不受影响。").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
-		ui.Scroll(c.Key("project-bot-options")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
+		ui.Scroll(c.Key("project-bot-options")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
 			count := 0
 			for _, bot := range a.teamUI.bots {
 				linked := slices.ContainsFunc(p.bots, func(existing team.Bot) bool { return existing.ID == bot.ID })
@@ -1258,7 +1260,7 @@ func (a *App) openProjectBotPicker() {
 
 func (a *App) projectNewConversation(c *ui.Context) {
 	p := &a.projectPage
-	anchor := a.settingsAction(c, "project-new-session", "新建项目会话", settingsNeutral, !p.loaded || p.loading || p.saving || !a.projectTeamReady()).Label("新建项目会话")
+	anchor := a.iconButton(c.Key("project-new-session"), icons.Plus, theme.IconSmall, a.pal.Muted, "新建项目会话").Disabled(!p.loaded || p.loading || p.saving || !a.projectTeamReady())
 	if p.newFocus {
 		anchor.Focus()
 		p.newFocus = false
@@ -1282,7 +1284,7 @@ func (a *App) projectNewConversation(c *ui.Context) {
 				a.openProjectBotPicker()
 			}
 		}
-		ui.Scroll(c.Key("new-project-bot-options")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
+		ui.Scroll(c.Key("new-project-bot-options")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
 			for _, bot := range p.bots {
 				bot := bot
 				row := ui.ButtonBase(c.Key("new-project-bot-"+bot.ID)).Role(ui.RoleMenuItem).Label("项目新会话 Bot "+bot.Name).
@@ -1377,11 +1379,11 @@ func (a *App) projectView(c *ui.Context) {
 	a.ensureProjectPage(root)
 	p := &a.projectPage
 	status := a.ensureProjectSidebar(root)
-	name := filepath.Base(root)
+	name := a.projectName(root)
 	if name == "." || name == string(filepath.Separator) {
 		name = root
 	}
-	ui.Scroll(c.Key("project-page")).Fill().Label("项目详情").Children(func() {
+	ui.Scroll(c.Key("project-page")).Scrollbars(false).Fill().Label("项目详情").Children(func() {
 		ui.Column(c).FillWidth().Padding(topBar(c)+theme.Space5, pagePad, theme.Space5, pagePad).Gap(theme.Space4).Children(func() {
 			ui.Row(c.Key("project-heading")).FillWidth().Gap(theme.Space3).AlignItems(ui.Start).Margin(0, 0, theme.Space4, 0).Children(func() {
 				ui.Box(c).Size(theme.ControlHeightAccount, theme.ControlHeightAccount).Shrink(0).Radius(theme.RadiusCard).
@@ -1389,7 +1391,7 @@ func (a *App) projectView(c *ui.Context) {
 					ui.Icon(c, icons.Folder).Size(theme.IconBody, theme.IconBody).TextColor(a.pal.Muted)
 				})
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(theme.Space1).Children(func() {
-					ui.Text(c, name).FontSize(theme.FontDisplay).FontWeight(theme.WeightBold).TextColor(a.pal.Text).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").Tooltip(name)
+					ui.Text(c, name).FontSize(pageTitleSize(c)).FontWeight(theme.WeightBold).TextColor(a.pal.Text).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").Tooltip(name)
 					ui.Text(c, root).FontSize(theme.FontCaption).TextColor(a.pal.Muted).FillWidth().MinWidth(0).SingleLine().Ellipsis("…").Tooltip(root).Label("项目路径 " + root)
 				})
 			})
@@ -1425,7 +1427,7 @@ func (a *App) projectView(c *ui.Context) {
 									ui.Text(c, bot.RoleTitle).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…")
 								}
 							})
-							if a.settingsAction(c, "project-chat-"+bot.ID, "开始会话", settingsNeutral, p.loading || p.saving || !a.projectTeamReady()).Label("开始会话 " + bot.Name).Clicked() {
+							if a.iconButton(c.Key("project-chat-"+bot.ID), iconChat, theme.IconSmall, a.pal.Muted, "开始会话 "+bot.Name).Disabled(p.loading || p.saving || !a.projectTeamReady()).Clicked() {
 								a.openProjectContext(team.Context{Bot: bot.ID}, true)
 							}
 						})

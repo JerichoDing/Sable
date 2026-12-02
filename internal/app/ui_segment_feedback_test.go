@@ -3,7 +3,6 @@ package app
 import (
 	"bytes"
 	"testing"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/theme"
@@ -39,96 +38,7 @@ func TestSettingsSegmentSelectionPaintsOnClick(t *testing.T) {
 	}
 }
 
-func TestBotRoleSegmentPaintAnimationAndReducedMotion(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, reduced := range []bool{false, true} {
-			a, selected, motion := &App{}, 1, &segmentMotion{}
-			tt := foundationTester(a, 320, 80, func(c *ui.Context) {
-				a.settingsSegmentWithMotion(c, &selected, false, motion, "Left", "Right")
-			})
-			tt.SetDark(dark)
-			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
-			tt.Frame()
-			if err := tt.Click("Left"); err != nil {
-				t.Fatal(err)
-			}
-			if selected != 0 {
-				t.Fatal("radio did not select Left")
-			}
-			first, moving := motion.position(0, tt.Now(), reduced)
-			if reduced {
-				if moving || first != 0 {
-					t.Fatalf("reduced motion did not snap: %v", first)
-				}
-			} else {
-				if !moving || first <= 0 {
-					t.Fatalf("animation did not start: %v", first)
-				}
-				img := tt.Image()
-				if img.RGBAAt(2, int(theme.SettingsSegmentHeight/2)) == img.RGBAAt(5, int(theme.SettingsSegmentHeight/2)) {
-					t.Fatal("new choice had no immediate destination indicator")
-				}
-				tt.Advance(theme.MotionBase / 4)
-				middle, stillMoving := motion.position(0, tt.Now(), false)
-				if !stillMoving || middle <= 0 || middle >= first {
-					t.Fatalf("animation did not advance: %v -> %v", first, middle)
-				}
-				tt.Advance(theme.MotionSlow)
-				last, stillMoving := motion.position(0, tt.Now(), false)
-				if stillMoving || last != 0 {
-					t.Fatalf("animation did not settle: %v", last)
-				}
-				if tt.FramePending() {
-					t.Fatal("settled segment still requests animation frames")
-				}
-				// At rest, the left top edge is selected (SegmentThumb) and the right is track.
-				img, thumb := tt.Image(), a.pal.SegmentThumb
-				left, right := img.RGBAAt(20, 4), img.RGBAAt(int(theme.SettingsSegmentWidth)-20, 4)
-				distance := func(p uint8, q uint8) int {
-					if p > q {
-						return int(p - q)
-					}
-					return int(q - p)
-				}
-				if distance(left.R, thumb.R) >= distance(right.R, thumb.R) {
-					t.Fatalf("paint did not reach final choice: left=%v right=%v thumb=%v", left, right, thumb)
-				}
-			}
-		}
-	}
-}
-
-func TestBotRoleSegmentRetargetAndMotionPreference(t *testing.T) {
-	var motion segmentMotion
-	start := time.Unix(100, 0)
-	if x, moving := motion.position(1, start, false); x != 1 || moving {
-		t.Fatal("initial position animated")
-	}
-	motion.position(0, start, false)
-	midTime := start.Add(theme.MotionBase / 4)
-	middle, moving := motion.position(0, midTime, false)
-	if !moving || middle <= 0 || middle >= 1 {
-		t.Fatalf("invalid intermediate position %v", middle)
-	}
-	retarget, moving := motion.position(1, midTime, false)
-	if !moving || retarget != middle {
-		t.Fatal("retarget jumped instead of continuing from current position")
-	}
-	later, moving := motion.position(1, midTime.Add(theme.MotionBase/4), false)
-	if !moving || later <= middle || later >= 1 {
-		t.Fatal("retarget moved in the wrong direction")
-	}
-	if x, moving := motion.position(0, midTime.Add(theme.MotionBase/4), true); x != 0 || moving {
-		t.Fatal("reduced motion did not snap")
-	}
-	if x, moving := motion.position(0, midTime.Add(theme.MotionSlow), false); x != 0 || moving {
-		t.Fatal("old motion resumed after preference changed")
-	}
-}
-
-// A setting often copies persisted state to a frame-local variable. The track,
-// not that temporary address, owns its animation across redraws.
-func TestSharedSettingsSegmentRetainsMotionForFrameLocalValue(t *testing.T) {
+func TestSharedSettingsSegmentPaintsFrameLocalValueImmediately(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(map[bool]string{false: "animated", true: "reduced"}[reduced], func(t *testing.T) {
 			a, saved := &App{}, 0
@@ -149,7 +59,7 @@ func TestSharedSettingsSegmentRetainsMotionForFrameLocalValue(t *testing.T) {
 			first := append([]byte(nil), tt.Image().Pix...)
 			tt.Advance(theme.MotionBase / 2)
 			tt.Frame()
-			if changed := !bytes.Equal(first, tt.Image().Pix); changed == reduced {
+			if changed := !bytes.Equal(first, tt.Image().Pix); changed {
 				t.Fatalf("motion changed = %v, reduced = %v", changed, reduced)
 			}
 			tt.Advance(theme.MotionSlow)
@@ -164,7 +74,7 @@ func TestSharedSettingsSegmentRetainsMotionForFrameLocalValue(t *testing.T) {
 	}
 }
 
-func TestSharedSegmentMotionAndReducedMotion(t *testing.T) {
+func TestSharedSegmentPaintsImmediately(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(map[bool]string{false: "animated", true: "reduced"}[reduced], func(t *testing.T) {
 			a, selected := &App{}, 0
@@ -180,7 +90,7 @@ func TestSharedSegmentMotionAndReducedMotion(t *testing.T) {
 			first := append([]byte(nil), tt.Image().Pix...)
 			tt.Advance(theme.MotionBase / 2)
 			tt.Frame()
-			if changed := !bytes.Equal(first, tt.Image().Pix); changed == reduced {
+			if changed := !bytes.Equal(first, tt.Image().Pix); changed {
 				t.Fatalf("motion changed = %v, reduced = %v", changed, reduced)
 			}
 			tt.Advance(theme.MotionSlow)

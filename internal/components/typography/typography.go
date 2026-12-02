@@ -169,7 +169,7 @@ func Badge(c *ui.Context, opts BadgeOptions) ui.Element {
 	}
 	radius := theme.RadiusChip
 	if opts.Pill {
-		radius = theme.RadiusPill
+		radius = theme.RadiusControl
 	}
 	tip := opts.Tooltip
 	if tip == "" {
@@ -399,7 +399,7 @@ func EntityChip(c *ui.Context, opts EntityChipOptions) ui.Element {
 		}
 	}
 	pill := ui.Row(ctx).Height(22).Padding(2, theme.Space2, 2, 3).
-		Gap(theme.Space1).Radius(theme.RadiusPill).AlignItems(ui.Center).Shrink(0).
+		Gap(theme.Space1).Radius(theme.RadiusControl).AlignItems(ui.Center).Shrink(0).
 		Background(p.Field).Border(theme.BorderHairline, p.Hairline).Label(opts.Name)
 	pill.Children(func() {
 		ui.Box(c).Size(theme.IconBody, theme.IconBody).Radius(theme.RadiusPill).Center().Shrink(0).
@@ -419,7 +419,7 @@ func EntityChip(c *ui.Context, opts EntityChipOptions) ui.Element {
 func ValuePill(c *ui.Context, text string, variant BadgeVariant) ui.Element {
 	p := theme.PaletteFor(c.Theme())
 	bg, fg, border := badgeColors(p, variant)
-	return ui.Row(c).Height(20).PaddingX(theme.Space1 + 2).Radius(theme.RadiusPill).
+	return ui.Row(c).Height(20).PaddingX(theme.Space1 + 2).Radius(theme.RadiusControl).
 		AlignItems(ui.Center).Shrink(0).Background(bg).Border(theme.BorderHairline, border).
 		Label(text).Children(func() {
 		ui.Text(c, text).FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).
@@ -459,7 +459,7 @@ func Chip(c *ui.Context, opts ChipOptions) ui.Element {
 	if opts.OnClick == nil && !opts.Removable {
 		return Badge(c, BadgeOptions{Key: opts.Key, Text: opts.Label, Variant: opts.Variant, Icon: opts.Icon, Pill: true})
 	}
-	row := ui.Row(ctx).AlignItems(ui.Center).Gap(theme.Space1).Radius(theme.RadiusPill).
+	row := ui.Row(ctx).AlignItems(ui.Center).Gap(theme.Space1).Radius(theme.RadiusControl).
 		Background(bg).Border(theme.BorderHairline, border).Padding(theme.SpaceHalf, theme.Space2)
 	if opts.Disabled {
 		row.Opacity(0.5)
@@ -468,7 +468,7 @@ func Chip(c *ui.Context, opts ChipOptions) ui.Element {
 		if opts.OnClick != nil {
 			btn := ui.ButtonBase(c.Key("chip-act")).AlignItems(ui.Center).Gap(theme.Space1).
 				Label(opts.Label).Tooltip(opts.Label).Checked(opts.Selected).Disabled(opts.Disabled).
-				Radius(theme.RadiusPill).Padding(0, theme.SpaceHalf)
+				Radius(theme.RadiusControl).Padding(0, theme.SpaceHalf)
 			hoverBg := ui.Transparent
 			if btn.Hovered() && !opts.Disabled {
 				hoverBg = p.Hover
@@ -503,7 +503,7 @@ func Chip(c *ui.Context, opts ChipOptions) ui.Element {
 		}
 		if opts.Removable {
 			rm := ui.ButtonBase(c.Key("chip-rm")).Size(theme.IconBody, theme.IconBody).Center().
-				Radius(theme.RadiusPill).Label("移除 " + opts.Label).Disabled(opts.Disabled)
+				Radius(theme.RadiusControl).Label("移除 " + opts.Label).Disabled(opts.Disabled)
 			if rm.Hovered() && !opts.Disabled {
 				rm.Background(p.Hover)
 			}

@@ -119,7 +119,7 @@ func TestFunctionalAuditAgentFormAndBottomReachable(t *testing.T) {
 		auditRect(t, tt, "skill-source", 120, 28)
 		tt.Scroll(800, 480, 0, 3000)
 		tt.Frame()
-		if err := tt.Click("auto-new"); err != nil {
+		if err := tt.Click("新建定时任务"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -183,7 +183,7 @@ func TestFunctionalAuditBusyFormsPreserveDraft(t *testing.T) {
 	if a.skillDraft.source != "pending skill" {
 		t.Fatal("in-flight install draft remains editable")
 	}
-	mt := ui.NewTester(func(c *ui.Context) { a.pal = theme.PaletteFor(c.Theme()); a.mcpForm(c, true) }, 560, 580)
+	mt := ui.NewTester(func(c *ui.Context) { a.pal = theme.PaletteFor(c.Theme()); a.mcpForm(c, true, false) }, 560, 580)
 	if err := mt.Click("连接器名称"); err != nil {
 		t.Fatal(err)
 	}

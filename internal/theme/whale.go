@@ -110,12 +110,6 @@ var WhaleDone = WhaleTrack{1800 * time.Millisecond, WhaleStandard, []WhaleKeyfra
 	{0.511, WhalePose{0, 0, 0, 1, 1}},
 	{1, WhalePose{0, 0, 0, 1, 1}},
 }}
-var WhalePoke = WhaleTrack{800 * time.Millisecond, WhaleHopCurve, []WhaleKeyframe{
-	{0, WhalePose{0, 0, 0, 1, 1}},
-	{0.55, WhalePose{0, -0.16, 360, 1, 1}},
-	{0.78, WhalePose{0, 0, 360, 1.08, 0.92}},
-	{1, WhalePose{0, 0, 360, 1, 1}},
-}}
 var WhaleBlink = WhaleTrack{2400 * time.Millisecond, WhaleEaseInOut, []WhaleKeyframe{
 	{0, WhalePose{0, 0, 0, 1, 1}},
 	{0.42, WhalePose{0, 0, 0, 1, 1}},

@@ -144,7 +144,7 @@ func (p *Page) View(c *ui.Context) {
 		closeIndex := -1
 		ui.Row(c).Shrink(0).Gap(theme.Space1).Padding(theme.Space2, theme.Space3).
 			BorderWidth(0, 0, 1, 0).BorderColor(pal.Hairline).Children(func() {
-			ui.ScrollHorizontal(c.Key("terminal-tabs")).Grow(1).Height(theme.ControlHeightPill).Children(func() {
+			ui.ScrollHorizontal(c.Key("terminal-tabs")).Scrollbars(false).Grow(1).Height(theme.ControlHeightPill).Children(func() {
 				for i := range p.tabs {
 					i := i
 					title := "Shell " + strconv.Itoa(i+1)
@@ -215,13 +215,6 @@ func (p *Page) tabAction(c *ui.Context, key, label string, selected bool, icon *
 	} else {
 		b.Background(components.ColorFade(c, b, "term-tab-bg", bg))
 	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	b.Children(func() {
 		if selected {
 			icon = icons.Check
@@ -257,7 +250,7 @@ func (p *Page) agentView(c *ui.Context, pal theme.Palette) {
 			})
 			return
 		}
-		ui.Scroll(c.Key("agent-output-list")).Grow(1).FillWidth().Gap(theme.Space2).Children(func() {
+		ui.Scroll(c.Key("agent-output-list")).Scrollbars(false).Grow(1).FillWidth().Gap(theme.Space2).Children(func() {
 			for i, entry := range entries {
 				p.agentEntry(c, pal, i, entry)
 			}
@@ -292,7 +285,7 @@ func (p *Page) agentEntry(c *ui.Context, pal theme.Palette, index int, entry Age
 		} else {
 			ui.Box(c).FillWidth().MaxHeight(180).Padding(theme.Space2).Radius(theme.RadiusInput).
 				Background(pal.CodeBg).Border(theme.BorderHairline, pal.CodeBorder).Children(func() {
-				ui.Scroll(c.Key("agent-output-scroll-" + strconv.Itoa(index))).MaxHeight(164).Children(func() {
+				ui.Scroll(c.Key("agent-output-scroll-" + strconv.Itoa(index))).Scrollbars(false).MaxHeight(164).Children(func() {
 					ui.Text(c, entry.Output).FontSize(theme.FontCaption).TextColor(pal.Text).Selectable()
 				})
 			})

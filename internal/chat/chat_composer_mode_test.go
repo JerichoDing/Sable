@@ -102,6 +102,8 @@ func TestComposerModeKeepsConversationAndDraft(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyDown)
 			tt.Frame()
+			tt.Key(0, ui.KeyDown)
+			tt.Frame()
 			if !tt.Focused("选择计划模式") {
 				t.Fatal("arrow key did not focus the other mode")
 			}
@@ -179,5 +181,70 @@ func TestBotComposerModeAppliesToNextRun(t *testing.T) {
 	req = <-client.requests
 	if req.ReadOnly || req.SessionID != binding.SessionID {
 		t.Fatalf("automatic mode did not restore the Bot toolchain: %+v", req)
+	}
+}
+
+func TestComposerFullAccessSwitchKeepsDraft(t *testing.T) {
+	h := managerFixture(t)
+	client := &modeFixtureClient{h.client, make(chan protocol.SessionRequest, 4)}
+	h.manager.UseClient(client)
+	ch := h.manager.Open(t.TempDir(), "conversation", nil)
+	h.ready(t, ch)
+	<-client.requests
+	ch.input = "草稿"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	tt.Frame()
+	if err := tt.Click("模式 自动"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("选择完全访问"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(t, func() bool { return ch.ready != nil && ch.ready.closed && !ch.preparing })
+	req := <-client.requests
+	if !req.FullAccess || req.ReadOnly || req.SessionID != "conversation" || ch.input != "草稿" {
+		t.Fatalf("full access: request=%+v draft=%q", req, ch.input)
+	}
+	tt.Frame()
+	if err := tt.Click("模式 完全访问"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("选择计划模式"); err != nil {
+		t.Fatal(err)
+	}
+	h.until(t, func() bool { return ch.ready != nil && ch.ready.closed && !ch.preparing })
+	req = <-client.requests
+	if req.FullAccess || !req.ReadOnly {
+		t.Fatalf("plan mode: %+v", req)
+	}
+}
+
+func TestBotFullAccessAppliesToNextRun(t *testing.T) {
+	h, _, _, client, binding, _ := teamManagerFixture(t)
+	ch, err := h.manager.OpenTeam(binding, "main", team.Run{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.ready(t, ch)
+	<-client.requests
+	ch.input = "请求"
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	tt.Frame()
+	if err := tt.Click("模式 自动"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("选择完全访问"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := tt.Click("发送"); err != nil {
+		t.Fatal(err)
+	}
+	req := <-client.requests
+	if !req.FullAccess || req.ReadOnly || req.SessionID != binding.SessionID {
+		t.Fatalf("Bot full access: %+v", req)
 	}
 }

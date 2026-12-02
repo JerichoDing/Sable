@@ -252,12 +252,13 @@ func TestNarrow540WorkbenchFilesBrowserComputerDockEmptyErrorAndFocusReturn(t *t
 		tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 		tt.SetDark(true)
 		tt.Frame()
-		if !tt.HasText("此目录为空") {
-			t.Fatal("filesView missing empty-directory hint")
-		}
 		assertInsideViewport(t, tt, "文件预览错误", 540, 760)
 		saveNarrowPNG(t, "narrow-540-workbench-files-dark.png", tt)
 
+		scheduleClick(t, tt, "返回文件列表")
+		if !tt.HasText("此目录为空") {
+			t.Fatal("filesView missing empty-directory hint")
+		}
 		a.fileRoot = &fileNode{path: emptyDir, name: "broken-dir", dir: true, loaded: true, loadErr: errors.New("permission denied on very long nested path")}
 		tt.Frame()
 		assertInsideViewport(t, tt, "文件树读取错误", 540, 760)

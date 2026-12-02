@@ -120,7 +120,7 @@ func CodeView(c *ui.Context, opts CodeOptions) ui.Element {
 		}
 		gutterW := float32(max(2, len(strconv.Itoa(len(rawLines))))*8 + 12)
 
-		sc := ui.ScrollBoth(c.Key("code-scroll")).FillWidth()
+		sc := ui.ScrollBoth(c.Key("code-scroll")).Scrollbars(false).FillWidth()
 		if opts.MaxHeight > 0 {
 			sc.MaxHeight(opts.MaxHeight)
 		}
@@ -361,7 +361,7 @@ func DiffView(c *ui.Context, opts DiffOptions) ui.Element {
 			lines = lines[:maxLines]
 		}
 
-		sc := ui.ScrollBoth(c.Key("diff-scroll")).FillWidth()
+		sc := ui.ScrollBoth(c.Key("diff-scroll")).Scrollbars(false).FillWidth()
 		if opts.MaxHeight > 0 {
 			sc.MaxHeight(opts.MaxHeight)
 		}

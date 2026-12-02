@@ -1,3 +1,4 @@
+import { providerErrorCategory } from "./provider-error";
 import { capabilityManifest } from "./capabilities";
 import { hasReadOnlyNativeActions, isNativeActionReadOnlyAllowed } from "../native/bridge";
 // Connection-owned live sessions. This owns product run identity and lifecycle,
@@ -258,8 +259,10 @@ class SessionLifecycle {
     }
     if (req.groupConversation !== undefined && (typeof req.groupConversation !== "boolean" || req.groupConversation && !scope)) throw new Error("group conversation requires a product scope");
     if (req.directModelControls && (!scope || req.groupConversation)) throw new Error("Bot private chat required for scoped model controls");
+    if (req.fullAccess !== undefined && typeof req.fullAccess !== "boolean") throw new Error("invalid full access mode");
+    if (req.fullAccess && req.readOnly) throw new Error("full access and plan mode are mutually exclusive");
     req = {...req, botCapabilities: capabilityManifest(req)};
-    const configuration = scope ? JSON.stringify([req.model ?? "",req.botConfig?.name ?? "",req.botConfig?.instructions ?? "",req.botConfig?.revision ?? 0,req.groupConversation ?? false,req.botCapabilities ?? null,req.directModelControls ?? false,req.readOnly === true]) : JSON.stringify([req.projectTrusted === true, req.readOnly === true]);
+    const configuration = scope ? JSON.stringify([req.model ?? "",req.botConfig?.name ?? "",req.botConfig?.instructions ?? "",req.botConfig?.revision ?? 0,req.groupConversation ?? false,req.botCapabilities ?? null,req.directModelControls ?? false,req.readOnly === true,req.fullAccess === true]) : JSON.stringify([req.projectTrusted === true, req.readOnly === true, req.fullAccess === true]);
     const environment = scope ? JSON.stringify([req.groupNotice ?? "",req.protectedPaths ?? [],req.botSecrets ?? []]) : "";
     let replacing: LiveSession | undefined;
     if (req.sessionId) {
@@ -284,7 +287,7 @@ class SessionLifecycle {
           const nextConfiguration = JSON.parse(configuration);
           // A mode change replaces the toolchain without changing the Bot's
           // revision. All Bot configuration changes still require a newer one.
-          if (JSON.stringify(oldConfiguration.slice(0, -1)) !== JSON.stringify(nextConfiguration.slice(0, -1)) &&
+          if (JSON.stringify(oldConfiguration.slice(0, -2)) !== JSON.stringify(nextConfiguration.slice(0, -2)) &&
               (req.botConfig?.revision ?? 0) <= oldConfiguration[3]) throw new Error("stale Bot configuration");
           replacing = existing;
         } else if (scope && existing.environment !== environment) {
@@ -302,7 +305,7 @@ class SessionLifecycle {
           finally { existing.replaying = false; }
           replayEvents = (existing.replayCount ?? 0) - before;
         }
-        return { ...existing.response!, modelControls: existing.session!.modelControls?.(), replayEvents };
+        return { ...existing.response!, ...existing.session!.sessionUsage?.(), modelControls: existing.session!.modelControls?.(), replayEvents };
         }
       }
       // Never replace an untracked live session (e.g. one created by an import).
@@ -367,7 +370,7 @@ class SessionLifecycle {
         catch (error) { await result.session.close().catch(() => {}); throw error; }
       }
       if (scope) entry.receipts = new RunReceipts({ projectRoot: project, scope: req.scope!, sessionId: result.session.id });
-      entry.response = { sessionId: result.session.id, modelControls: result.session.modelControls?.(),
+      entry.response = { sessionId: result.session.id, ...result.session.sessionUsage?.(), modelControls: result.session.modelControls?.(),
         resolvedModel: result.resolvedModel, textOnlyModel: result.textOnlyModel, modelFallback: result.modelFallback };
       this.live.set(result.session.id, entry);
       ctx.sessions.set(result.session.id, result.session);
@@ -436,6 +439,7 @@ class SessionLifecycle {
       this.live.set(req.sessionId, entry);
     }
     if (entry.run) throw new Error("session already running");
+    if (req.retryEntryId !== undefined && (entry.scope || typeof req.retryEntryId !== "string" || !req.retryEntryId || req.retryEntryId.length > 128)) throw new Error("invalid retry target");
     if (req.runId !== undefined && (typeof req.runId !== "string" || !req.runId || req.runId.length > 128)) {
       throw new Error("invalid runId");
     }
@@ -474,7 +478,7 @@ class SessionLifecycle {
         : rejected ? String(error ?? "任务执行失败") : run.lastError);
       const receipt: RunStatusResponse = { sessionId: req.sessionId, runId: run.id, state: outcome,
         ...(capabilities ? {capabilities} : {}),
-        ...((outcome === "failed" || outcome === "needs_attention") && message ? { error: message } : {}) };
+        ...((outcome === "failed" || outcome === "needs_attention") && message ? { error: outcome === "failed" ? providerErrorCategory(message) : message } : {}) };
       try {
         if (entry.receipts && session.messageEntries) {
           const messages = (await session.messageEntries()).filter(m=>!priorEntries.has(m.entryId));
@@ -488,7 +492,7 @@ class SessionLifecycle {
         return "interrupted";
       }
       entry.run = undefined;
-      ctx.emit({ type: "session-end", sessionId: req.sessionId, runId: run.id, outcome, ...(receipt.error ? { error: receipt.error } : {}), ...(receipt.messages ? {messages:receipt.messages} : {}), ...(receipt.capabilities ? {capabilities:receipt.capabilities} : {}) });
+      ctx.emit({ type: "session-end", sessionId: req.sessionId, runId: run.id, outcome, ...session.sessionUsage?.(), ...(receipt.error ? { error: receipt.error } : {}), ...(receipt.messages ? {messages:receipt.messages} : {}), ...(receipt.capabilities ? {capabilities:receipt.capabilities} : {}) });
       return outcome;
     };
     void Promise.resolve()
@@ -506,6 +510,8 @@ class SessionLifecycle {
               } else {
                 try {
                   await session.prompt(req.text, req.images, req.rolePurpose, {
+                    runId: run.id,
+                    retryEntryId: req.retryEntryId,
                     thinkingLevel: req.thinkingLevel, serviceTier: req.serviceTier,
                     planningContext: req.planningContext,
                     vaultContext: req.vaultContext,

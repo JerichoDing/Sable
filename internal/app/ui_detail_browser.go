@@ -51,7 +51,7 @@ func (a *App) newDetailBrowserTab(ch *chat.Chat, d *conversationDock) {
 func (a *App) detailBrowserView(c *ui.Context, ch *chat.Chat, d *conversationDock) {
 	ui.Column(c.Key("detail-browser")).Fill().MinHeight(0).Label("Bot 详情浏览器").Children(func() {
 		closeIndex := -1
-		ui.ScrollHorizontal(c.Key("browser-tabs")).Role(ui.RoleTabList).Label("详情浏览器标签列表").FillWidth().Height(theme.ControlHeightPill).Shrink(0).Children(func() {
+		ui.ScrollHorizontal(c.Key("browser-tabs")).Scrollbars(false).Role(ui.RoleTabList).Label("详情浏览器标签列表").FillWidth().Height(theme.ControlHeightPill).Shrink(0).Children(func() {
 			for i, tab := range d.tabs {
 				if tab.browser == nil || tab.closed {
 					continue

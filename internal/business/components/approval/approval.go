@@ -170,7 +170,7 @@ func View(c *ui.Context, props Props) ui.Element {
 					}
 				}
 				if m.DetailsMaxHeight > 0 {
-					sc := ui.Scroll(c.Key("ap-details-scroll")).FillWidth().MaxHeight(m.DetailsMaxHeight).
+					sc := ui.Scroll(c.Key("ap-details-scroll")).Scrollbars(false).FillWidth().MaxHeight(m.DetailsMaxHeight).
 						Radius(theme.RadiusControl).Background(p.Inset).Border(theme.BorderHairline, p.Hairline)
 					if m.DetailsLabel != "" {
 						sc.Label(m.DetailsLabel)

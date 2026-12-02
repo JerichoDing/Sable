@@ -70,7 +70,7 @@ func TestSidebarConversationTargetsReachableAtWindowMinimum(t *testing.T) {
 	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
 	t.Cleanup(a.sessionManager.Close)
 	a.projectChats = make(map[string]*chat.Chat)
-	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 	tt.Frame()
 	botLabel := "Bot " + a.teamUI.bots[0].Name
 	bot := foundationRect(t, tt, botLabel)
@@ -109,7 +109,7 @@ func TestLongBotListLeavesSessionVisibleAndRevealsSearchMatch(t *testing.T) {
 	}
 	// Put a real, openable Bot after both the pins and the filler rows.
 	a.teamUI.bots = append(a.teamUI.bots[len(bots):], bots...)
-	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 	tt.Frame()
 	session := foundationRect(t, tt, "会话 代码审查")
 	footer := foundationRect(t, tt, "Agent 状态")
@@ -149,9 +149,10 @@ func TestSidebarSearchRevealsSelectedSession(t *testing.T) {
 		t.Fatalf("selected session not revealed: route=%s id=%s row=%+v", a.nav, a.chat.SessionID(), row)
 	}
 	scheduleClick(t, tt, "打开设置")
-	if row, ok := tt.Access("会话 代码审查"); !ok || row.Checked {
-		t.Fatal("hidden conversation remained selected on the settings page")
+	if err := tt.Click("会话 代码审查"); err == nil || !a.settingsOpen {
+		t.Fatal("background session accepted input through settings")
 	}
+	scheduleClick(t, tt, "关闭设置")
 	scheduleClick(t, tt, "会话 代码审查")
 	if a.settingsOpen || a.nav != "chat" {
 		t.Fatal("selecting the sidebar conversation did not leave settings")
@@ -176,7 +177,7 @@ func TestSidebarNewSessionIsVisibleWhenSectionsAreCollapsed(t *testing.T) {
 	a.projectChats = map[string]*chat.Chat{}
 	old := a.sessionManager.Open(a.projectRoot, "existing", nil)
 	a.chat, a.chats[0] = old, old
-	a.sessionsCollapsed, a.botsCollapsed = true, true
+	a.sessionsCollapsed = true
 	tt := ui.NewTester(a.view, 880, 680)
 	tt.Frame()
 	if err := tt.Click("消息输入"); err != nil {
@@ -196,31 +197,25 @@ func TestSidebarNewSessionIsVisibleWhenSectionsAreCollapsed(t *testing.T) {
 }
 
 func TestNewSessionRevealsActiveRowFromArchiveFilter(t *testing.T) {
-	for _, shortcut := range []bool{false, true} {
-		t.Run(fmt.Sprint("shortcut=", shortcut), func(t *testing.T) {
-			a := groupTestApp(t)
-			a.sessionManager = chat.NewManager(nil, a.newChat, nil)
-			t.Cleanup(a.sessionManager.Close)
-			a.sessionManager.OnSelect = a.showManagedSession
-			old := a.sessionManager.Open(a.projectRoot, "existing", nil)
-			a.chat, a.chats[0] = old, old
-			a.sidebarSessionStatus = "archived"
-			tt := ui.NewTester(a.view, 880, 680)
-			tt.Frame()
-			if shortcut {
-				tt.Key(ui.Cmd, ui.KeyN)
-			} else if err := tt.Click("新建会话"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			if a.chat == old || a.sidebarSessionStatus != "all" || !tt.Focused("消息输入") {
-				t.Fatal("new session did not reveal an active focused conversation")
-			}
-			row, ok := tt.Access("会话 新会话")
-			if !ok || !row.Checked {
-				t.Fatal("new session selection was hidden by the archive filter")
-			}
-		})
+	a := groupTestApp(t)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	old := a.sessionManager.Open(a.projectRoot, "existing", nil)
+	a.chat, a.chats[0] = old, old
+	a.sidebarSessionStatus = "archived"
+	tt := ui.NewTester(a.view, 880, 680)
+	tt.Frame()
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.chat == old || a.sidebarSessionStatus != "all" || !tt.Focused("消息输入") {
+		t.Fatal("new session did not reveal an active focused conversation")
+	}
+	row, ok := tt.Access("会话 新会话")
+	if !ok || !row.Checked {
+		t.Fatal("new session selection was hidden by the archive filter")
 	}
 }
 
@@ -235,7 +230,9 @@ func TestSidebarSearchRevealsTeamSelection(t *testing.T) {
 			t.Cleanup(a.sessionManager.Close)
 			a.projectChats = make(map[string]*chat.Chat)
 			tt := ui.NewTester(a.view, 1180, 960)
-			scheduleClick(t, tt, "分区 "+tc.section)
+			if tc.section != "团队 Bot" {
+				scheduleClick(t, tt, "分区 "+tc.section)
+			}
 			scheduleClick(t, tt, "搜索会话")
 			tt.Type(tc.query)
 			a.teamUI.busy = true
@@ -277,7 +274,7 @@ func (*longSessionDirectory) ListSessions(context.Context, protocol.ListSessions
 func TestSearchScrollsToDistantSession(t *testing.T) {
 	a := newDialogTestApp()
 	a.chat.AttachClient(nil, t.TempDir(), &longSessionDirectory{})
-	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 	scheduleClick(t, tt, "分区 最近对话")
 	scheduleClick(t, tt, "搜索会话")
 	tt.Type("session-59")

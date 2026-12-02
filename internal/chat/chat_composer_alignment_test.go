@@ -2,10 +2,9 @@ package chat
 
 import (
 	"fmt"
-	"image/png"
 	"math"
-	"os"
-	"path/filepath"
+	"os/exec"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -13,68 +12,88 @@ import (
 	"sable/internal/theme"
 )
 
-// Regression for the screenshot: the editor's short line was bottom-aligned
-// beside 28-DIP buttons and double horizontal spacing pushed its text right.
-func TestComposerSingleLineAlignment(t *testing.T) {
-	for _, dark := range []bool{false, true} {
-		for _, width := range []int{280, 900} {
+// Typing and attaching files must never relocate actions into the writing area.
+func TestComposerWelcomeAndConversationToolbars(t *testing.T) {
+	for _, width := range []int{280, 375, 900} {
+		for _, dark := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%d/dark=%v", width, dark), func(t *testing.T) {
 				ch := New("deepseek/flash")
-				ch.client = newFakeClient()
 				ch.sessionID = "fixture"
 				ch.SetModels([]protocol.ModelInfo{{ID: "deepseek/flash", Name: "DeepSeek V4 Flash"}})
-				tt := ui.NewTester(func(c *ui.Context) {
-					ch.pal = theme.PaletteFor(c.Theme())
-					ui.Column(c).Fill().Justify(ui.End).Children(func() { ch.inputRow(c, c.Theme()) })
-				}, width, 160)
+				tt := ui.NewTester(ch.ViewCompact, width, 580)
 				tt.SetDark(dark)
-				tt.Frame()
-				check := func() {
-					editor := auditInside(t, tt, "消息输入", float32(width), 160)
-					plus := auditInside(t, tt, "添加", float32(width), 160)
-					send := auditInside(t, tt, "发送", float32(width), 160)
-					for _, button := range []ui.Rect{plus, send} {
-						if math.Abs(float64(editor.Y+editor.H/2-button.Y-button.H/2)) > 0.5 {
-							t.Fatalf("single-line centers differ: editor=%+v button=%+v", editor, button)
+				check := func(welcome bool) {
+					t.Helper()
+					tt.Frame()
+					rect := func(label string) ui.Rect { return auditInside(t, tt, label, float32(width), 580) }
+					card, editor := rect("composer-card"), rect("消息输入")
+					left, mode, model, mic, send := rect("添加"), rect("模式 自动"), rect("模型 DeepSeek V4 Flash"), rect("语音输入不可用"), rect("发送")
+					minH := theme.ChatComposerHeight
+					if welcome {
+						minH = theme.WelcomeComposerHeight
+					}
+					if card.H < minH || card.H > minH+2 && len(ch.pending) == 0 && !strings.Contains(ch.input, "\n") || editor.W < card.W-2*(theme.Space3+theme.ChatGlassBorder) || editor.Y+editor.H > left.Y+1 {
+						t.Fatalf("writing area: card=%+v editor=%+v tools=%+v", card, editor, left)
+					}
+					buttons := []ui.Rect{left, mode, model, mic, send}
+					for i, b := range buttons {
+						if b.X < card.X || b.X+b.W > card.X+card.W+1 || b.W <= 0 || math.Abs(float64(b.Y+b.H/2-left.Y-left.H/2)) > 1 || i > 0 && buttons[i-1].X+buttons[i-1].W > b.X+1 {
+							t.Fatalf("toolbar alignment at %d: %+v", width, buttons)
 						}
 					}
-					if math.Abs(float64(editor.X-plus.X-plus.W-theme.Space2)) > 0.5 {
-						t.Fatalf("duplicated left gap: editor=%+v plus=%+v", editor, plus)
-					}
-					if math.Abs(float64(send.X-editor.X-editor.W-theme.Space2)) > 0.5 {
-						t.Fatalf("duplicated right gap: editor=%+v send=%+v", editor, send)
+					if _, ok := tt.Find("会话用量栏"); ok == welcome {
+						t.Fatal("wrong footer for conversation state")
 					}
 				}
-				check()
-				snapshot := func(state string) {
-					if dir := os.Getenv("COMPOSER_ALIGNMENT_SNAPSHOT_DIR"); dir != "" && width == 900 {
-						f, err := os.Create(filepath.Join(dir, fmt.Sprintf("composer-%s-%v.png", state, dark)))
-						if err != nil {
-							t.Fatal(err)
-						}
-						defer f.Close()
-						if err := png.Encode(f, tt.Image()); err != nil {
-							t.Fatal(err)
-						}
-					}
-				}
-				snapshot("empty")
+				check(true)
 				if err := tt.Click("消息输入"); err != nil {
 					t.Fatal(err)
 				}
-				tt.Type("你好，看看这张图片")
-				tt.Frame()
-				check()
-				snapshot("typing")
-				tt.Key(ui.Shift, ui.KeyEnter)
-				tt.Type("第二行")
-				tt.Frame()
-				editor := auditInside(t, tt, "消息输入", float32(width), 160)
-				plus := auditInside(t, tt, "添加", float32(width), 160)
-				if editor.H <= theme.ComposerActionSize || math.Abs(float64(editor.Y+editor.H-plus.Y-plus.H)) > 0.5 {
-					t.Fatalf("multiline actions must stay at bottom: editor=%+v plus=%+v", editor, plus)
+				tt.Type("保留草稿")
+				ch.messages = []*message{{id: 1, mine: true, text: "上一轮", done: true}}
+				check(false)
+				ch.pending = []attachment{{name: "context.txt"}}
+				check(false)
+				if ch.input != "保留草稿" || !tt.Focused("消息输入") {
+					t.Fatal("layout change lost draft or editor focus")
 				}
 			})
 		}
+	}
+}
+
+func TestWelcomeBranchFollowsDraftProject(t *testing.T) {
+	root, plain := t.TempDir(), t.TempDir()
+	if out, err := exec.Command("git", "-C", root, "init", "-b", "ui-test-branch").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %s: %v", out, err)
+	}
+	ch := New("")
+	ch.groupRoot = &root
+	tt := ui.NewTester(ch.ViewCompact, 375, 580)
+	tt.Frame()
+	if _, ok := tt.Find("当前分支 ui-test-branch"); !ok {
+		t.Fatal("missing project branch")
+	}
+	ch.groupRoot = &plain
+	tt.Frame()
+	if _, ok := tt.Find("当前分支 ui-test-branch"); ok {
+		t.Fatal("branch outlived project")
+	}
+}
+
+func TestComposerFooterFollowsSessionBinding(t *testing.T) {
+	ch := New("")
+	ch.messages = []*message{{id: 1, text: "已完成", done: true}}
+	usage, cost := 0.75, 0.0032
+	ch.bindSessionLocked(protocol.SessionResponse{SessionID: "previous", ContextUsageRatio: &usage, SessionCostUSD: &cost})
+	tt := ui.NewTester(ch.ViewCompact, 375, 580)
+	tt.Frame()
+	if !tt.HasText("本任务 $0.0032") || !tt.HasText("75%") {
+		t.Fatal("session evidence missing")
+	}
+	ch.bindSessionLocked(protocol.SessionResponse{SessionID: "next"})
+	tt.Frame()
+	if !tt.HasText("本任务 —") || tt.HasText("75%") {
+		t.Fatal("usage leaked across bindings")
 	}
 }

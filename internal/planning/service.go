@@ -23,10 +23,10 @@ func NewService(store *Store) *Service {
 	}
 }
 
-func (s *Service) Store() *Store      { return s.store }
-func (s *Service) Events() *EventBus  { return s.bus }
-func (s *Service) Now() time.Time     { return s.now() }
-func (s *Service) NowMS() int64       { return s.now().UnixMilli() }
+func (s *Service) Store() *Store     { return s.store }
+func (s *Service) Events() *EventBus { return s.bus }
+func (s *Service) Now() time.Time    { return s.now() }
+func (s *Service) NowMS() int64      { return s.now().UnixMilli() }
 func (s *Service) SetClock(f func() time.Time) {
 	if f != nil {
 		s.now = f
@@ -67,6 +67,8 @@ func nextMonotonic(nowMS, existing int64) int64 {
 // Todos
 // ---------------------------------------------------------------------------
 
+const todoStateSQL = "CASE WHEN t.status = 'open' AND EXISTS (SELECT 1 FROM todo_starts ts WHERE ts.todo_id=t.id) THEN 'in_progress' ELSE t.status END"
+
 func (s *Service) ListTodos(ctx context.Context, filter TodoFilter) ([]Todo, error) {
 	var where []string
 	var args []any
@@ -75,7 +77,7 @@ func (s *Service) ListTodos(ctx context.Context, filter TodoFilter) ([]Todo, err
 	if status == "" && !filter.IncludeCompleted {
 		where = append(where, "t.status = 'open'")
 	} else if status != "" && status != "all" {
-		where = append(where, "t.status = ?")
+		where = append(where, todoStateSQL+" = ?")
 		args = append(args, status)
 	}
 	if p := strings.TrimSpace(filter.Priority); p != "" {
@@ -108,7 +110,7 @@ func (s *Service) ListTodos(ctx context.Context, filter TodoFilter) ([]Todo, err
 		args = append(args, tid)
 	}
 
-	query := `SELECT t.id, t.title, t.notes, t.status, t.priority, t.due_at, t.group_id,
+	query := `SELECT t.id, t.title, t.notes, ` + todoStateSQL + `, t.priority, t.due_at, t.group_id,
 		t.workspace_id, t.native_connection_id, t.created_at, t.updated_at, t.completed_at
 		FROM todos t`
 	if len(where) > 0 {
@@ -149,9 +151,9 @@ func (s *Service) GetTodo(ctx context.Context, id string) (Todo, error) {
 	if id == "" {
 		return Todo{}, fmt.Errorf("%w: todo id is required", ErrInvalid)
 	}
-	row := s.store.reader.QueryRowContext(ctx, `SELECT id, title, notes, status, priority, due_at, group_id,
+	row := s.store.reader.QueryRowContext(ctx, `SELECT id, title, notes, `+todoStateSQL+`, priority, due_at, group_id,
 		workspace_id, native_connection_id, created_at, updated_at, completed_at
-		FROM todos WHERE id = ?`, id)
+		FROM todos t WHERE id = ?`, id)
 	td, err := scanTodoRow(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Todo{}, ErrNotFound
@@ -256,10 +258,19 @@ func (s *Service) UpdateTodo(ctx context.Context, in UpdateTodoInput) (Todo, err
 	now := s.NowMS()
 	if in.Status.Set && in.Status.Value != nil {
 		st := strings.TrimSpace(*in.Status.Value)
-		if st != TodoStatusOpen && st != TodoStatusCompleted {
+		if st != TodoStatusOpen && st != TodoStatusInProgress && st != TodoStatusCompleted {
 			return Todo{}, fmt.Errorf("%w: invalid todo status %q", ErrInvalid, st)
 		}
 		status = st
+		if st == TodoStatusInProgress {
+			status = TodoStatusOpen
+			_, err = tx.ExecContext(ctx, "INSERT INTO todo_starts(todo_id,started_at) VALUES(?,?) ON CONFLICT(todo_id) DO NOTHING", id, now)
+		} else {
+			_, err = tx.ExecContext(ctx, "DELETE FROM todo_starts WHERE todo_id=?", id)
+		}
+		if err != nil {
+			return Todo{}, err
+		}
 		if status == TodoStatusCompleted && completedAt == nil {
 			c := now
 			completedAt = &c
@@ -1150,10 +1161,10 @@ func (s *Service) DeleteReminder(ctx context.Context, id string) error {
 
 // DueReminder pairs a claimed reminder with resolved target display metadata.
 type DueReminder struct {
-	Reminder         Reminder
-	TargetTitle      string
-	TargetStartAt    int64
-	SuppressNotify   bool // true when bound to enabled Apple Reminders managed sync
+	Reminder       Reminder
+	TargetTitle    string
+	TargetStartAt  int64
+	SuppressNotify bool // true when bound to enabled Apple Reminders managed sync
 }
 
 // ClaimDueReminders atomically marks due pending reminders as delivered and returns them.

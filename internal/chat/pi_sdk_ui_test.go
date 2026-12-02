@@ -26,6 +26,8 @@ const (
 	uiWritePrompt    = "try a fixture write"
 	uiPlanPrompt     = "check the plan tools"
 	uiAutoPrompt     = "check the automatic tools"
+	uiFullPrompt     = "perform full access fixture write"
+	uiFullReply      = "Full access write confirmed"
 	uiSwitchedPrompt = "confirm the chosen model"
 	uiSwitchedReply  = "Second model confirmed"
 	uiPartial        = "Partial local model reply"
@@ -110,6 +112,16 @@ func sdkUIProvider(ctx context.Context, cancelled chan<- struct{}, releaseTitle 
 			chunk(map[string]any{"tool_calls": []any{call}}, "tool_calls")
 		case last.Role == "tool" && last.ToolCallID == "ui-write":
 			chunk(map[string]string{"content": uiDenied}, "stop")
+		case last.Role == "user" && strings.Contains(content, uiFullPrompt):
+			args, _ := json.Marshal(map[string]string{"path": uiWritePath, "content": "full access"})
+			call := map[string]any{"index": 0, "id": "ui-full-write", "type": "function", "function": map[string]string{"name": "write", "arguments": string(args)}}
+			chunk(map[string]any{"tool_calls": []any{call}}, "tool_calls")
+		case last.Role == "tool" && last.ToolCallID == "ui-full-write":
+			if strings.Contains(content, "error") {
+				http.Error(w, "full access write failed", http.StatusBadRequest)
+				return
+			}
+			chunk(map[string]string{"content": uiFullReply}, "stop")
 		case last.Role == "user" && strings.Contains(content, uiPlanPrompt):
 			tools := map[string]bool{}
 			for _, tool := range body.Tools {
@@ -584,6 +596,21 @@ func TestPiSDKChatUI(t *testing.T) {
 	}
 	d.send(t, uiAutoPrompt)
 	d.terminal(t, "succeeded", uiAutoReply)
+	d.view.Frame()
+	d.click(t, "模式 自动")
+	d.view.Frame()
+	d.click(t, "选择完全访问")
+	d.ready(t)
+	d.send(t, uiFullPrompt)
+	d.terminal(t, "succeeded", uiFullReply)
+	if content, err := os.ReadFile(filepath.Join(project, uiWritePath)); err != nil || string(content) != "full access" {
+		t.Fatalf("full access did not write without approval: %q %v", content, err)
+	}
+	d.view.Frame()
+	d.click(t, "模式 完全访问")
+	d.view.Frame()
+	d.click(t, "选择自动")
+	d.ready(t)
 	enabledModels := []string{"local", "local2", "text"}
 	if _, err := client.SetModelsConfig(ctx, protocol.SetModelsConfigRequest{ProviderID: "ui-fixture", Action: "select-models", EnabledModelIDs: &enabledModels}); err != nil {
 		t.Fatal(err)
@@ -712,6 +739,10 @@ func TestPiSDKChatUI(t *testing.T) {
 	if restoredReply == nil {
 		t.Fatal("persisted reply identity missing")
 	}
+	if err := restored.chat.LocateMessage(restoredReply.entryID); err != nil {
+		t.Fatal(err)
+	}
+	restored.view.Frame()
 	restored.click(t, fmt.Sprintf("消息操作 %d", restoredReply.id))
 	restored.click(t, "删除消息")
 	restored.view.Frame()

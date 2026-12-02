@@ -47,7 +47,7 @@ func TestTeamUIAppearanceAndModelDraftSaveCancel(t *testing.T) {
 	if a.teamUI.modelOpen || a.teamUI.draft.Model != "other/two" {
 		t.Fatal("selection failed")
 	}
-	scheduleClick(t, tt, "team-form-save")
+	scheduleClick(t, tt, "保存 Bot")
 	got, err := s.Bot(context.Background(), b.Team, b.ID)
 	if err != nil || got.AvatarShape != "star" || got.AvatarColor != "green" || got.Model != "other/two" {
 		t.Fatalf("save: %+v %v", got, err)
@@ -62,7 +62,7 @@ func TestTeamUIAppearanceAndModelDraftSaveCancel(t *testing.T) {
 	scheduleClick(t, tt, "角色形状：爱心")
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
-	scheduleClick(t, tt, "team-form-cancel")
+	scheduleClick(t, tt, "关闭弹窗")
 	still, _ := s.Bot(context.Background(), b.Team, b.ID)
 	if still.AvatarShape != "star" || still.Revision != got.Revision {
 		t.Fatal("Cancel persisted draft")

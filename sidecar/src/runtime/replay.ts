@@ -1,8 +1,9 @@
+import { providerErrorCategory } from "./provider-error";
 // UI history is an audit of the raw transcript (including pre-compaction turns),
 // not buildSessionProjection(): a context_edit changes only what the model sees.
 import type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { SessionEntry, SessionManager, SessionMessageEntry } from "@earendil-works/pi-coding-agent";
-import type { Event } from "../protocol";
+import type { AttemptSnapshot, Event } from "../protocol";
 import { messageTime } from "./message-time";
 import { deletedMessageIDs } from "./message-deletion";
 import { quoteEntryType, quotedMessage, type QuotedMessage } from "./quoted-message";
@@ -15,6 +16,8 @@ export function isTranscriptEntry(entry: SessionEntry): entry is TranscriptEntry
 }
 
 interface ReplayRow {
+  replyToEntryId?: string;
+  attempt?: AttemptSnapshot;
   entry: TranscriptEntry;
   results?: Map<string, ToolResultMessage>;
 	quoted?: QuotedMessage;
@@ -31,8 +34,13 @@ export function replayRows(entries: SessionEntry[]): ReplayRow[] {
     if (parentId) children.set(parentId, (children.get(parentId) ?? 0) + 1);
   }
   const rows: ReplayRow[] = [];
+  const userRows = new Map<string, number>();
+  const ownerAt = new Map<string, string>();
+  const attemptAt = new Map<string, AttemptSnapshot>();
   const pendingAt = new Map<string, Map<string, ReplayRow>>();
   for (const entry of entries) {
+    let attempt = entry.parentId ? attemptAt.get(entry.parentId) : undefined;
+    let owner = entry.parentId ? ownerAt.get(entry.parentId) : undefined;
     let pending = entry.parentId ? pendingAt.get(entry.parentId) : undefined;
     if (pending && entry.parentId && (children.get(entry.parentId) ?? 0) > 1) pending = new Map(pending);
     if (isTranscriptEntry(entry)) {
@@ -46,7 +54,17 @@ export function replayRows(entries: SessionEntry[]): ReplayRow[] {
           row.quoted = quotedMessage(parent.data, text, imageCount);
         }
       }
-      rows.push(row);
+      const previous = row.quoted?.retryEntryId ? userRows.get(row.quoted.retryEntryId) : undefined;
+      if (entry.message.role === "user") {
+        attempt = row.quoted?.attempt;
+        userRows.set(entry.id, previous ?? rows.length);
+        owner = previous !== undefined ? rows[previous].entry.id : entry.id;
+      } else {
+        row.replyToEntryId = owner;
+        row.attempt = attempt;
+      }
+      if (previous === undefined) rows.push(row);
+
       if (entry.message.role === "assistant" && Array.isArray(entry.message.content)) {
         for (const b of entry.message.content) {
           if (b.type === "toolCall" && b.id) (pending ??= new Map()).set(b.id, row);
@@ -61,12 +79,14 @@ export function replayRows(entries: SessionEntry[]): ReplayRow[] {
         pending.delete(result.toolCallId);
       }
     }
+    if (owner) ownerAt.set(entry.id, owner);
+    if (attempt) attemptAt.set(entry.id, attempt);
     if (pending?.size) pendingAt.set(entry.id, pending);
   }
   return rows;
 }
 
-export function emitReplayRow(sid: string, { entry, results, quoted, editedText }: ReplayRow, seq: number, emit: (e: Event) => void): void {
+export function emitReplayRow(sid: string, { entry, results, quoted, editedText, replyToEntryId, attempt }: ReplayRow, seq: number, emit: (e: Event) => void): void {
   const msg = entry.message;
   const blocks = typeof msg.content === "string" ? [{ type: "text" as const, text: msg.content }] : msg.content ?? [];
   if (msg.role === "assistant") {
@@ -89,7 +109,13 @@ export function emitReplayRow(sid: string, { entry, results, quoted, editedText 
   })) : [];
   const presentation = quoted?.presentation && editedText !== undefined ? { ...quoted.presentation, text: editedText } : quoted?.presentation;
   emit({ type: "message-end", sessionId: sid, messageId: `hist-${msg.role}-${seq}`, entryId: entry.id,
-    ...messageTime(msg.timestamp, entry.timestamp), role: msg.role, text: editedText ?? presentation?.text ?? quoted?.text ?? text, ...(quoted?.quote ? { quote: quoted.quote } : {}), ...(presentation ? { presentation } : {}), ...(images.length ? { images } : {}) });
+    ...messageTime(msg.timestamp, entry.timestamp),
+    ...(replyToEntryId ? { replyToEntryId } : {}),
+    ...(attempt ? { replyAttempt: attempt } : {}),
+    ...(msg.role === "assistant" && msg.provider && msg.model ? {replyModel:msg.provider+"/"+msg.model} : {}),
+    ...(msg.role === "assistant" && msg.stopReason === "stop" && replyToEntryId ? {outcome:"succeeded" as const} : {}),
+    ...(msg.role === "assistant" && msg.stopReason === "error" ? {outcome:"failed" as const,error:providerErrorCategory(msg.errorMessage)} : {}),
+    role: msg.role, text: editedText ?? presentation?.text ?? quoted?.text ?? text, ...(quoted?.quote ? { quote: quoted.quote } : {}), ...(presentation ? { presentation } : {}), ...(images.length ? { images } : {}) });
 }
 
 export function replayRowText(row: ReplayRow): string {

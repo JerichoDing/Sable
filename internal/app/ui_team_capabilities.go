@@ -199,7 +199,7 @@ func (a *App) teamCapabilities(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(u.busy).Children(func() {
 		if p.editor {
 			a.capabilityEditor(c, p)
-			a.capabilityEditorActions(c, p)
+			a.capabilityEditorActions(c, p, false)
 			return
 		}
 		ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
@@ -282,7 +282,7 @@ func (a *App) teamCapabilities(c *ui.Context) {
 										open = false
 										archive.Focus()
 									}
-									if a.teamAsyncAction(c, "capability-archive-confirm", "确认归档", settingsDanger, u.busy).Clicked() {
+									if a.teamAsyncAction(c, "capability-archive-confirm", "确认归档", settingsPrimary, u.busy).Clicked() {
 										actor := u.actor
 										a.teamJob(item.Team, func(ctx context.Context, s *team.Store) error {
 											return s.ArchiveCapability(ctx, item.Team, actor, item.Name, item.Revision)
@@ -397,7 +397,7 @@ func (a *App) capabilityEditor(c *ui.Context, p *capabilityPage) {
 	})
 }
 
-func (a *App) capabilityEditorActions(c *ui.Context, p *capabilityPage) {
+func (a *App) capabilityEditorActions(c *ui.Context, p *capabilityPage, centered bool) {
 	d := p.draft
 	if d == nil {
 		return
@@ -405,7 +405,7 @@ func (a *App) capabilityEditorActions(c *ui.Context, p *capabilityPage) {
 	readOnly := p.mode != "edit"
 
 	ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-		if a.settingsAction(c, "capability-editor-back", "返回能力库", settingsNeutral, false).Clicked() {
+		if !centered && a.settingsAction(c, "capability-editor-back", "返回能力库", settingsNeutral, false).Clicked() {
 			a.leaveCapabilityEditor(p)
 		}
 		if p.mode == "approve" {
@@ -416,7 +416,7 @@ func (a *App) capabilityEditorActions(c *ui.Context, p *capabilityPage) {
 					return s.ApproveCapability(ctx, in.Team, actor, in.Name, in.Revision)
 				}, func() { a.finishCapabilityForm(p, in) })
 			}
-		} else if !readOnly && a.teamFormAction(c, "capability-save", "保存能力", settingsPrimary, strings.TrimSpace(d.input.Name) == "" || a.teamUI.actor == "") {
+		} else if !centered && !readOnly && a.teamFormAction(c, "capability-save", "保存能力", settingsPrimary, strings.TrimSpace(d.input.Name) == "" || a.teamUI.actor == "") {
 			a.saveCapability(p)
 		}
 	})

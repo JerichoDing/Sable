@@ -1,3 +1,4 @@
+import { providerErrorCategory } from "./provider-error";
 // 事件映射（SC-2 拆分自 session.ts 的 PiSession.create 职责四）：
 // 纯逻辑模块——把 Pi SDK 的 AgentSessionEvent 映射为协议 v1 事件
 // （见 protocol.ts），switch 分支与旧 PiSession.mapEvent 逐分支等价。
@@ -87,7 +88,7 @@ export function createEventMapper(
           const event: Event = { type: "message-end", ...base, text: quoted?.presentation?.text ?? quoted?.text ?? text, ...(quoted?.quote ? { quote: quoted.quote } : {}), ...(quoted?.presentation ? { presentation: quoted.presentation } : {}),
             ...(images.length ? { images } : {}),
             ...(ev.message.role === "assistant" && msg.stopReason === "error"
-              ? { outcome: "failed" as const, error: msg.errorMessage ?? "模型请求失败" } : {}),
+              ? { outcome: "failed" as const, error: providerErrorCategory(msg.errorMessage) } : {}),
             ...(ev.message.role === "assistant" && msg.stopReason === "aborted"
               ? { outcome: "cancelled" as const } : {}),
           };

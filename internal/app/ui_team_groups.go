@@ -21,7 +21,7 @@ func (a *App) teamGroups(c *ui.Context) {
 	ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
 		search := ui.TextInput(c, &u.groupQuery).Label("搜索群聊").Placeholder("搜索群名称").Grow(1)
 		protectIMEEscape(search)
-		create := a.settingsAction(c, "team-group-new", "创建群聊", settingsPrimary, u.busy || u.actor == "" || len(u.bots) < 2 || a.hasTeamDraft("group"))
+		create := a.iconButton(c.Key("team-group-new"), icons.Plus, theme.IconSmall, a.pal.Muted, "创建群聊").Disabled(u.busy || u.actor == "" || len(u.bots) < 2 || a.hasTeamDraft("group"))
 		a.teamRecordRefocus("team-group-new", create)
 		if create.Clicked() {
 			a.newTeamGroup()
@@ -120,15 +120,16 @@ func (a *App) teamGroupDetails(c *ui.Context, g team.Group) {
 		}
 		a.teamGroupInlinePreview(c, g)
 		ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
-			edit := a.settingsAction(c, "team-group-edit-"+g.ID, "配置群", settingsNeutral, u.busy || a.hasTeamDraft("group"))
+			edit := a.iconButton(c.Key("team-group-edit-"+g.ID), icons.Edit, theme.IconSmall, a.pal.Muted, "配置群 "+g.Name).Disabled(u.busy || a.hasTeamDraft("group"))
 			a.teamRecordRefocus("team-group-edit-"+g.ID, edit)
 			if edit.Clicked() {
+				u.formBaseline = nil
 				u.groupDraft = g
 				u.groupDraft.Members = slices.Clone(g.Members)
 				u.groupMode, u.err = "edit", ""
 				a.teamPageScroll("team-group-form").Y = 0
 			}
-			if a.settingsAction(c, "team-group-open-"+g.ID, "打开群聊", settingsPrimary, u.busy).Clicked() {
+			if a.iconButton(c.Key("team-group-open-"+g.ID), iconChat, theme.IconSmall, a.pal.Muted, "打开群聊 "+g.Name).Disabled(u.busy).Clicked() {
 				a.openTeamGroup(g)
 			}
 		})
@@ -183,6 +184,7 @@ func (a *App) newTeamGroup() {
 	}
 	u.groupOpen = ""
 	a.teamPageScroll("team-group-form").Y = 0
+	u.formBaseline = nil
 	u.groupDraft = team.Group{Team: u.teamID, ID: rand.Text(), Admin: u.actor, Members: []string{u.actor}, Mode: "admin"}
 	u.groupMode, u.err = "create", ""
 	a.nav = "team"
@@ -199,7 +201,7 @@ func (a *App) teamGroupForm(c *ui.Context) {
 		ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
 			a.teamField(c, "群名称", &u.groupDraft.Name, "")
 			a.settingsNote(c, "Admin 可管理本群并点名成员；团队 Main 可以管理全部群。私密 Bot 独占单聊，不参与群聊。", a.pal.Muted)
-			ui.Scroll(c.Key("group-member-choices")).Label("群成员列表").FillWidth().MaxHeight(theme.SidebarSearchHeight).Children(func() {
+			ui.Scroll(c.Key("group-member-choices")).Scrollbars(false).Label("群成员列表").FillWidth().MaxHeight(theme.SidebarSearchHeight).Children(func() {
 				for _, b := range u.bots {
 					if b.Private {
 						continue
@@ -273,7 +275,7 @@ func (a *App) teamGroupFormActions(c *ui.Context) {
 						u.groupArchiveConfirm = false
 						anchor.Focus()
 					}
-					if a.settingsAction(c, "group-archive-confirm", "归档", settingsDanger, u.busy).Label("确认归档群聊").AutoFocus().Clicked() {
+					if a.settingsAction(c, "group-archive-confirm", "归档", settingsPrimary, u.busy).Label("确认归档群聊").AutoFocus().Clicked() {
 						u.groupArchiveConfirm = false
 						a.archiveTeamGroup()
 					}

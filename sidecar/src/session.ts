@@ -59,6 +59,8 @@ import {
 import { parseSkillFrontmatter, resolveDefaultSkillsDir } from "./skills/default-skills";
 
 export interface PromptTurnContext {
+  runId?: string;
+  retryEntryId?: string;
 	quote?: string;
 	presentation?: MessagePresentation;
   thinkingLevel?: string;
@@ -74,6 +76,7 @@ export interface PromptTurnContext {
 export interface LocalSession {
   // Detached, synchronous projection; no prompt, replay or transcript mutation.
   sideSnapshot?(): { messages: unknown[]; model: string };
+  sessionUsage?(): { contextUsageRatio?: number; sessionCostUSD?: number };
   modelControls?(): ModelControls;
   executionCapabilities?(): ExecutionCapabilities;
   messageEntryIDs?(): string[];
@@ -236,7 +239,7 @@ export class PiSession implements LocalSession {
         const index = this.pendingQuotes.findIndex(item => item.wire === wire);
         if (index < 0) return undefined;
         const [item] = this.pendingQuotes.splice(index, 1);
-        this.session.sessionManager.appendCustomEntry(quoteEntryType, { text: item.text, quote: item.quote, presentation: item.presentation });
+        this.session.sessionManager.appendCustomEntry(quoteEntryType, { text: item.text, quote: item.quote, presentation: item.presentation, retryEntryId: item.retryEntryId, context: item.context, attempt: item.attempt });
         return item;
       },
       onMessageEnd: (message, event) => {
@@ -307,6 +310,21 @@ export class PiSession implements LocalSession {
     if (this.closed || this.aborting || this.turn || !this.session.isIdle) throw new Error("会话运行期间不能切换模型");
     await this.session.setModel(resolved.options.model, { persist: false });
     return { sessionId: this.id, resolvedModel: id, textOnlyModel: this.textOnlyModel, modelControls: this.modelControls() };
+  }
+
+  sessionUsage(): { contextUsageRatio?: number; sessionCostUSD?: number } {
+    try {
+      const { contextUsage, cost, tokens } = this.session.getSessionStats();
+      const percent = contextUsage?.percent;
+      return {
+        contextUsageRatio: typeof percent === "number" && Number.isFinite(percent) ? percent / 100 : undefined,
+        // The SDK also reports zero when no price has been configured.
+        sessionCostUSD: tokens.total > 0 && Number.isFinite(cost) && cost > 0 ? cost : undefined,
+      };
+    } catch {
+      // A historical entry with incomplete usage must not prevent binding or settling the run.
+      return { contextUsageRatio: undefined, sessionCostUSD: undefined };
+    }
   }
 
   executionCapabilities(): ExecutionCapabilities {
@@ -531,7 +549,25 @@ export class PiSession implements LocalSession {
       const quote = turnContext?.quote;
       const presentation = turnContext?.presentation;
       const wire = quote ? quotedPayload(text, quote) : text;
-      if (quote || presentation) this.pendingQuotes.push({ text, quote, presentation, wire });
+      const retryEntryId = turnContext?.retryEntryId;
+      if (retryEntryId) {
+        const original = this.session.sessionManager.getEntry(retryEntryId);
+        if (this.isScoped || original?.type !== "message" || original.message.role !== "user") throw new Error("原消息不可重试");
+        const parent = original.parentId ? this.session.sessionManager.getEntry(original.parentId) : undefined;
+        const saved = parent?.type === "custom" && parent.customType === quoteEntryType ? (parent.data as QuotedMessage).context : undefined;
+        this.promptOptions.planningContext = saved?.planning;
+        this.promptOptions.vaultContext = saved?.vault;
+        const result = await this.session.navigateTree(retryEntryId, { summarize: false });
+        if (result.cancelled || turn.cancelled) throw new Error("重试已取消");
+      }
+      const attempt = !this.isScoped && turnContext?.runId ? {
+        id: turnContext.runId, thinking: thinkingLevel, tier: serviceTier,
+        plan: this.promptOptions.readOnly, fullAccess: this.promptOptions.fullAccess,
+      } : undefined;
+      if (quote || presentation || retryEntryId || attempt) {
+        const context = attempt ? { planning: this.promptOptions.planningContext, vault: this.promptOptions.vaultContext } : undefined;
+        this.pendingQuotes.push({ text, quote, presentation, wire, retryEntryId, attempt, context });
+      }
       await this.session.prompt(wire, {
         images: images?.map(({ data, mimeType }) => ({ type: "image" as const, data, mimeType })),
         preflightResult: disposition => {

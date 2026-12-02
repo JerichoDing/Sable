@@ -40,7 +40,7 @@ func (ch *Chat) sessionColumnWithList(c *ui.Context, width float32, list *ui.Lis
 		})
 		ui.List(c, list, len(sessions), func(i int) {
 			ch.sessionRow(c, sessions[i])
-		}).Grow(1).Padding(0, theme.Space2)
+		}).Scrollbars(false).Grow(1).Padding(0, theme.Space2)
 	})
 }
 

@@ -150,7 +150,7 @@ func (ch *Chat) changesPanel(c *ui.Context) {
 			})
 			ui.Box(c).Height(1).FillWidth().Background(ch.pal.Hairline)
 			// 内容。
-			ui.Scroll(c.Key("changes-panel")).Fill().MinHeight(0).Grow(1).Children(func() {
+			ui.Scroll(c.Key("changes-panel")).Scrollbars(false).Fill().MinHeight(0).Grow(1).Children(func() {
 				ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
 					ui.Text(c, "显示当前工作目录的 Git 改动，可能包含其他会话的更改。").FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Wrap()
 					if ch.changes.notRepo {

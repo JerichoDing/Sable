@@ -142,10 +142,17 @@ func TestScopedHistoryPreviewUIReadsOnlyContextAndPreservesLive(t *testing.T) {
 				t.Fatal("back did not restore searchable results")
 			}
 			tt.Frame()
-			tt.Key(0, ui.KeyEscape)
+			if err := tt.Click("会话 history hit"); err != nil {
+				t.Fatal(err)
+			}
+			h.until(t, func() bool { return !ch.historySearch.loading })
 			tt.Frame()
-			if ch.navigationSearchOpen {
-				t.Fatal("Escape did not close")
+			if err := tt.Click("关闭弹窗"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if ch.navigationSearchOpen || ch.historySearch.preview != nil {
+				t.Fatal("modal close did not clear the history preview")
 			}
 		})
 	}

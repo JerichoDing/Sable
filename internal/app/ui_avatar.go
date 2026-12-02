@@ -57,8 +57,8 @@ func (a *App) avatarAppearanceRowFor(c *ui.Context, target *chat.Chat, open *boo
 		_, height := c.Size()
 		topSafe := max(theme.ModalTopInset, topBar(c)+theme.Space2)
 		maxH := max(float32(280), height-topSafe-theme.Space6)
-		popoverSurface(c, panel, -theme.Space1).Width(theme.CharacterPickerWidth).MaxHeight(maxH).Padding(theme.Space3)
-		ui.Scroll(c.Key("avatar-picker-scroll")).FillWidth().MaxHeight(maxH - theme.Space6).Gap(theme.Space3).Children(func() {
+		popoverSurface(c, panel).Width(theme.CharacterPickerWidth).MaxHeight(maxH).Padding(theme.Space3)
+		ui.Scroll(c.Key("avatar-picker-scroll")).Scrollbars(false).FillWidth().MaxHeight(maxH - theme.Space6).Gap(theme.Space3).Children(func() {
 			a.avatarPickerContents(c, target)
 		})
 	})
@@ -107,7 +107,7 @@ func (a *App) avatarPickerContents(c *ui.Context, target *chat.Chat) {
 func (a *App) characterPicker(c *ui.Context, look whale.Look, change func(whale.Look)) {
 	ui.Column(c).AlignItems(ui.Center).Gap(theme.Space2).FillWidth().
 		Padding(theme.Space3, theme.Space2).Radius(theme.RadiusCard).Background(a.pal.Inset).Children(func() {
-		whale.View(c.Key("avatar-preview"), whale.Options{Size: theme.CharacterPreviewSize, Look: look, Motion: a.botMotion, Live: true, Gaze: true, Pokeable: true, Label: "预览角色动效"})
+		whale.View(c.Key("avatar-preview"), whale.Options{Size: theme.CharacterPreviewSize, Look: look, Motion: a.botMotion, Live: true, Gaze: true, Label: "预览角色动效"})
 		ui.Row(c).Gap(theme.Space2).Wrap().Justify(ui.Center).Children(func() {
 			if a.settingsAction(c, "avatar-random", "随机一个", settingsNeutral, false).Label("随机一个").Clicked() {
 				change(randomCharacter(look))

@@ -283,7 +283,7 @@ func (a *App) teamSubpage(c *ui.Context, key, label string, header, body func(),
 		if a.teamUI.automationBot != "" && a.botAutomationPage().creating {
 			scrollKey += "-editor"
 		}
-		ui.Scroll(c.Key("body")).TrackScroll(a.teamPageScroll(scrollKey)).FillWidth().Grow(1).MinHeight(0).Children(func() {
+		ui.Scroll(c.Key("body")).Scrollbars(false).TrackScroll(a.teamPageScroll(scrollKey)).FillWidth().Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).FillWidth().Padding(0, inset, theme.Space5, inset).Gap(theme.Space3).Disabled(a.teamUI.busy).Children(body)
 		})
 	})

@@ -30,7 +30,7 @@ func (ch *Chat) detailBotAbout(c *ui.Context) {
 	long := strings.Count(text, "\n") >= detailAboutLines || utf8.RuneCountInString(text) > detailAboutRunes
 	ch.detailSection(c, "说明", func() {
 		ui.Column(c.Key("detail-bot-about")).FillWidth().MinWidth(0).Label("Bot 说明内容").
-			Transition(ui.ElementTransition{Size: true, Animation: &ui.Snappy}).Clip().Children(func() {
+			Clip().Children(func() {
 			body := ui.Text(c, text).FillWidth().MinWidth(0).Wrap().FontSize(theme.FontSecondary).TextColor(ch.pal.Text)
 			if long && !ch.detailAboutOpen {
 				body.MaxLines(detailAboutLines).Ellipsis("…")
@@ -51,17 +51,10 @@ func (ch *Chat) detailBotAbout(c *ui.Context) {
 				bg = ch.pal.Press
 			}
 			b.Background(components.ColorFade(c, b, "bg", bg))
-			if !c.Preferences().ReduceMotion {
-				pose := ui.Pose{}
-				if b.Pressed() {
-					pose.Scale = theme.PressScalePill
-				}
-				b.AnimatePose(pose, ui.Snappy)
-			}
 			b.Children(func() {
 				ui.Text(c, caption).FontSize(theme.FontSecondary).TextColor(ch.pal.Muted)
 				arrow := ui.Icon(c, icons.ChevronDown).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
-				arrow.Rotate(components.Rotation(c, arrow, "angle", angle))
+				arrow.Rotate(angle)
 			})
 			if b.Clicked() {
 				ch.detailAboutOpen = !ch.detailAboutOpen

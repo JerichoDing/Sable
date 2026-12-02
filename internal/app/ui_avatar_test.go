@@ -139,9 +139,9 @@ func TestAvatarPickerPersistsOnlySelectedSession(t *testing.T) {
 
 func TestAvatarPickerInsideSettingsDialog(t *testing.T) {
 	a := newDialogTestApp()
-	a.settingsOpen = true
-	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
-	tt.Scroll(float32(theme.WindowMinWidth-80), float32(theme.WindowMinHigh-80), 0, 240)
+	a.settingsOpen, a.settingsTab = true, "appearance"
+	tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
+	tt.Scroll(float32(desktopRegressionWidth-80), float32(desktopRegressionHeight-80), 0, 240)
 	if err := tt.Click("更换角色"); err != nil {
 		t.Fatal(err)
 	}

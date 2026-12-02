@@ -1,6 +1,9 @@
 package chat
 
-import "context"
+import (
+	"context"
+	"slices"
+)
 
 // These generated or dependency directories are excluded from both workspace
 // context selection and typed file references.
@@ -41,8 +44,12 @@ func (ch *Chat) refreshMentionFiles() {
 	ch.files = nil
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
+	var extra []string
+	if ch.ProjectDirectories != nil {
+		extra = slices.Clone(ch.ProjectDirectories(root))
+	}
 	ch.launchUIWork(func() {
-		paths, err := workspaceContextFiles(ctx, root)
+		paths, err := projectContextFiles(ctx, root, extra)
 		ch.onMain(func() {
 			if !s.active || s.generation != generation || s.root != ch.projectRoot {
 				return

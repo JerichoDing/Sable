@@ -33,6 +33,8 @@ type connectorController struct {
 // pending authorization, connecting/saving (native disabled), error preserving
 // draft, and reversible delete confirmation.
 type connectorUIState struct {
+	baseline                            mcpFormDraft
+	discard                             bool
 	formEpoch                           uint64
 	formFocus                           bool
 	custom, creating, advanced          bool
@@ -263,6 +265,7 @@ func (a *App) beginMCPCreate() {
 	}
 	a.connectorUI.editing, a.connectorUI.deleting = "", ""
 	a.connectorUI.custom, a.connectorUI.creating = true, true
+	a.connectorUI.baseline, a.connectorUI.discard = a.mcpDraft, false
 	a.mcpErr = ""
 }
 func (a *App) editMCPServer(name string) {
@@ -291,6 +294,7 @@ func (a *App) editMCPServer(name string) {
 			a.mcpDraft.clientSecretRequired = sc.OAuth.ClientSecretRequired
 		}
 		a.connectorUI.creating = true
+		a.connectorUI.baseline, a.connectorUI.discard = a.mcpDraft, false
 		a.connectorImport.active = false
 		a.connectorUI.editing = name
 		if legacySSE {
@@ -359,10 +363,10 @@ func (a *App) mcpFormOverlay(c *ui.Context, anchor ui.Element) {
 	dialog := a.mcpDraft.transport != 0 && a.connectorUI.advanced && a.mcpDraft.oauthEnabled && !a.connectorImport.active
 	drawer := a.connectorImport.active || a.mcpDraft.transport == 0 || (a.connectorUI.advanced && !dialog)
 	open := true
-	if !drawer && !dialog {
+	if !drawer && !dialog && !a.renderingSettingsDialog {
 		components.Popover(c, anchor, &open, components.PopoverOptions{Key: "mcp-form-popover", Width: theme.QuickCaptureWidth, Label: "连接器配置表单"}, func(panel ui.Element) {
 			panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd)
-			ui.Scroll(c.Key("mcp-form-scroll")).FillWidth().MaxHeight(height - topBar(c) - theme.Space5).Children(func() { a.mcpForm(c, false) })
+			ui.Scroll(c.Key("mcp-form-scroll")).Scrollbars(false).FillWidth().MaxHeight(height - topBar(c) - theme.Space5).Children(func() { a.mcpForm(c, false, false) })
 		})
 	} else {
 		ui.DialogBase(c.Key("mcp-form-dialog"), &open, func(backdrop, panel ui.Element) {
@@ -370,24 +374,43 @@ func (a *App) mcpFormOverlay(c *ui.Context, anchor ui.Element) {
 			if drawer {
 				backdrop.AlignItems(ui.End).Justify(ui.Start)
 				panel.Width(min(theme.ProviderConfirmWidth, width-theme.Space4)).Height(height).Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
+			} else if !dialog {
+				panel.Width(min(theme.QuickCaptureWidth, width-2*theme.Space3)).MaxHeight(height - 2*theme.Space3).Padding(theme.Space3).Radius(theme.RadiusPopover)
 			} else {
 				backdrop.Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
 				panel.Width(min(theme.FormModalWidth, width-2*theme.Space4)).Height(min(theme.FormModalHeight, height-topBar(c)-theme.Space3-theme.Space4)).Padding(theme.Space4).Radius(theme.RadiusPopover)
 			}
 			panel.Background(a.pal.Bg).Border(theme.BorderHairline, a.pal.Hairline).Label("连接器配置表单")
-			ui.Scroll(c.Key("mcp-form-scroll")).Fill().MinHeight(0).Children(func() { a.mcpForm(c, true) })
+			ui.Column(c).FillWidth().MaxHeight(height - 2*theme.Space3).MinHeight(0).Children(func() {
+				if dialog {
+					ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+						components.ModalActions(c, components.ModalActionsOptions{OnSave: a.addMCPServer, SaveLabel: "保存连接器", SaveDisabled: a.mcpDraft.fields().Incomplete(), Disabled: a.mcpBusy, OnClose: a.closeMCPForm, Sound: a.clickAudioService()})
+					})
+				}
+				ui.Scroll(c.Key("mcp-form-scroll")).Scrollbars(false).FillWidth().MaxHeight(height - 2*theme.Space6).MinHeight(0).Children(func() { a.mcpForm(c, true, dialog) })
+			})
 		})
 	}
 	if !open && !a.mcpBusy && a.connectorUI.creating {
 		a.closeMCPForm()
 	}
+	if a.connectorUI.discard {
+		components.ConfirmDialog(c, &a.connectorUI.discard, components.ConfirmDialogOptions{Key: "discard-connector", Title: "放弃连接器配置？", Summary: "本次修改尚未保存。", ConfirmLabel: "放弃", CancelLabel: "继续编辑", Danger: true, OnCancel: func() { a.connectorUI.formFocus = true }, OnConfirm: func() {
+			a.mcpDraft = a.connectorUI.baseline
+			a.closeMCPForm()
+		}})
+	}
 }
 
 func (a *App) closeMCPForm() {
+	if a.mcpDraft != a.connectorUI.baseline && !a.mcpBusy {
+		a.connectorUI.discard = true
+		return
+	}
 	if a.mcpBusy {
 		return
 	}
-	a.connectorUI.creating = false
+	a.connectorUI.creating, a.connectorUI.discard = false, false
 	a.mcpErr = ""
 	if a.connectorUI.editing != "" {
 		a.connectorUI.refocus = "mcp-edit-" + a.connectorUI.editing
@@ -398,7 +421,7 @@ func (a *App) closeMCPForm() {
 
 // Advanced fields are hidden until requested; automatic OAuth discovery is the
 // default for new remote connections. All editing controls remain inert while saving.
-func (a *App) mcpForm(c *ui.Context, card bool) {
+func (a *App) mcpForm(c *ui.Context, card, centered bool) {
 	form := ui.Column(c).FillWidth().Disabled(a.mcpBusy).Padding(theme.Space3).Gap(theme.Space4)
 	if card {
 		form.Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Radius(theme.RadiusCard)
@@ -474,6 +497,9 @@ func (a *App) mcpForm(c *ui.Context, card bool) {
 						ui.Checkbox(c, &a.mcpDraft.clientSecretRequired, "Token 需要 client secret").Label("mcp-client-secret-required")
 					}
 				}
+			}
+			if centered {
+				return
 			}
 			ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Justify(ui.End).Children(func() {
 				if a.settingsAction(c, "mcp-cancel", "取消", settingsNeutral, a.mcpBusy).Label("取消编辑连接器").Clicked() {

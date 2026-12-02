@@ -87,7 +87,7 @@ func TestEventStateMachine(t *testing.T) {
 
 	// 错误终态。
 	feedEvent(ch, protocol.Event{Type: protocol.EventSessionEnd, Error: "boom"})
-	if !m.done || !strings.Contains(m.text, "boom") {
+	if !m.done || m.failure == nil || m.failure.reason == "" {
 		t.Fatalf("session-end error not surfaced: %+v", m)
 	}
 }

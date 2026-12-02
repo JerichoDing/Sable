@@ -23,6 +23,7 @@ func TestUIMessageStyleSettingPersists(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
+	connectorClick(t, tt, "外观")
 	if err := tt.Click("气泡"); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +52,7 @@ func TestUIMessageStyleSettingPersists(t *testing.T) {
 func TestGeneralPreferencesPersistAndReachAllChats(t *testing.T) {
 	a := modelTestApp(t)
 	a.settingsOpen = true
-	a.settingsTab = "general"
+	a.settingsTab = "appearance"
 	a.settingsStore = settings.NewStore(filepath.Join(t.TempDir(), "settings.json"))
 	if err := a.settingsStore.Save(settings.Settings{DefaultModel: "alpha/one", SidebarWidth: 360}); err != nil {
 		t.Fatal(err)
@@ -62,11 +63,11 @@ func TestGeneralPreferencesPersistAndReachAllChats(t *testing.T) {
 	if err := tt.Click("切换思考显示"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Scroll(900, 500, 0, 340)
+	connectorClick(t, tt, "通用")
 	if err := tt.Click("切换 Enter 发送"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Scroll(900, 400, 0, -340)
+	connectorClick(t, tt, "外观")
 	if err := tt.Click("调整气泡宽度"); err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestGeneralPreferencesPersistAndReachAllChats(t *testing.T) {
 
 func TestAppearanceReturnsToSystemAndSaveFailureKeepsAppliedState(t *testing.T) {
 	a := newDialogTestApp()
-	a.settingsOpen = true
+	a.settingsOpen, a.settingsTab = true, "appearance"
 	path := filepath.Join(t.TempDir(), "settings.json")
 	a.settingsStore = settings.NewStore(path)
 	tt := ui.NewTester(a.view, 1180, 780)
@@ -216,7 +217,7 @@ func TestTypographySaveFailureKeepsAppliedFontAndDraft(t *testing.T) {
 
 func TestColorThemePersistsAndDescendantsInheritAcrossAppearance(t *testing.T) {
 	a := newDialogTestApp()
-	a.settingsOpen = true
+	a.settingsOpen, a.settingsTab = true, "appearance"
 	path := filepath.Join(t.TempDir(), "settings.json")
 	a.settingsStore = settings.NewStore(path)
 	var inherited theme.Palette

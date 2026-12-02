@@ -207,8 +207,8 @@ func (a *App) groupComposerBar(c *ui.Context, g team.Group, draft *groupComposer
 			}
 			ui.PopoverBase(c.Key("group-mentions"), input, &openMention, func(panel ui.Element) {
 				panel.AttachTo(input, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, theme.Space1+theme.SpaceHalf, 0).MinWidth(theme.GroupMentionMenuMinWidth)
-				popoverSurface(c, panel, theme.Space1).Label("群成员点名候选")
-				ui.Scroll(c.Key("gm-list")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
+				popoverSurface(c, panel).Label("群成员点名候选")
+				ui.Scroll(c.Key("gm-list")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
 					for i, cand := range candidates {
 						cand := cand
 						label := "@" + groupMentionLabel(cand)

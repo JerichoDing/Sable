@@ -167,7 +167,16 @@ func (a *App) providerOverviewDetail(c *ui.Context, p protocol.ModelProviderInfo
 	}
 }
 
+func (a *App) requestProviderClose() {
+	if a.providerDirty {
+		a.providerDiscard = true
+		return
+	}
+	a.closeProviderEditor()
+}
+
 func (a *App) closeProviderEditor() {
+	a.providerDirty, a.providerDiscard = false, false
 	r := a.subscription.response
 	if r.Status == "pending" {
 		a.runSubscription(protocol.SubscriptionAuthRequest{Action: "cancel", ProviderID: r.ProviderID, FlowID: r.FlowID})
@@ -214,12 +223,23 @@ func (a *App) focusProviderEditor(field ui.Element, pending *bool) {
 // Provider configuration has several editable fields, so it uses the same
 // right-side drawer throughout settings and the channel management page.
 func (a *App) providerEditorDrawer(c *ui.Context, provider *protocol.ModelProviderInfo) {
-	open := true
+	open, wasDiscard := true, a.providerDiscard
 	width, height := c.Size()
+	right, top := float32(0), float32(0)
+	drawerWidth := min(theme.ProviderConfirmWidth, width-theme.Space4)
+	if a.renderingSettingsDialog {
+		pw, ph := settingsDimensions(width, height)
+		top, right = (height-ph)/2, (width-pw)/2
+		height = ph
+		drawerWidth = min(theme.ProviderConfirmWidth, pw)
+		if width <= theme.SettingsNarrowBreakpoint {
+			drawerWidth = pw
+		}
+	}
 	ui.DialogBase(c.Key("provider-drawer"), &open, func(backdrop, panel ui.Element) {
-		backdrop.Background(a.pal.SettingsScrim).AlignItems(ui.End).Justify(ui.Start)
-		panel.Width(min(theme.ProviderConfirmWidth, width-theme.Space4)).Height(height).
-			Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4).
+		backdrop.Background(a.pal.SettingsScrim).AlignItems(ui.End).Justify(ui.Start).Padding(top, right, 0, 0)
+		panel.Width(drawerWidth).Height(height).Radius(theme.RadiusCard).
+			Padding(theme.Space3, theme.Space4, theme.Space4, theme.Space4).
 			Background(a.pal.Bg).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).
 			Label("模型服务商配置")
 		ui.Column(c).Fill().Gap(theme.Space3).Children(func() {
@@ -230,21 +250,51 @@ func (a *App) providerEditorDrawer(c *ui.Context, provider *protocol.ModelProvid
 				}
 				ui.Text(c, title).FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(a.pal.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 				if a.iconButton(c.Key("provider-close"), icons.Close, theme.IconMenu, a.pal.Muted, "关闭模型服务商配置").Disabled(a.channelSaving || a.subscription.busy).Clicked() {
-					a.closeProviderEditor()
+					a.requestProviderClose()
 				}
 			})
-			ui.Scroll(c.Key("provider-drawer-body")).TrackScroll(a.settingsScroll("provider-drawer")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+			ui.Scroll(c.Key("provider-drawer-body")).Scrollbars(false).TrackScroll(a.settingsScroll("provider-drawer")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 				a.providerEditor(c, provider)
 			})
-			ui.Row(c).FillWidth().Shrink(0).Justify(ui.End).Children(func() {
+			ui.Row(c).FillWidth().Shrink(0).Gap(theme.Space2).Justify(ui.End).Children(func() {
 				if a.settingsAction(c, "取消服务商编辑", "取消", settingsNeutral, a.channelSaving || a.subscription.busy).Clicked() {
-					a.closeProviderEditor()
+					a.requestProviderClose()
 				}
+				a.providerSubmitAction(c, provider)
 			})
 		})
+		if a.providerDiscard {
+			components.ConfirmDialog(c, &a.providerDiscard, components.ConfirmDialogOptions{Key: "discard-provider", Title: "放弃模型配置？", Summary: "本次修改的服务地址、凭据和模型选择将被清除。", Danger: true, ConfirmLabel: "放弃", CancelLabel: "继续编辑", OnCancel: func() { a.providerEditorFocus = true; a.providerSelectorFocus = true }, OnConfirm: a.closeProviderEditor})
+		}
 	})
-	if !open && !a.channelSaving && !a.subscription.busy {
-		a.closeProviderEditor()
+	if !open && !wasDiscard && !a.channelSaving && !a.subscription.busy {
+		a.requestProviderClose()
+	}
+}
+
+// The active form owns one fixed primary action, even when its fields scroll.
+func (a *App) providerSubmitAction(c *ui.Context, p *protocol.ModelProviderInfo) {
+	busy := a.channelSaving || a.providerInspection.busy
+	if p != nil && p.API != "oauth" && a.providerDraft.selection != "自定义模型" && !a.providerAdvanced {
+		if a.settingsAction(c, "保存模型厂商", "保存", settingsPrimary, busy || strings.TrimSpace(a.providerDraft.apiKey) == "").Clicked() {
+			a.saveProvider()
+		}
+		return
+	}
+	for _, s := range a.subscriptions {
+		if s.ID == a.providerDraft.presetID {
+			return
+		}
+	}
+	switch {
+	case a.providerDraft.selection == "自定义模型" || len(a.channelPresets) == 0 && len(a.subscriptions) == 0:
+		if a.settingsAction(c, "add-model", "添加模型", settingsPrimary, busy).Clicked() {
+			a.addModel()
+		}
+	case a.providerDraft.presetID != "":
+		if a.settingsAction(c, "保存模型厂商", "保存厂商", settingsPrimary, busy).Clicked() {
+			a.saveProvider()
+		}
 	}
 }
 
@@ -328,12 +378,18 @@ func (a *App) savedProviderForm(c *ui.Context, p protocol.ModelProviderInfo) {
 	ui.Text(c, "更换 API key").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted)
 	ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 		key := a.settingsInput(c, &a.providerDraft.apiKey, "厂商 API Key", p.Name+" API key", a.channelSaving).Password().Grow(1).Basis(0)
+		if key.Changed() {
+			a.providerDirty = true
+		}
+		if key.Submitted() && !key.Composing() && !a.providerDiscard && !a.channelSaving {
+			a.saveProvider()
+		}
 		if a.providerEditorFocus {
 			a.focusProviderEditor(key, &a.providerEditorFocus)
 		} else if a.providerSelectorFocus {
 			a.focusProviderEditor(key, &a.providerSelectorFocus)
 		}
-		if a.settingsAction(c, "保存模型厂商", "保存", settingsNeutral, a.channelSaving || strings.TrimSpace(a.providerDraft.apiKey) == "").Clicked() {
+		if !a.providerFormOpen && a.settingsAction(c, "保存模型厂商", "保存", settingsNeutral, a.channelSaving || strings.TrimSpace(a.providerDraft.apiKey) == "").Clicked() {
 			a.saveProvider()
 		}
 	})

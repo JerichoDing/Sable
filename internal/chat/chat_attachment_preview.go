@@ -113,7 +113,7 @@ func (ch *Chat) attachmentPreviewDialog(c *ui.Context) {
 		height := min(theme.BrowserPreviewHeight, h/2)
 		switch {
 		case p.file.image == nil && p.text != "":
-			ui.Scroll(c.Key("text")).FillWidth().MaxHeight(height).Children(func() {
+			ui.Scroll(c.Key("text")).Scrollbars(false).FillWidth().MaxHeight(height).Children(func() {
 				ui.Text(c, p.text).FillWidth().Font(ch.DisplayPreferences().CodeFontFamily).FontSize(theme.FontSecondary).TextColor(ch.pal.Text).Wrap().Selectable()
 			})
 		case p.file.image == nil:

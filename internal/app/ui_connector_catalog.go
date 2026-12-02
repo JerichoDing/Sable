@@ -59,7 +59,7 @@ func (a *App) connectorCatalog(c *ui.Context) {
 	}
 }
 
-// Category states: neutral default, inverse selected ink/surface, neutral hover and press scale,
+// Category states: neutral default, inverse selected ink/surface, neutral hover and pressed fill,
 // selected surface switches immediately with its foreground, native keyboard focus. No disabled category.
 func (a *App) connectorCategory(c *ui.Context, title string, selected bool) ui.Element {
 	b := ui.ButtonBase(c.Key("connector-category-" + title)).Label("连接器分类：" + title).

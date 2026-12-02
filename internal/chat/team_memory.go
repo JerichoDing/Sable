@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/memory"
 	"sable/internal/protocol"
@@ -135,13 +136,19 @@ func (ch *Chat) teamMemoryDialog(c *ui.Context) {
 		return
 	}
 	s := &ch.team.memory
+	actions := components.ModalActionsOptions{}
+	if s.editing {
+		actions.OnSave = ch.saveTeamMemory
+		actions.SaveLabel = "保存 Bot 记忆"
+		actions.SaveDisabled = s.busy || strings.TrimSpace(s.name) == "" || !s.dirty()
+	}
 	ch.dialog(c, "bot-memory-dialog", &s.open, theme.BotMemoryDialogWidth, func() {
 		root := ui.Column(c).FillWidth().Gap(theme.Space3)
 		root.Children(func() { ch.teamMemoryContent(c) })
 		if s.discard && root.OverlayShortcut(0, ui.KeyEscape) {
 			s.discard = false
 		}
-	})
+	}, actions)
 }
 
 func (ch *Chat) closeTeamMemory() {
@@ -184,7 +191,7 @@ func (ch *Chat) teamMemoryDetail(c *ui.Context) {
 		scroll = &s.scroll
 	}
 	ch.detailSubpage(c, "bot-memory-page", back, func() {
-		ui.Scroll(c.Key("memory-body")).TrackScroll(scroll).Fill().MinHeight(0).Children(func() {
+		ui.Scroll(c.Key("memory-body")).Scrollbars(false).TrackScroll(scroll).Fill().MinHeight(0).Children(func() {
 			ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() { ch.teamMemoryContent(c) })
 		})
 	}, ch.backTeamMemoryDetail)
@@ -234,7 +241,7 @@ func (ch *Chat) teamMemoryContent(c *ui.Context) {
 			if !s.inDetails && textAction(c.Key("memory-back"), ch.pal, "返回 Bot 记忆列表", "返回列表", false, s.busy, false, false).Clicked() {
 				ch.leaveTeamMemory()
 			}
-			if textAction(c.Key("memory-save"), ch.pal, "保存 Bot 记忆", "保存", false, s.busy || strings.TrimSpace(s.name) == "" || !s.dirty(), true, false).Clicked() {
+			if s.inDetails && textAction(c.Key("memory-save"), ch.pal, "保存 Bot 记忆", "保存", false, s.busy || strings.TrimSpace(s.name) == "" || !s.dirty(), true, false).Clicked() {
 				ch.saveTeamMemory()
 			}
 		})
@@ -252,7 +259,7 @@ func (ch *Chat) teamMemoryContent(c *ui.Context) {
 				s.editing, s.list = false, false
 			}
 		}
-		ui.Scroll(c.Key("bot-memory-files")).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() {
+		ui.Scroll(c.Key("bot-memory-files")).Scrollbars(false).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 				if !s.loaded {
 					message := "无法读取记忆，请刷新重试。"
@@ -292,7 +299,7 @@ func (ch *Chat) teamMemoryContent(c *ui.Context) {
 			}
 		})
 	}
-	if textAction(c.Key("memory-close"), ch.pal, "关闭 Bot 记忆", "关闭", false, false, false, false).Clicked() {
+	if s.inDetails && textAction(c.Key("memory-close"), ch.pal, "关闭 Bot 记忆", "关闭", false, false, false, false).Clicked() {
 		ch.closeTeamMemory()
 	}
 }

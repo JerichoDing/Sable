@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"image"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -79,25 +80,52 @@ func (a *App) filesView(c *ui.Context) {
 		a.loadFileChildren(root)
 		a.fileRoot = root
 	}
-	ui.Column(c).Fill().Padding(topBar(c)+theme.Space2, pagePad, theme.Space4, pagePad).Gap(theme.Space3).Children(func() {
+	w, _ := c.Size()
+	narrow := w <= theme.NavigationOverlayBreakpoint
+	pad := float32(pagePad)
+	if narrow {
+		pad = theme.Space3
+	}
+	root := ui.Column(c).Fill().Padding(topBar(c)+theme.Space2, pad, theme.Space4, pad).Gap(theme.Space3)
+	root.Children(func() {
 		ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.End).Gap(theme.Space2).Children(func() {
 			ui.Column(c).Grow(1).MinWidth(0).Children(func() { a.pageHeading(c, "文件", "浏览当前工作区中的文件和目录。") })
 			if a.chat != nil {
-				a.ghostButton(c, "files-new-session", "新建会话", false, a.newSessionFromShortcut).Label("从文件页新建会话")
+				a.ghostButton(c, "files-new-session", "新建会话", false, a.newIndependentSession).Label("从文件页新建会话")
 			}
 		})
 		ui.Row(c).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
-			a.fileTree(c, a.fileRoot)
+			if !narrow || a.preview == nil {
+				a.fileTree(c, a.fileRoot)
+			}
+			if narrow && a.preview == nil {
+				return
+			}
 			ui.Column(c).Basis(0).Grow(1).MinWidth(0).FillHeight().Radius(theme.RadiusCard).
-				Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() { a.filePreview(c) })
+				Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
+				if narrow {
+					a.ghostButton(c, "back-to-files", "返回文件列表", false, func() { a.preview = nil; a.previewPath = "" })
+				}
+				a.filePreview(c)
+			})
 		})
 	})
+	if narrow && a.preview != nil && root.FocusWithin() && root.OverlayShortcut(0, ui.KeyEscape) {
+		a.preview = nil
+		a.previewPath = ""
+	}
 }
 
 // fileTree 递归画树（Outline 的手动版：目录展开态在节点上）。
 func (a *App) fileTree(c *ui.Context, n *fileNode) {
-	ui.Column(c).Width(theme.PaneListWidth).MaxWidthPercent(38).Shrink(0).FillHeight().Padding(theme.Space2).
-		Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
+	tree := ui.Column(c).FillWidth().FillHeight().Padding(theme.Space2).
+		Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline)
+	if w, _ := c.Size(); w > theme.NavigationOverlayBreakpoint {
+		tree.Width(theme.PaneListWidth).MaxWidthPercent(38).Shrink(0)
+	}
+	tree.Children(func() {
+		search := ui.TextInput(c.Key("files-query"), &a.filesQuery).Label("搜索项目文件").Placeholder("按名称或路径搜索").FillWidth()
+		protectIMEEscape(search)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 			ui.Text(c, n.name).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).
 				SingleLine().Ellipsis("…").Tooltip(n.path).Grow(1).MinWidth(0).Padding(0, theme.Space2)
@@ -109,7 +137,30 @@ func (a *App) fileTree(c *ui.Context, n *fileNode) {
 				a.loadFileChildren(n)
 			}
 		})
-		ui.Scroll(c.Key("file-tree-scroll")).Grow(1).MinHeight(0).Children(func() { a.fileTreeLevel(c, n, 0) })
+		if q := strings.TrimSpace(a.filesQuery); q != "" {
+			s := &a.filesPageSearch
+			if q != s.query || n.path != s.scope {
+				a.loadFileSearch(s, []string{n.path}, q, n.path, false, math.MaxInt)
+			}
+			if s.loading {
+				ui.Text(c, "正在搜索…")
+			} else {
+				ui.Text(c, itoa(len(s.matches))+" 个文件").FontSize(theme.FontCaption)
+				if s.err != "" {
+					ui.Text(c, "部分文件无法读取："+s.err).Wrap().TextColor(a.pal.Danger)
+				}
+				if len(s.matches) == 0 {
+					a.ghostButton(c, "clear-files-query", "清除搜索", false, func() { a.filesQuery = ""; search.Focus() })
+				}
+				ui.Scroll(c.Key("file-search-results")).Scrollbars(false).Grow(1).FillWidth().Children(func() {
+					for _, match := range s.matches {
+						a.ghostButton(c, match.relative, match.relative, false, func() { a.openPreview(filepath.Join(match.root, match.relative)) })
+					}
+				})
+			}
+		} else {
+			ui.Scroll(c.Key("file-tree-scroll")).Scrollbars(false).Grow(1).MinHeight(0).Children(func() { a.fileTreeLevel(c, n, 0) })
+		}
 	})
 }
 
@@ -126,9 +177,13 @@ func (a *App) fileTreeLevel(c *ui.Context, n *fileNode, depth int) {
 		ui.Text(c, "此目录为空").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap().Padding(0, theme.Space2)
 		return
 	}
+	openFolder := a.openFolderPreview
+	if width, _ := c.Size(); width <= theme.NavigationOverlayBreakpoint {
+		openFolder = nil
+	}
 	for i := range n.children {
 		child := &n.children[i]
-		a.fileTreeRow(c, child, depth, a.previewPath, a.openPreview, a.openFolderPreview)
+		a.fileTreeRow(c, child, depth, a.previewPath, a.openPreview, openFolder)
 	}
 }
 
@@ -212,6 +267,7 @@ type previewData struct {
 	path    string
 	text    string // 文本/markdown 内容（读入的）
 	isMD    bool
+	source  bool
 	tooBig  bool
 	loadErr string
 	loading bool
@@ -351,6 +407,23 @@ func (a *App) filePreviewFor(c *ui.Context, p *previewData, md *markdown.Options
 			ui.Text(c, "读取失败："+p.loadErr).Label("文件预览错误").FontSize(theme.FontBody).TextColor(a.pal.Danger).Wrap()
 			return
 		}
+		ui.Row(c).FillWidth().Wrap().Gap(theme.Space1).Children(func() {
+			if p.isMD {
+				label := "查看源码"
+				if p.source {
+					label = "查看预览"
+				}
+				a.ghostButton(c, "file-source", label, false, func() { p.source = !p.source })
+			}
+			if a.nav == "files" && a.chat != nil {
+				a.ghostButton(c, "cite-file", "引用到当前会话", false, func() {
+					a.chat.ReferenceProjectFile(p.path)
+					a.navigation.Push(a.currentRoute())
+					a.nav = "chat"
+					a.invalidate()
+				})
+			}
+		})
 		if p.tooBig {
 			ui.Text(c, "文件超过 1MB，仅显示前 64KB。").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 		}
@@ -358,8 +431,8 @@ func (a *App) filePreviewFor(c *ui.Context, p *previewData, md *markdown.Options
 			ui.Image(c, p.bitmap).FillWidth().Grow(1).MinHeight(0).Fit(ui.Contain).Label("文件图片预览")
 			return
 		}
-		ui.Scroll(c.Key("file-preview-scroll")).Grow(1).MinHeight(0).FillWidth().Children(func() {
-			if p.isMD {
+		ui.Scroll(c.Key("file-preview-scroll")).Scrollbars(false).Grow(1).MinHeight(0).FillWidth().Children(func() {
+			if p.isMD && !p.source {
 				markdown.View(c, p.text, md)
 			} else {
 				bizcomponents.CodeBlock(c, bizcomponents.CodeBlockProps{

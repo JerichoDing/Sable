@@ -10,7 +10,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -221,7 +221,7 @@ func TestComposerDirectImagePasteAndThreeItemMenu(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if !strings.Contains(ch.input, "@internal/chat/chat_composer.go ") {
+	if ch.input != "请帮我分析这些截图 " || !slices.ContainsFunc(ch.pending, func(f attachment) bool { return f.workspacePath == "internal/chat/chat_composer.go" }) {
 		t.Fatalf("expected completed file mention in input, got %q", ch.input)
 	}
 }
@@ -348,12 +348,15 @@ func TestArchivedSessionsLoadingFromBotViewAndRestore(t *testing.T) {
 	tt.Frame()
 
 	// While loading and if no rows yet, verify modal top clearance >= ModalTopInset (52 DIP).
-	closeBtn, ok := tt.Find("关闭已归档对话")
+	closeBtn, ok := tt.Find("关闭弹窗")
 	if !ok {
 		t.Fatal("missing close button in archived-sessions dialog")
 	}
 	if closeBtn.Y < theme.ModalTopInset {
 		t.Fatalf("archived-sessions dialog overlaps top window chrome: closeBtn=%+v", closeBtn)
+	}
+	if refresh, ok := tt.Find("刷新已归档对话"); !ok || (refresh.X < closeBtn.X+closeBtn.W && closeBtn.X < refresh.X+refresh.W && refresh.Y < closeBtn.Y+closeBtn.H && closeBtn.Y < refresh.Y+refresh.H) {
+		t.Fatalf("archive refresh overlaps modal close: refresh=%+v close=%+v", refresh, closeBtn)
 	}
 
 	// Release sidecar ListSessions response and flush UI callbacks.

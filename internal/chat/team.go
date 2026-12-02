@@ -155,7 +155,7 @@ func (m *Manager) TrackQueuedRun(binding team.Context, r team.Run, response *pro
 		}
 		ch.preparing = false
 		ch.mu.Lock()
-		ch.applyModelBinding(*response)
+		ch.applySessionBinding(*response)
 		ch.mu.Unlock()
 		ch.ready.expected, ch.ready.responded = response.ReplayEvents, true
 		m.finishReplay(ch)
@@ -275,7 +275,7 @@ func (ch *Chat) applyTeamRun(r team.Run) {
 
 func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.Context) {
 	ready, c, target := ch.ready, m.Client(), *ch.team
-	readOnly := ch.planMode
+	readOnly, fullAccess := ch.planMode, ch.fullAccess
 	accepted, archiveDone := m.trackPromptAcceptance(req.SessionID)
 	restoreArchived, archiveRevision := ch.ProjectArchived() || archiveDone != nil, m.archiveRevision[req.SessionID]
 	go func() {
@@ -298,7 +298,7 @@ func (m *Manager) submitTeam(ch *Chat, req protocol.PromptRequest, ctx context.C
 			err = connectionErr
 			if err == nil {
 				b := target.binding
-				prompt := team.Prompt{Text: req.Text, Quote: req.Quote, Images: req.Images, Presentation: req.Presentation, ThinkingLevel: req.ThinkingLevel, ServiceTier: req.ServiceTier, ReadOnly: readOnly}
+				prompt := team.Prompt{Text: req.Text, Quote: req.Quote, Images: req.Images, Presentation: req.Presentation, ThinkingLevel: req.ThinkingLevel, ServiceTier: req.ServiceTier, ReadOnly: readOnly, FullAccess: fullAccess}
 				if target.resumeOf != "" {
 					r, err = h.Resume(ctx, b.Team, target.actor, b.ID, req.RunID, req.RunID, target.resumeOf, prompt)
 				} else {

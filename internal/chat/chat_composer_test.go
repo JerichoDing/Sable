@@ -191,8 +191,8 @@ func TestComposerPlusAndMentionKeyboard(t *testing.T) {
 		tt.Frame()
 		plus := auditInside(t, tt, "添加", 420, 580)
 		editor := auditInside(t, tt, "消息输入", 420, 580)
-		if plus.X >= editor.X {
-			t.Fatal("plus is not left of editor")
+		if plus.Y < editor.Y+editor.H || plus.X != editor.X {
+			t.Fatal("add action is not below the writing area at its leading edge")
 		}
 		if err := tt.Click("添加"); err != nil {
 			t.Fatal(err)
@@ -275,8 +275,8 @@ func TestComposerSkillCompletionBesideAtomicBot(t *testing.T) {
 	}
 	ch.SkillMentionsFor = nil
 	tt.Frame()
-	if _, ok := tt.Find("引用候选"); ok || ch.composerKey(ui.KeyTab, 0) {
-		t.Fatal("unwired skill provider intercepted the editor")
+	if _, ok := tt.Find("引用候选"); !ok || !ch.composerKey(ui.KeyEnter, 0) || len(ch.messages) != 0 {
+		t.Fatal("an unknown slash command was submitted")
 	}
 }
 
@@ -328,7 +328,7 @@ func TestComposerAtomicBotEdits(t *testing.T) {
 	if ch.input != completed || doc.Text().AttributesAt(2).Attachment == nil {
 		t.Fatalf("pasted Bot lost its identity: %q", ch.input)
 	}
-	tt.Key(ui.Cmd, ui.KeyEnter)
+	tt.Key(0, ui.KeyEnter)
 	if len(ch.messages) != 2 || ch.messages[0].text != completed {
 		t.Fatal("sent prompt lost inline reference")
 	}
@@ -353,12 +353,16 @@ func TestModelChangeKeepsReferenceAndSelectionWithDraft(t *testing.T) {
 	}
 }
 
-func TestComposerSameNamedFileStaysText(t *testing.T) {
+func TestComposerSameNamedFileBecomesContext(t *testing.T) {
 	ch := New("")
+	ch.projectRoot = t.TempDir()
+	if err := os.WriteFile(filepath.Join(ch.projectRoot, "bot"), []byte("file"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	ch.input = "@bo"
 	options := (business.MentionEngine{Files: []string{"bot"}}).Options("bot")
 	ch.completeTypedMention('@', options[len(options)-1], 3)
-	if ch.input != "@bot " || ch.draftDocument().Text().AttributesAt(0).Attachment != nil {
+	if ch.input != "" || len(ch.pending) != 1 || ch.pending[0].content != "file" {
 		t.Fatal("file became a Bot")
 	}
 }
@@ -614,6 +618,10 @@ func TestAttachmentPreviewSentAndReplayed(t *testing.T) {
 
 func TestComposerMentionFileAndDismiss(t *testing.T) {
 	ch := New("")
+	ch.projectRoot = t.TempDir()
+	if err := os.WriteFile(filepath.Join(ch.projectRoot, "README.md"), []byte("reference"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	ch.files = &fileIndex{paths: []string{"README.md"}}
 	tt := ui.NewTester(ch.ViewCompact, 420, 580)
 	tt.Frame()
@@ -624,7 +632,7 @@ func TestComposerMentionFileAndDismiss(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyTab)
 	tt.Frame()
-	if ch.input != "@README.md " || len(ch.messages) != 0 {
+	if ch.input != "" || len(ch.pending) != 1 || ch.pending[0].workspacePath != "README.md" || len(ch.messages) != 0 {
 		t.Fatalf("file selection=%q", ch.input)
 	}
 	tt.Type("@")
@@ -633,7 +641,7 @@ func TestComposerMentionFileAndDismiss(t *testing.T) {
 	if _, found := tt.Find("引用候选"); found {
 		t.Fatal("Escape did not dismiss mention candidates")
 	}
-	if ch.input != "@README.md @" {
+	if ch.input != "@" {
 		t.Fatal("Escape modified draft")
 	}
 }
@@ -750,8 +758,7 @@ func TestComposerMultilineShortcutQueuesWithoutStopping(t *testing.T) {
 	tt.Type("one")
 	tt.Key(0, ui.KeyEnter)
 	tt.Type("two")
-	tt.Key(ui.Cmd, ui.KeyEnter)
-	tt.Key(ui.Cmd, ui.KeyEnter)
+	clickModel(t, tt, "加入队列")
 	items := ch.Queue.Snapshot(ch.sessionID)
 	if len(items) != 1 || items[0].Text != "one\ntwo" || ch.input != "" || !ch.streaming() {
 		t.Fatalf("explicit submit: draft=%q items=%+v", ch.input, items)

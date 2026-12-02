@@ -144,7 +144,7 @@ func TestMessageSharePreviewAndTopicValidation(t *testing.T) {
 	if !tt.HasText("可见消息") || !tt.HasText("预览这条消息的分享样式。") {
 		t.Fatal("share did not show selected message preview")
 	}
-	if err := tt.Click("完成分享预览"); err != nil {
+	if err := tt.Click("关闭弹窗"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

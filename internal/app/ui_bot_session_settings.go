@@ -177,7 +177,7 @@ func (a *App) loadBotSessionSettings(s *botSessionSettings) {
 					view.UpdateTeamBot(bot)
 				}
 			}
-			u.role, u.roleMotion = 0, segmentMotion{}
+			u.role = 0
 			if bot.Role == "main" {
 				u.role = 1
 			}
@@ -330,13 +330,8 @@ func (a *App) botDetailModelPicker(c *ui.Context, ch *chat.Chat, s *botSessionSe
 
 // Each keyed card enters after its predecessor. Delay uses the fast motion
 // semantic token; reduced motion skips both translation and fade.
-func (a *App) botSettingsSection(c *ui.Context, key string, index int, body func()) {
+func (a *App) botSettingsSection(c *ui.Context, key string, body func()) {
 	section := ui.Column(c.Key("bot-settings-section-" + key)).FillWidth()
-	if !c.Preferences().ReduceMotion {
-		motion := ui.Snappy
-		motion.Delay = time.Duration(min(index, 4)) * theme.DetailStaggerStep
-		section.Transition(ui.ElementTransition{Colors: true, Animation: &motion, Enter: &ui.Motion{X: theme.Space4}})
-	}
 	section.Children(body)
 }
 
@@ -361,26 +356,26 @@ func (a *App) botSessionSettingsView(c *ui.Context, ch *chat.Chat, s *botSession
 			if !s.loaded {
 				return
 			}
-			a.botSettingsSection(c, "identity", 0, func() { a.teamAvatarPickerPresentation(c, u, true, ch.AvatarState()) })
-			a.botSettingsSection(c, "profile", 1, func() {
+			a.botSettingsSection(c, "identity", func() { a.teamAvatarPickerPresentation(c, u, true, ch.AvatarState()) })
+			a.botSettingsSection(c, "profile", func() {
 				a.settingsListSection(c, "资料", func() {
 					a.settingsGroupedRow(c, func() { a.teamField(c, "Bot 名称", &u.draft.Name, "") })
 					a.settingsGroupedRow(c, func() { a.teamField(c, "职责头衔（选填）", &u.draft.RoleTitle, "例如：前端工程师") })
 				})
 			})
-			a.botSettingsSection(c, "model", 2, func() {
+			a.botSettingsSection(c, "model", func() {
 				a.settingsListSection(c, "模型", func() {
 					a.settingsGroupedRow(c, func() { a.teamModelPickerFor(c, u) })
 				})
 			})
-			a.botSettingsSection(c, "folder", 3, func() {
+			a.botSettingsSection(c, "folder", func() {
 				a.settingsListSection(c, "工作文件夹", func() {
 					a.settingsGroupedRow(c, func() {
 						a.teamProjectRootField(c, &u.draft.ProjectRoot, s.original.Contexts > 0)
 					})
 				})
 			})
-			a.botSettingsSection(c, "instructions", 4, func() {
+			a.botSettingsSection(c, "instructions", func() {
 				a.settingsListSection(c, "说明", func() {
 					a.settingsGroupedRow(c, func() {
 						input := ui.TextArea(c, &u.draft.Instructions).Label("Bot 角色说明").Placeholder("描述职责、工作方式和交付要求").FillWidth().Height(theme.SettingsHeaderHeight * 2)
@@ -388,11 +383,11 @@ func (a *App) botSessionSettingsView(c *ui.Context, ch *chat.Chat, s *botSession
 					})
 				})
 			})
-			a.botSettingsSection(c, "role", 5, func() {
+			a.botSettingsSection(c, "role", func() {
 				a.settingsListSection(c, "团队角色", func() {
 					a.settingsGroupedRow(c, func() {
 						ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
-							a.settingsSegmentWithMotion(c, &u.role, true, &u.roleMotion, "普通 Bot", "Main")
+							a.settingsSegmentSized(c, &u.role, true, "普通 Bot", "Main")
 							if s.onlyMain {
 								a.settingsNote(c, "团队至少需要一个 Main；请先将其他 Bot 设为 Main。", a.pal.Muted)
 							}
@@ -400,7 +395,7 @@ func (a *App) botSessionSettingsView(c *ui.Context, ch *chat.Chat, s *botSession
 					})
 				})
 			})
-			a.botSettingsSection(c, "privacy", 6, func() {
+			a.botSettingsSection(c, "privacy", func() {
 				a.settingsListSection(c, "私密与密钥", func() {
 					isMain := u.role == 1
 					if isMain && u.draft.Private {
@@ -418,7 +413,7 @@ func (a *App) botSessionSettingsView(c *ui.Context, ch *chat.Chat, s *botSession
 					})
 				})
 			})
-			a.botSettingsSection(c, "capabilities", 7, func() {
+			a.botSettingsSection(c, "capabilities", func() {
 				a.settingsListSection(c, "能力", func() {
 					a.botSessionSettingsLink(c, "bot-settings-capabilities", "管理 Bot 能力", &s.linkRefocus, func() {
 						epoch := ch.BotSettingsEpoch()
@@ -434,14 +429,14 @@ func (a *App) botSessionSettingsView(c *ui.Context, ch *chat.Chat, s *botSession
 				})
 			})
 			if ch.CanBotMemory() {
-				a.botSettingsSection(c, "memory", 6, func() {
+				a.botSettingsSection(c, "memory", func() {
 					a.settingsListSection(c, "记忆", func() {
 						a.botSessionSettingsLink(c, "bot-settings-memory", "管理 Bot 的记忆", &s.linkRefocus, ch.OpenBotMemory)
 					})
 				})
 			}
 			if ch.CanBotAutomations() {
-				a.botSettingsSection(c, "automation", 7, func() {
+				a.botSettingsSection(c, "automation", func() {
 					a.settingsListSection(c, "定时任务", func() {
 						a.botSessionSettingsLink(c, "bot-settings-automation", "管理 Bot 定时任务", &s.linkRefocus, func() {
 							epoch := ch.BotSettingsEpoch()

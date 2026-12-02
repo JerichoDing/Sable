@@ -108,6 +108,7 @@ func (ch *Chat) NewSessionIn(root string) {
 		ProjectRoot: root, ProjectTrusted: ch.trustFor(root),
 		Model:        ch.model,
 		ReadOnly:     ch.planMode,
+		FullAccess:   ch.fullAccess,
 		AttachedDirs: ch.attachedDirs,
 	})
 	if err != nil {
@@ -139,7 +140,7 @@ func (ch *Chat) worktreeModal(c *ui.Context) {
 			ui.Text(c, ch.wtree.err).FontSize(theme.FontCaption).TextColor(ch.pal.Danger)
 		}
 		// 列表。
-		ui.Scroll(c.Key("worktree-list")).MaxHeight(220).FillWidth().Children(func() {
+		ui.Scroll(c.Key("worktree-list")).Scrollbars(false).MaxHeight(220).FillWidth().Children(func() {
 			ui.Column(c).Gap(theme.Space1).Children(func() {
 				for i := range ch.wtree.list {
 					wt := ch.wtree.list[i]
@@ -172,12 +173,6 @@ func (ch *Chat) worktreeModal(c *ui.Context) {
 		if ch.wtree.creating {
 			ui.Text(c, "创建中…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
 		}
-		ui.Row(c).Children(func() {
-			ui.Box(c).Grow(1)
-			if textAction(c.Key("worktree-close"), ch.pal, "worktree-close", "关闭", false, false, false, false).Clicked() {
-				ch.wtree.open = false
-			}
-		})
 	})
 	if !open {
 		ch.wtree.open = false

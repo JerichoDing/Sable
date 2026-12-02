@@ -110,7 +110,7 @@ func (a *App) providerInspectionControls(c *ui.Context) {
 		return
 	}
 	a.settingsInput(c, &state.search, "搜索拉取模型", "搜索模型名称或 ID…", false)
-	ui.Scroll(c.Key("fetched-provider-models")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
+	ui.Scroll(c.Key("fetched-provider-models")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
 		ui.Column(c).Gap(theme.Space1).Children(func() {
 			visible := 0
 			filter := business.NewModelQuery(state.search)
@@ -122,7 +122,9 @@ func (a *App) providerInspectionControls(c *ui.Context) {
 				visible++
 				ui.Row(c.Key(m.ID)).FillWidth().AlignItems(ui.Center).Gap(theme.Space3).PaddingY(theme.Space2).Children(func() {
 					a.modelIdentity(c, m.ID, state.draft.ProviderID, m.Name, m.ID)
-					a.settingsSwitch(c, &m.Enabled, "选用拉取模型 "+m.ID, a.channelSaving || state.busy)
+					if a.settingsSwitch(c, &m.Enabled, "选用拉取模型 "+m.ID, a.channelSaving || state.busy).Changed() {
+						a.providerDirty = true
+					}
 				})
 			}
 			if visible == 0 {

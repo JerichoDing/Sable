@@ -42,7 +42,7 @@ func (a *App) attachWorkingFolder(ch *chat.Chat) {
 		}
 		ui.PopoverBase(c.Key("working-folder-menu"), anchor, &s.open, func(panel ui.Element) {
 			w, h := c.Size()
-			popoverSurface(c, panel, -theme.Space1).Width(min(theme.ComposerMenuWidth, w-theme.Space6)).MaxHeight(h - theme.Space6).
+			popoverSurface(c, panel).Width(min(theme.ComposerMenuWidth, w-theme.Space6)).MaxHeight(h - theme.Space6).
 				Padding(theme.Space2).Gap(theme.Space1).Label("工作目录菜单")
 			root := ch.ProjectRoot()
 			a.settingsNote(c, root, a.pal.Muted).SingleLine().Ellipsis("…").Tooltip(root)
@@ -165,7 +165,7 @@ func (a *App) workingFolderForm(c *ui.Context, ch *chat.Chat, s *workingFolderSt
 				a.backWorkingFolder(ch, s)
 			}
 		})
-		ui.Scroll(c.Key("body")).TrackScroll(&s.scroll).FillWidth().Grow(1).MinHeight(0).Children(func() {
+		ui.Scroll(c.Key("body")).Scrollbars(false).TrackScroll(&s.scroll).FillWidth().Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
 				if ch.IsTeam() {
 					a.settingsNote(c, "当前 Bot 的会话与记忆保留在原目录。新 Bot 默认为普通成员，复制已保存的配置和能力引用；不复制历史、记忆或定时任务。", a.pal.Muted)

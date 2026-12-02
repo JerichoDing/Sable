@@ -32,48 +32,6 @@ func (a *App) revealSidebarSessionStatus(archived, pinned bool) {
 	}
 }
 
-func (a *App) sidebarBotDisplayButton(c *ui.Context) {
-	anchor := a.iconButton(c.Key("bot-display"), icons.Sliders, theme.CompactGlyph, a.pal.Muted, "Bot 显示设置").
-		Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall).
-		Role(ui.RolePopUpButton).Expanded(a.sidebarBotDisplayOpen)
-	if anchor.Clicked() {
-		a.sidebarBotDisplayOpen = !a.sidebarBotDisplayOpen
-		a.sidebarBotDisplayFocus = a.sidebarBotDisplayOpen
-	}
-	components.Popover(c, anchor, &a.sidebarBotDisplayOpen, components.PopoverOptions{Key: "bot-display-menu", Width: theme.ComposerMenuWidth, Label: "Bot 显示方式"}, func(panel ui.Element) {
-		panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
-		ui.Text(c, "Bot 显示方式").FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).TextColor(a.pal.Text)
-		iconItem := components.MenuItem(c, components.MenuItemOptions{Key: "bot-layout-icons", Label: "图标", Icon: icons.Grid, Selected: a.sidebarBotIcons, OnClick: func() {
-			if a.saveAppearance(func(s *settings.Settings) { s.SidebarBotIcons = true }) {
-				a.sidebarBotIcons = true
-			}
-		}}).Role(ui.RoleMenuItemRadio).Label("Bot 样式 图标")
-		listItem := components.MenuItem(c, components.MenuItemOptions{Key: "bot-layout-list", Label: "列表", Icon: icons.List, Selected: !a.sidebarBotIcons, OnClick: func() {
-			if a.saveAppearance(func(s *settings.Settings) { s.SidebarBotIcons = false }) {
-				a.sidebarBotIcons = false
-			}
-		}}).Role(ui.RoleMenuItemRadio).Label("Bot 样式 列表")
-		components.MenuDivider(c)
-		components.MenuItem(c, components.MenuItemOptions{Key: "bot-collapsed-avatars", Label: "收起时显示头像", Selected: !a.sidebarBotHideCollapsed, OnClick: func() {
-			next := !a.sidebarBotHideCollapsed
-			if a.saveAppearance(func(s *settings.Settings) { s.SidebarBotHideCollapsed = next }) {
-				a.sidebarBotHideCollapsed = next
-			}
-		}}).Role(ui.RoleMenuItemCheckBox)
-		if a.appearanceError != "" {
-			ui.Text(c, a.appearanceError).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
-		}
-		if a.sidebarBotDisplayFocus {
-			if a.sidebarBotIcons {
-				iconItem.Focus()
-			} else {
-				listItem.Focus()
-			}
-			a.sidebarBotDisplayFocus = false
-		}
-	})
-}
-
 func (a *App) sidebarSessionDisplayButton(c *ui.Context) {
 	anchor := a.iconButton(c.Key("sidebar-display"), icons.Sliders, theme.CompactGlyph, a.pal.Muted, "会话列表显示设置").
 		Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall).

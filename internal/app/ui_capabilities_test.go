@@ -247,7 +247,7 @@ func TestCapabilityWindowsIsolateCatalogsDraftsAndSubmissions(t *testing.T) {
 		a.editMCPServer(a.mcpConfig[0].Name)
 	}
 	assertChatHasModel(t, left.newChat(), "left", "left/model")
-	assertChatHasModel(t, right.chat, "right", "right/model")
+	assertChatHasModel(t, right.newChat(), "right", "right/model")
 	left.toggleProviderExpanded("row")
 	if left.channelModels[0].Provider != "left" || left.providerDraft.presetID != "left" || right.providerExpanded["row"] ||
 		left.mcpServers[0].Name != "left" || right.mcpServers[0].Name != "right" || left.mcpDraft.name != "left" || right.mcpDraft.name != "right" ||

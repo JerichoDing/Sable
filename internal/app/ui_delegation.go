@@ -145,7 +145,7 @@ func (a *App) delegationRow(c *ui.Context, board *delegationBoard, d protocol.De
 func (a *App) delegationFullText(c *ui.Context, id string) {
 	txt := a.delegationFullTextFor(id)
 	components.Inset(c, "delegation-result-"+id, func() {
-		ui.Scroll(c).MaxHeight(240).Children(func() {
+		ui.Scroll(c).Scrollbars(false).MaxHeight(240).Children(func() {
 			ui.Text(c, txt).FontSize(theme.FontCaption).TextColor(a.pal.Text).Selectable()
 		})
 	})

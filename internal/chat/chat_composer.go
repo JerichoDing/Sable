@@ -64,7 +64,18 @@ func (ch *Chat) mentionQuery(text string, caret int) (rune, string, func(string)
 	case '~':
 		return trigger, query, ch.PlanningMentionsFor
 	case '/':
-		return trigger, query, ch.SkillMentionsFor
+		return trigger, query, func(q string) []business.MentionOption {
+			var options []business.MentionOption
+			for _, cmd := range []string{"plan", "auto", "context"} {
+				if strings.HasPrefix(cmd, strings.ToLower(q)) {
+					options = append(options, business.MentionOption{Token: "/" + cmd, Label: "/" + cmd})
+				}
+			}
+			if ch.SkillMentionsFor != nil {
+				options = append(options, ch.SkillMentionsFor(q)...)
+			}
+			return options
+		}
 	case '#':
 		return trigger, query, ch.MCPMentionsFor
 	}
@@ -95,6 +106,25 @@ func (ch *Chat) completeTypedMention(trigger rune, opt business.MentionOption, c
 	if !ok {
 		return
 	}
+	if trigger == '/' && strings.HasPrefix(opt.Token, "/") {
+		switch opt.Token {
+		case "/plan", "/auto":
+			if ch.streaming() || ch.preparing || ch.modelChanging || ch.attachmentReadPending() || ch.hasQueuedModelWork() {
+				ch.composer.notice = "当前会话正忙，稍后可切换模式"
+				return
+			}
+			ch.setExecutionMode(opt.Token == "/plan", false)
+		case "/context":
+			ch.openWorkspaceContext()
+		}
+		ch.applyMentionEdit(doc, edit, richtext.NewText(""))
+		return
+	}
+	if trigger == '@' && !opt.Bot {
+		ch.ReferenceProjectFile(opt.Token)
+		ch.applyMentionEdit(doc, edit, richtext.NewText(""))
+		return
+	}
 	insert := richtext.NewText(edit.Text)
 	if trigger == '@' && opt.Bot {
 		insert = botReference(strings.TrimSuffix(edit.Text, " ")).Append(" ", richtext.Attributes{})
@@ -113,36 +143,32 @@ func (ch *Chat) applyMentionEdit(doc *richtext.Document, edit business.MentionEd
 }
 
 // composerPlus mirrors the reference's 28-DIP circle and upward menu.
-// States: neutral default, Hover, Press + scale, native focus ring,
+// States: neutral default, Hover, immediate Press fill, native focus ring,
 // expanded=Press/rotated plus; disabled while the file picker is active.
 func (ch *Chat) composerPlus(c *ui.Context) {
 	s, p := &ch.composer, ch.pal
 	button := ui.ButtonBase(c.Key("composer-plus")).Label("添加").Tooltip("添加附件、图片或引用助手与文件").
-		Size(theme.ComposerActionSize, theme.ComposerActionSize).Radius(theme.RadiusPill).Center().Shrink(0).
+		Size(theme.ComposerActionSize, theme.ComposerActionSize).Radius(theme.RadiusControl).Center().Shrink(0).
 		Role(ui.RolePopUpButton).Expanded(s.plusOpen).Disabled(s.picking)
 	if s.plusRefocus {
 		button.Focus()
 		s.plusRefocus = false
 	}
-	bg := p.Hover
-	if button.Hovered() || s.plusOpen || button.Pressed() {
+	bg := ui.Transparent
+	if button.Hovered() {
+		bg = p.Hover
+	}
+	if s.plusOpen || button.Pressed() {
 		bg = p.Press
 	}
-	button.Background(components.ColorFade(c, button, "composer-plus-bg", bg)).Border(theme.BorderHairline, p.Hairline)
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if button.Pressed() {
-			pose.Scale = theme.PressScaleIcon
-		}
-		button.AnimatePose(pose, ui.Snappy)
-	}
+	button.Background(bg)
 	button.Children(func() {
-		icon := ui.Icon(c, iconComposerPlus).Size(theme.IconSmall, theme.IconSmall).TextColor(p.Muted)
+		icon := ui.Icon(c, iconComposerPlus).Size(theme.IconBody, theme.IconBody).TextColor(p.Text)
 		angle := float32(0)
 		if s.plusOpen {
 			angle = theme.ComposerPlusOpenAngle
 		}
-		icon.Rotate(components.Rotation(c, icon, "composer-plus-angle", angle))
+		icon.Rotate(angle)
 	})
 	if button.Clicked() {
 		components.EmitAudio(ch.Sound, components.EventPress)
@@ -151,7 +177,7 @@ func (ch *Chat) composerPlus(c *ui.Context) {
 		ch.modelSelector.open = false
 	}
 	ui.PopoverBase(c.Key("composer-add-menu"), button, &s.plusOpen, func(panel ui.Element) {
-		ch.composerAddMenuSurface(c, panel, button, theme.Space1)
+		ch.composerAddMenuSurface(c, panel, button)
 		panel.Width(theme.ComposerMenuWidth)
 		filesUnavailable := s.loading > 0 || len(ch.pending) >= maxAttachments || ch.pendingAttachmentBytes() >= maxAttachmentTotal
 		items := []struct {
@@ -205,6 +231,12 @@ func (ch *Chat) composerPlus(c *ui.Context) {
 				item.action()
 			}
 		}
+		usage := "暂无数据"
+		if ch.contextUsageRatio != nil {
+			usage = fmt.Sprintf("%.1f%%", *ch.contextUsageRatio*100)
+		}
+		ui.Text(c, "上下文用量 · "+usage).PaddingX(theme.Space2).FontSize(theme.FontCaption).TextColor(p.Muted)
+		ui.Text(c, "语音输入未接入转写服务，可键入或粘贴正文。").PaddingX(theme.Space2).FontSize(theme.FontCaption).TextColor(p.Muted).Wrap()
 		ui.Text(c, fmt.Sprintf("每条最多 %d 项，合计 %s", maxAttachments, attachmentSizeLabel(maxAttachmentTotal))).PaddingX(theme.Space2).PaddingY(theme.Space1).FontSize(theme.FontCaption).TextColor(p.Muted)
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
 			s.plusOpen, s.plusRefocus = false, true
@@ -213,7 +245,7 @@ func (ch *Chat) composerPlus(c *ui.Context) {
 }
 
 // Mention rows: transparent default, animated hover, immediate selected/press,
-// native focus, press scale; they are interactive unless their caller omits them.
+// native focus, immediate press fill; they are interactive unless their caller omits them.
 func (ch *Chat) composerMenuRow(c *ui.Context, label string, selected bool) ui.Element {
 	row := ui.ButtonBase(c.Key(label)).Label(label).FillWidth().Height(theme.ControlHeightPill).
 		PaddingX(theme.Space2).Radius(theme.RadiusSmall).AlignItems(ui.Center).Checked(selected)
@@ -224,13 +256,6 @@ func (ch *Chat) composerMenuRow(c *ui.Context, label string, selected bool) ui.E
 	row.Background(components.ColorFade(c, row, "mention-bg", bg))
 	if selected || row.Pressed() {
 		row.Background(ch.pal.Press)
-	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if row.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		row.AnimatePose(pose, ui.Snappy)
 	}
 	row.Children(func() {
 		ui.Text(c, label).FontSize(theme.FontSecondary).TextColor(ch.pal.Text).SingleLine().Ellipsis("…").Tooltip(label).MinWidth(0)
@@ -273,13 +298,13 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 		s.highlight = 0
 	}
 	ui.PopoverBase(c.Key("composer-mentions"), area, &open, func(panel ui.Element) {
-		components.StylePopoverPanel(c, panel, theme.Space1).AttachTo(area, ui.AnchorTopStart, ui.AnchorBottomStart).
+		components.StylePopoverPanel(c, panel).AttachTo(area, ui.AnchorTopStart, ui.AnchorBottomStart).
 			Margin(0, 0, theme.Space2, 0).Label("引用候选").Width(theme.ComposerMenuWidth)
 		if trigger == '@' && ch.projectRoot != "" && ch.ActiveSessionGroup() != ch.projectRoot {
 			ui.Text(c, "文件目录："+ch.projectRoot).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).
 				PaddingX(theme.Space2).FillWidth().SingleLine().Ellipsis("…").Tooltip(ch.projectRoot)
 		}
-		ui.Scroll(c.Key("mention-options")).FillWidth().MaxHeight(3 * theme.ControlHeightPill).Children(func() {
+		ui.Scroll(c.Key("mention-options")).Scrollbars(false).FillWidth().MaxHeight(3 * theme.ControlHeightPill).Children(func() {
 			if fileOpen && s.mentionFiles.loading {
 				ui.Text(c, "正在读取工作区文件…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Padding(theme.Space2)
 			} else if fileOpen && s.mentionFiles.err != "" {
@@ -322,10 +347,6 @@ func (ch *Chat) composerMentions(c *ui.Context, area ui.Element) {
 func (ch *Chat) composerKey(keyCode ui.Key, mods ui.Modifiers) bool {
 	s := &ch.composer
 	doc := ch.draftDocument()
-	if keyCode == ui.KeyEnter && (mods == ui.Cmd || mods == ui.Ctrl) {
-		ch.send()
-		return true
-	}
 	if mods != 0 {
 		return false
 	}

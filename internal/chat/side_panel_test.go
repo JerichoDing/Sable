@@ -134,7 +134,7 @@ func TestSidePanelSendHistoryDraftArchiveAndReopen(t *testing.T) {
 			first := p.selected.ID
 			clickModel(t, tt, "侧边问答输入")
 			tt.Type("当前进度")
-			tt.Key(ui.Cmd, ui.KeyEnter)
+			clickModel(t, tt, "发送侧边问答")
 			if calls != 1 || p.draft != "" || len(p.entries) != 1 || p.entries[0].State != "done" {
 				t.Fatalf("send did not settle: calls=%d entries=%+v err=%s", calls, p.entries, p.err)
 			}

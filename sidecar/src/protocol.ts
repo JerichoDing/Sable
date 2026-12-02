@@ -77,6 +77,8 @@ export interface SessionRequest {
   reuseLive?: boolean;
   /** 计划模式：只启用只读工具（read/grep/ls/find）。 */
   readOnly?: boolean;
+  /** 用户选择完全访问时跳过交互式工具审批。 */
+  fullAccess?: boolean;
   /** 本会话授权访问的附加目录（绝对路径；PP-04）。空 = 仅 projectRoot。 */
   attachedDirs?: string[];
   /** 本会话授权访问的活跃 Obsidian Vault 策略（替代旧裸 vaultRoot）。 */
@@ -172,6 +174,8 @@ export interface ModelControls {
 }
 
 export interface SessionResponse {
+  contextUsageRatio?: number;
+  sessionCostUSD?: number;
   modelControls?: ModelControls;
   replayEvents?: number;
   sessionId: string;
@@ -744,7 +748,7 @@ export interface PromptImage {
 }
 
 export interface TextAttachment { name: string; content: string; workspace?: boolean }
-export interface MessagePresentation { text: string; attachments: TextAttachment[]; imageNames?: string[]; imageWorkspace?: boolean[] }
+export interface MessagePresentation { automationName?: string; automationSource?: boolean; text: string; attachments: TextAttachment[]; imageNames?: string[]; imageWorkspace?: boolean[] }
 
 export type RolePurpose = "" | "coding" | "research" | "writing" | "planning";
 export interface AutomationGrant {
@@ -757,6 +761,7 @@ export interface AutomationGrant {
   calendarTargets: string[];
 }
 export interface PromptRequest {
+  retryEntryId?: string;
   thinkingLevel?: string;
   serviceTier?: string;
   automation?: AutomationGrant;
@@ -1096,7 +1101,17 @@ export type EventType =
   | "collaboration-waiting"
   | "skill-activated";
 
+export interface AttemptSnapshot {
+  id: string;
+  thinking?: string;
+  tier?: string;
+  plan?: boolean;
+  fullAccess?: boolean;
+}
 export interface Event {
+  replyAttempt?: AttemptSnapshot;
+  replyToEntryId?: string;
+  replyModel?: string;
   /** Persisted message timestamp, distinct from event delivery time. */
   messageTs?: number;
   messages?: RunMessageRef[];
@@ -1122,6 +1137,7 @@ export interface Event {
   /** 协作收敛与上下文配额（Plan 05）。 */
   pendingCount?: number;
   contextUsageRatio?: number;
+  sessionCostUSD?: number;
   /** sidecar 侧产生时刻（Unix 毫秒）。 */
   ts?: number;
   // 消息组

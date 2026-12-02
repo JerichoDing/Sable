@@ -96,7 +96,7 @@ func TestFileSearchRetryKeepsQueryAndPartialResults(t *testing.T) {
 			tt := ui.NewTester(a.view, 880, 680)
 			tt.Frame()
 			if rail {
-				tt.Key(ui.Cmd, ui.KeyK)
+				scheduleClick(t, tt, "搜索会话")
 			} else if err := tt.Click("搜索会话"); err != nil {
 				t.Fatal(err)
 			}
@@ -237,7 +237,7 @@ func TestNewSearchCancelsPendingFileOpen(t *testing.T) {
 			a.openSearchFile(searchFile{root: root, relative: "first.md"})
 			old := q.complete(t)
 			if rail {
-				tt.Key(ui.Cmd, ui.KeyK)
+				scheduleClick(t, tt, "搜索会话")
 			} else if err := tt.Click("搜索会话"); err != nil {
 				t.Fatal(err)
 			}
@@ -270,7 +270,7 @@ func TestPendingFileOpenSurvivesItsSearchClosing(t *testing.T) {
 			tt := ui.NewTester(a.view, 880, 680)
 			tt.Frame()
 			if rail {
-				tt.Key(ui.Cmd, ui.KeyK)
+				scheduleClick(t, tt, "搜索会话")
 			} else if err := tt.Click("搜索会话"); err != nil {
 				t.Fatal(err)
 			}
@@ -303,7 +303,7 @@ func TestCollapsedSidebarSearchOpensFileWithKeyboard(t *testing.T) {
 	a.frame.rail = true
 	tt := ui.NewTester(a.view, 880, 680)
 	tt.Frame()
-	tt.Key(ui.Cmd, ui.KeyK)
+	scheduleClick(t, tt, "搜索会话")
 	tt.Frame()
 	tt.Type("keyboard-note")
 	tt.Frame()

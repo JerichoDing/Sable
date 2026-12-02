@@ -110,7 +110,6 @@ type Palette struct {
 	WhaleBody            ui.Color
 	WhaleBelly           ui.Color
 	WhaleShade           ui.Color
-	VortexRipple         ui.Color
 	VortexSheen          ui.Color
 	VortexSheenWarm      ui.Color
 	VortexRim            ui.Color
@@ -145,13 +144,15 @@ func PaletteFor(t *ui.Theme, accent ...string) Palette {
 // 徽标、极小计数需要时先进本阶梯再用）。审计结论：cloudmusic 里大量
 // 半像素字号（12.5/11.5/10.5…）是按需取值而非规范，本项目收敛为整数档。
 const (
-	FontCaption   float32 = 12 // 说明、时间戳、计数等辅助信息
-	FontSecondary float32 = 13 // 次要标签、菜单与胶囊按钮文字
-	FontBody      float32 = 14 // 正文、按钮、列表项
-	FontTitle     float32 = 17 // 区块标题、空状态标题
-	FontSection   float32 = 19 // 页内分区标题（设置页 section）
-	FontDisplay   float32 = 22 // 品牌名等超大文字（如聊天标题，每屏一处）
-	FontHeading   float32 = 30 // 页面大标题（pageHeading 主题行）
+	FontCaption    float32 = 12 // 说明、时间戳、计数等辅助信息
+	FontSecondary  float32 = 13 // 次要标签、菜单与胶囊按钮文字
+	FontBody       float32 = 14 // 正文、按钮、列表项
+	FontTitle      float32 = 17 // 区块标题、空状态标题
+	FontSection    float32 = 19 // 页内分区标题（设置页 section）
+	FontDisplay    float32 = 22 // 品牌名等超大文字（如聊天标题，每屏一处）
+	FontPageTitle  float32 = 24
+	TouchTargetMin float32 = 44
+	FontHeading    float32 = 30 // 页面大标题（pageHeading 主题行）
 )
 
 // 字重：600 是按钮/标签的统一字重，正文 400。无类型常量，
@@ -165,17 +166,21 @@ const (
 
 // 圆角阶梯（Beautiful UI 对齐）：6 / 8 / 10 / 12 / 14 / 16 / 18 / 22 / 999。
 const (
-	RadiusSmall      float32 = 6  // 小控件（分段控件轨道、chip）
-	RadiusChip       float32 = 6  // 徽标/小胶囊（--radius-chip）
-	RadiusInput      float32 = 8  // 输入框与基础控件
-	RadiusControl    float32 = 8  // 按钮/列表行/菜单项（--radius-control）
-	RadiusCard       float32 = 10 // Beautiful UI 卡片圆角（--radius-card）
-	RadiusPopover    float32 = 12 // 浮层与下拉面板
-	RadiusWindow     float32 = 14 // 窗口容器/展示舞台（--radius-window）
-	RadiusComposer   float32 = 16 // 多行组合卡与中型卡片
-	RadiusBubble     float32 = 18 // 消息气泡（用户与助手）
-	RadiusPromptPill float32 = 22 // Pill Prompt Bar 胶囊外框
-	RadiusPill       float32 = 999
+	RadiusUI                    float32 = 8
+	SettingsNarrowBreakpoint    float32 = 600
+	NavigationOverlayBreakpoint float32 = 850
+	ProjectDialogWidth          float32 = 560
+	RadiusSmall                 float32 = RadiusUI // 小控件（分段控件轨道、chip）
+	RadiusChip                  float32 = RadiusUI // 徽标/小胶囊（--radius-chip）
+	RadiusInput                 float32 = RadiusUI // 输入框与基础控件
+	RadiusControl               float32 = RadiusUI // 按钮/列表行/菜单项（--radius-control）
+	RadiusCard                  float32 = RadiusUI // Beautiful UI 卡片圆角（--radius-card）
+	RadiusPopover               float32 = RadiusUI // 浮层与下拉面板
+	RadiusWindow                float32 = RadiusUI // 窗口容器/展示舞台（--radius-window）
+	RadiusComposer              float32 = RadiusUI // 多行组合卡与中型卡片
+	RadiusBubble                float32 = RadiusUI // 消息气泡（用户与助手）
+	RadiusPromptPill            float32 = RadiusUI // Pill Prompt Bar 胶囊外框
+	RadiusPill                  float32 = 999
 )
 
 // 间距：4 的倍数刻度（DIP）；SpaceHalf 是半档（2），用于标题+副题
@@ -226,7 +231,7 @@ const (
 // the expanded navigation 1:1. Sidebar width is a user preference; automatic
 // rail/overlay transitions never overwrite it.
 const (
-	SidebarWidth                     = 224
+	SidebarWidth                     = 264
 	SidebarMinWidth          float32 = 200
 	SidebarMaxWidth          float32 = 288
 	SidebarRailWidth         float32 = 56
@@ -235,12 +240,12 @@ const (
 	SidebarNavPadX           float32 = 10
 	SidebarSwitcherHeight    float32 = 24
 	SidebarSearchFieldHeight float32 = 32
-	SidebarSearchFieldRadius float32 = 9
+	SidebarSearchFieldRadius float32 = RadiusUI
 	SidebarSectionRowHeight  float32 = 26
 	SidebarAccountHeight     float32 = 40
 	SidebarAccountAvatar     float32 = 26
 	SidebarBotAvatar         float32 = 22
-	SidebarAccountRadius     float32 = 10
+	SidebarAccountRadius     float32 = RadiusUI
 	ChatMinWidth             float32 = 420
 	WorkspacePanelMinWidth   float32 = 360
 	WorkspacePanelWidth      float32 = 520
@@ -251,7 +256,7 @@ const (
 	DetailResizeOffset       float32 = -5
 	SidebarResizeWidth       float32 = 4
 	ChatTitleHeight          float32 = 36
-	AssistantMaxWidth        float32 = 720
+	AssistantMaxWidth        float32 = 800
 	UserMessageMaxWidth      float32 = 560
 	ChatHeaderHeight         float32 = 52
 	ChatHeaderActionWidth    float32 = 2*ControlHeightPill + Space1
@@ -264,10 +269,13 @@ const (
 	ComposerActionSize       float32 = 28
 	ComposerPlusOpenAngle    float32 = 45 // 添加菜单展开时加号旋转角度
 	ComposerLineHeight       float32 = 24 // reference editor line box; 2-DIP vertical padding makes 28
-	ComposerMinHeight        float32 = 44
+	ComposerMinHeight        float32 = 44 // single-row prompt bars
+	ChatComposerHeight       float32 = 96
+	WelcomeComposerHeight    float32 = 144
+	ComposerModelLabelMax    float32 = 200
 	ComposerMaxWidth         float32 = 880
 	ComposerDockHeight       float32 = 84 // mygo-music playerBarHeight bottom frost budget
-	RadiusComposerCompact    float32 = 22
+	RadiusComposerCompact    float32 = RadiusUI
 	SessionRowHeight         float32 = 44
 	SessionAvatarSize        float32 = 28
 	DetailAvatarSize         float32 = 64
@@ -299,38 +307,22 @@ const (
 	ChatTimeGap                     = 5 * time.Minute
 )
 
-// 动效时长阶梯：fast 120 / base 240 / slow 600。色彩层走固定时长
-// 微动效，位移/缩放走 spring；ui.Snappy 用于一般姿态动画，IconSwap
-// 用于播放/暂停一类的图符切换。审计结论：420–800ms 的零散时长是一次
-// 性取值，不进阶梯。
+// 悬停、滚动与活动指示的时间尺度。按钮按下与选择直接绘制完成态。
 const (
 	MotionFast = 100 * time.Millisecond // Beautiful UI 微交互（hover/chevron）
 	// ColorFade 是 fast 档在颜色层上的语义名：悬停、按下等颜色层过渡。
-	ColorFade         = 120 * time.Millisecond
-	MotionMedium      = 150 * time.Millisecond // Beautiful UI 按钮/胶囊/模式切换
-	ScrollEdgeFade    = 180 * time.Millisecond // 顶底滚动边缘淡入
-	MotionSmooth      = 200 * time.Millisecond // Beautiful UI 发送按钮与展开平滑过渡
-	MotionBase        = 240 * time.Millisecond // base 档：分段滑块等小位移
-	MotionSlow        = 600 * time.Millisecond // slow 档：大位移/入场
-	MotionPixelDrive  = 650 * time.Millisecond // Loading State Drive 像素波前周期
-	MotionPixelOrbit  = 950 * time.Millisecond // Loading State Orbit 环绕周期
-	ShimmerSweep      = 1100 * time.Millisecond
-	ShimmerPeriod     = 1600 * time.Millisecond
-	ShimmerBand       = 260
-	DetailStaggerStep = 30 * time.Millisecond
-	CopyFeedbackHold  = 1600 * time.Millisecond
-)
-
-// SpringIconSwap 是图符切换（如播放/暂停、发送/停止）的弹性参数（mygo-music playPause）。
-var SpringIconSwap = ui.SpringOptions{Duration: 340 * time.Millisecond, Bounce: 0.3}
-
-// SpringSegmented 是 AppKit 分段控件胶囊滑移弹性参数（mygo-music segmented）。
-var SpringSegmented = ui.SpringOptions{Duration: 280 * time.Millisecond, Bounce: 0.08}
-
-// 按压缩放：图标按钮按下收到 0.88，胶囊按钮 0.96（mygo-music roundButton / pillButton）。
-const (
-	PressScaleIcon float32 = 0.88
-	PressScalePill float32 = 0.96
+	ColorFade        = 120 * time.Millisecond
+	MotionMedium     = 150 * time.Millisecond // Beautiful UI 按钮/胶囊/模式切换
+	ScrollEdgeFade   = 180 * time.Millisecond // 顶底滚动边缘淡入
+	MotionSmooth     = 200 * time.Millisecond // Beautiful UI 发送按钮与展开平滑过渡
+	MotionBase       = 240 * time.Millisecond // base 档：分段滑块等小位移
+	MotionSlow       = 600 * time.Millisecond // slow 档：大位移/入场
+	MotionPixelDrive = 650 * time.Millisecond // Loading State Drive 像素波前周期
+	MotionPixelOrbit = 950 * time.Millisecond // Loading State Orbit 环绕周期
+	ShimmerSweep     = 1100 * time.Millisecond
+	ShimmerPeriod    = 1600 * time.Millisecond
+	ShimmerBand      = 260
+	CopyFeedbackHold = 1600 * time.Millisecond
 )
 
 // 悬停圆底：无边界图标按钮悬停时垫的软圆（明暗通用），来自 mygo-music roundButton。
@@ -340,10 +332,10 @@ func HoverRing() ui.Color { return ui.RGBA(128, 128, 128, 0.14) }
 const (
 	WindowWidth    = 1180
 	WindowHeight   = 780
-	WindowMinWidth = 880
+	WindowMinWidth = 375
 	// TeamCardMinWidth keeps Bot identities and actions readable in the responsive grid.
-	TeamCardMinWidth float32 = 260
-	WindowMinHigh            = 580
+	TeamCardMinWidth float32 = 248
+	WindowMinHigh            = 360
 )
 
 // WindowBackground 是 WindowOptions 使用的背景表达式（与 Beautiful UI Palette.Bg 严格一致）。
@@ -353,9 +345,9 @@ const WindowBackground = "light-dark(#fafafa, #16171a)"
 // 30-DIP search field, 12/16-DIP bordered card rows with 48-DIP min height).
 const (
 	BorderHairline          float32 = 1
-	SettingsWidth           float32 = 960
-	SettingsHeight          float32 = 660
-	SettingsNavWidth        float32 = 200
+	SettingsWidth           float32 = 1040
+	SettingsHeight          float32 = 760
+	SettingsNavWidth        float32 = 220
 	SettingsNavNarrowWidth  float32 = 148 // Compact nav rail below NarrowViewportWidth (keeps ~335 DIP content at 540px)
 	NarrowViewportWidth     float32 = 680 // Breakpoint for compact dialog chrome and workbench horizontal padding
 	ConnectorTwoColMinWidth float32 = 780 // Minimum viewport width for 2-column connector catalog grid
@@ -380,13 +372,16 @@ const (
 )
 
 // Destructive provider action uses the shared compact dialog budget.
-const ProviderConfirmWidth float32 = 520
+const ProviderConfirmWidth float32 = 480
 
 // Form modal dimensions keep long editors compact while leaving room to scroll.
 const (
-	FormModalWidth    float32 = 560
-	FormModalHeight   float32 = 560
-	QuickCaptureWidth float32 = 320
+	FormModalWidth          float32 = 560
+	FormModalHeight         float32 = 560
+	BotCreateModalWidth     float32 = 440
+	BotCreateModalHeight    float32 = 400
+	BotProvisionModalHeight float32 = 440
+	QuickCaptureWidth       float32 = 320
 )
 
 // Bot memory dialog keeps the editor usable inside the minimum native window.
@@ -408,7 +403,7 @@ const (
 	SidebarRoleFont         float32 = 10.5
 	CompactGlyph            float32 = 13
 	MenuItemGap             float32 = 9
-	MenuItemRadius          float32 = 7
+	MenuItemRadius          float32 = RadiusUI
 	StackDividerGap         float32 = 1
 	SidebarTileWidth        float32 = 95
 	SidebarTileBottom       float32 = 15
@@ -434,7 +429,6 @@ const (
 	MenuRowHeight        float32 = 30
 	MenuLineHeight       float32 = 18
 	MenuBorderWidth      float32 = 0.5
-	MenuEnterScale       float32 = 0.96
 	MenuExitScale        float32 = 0.97
 )
 
@@ -459,7 +453,7 @@ const (
 const (
 	SettingsRule             float32 = 0.5
 	SettingsRowPaddingY      float32 = 10
-	SettingsDialogRadius     float32 = 16
+	SettingsDialogRadius     float32 = RadiusUI
 	SettingsHeaderHeight     float32 = 44
 	SettingsNavTopInset      float32 = 46
 	SettingsClearSize        float32 = 18
@@ -533,34 +527,30 @@ const (
 // Vortex brand icon & macOS menu bar tray motion/geometry tokens.
 const (
 	VortexFrameInterval               = time.Second / 60
-	VortexPressDuration               = 520 * time.Millisecond
-	VortexRippleDuration              = 780 * time.Millisecond
 	VortexSheenDuration               = 850 * time.Millisecond
 	VortexIdleSheenInterval           = 4600 * time.Millisecond
 	VortexWorkingVelocity     float64 = 0.65
-	VortexHoverVelocity       float64 = 1.05
-	VortexHeroSize            float32 = 96
+	VortexHeroSize            float32 = 40
 	VortexAboutSize           float32 = 56
 	VortexAccountSize         float32 = 22
 	VortexSquircleRadiusRatio float32 = 115.0 / 512.0
 	TrayRotateInterval                = 80 * time.Millisecond
-	TrayPulseInterval                 = 18 * time.Millisecond
-	DockPulseInterval                 = 28 * time.Millisecond
 	TrayRotationSteps                 = 30
 )
 
 // Turn Rail (Proma-inspired left-edge conversation turn jump minimap) and
 // Memory Health metrics. All geometry sits on the 4-DIP grid or 2-DIP half step.
 const (
-	TurnRailWidth          float32 = 28  // Interactive rail lane width
-	TurnRailMarkWidth      float32 = 20  // Full active/focus mark bar length
-	TurnRailMarkIdleWidth  float32 = 12  // Resting mark bar length (0.6x)
-	TurnRailMarkHoverWidth float32 = 18  // Hovered/previewed mark bar length (0.9x)
-	TurnRailMarkHeight     float32 = 2   // Horizontal hairline tick thickness
-	TurnRailRowHeight      float32 = 16  // Hit target height per turn mark
-	TurnRailPreviewWidth   float32 = 264 // Floating hover/focus turn preview card width
-	TurnRailMinChatWidth   float32 = 560 // Minimum chat column width before hiding rail
-	TurnRailBusyPeriod             = 1000 * time.Millisecond
-	ScrollToBottomHeight   float32 = 30 // Floating return-to-latest pill height
-	MemoryBudgetBarHeight  float32 = 6  // Memory Health budget progress bar thickness
+	TurnRailWidth            float32 = 28  // Interactive rail lane width
+	TurnRailMarkWidth        float32 = 20  // Full active/focus mark bar length
+	TurnRailMarkIdleWidth    float32 = 12  // Resting mark bar length (0.6x)
+	TurnRailMarkHoverWidth   float32 = 18  // Hovered/previewed mark bar length (0.9x)
+	TurnRailMarkHeight       float32 = 2   // Horizontal hairline tick thickness
+	TurnRailRowHeight        float32 = 16  // Hit target height per turn mark
+	TurnRailPreviewWidth     float32 = 264 // Floating hover/focus turn preview card width
+	TurnRailMinChatWidth     float32 = 560 // Minimum chat column width before hiding rail
+	TurnRailBusyPeriod               = 1000 * time.Millisecond
+	TranscriptReturnDistance float32 = 120
+	ScrollToBottomHeight     float32 = 30 // Floating return-to-latest pill height
+	MemoryBudgetBarHeight    float32 = 6  // Memory Health budget progress bar thickness
 )

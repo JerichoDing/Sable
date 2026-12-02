@@ -94,6 +94,7 @@ export async function assembleToolchain(
     | "projectRoot"
     | "projectTrusted"
     | "readOnly"
+    | "fullAccess"
     | "attachedDirs"
     | "vault"
     | "planningEnabled"
@@ -228,6 +229,7 @@ export async function assembleToolchain(
     const defaultSkillsDir = !scoped ? resolveDefaultSkillsDir() : "";
     const hasDefaultSkills = Boolean(defaultSkillsDir && existsSync(defaultSkillsDir));
     const systemReadOnlyRoots = hasDefaultSkills ? [defaultSkillsDir] : [];
+    const fullAccess = req.fullAccess === true && !req.readOnly && !req.noDelegation && (!req.triggeredBy || req.triggeredBy === "user");
     const permissions = new PermissionGate(
       "pending",
       emit,
@@ -239,6 +241,7 @@ export async function assembleToolchain(
       botSecrets,
       readOnlyRoots,
       systemReadOnlyRoots,
+      fullAccess,
     );
     const agentDir = scoped ? join(contextRoot, "agent") : getAgentDir();
     const secretNames = botSecrets.map(s => normalizeSecretName(s.name)).filter(validSecretName);
@@ -247,6 +250,7 @@ export async function assembleToolchain(
       groupNotice: req.groupNotice,
       secretNames,
       readOnly: req.readOnly,
+      fullAccess,
       efficiencyMode: req.efficiencyMode,
       contextBlock: await readProjectContext(req.projectRoot),
       mcpDirectory,

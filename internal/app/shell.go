@@ -25,9 +25,8 @@ func (a *App) setupShell() {
 				{Role: mygo.RoleAbout},
 				mygo.Separator(),
 				{
-					Label:       "退出 Sable",
-					Accelerator: "CmdOrCtrl+Q",
-					Click:       func(*mygo.MenuItem, *mygo.Window) { quit(a) },
+					Label: "退出 Sable",
+					Click: func(*mygo.MenuItem, *mygo.Window) { quit(a) },
 				},
 			},
 		},
@@ -35,15 +34,14 @@ func (a *App) setupShell() {
 		{Role: mygo.RoleWindowMenu},
 	}))
 
-	// Dock 点击（macOS 应用图标）唤起与点击微动效：
-	// 隐藏态恢复窗口，可见态聚焦窗口并触发 Dock 与应用内三翼旋涡的点击脉冲动效。
+	// macOS Dock 点击恢复并聚焦窗口。
 	if runtime.GOOS == "darwin" {
 		_ = mygo.App.Dock.SetIcon(assets.DockIcon())
 	}
 	mygo.App.OnActivate(func(hasVisibleWindows bool) {
 		a.onMain(func() {
 			a.clearTrayUnread()
-			a.triggerDockClickPulse()
+
 			if !hasVisibleWindows {
 				a.win.Restore()
 				a.win.Show()
@@ -78,13 +76,12 @@ func (a *App) setupShell() {
 		})
 	})
 
-	// 托盘：菜单（显示/新建会话/停止电脑控制/退出），点击图标唤起窗口并触发顶部状态栏旋涡旋转脉冲。
+	// 托盘：菜单（显示/新建会话/停止电脑控制/退出），点击图标唤起窗口。
 	menu := mygo.NewMenu([]*mygo.MenuItem{
 		{Label: "显示 Sable", Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.onMain(func() {
 				a.clearTrayUnread()
-				a.triggerTrayClickPulse()
-				a.triggerDockClickPulse()
+
 				a.win.Restore()
 				a.win.Show()
 				a.win.Focus()
@@ -93,12 +90,11 @@ func (a *App) setupShell() {
 		{Label: "新建会话", Click: func(*mygo.MenuItem, *mygo.Window) {
 			a.onMain(func() {
 				a.clearTrayUnread()
-				a.triggerTrayClickPulse()
-				a.triggerDockClickPulse()
+
 				a.win.Restore()
 				a.win.Show()
 				a.win.Focus()
-				a.newSessionFromShortcut()
+				a.newIndependentSession()
 			})
 		}},
 		{Label: "停止电脑控制", Click: func(*mygo.MenuItem, *mygo.Window) { a.computerHost().Stop() }},
@@ -127,8 +123,7 @@ func (a *App) setupShell() {
 		tray.OnClick(func() {
 			a.onMain(func() {
 				a.clearTrayUnread()
-				a.triggerTrayClickPulse()
-				a.triggerDockClickPulse()
+
 				if a.win.IsVisible() {
 					a.win.Focus()
 				} else {

@@ -19,8 +19,8 @@ func TestTeamFormMutationRestoresFocus(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/fail-%v", kind, fail), func(t *testing.T) {
 				a := groupTestApp(t)
 				a.nav = "team"
-				key := "team-form-save"
-				resultFocus := "team-edit-" + a.teamUI.bots[0].ID
+				key := "保存 Bot"
+				resultFocus := "编辑 Bot " + a.teamUI.bots[0].Name
 				switch kind {
 				case "bot":
 					a.editTeamBot(a.teamUI.bots[0])
@@ -29,13 +29,13 @@ func TestTeamFormMutationRestoresFocus(t *testing.T) {
 					a.teamUI.groupDraft.Name = "retained group"
 					a.teamUI.groupDraft.Members = append(a.teamUI.groupDraft.Members, a.teamUI.bots[1].ID)
 					key = "team-group-save"
-					resultFocus = "team-group-edit-" + a.teamUI.groupDraft.ID
+					resultFocus = "配置群 " + a.teamUI.groupDraft.Name
 				case "capability":
 					a.teamUI.tab = 2
 					p := a.capabilityPage(a.teamUI.teamID)
 					p.editor, p.mode = true, "edit"
 					p.draft = newCapabilityDraft(team.Capability{CapabilitySummary: team.CapabilitySummary{Team: a.teamUI.teamID, Name: "keep-skill", Kind: "skill"}, Spec: team.CapabilitySpec{Skill: "keep instructions"}})
-					key = "capability-save"
+					key = "保存能力"
 					resultFocus = "capability-edit-keep-skill"
 				}
 				var jobs []func()
@@ -144,6 +144,7 @@ func TestTeamLongMemberNameKeepsAdminReachable(t *testing.T) {
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
 		tt.Frame()
+		scheduleClick(t, tt, "暂存并返回")
 		if a.teamUI.groupMode != "" || !tt.Focused("team-resume-group") {
 			t.Fatal("long group form lost its return focus")
 		}
@@ -195,7 +196,7 @@ func TestTeamLongErrorKeepsFormScrollable(t *testing.T) {
 	for _, kind := range []string{"bot", "group", "capability"} {
 		a := groupTestApp(t)
 		a.nav = "team"
-		save := "team-form-save"
+		save := "保存 Bot"
 		switch kind {
 		case "bot":
 			a.editTeamBot(a.teamUI.bots[0])
@@ -207,7 +208,7 @@ func TestTeamLongErrorKeepsFormScrollable(t *testing.T) {
 			a.teamUI.tab = 2
 			p := a.capabilityPage(a.teamUI.teamID)
 			p.editor, p.mode, p.draft = true, "edit", newCapabilityDraft(team.Capability{CapabilitySummary: team.CapabilitySummary{Team: a.teamUI.teamID, Kind: "mcp"}})
-			save = "capability-save"
+			save = "保存能力"
 		}
 		a.teamUI.err = strings.Repeat("配置保存失败：工作目录不可用，请检查目录权限与连接状态。", 40)
 		tt := foundationTester(a, 320, 580, a.teamView)

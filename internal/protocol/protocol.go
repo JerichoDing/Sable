@@ -141,6 +141,8 @@ type SessionRequest struct {
 	// ReadOnly 是计划模式：只启用只读工具（read/grep/ls/find），
 	// 写操作被工具白名单直接拒绝（R-M2.4）。
 	ReadOnly bool `json:"readOnly,omitempty"`
+	// FullAccess skips interactive tool approvals for this user-selected session.
+	FullAccess bool `json:"fullAccess,omitempty"`
 	// AttachedDirs 是本会话授权访问的附加目录（绝对路径；PP-04）。
 	// 空 = 仅 ProjectRoot。越界路径由 sidecar 权限层拒绝。
 	AttachedDirs []string `json:"attachedDirs,omitempty"`
@@ -211,7 +213,9 @@ type ModelControls struct {
 }
 
 type SessionResponse struct {
-	ModelControls *ModelControls `json:"modelControls,omitempty"`
+	ContextUsageRatio *float64       `json:"contextUsageRatio,omitempty"`
+	SessionCostUSD    *float64       `json:"sessionCostUSD,omitempty"`
+	ModelControls     *ModelControls `json:"modelControls,omitempty"`
 	// ReplayEvents gates prompt readiness until the independent event queue drains.
 	ReplayEvents *int   `json:"replayEvents,omitempty"`
 	SessionID    string `json:"sessionId"`
@@ -1242,10 +1246,12 @@ type PromptImage struct {
 // MessagePresentation records the user's draft and attachment details separately
 // from the expanded content sent to the model.
 type MessagePresentation struct {
-	Text           string           `json:"text"`
-	Attachments    []TextAttachment `json:"attachments"`
-	ImageNames     []string         `json:"imageNames,omitempty"`
-	ImageWorkspace []bool           `json:"imageWorkspace,omitempty"`
+	AutomationName   string           `json:"automationName,omitempty"`
+	AutomationSource bool             `json:"automationSource,omitempty"`
+	Text             string           `json:"text"`
+	Attachments      []TextAttachment `json:"attachments"`
+	ImageNames       []string         `json:"imageNames,omitempty"`
+	ImageWorkspace   []bool           `json:"imageWorkspace,omitempty"`
 }
 
 type TextAttachment struct {
@@ -1268,6 +1274,7 @@ type AutomationGrant struct {
 }
 
 type PromptRequest struct {
+	RetryEntryID  string           `json:"retryEntryId,omitempty"` // Original SDK user entry for a new attempt.
 	ThinkingLevel string           `json:"thinkingLevel,omitempty"`
 	ServiceTier   string           `json:"serviceTier,omitempty"`
 	Automation    *AutomationGrant `json:"automation,omitempty"`
@@ -1460,7 +1467,17 @@ type DelegationInfo struct {
 
 // Event 是 sidecar 推送的事件信封：扁平结构 + Type 判别，各组字段
 // 可选（omitempty）；未识别的 Type 必须忽略（向前兼容）。
+// AttemptSnapshot is presentation metadata for a historical SDK reply.
+type AttemptSnapshot struct {
+	ID         string `json:"id"`
+	Thinking   string `json:"thinking,omitempty"`
+	Tier       string `json:"tier,omitempty"`
+	Plan       bool   `json:"plan,omitempty"`
+	FullAccess bool   `json:"fullAccess,omitempty"`
+}
+
 type Event struct {
+	ReplyAttempt *AttemptSnapshot `json:"replyAttempt,omitempty"`
 	// Messages are durable SDK entry references on a scoped session-end.
 	Messages       []RunMessageRef        `json:"messages,omitempty"`
 	Capabilities   *ExecutionCapabilities `json:"capabilities,omitempty"`
@@ -1495,7 +1512,9 @@ type Event struct {
 
 	// --- 消息组 ---
 	// MessageID 配对 message-start/delta/end（同一消息相同）。
-	MessageID string `json:"messageId,omitempty"`
+	MessageID      string `json:"messageId,omitempty"`
+	ReplyToEntryID string `json:"replyToEntryId,omitempty"`
+	ReplyModel     string `json:"replyModel,omitempty"`
 	// EntryID identifies the persisted Pi message across live delivery and replay.
 	EntryID string `json:"entryId,omitempty"`
 	// Role 是消息角色："user" | "assistant"。
@@ -1534,6 +1553,8 @@ type Event struct {
 	TokensBefore         int64  `json:"tokensBefore,omitempty"`
 	EstimatedTokensAfter int64  `json:"estimatedTokensAfter,omitempty"`
 	CompactionDetails    any    `json:"compactionDetails,omitempty"`
+
+	SessionCostUSD *float64 `json:"sessionCostUSD,omitempty"`
 
 	// --- 模型组（PP-15）---
 	ThinkingLevel           string   `json:"thinkingLevel,omitempty"`

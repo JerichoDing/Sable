@@ -211,7 +211,7 @@ func View(c *ui.Context, props Props) ui.Element {
 			if expanded {
 				angle = 90
 			}
-			chev.Rotate(components.Rotation(c, chev, "tc-chev", angle))
+			chev.Rotate(angle)
 		})
 		if trigger.Clicked() {
 			next := !expanded
@@ -285,7 +285,7 @@ func View(c *ui.Context, props Props) ui.Element {
 						if detailOpen {
 							angle = 90
 						}
-						chev.Rotate(components.Rotation(c, chev, "tc-row-chev", angle))
+						chev.Rotate(angle)
 					}
 				})
 				if item.Status == StatusRunning && strings.TrimSpace(item.SlowHint) != "" {
@@ -310,7 +310,7 @@ func View(c *ui.Context, props Props) ui.Element {
 					}
 				}
 				if detailOpen {
-					ui.Scroll(c.Key(key+"-detail")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Padding(theme.Space2).
+					ui.Scroll(c.Key(key+"-detail")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Padding(theme.Space2).
 						Radius(theme.RadiusChip).Background(p.CodeBg).Border(theme.BorderHairline, p.CodeBorder).
 						Children(func() {
 							ui.Text(c, item.Detail).FontSize(theme.FontCaption).Font("monospace").

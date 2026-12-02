@@ -2,6 +2,8 @@ package icons
 
 // Supplemental 24-unit glyphs drawn in mygo-music's 1.75-point stroke / fill style.
 var (
+	Send        = fillIcon(`<path d="M3 3.8a.8.8 0 0 1 1-.7l16.6 8.1a.9.9 0 0 1 0 1.6L4 20.9a.8.8 0 0 1-1-.9l2.1-6.6 8-1.4-8-1.4z"/>`)
+	Microphone  = strokeIcon(`<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/>`)
 	Expand      = strokeIcon(`<path d="M8 4H4v4M16 4h4v4M20 16v4h-4M8 20H4v-4"/>`)
 	Agent       = strokeIcon(`<rect x="5" y="6.5" width="14" height="13" rx="3.5"/><path d="M12 3.5v3M9 11.5h.01M15 11.5h.01M9 15.5h6M2.5 11v4.5M21.5 11v4.5"/>`)
 	Branch      = strokeIcon(`<circle cx="6" cy="5" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><path d="M6 7v10M18 7v2a5 5 0 0 1-5 5H6"/>`)

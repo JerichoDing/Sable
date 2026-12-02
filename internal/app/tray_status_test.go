@@ -141,28 +141,6 @@ func TestAppTrayStatusBadgesAndRotation(t *testing.T) {
 		t.Fatalf("expected tray rotation ticker to advance icon frames while working, count=%d (before=%d)", sink.count(), before)
 	}
 
-	// 8. Clicking the top-right status bar icon triggers a 120° rotation pulse even while idle.
-	beforePulse := sink.count()
-	a.triggerTrayClickPulse()
-	deadline = time.Now().Add(500 * time.Millisecond)
-	for time.Now().Before(deadline) && sink.count() < beforePulse+4 {
-		time.Sleep(15 * time.Millisecond)
-	}
-	if sink.count() < beforePulse+4 {
-		t.Fatalf("expected tray click pulse to rotate status bar icon frames, count=%d (before=%d)", sink.count(), beforePulse)
-	}
-
-	// 9. Clicking the macOS Dock icon triggers the Dock click pulse frame sequence.
-	beforeDock := dock.count()
-	a.triggerDockClickPulse()
-	// Dock 帧在首次点击时懒生成（PNG 解码 + 光栅化），-race 下可能超过 500ms。
-	deadline = time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && dock.count() < beforeDock+3 {
-		time.Sleep(15 * time.Millisecond)
-	}
-	if dock.count() < beforeDock+3 {
-		t.Fatalf("expected dock click pulse to animate Dock icon frames, count=%d (before=%d)", dock.count(), beforeDock)
-	}
 }
 
 func TestSableBrandViewsInAboutAndWelcome(t *testing.T) {
@@ -184,10 +162,9 @@ func TestSableBrandViewsInAboutAndWelcome(t *testing.T) {
 	if !tt.HasText("Sable") {
 		t.Fatalf("expected Sable brand title in settings about view, texts=%v", tt.Texts())
 	}
-	if err := tt.Click("Sable 品牌标志"); err != nil {
-		t.Fatalf("click Sable brand vortex in about tab: %v", err)
+	if _, ok := tt.Find("Sable 品牌标志"); !ok {
+		t.Fatal("missing brand mark")
 	}
-	tt.Advance(100 * time.Millisecond)
 }
 
 // darkCountingSink counts native appearance queries. mygo's Tray.Dark blocks on

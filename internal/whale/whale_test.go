@@ -152,79 +152,6 @@ func TestSourceKeyframesAndFiniteAnimations(t *testing.T) {
 	}
 }
 
-func TestWhalePokeIsolationAndReducedMotion(t *testing.T) {
-	var a, b *local
-	disabled := false
-	tt := ui.NewTester(func(c *ui.Context) {
-		ui.Row(c).Padding(theme.Space5).Children(func() {
-			ea := View(c.Key("a"), Options{Size: 100, Pokeable: true, Label: "第一只鲸鱼", Disabled: disabled})
-			eb := View(c.Key("b"), Options{Size: 100, Pokeable: true, Label: "第二只鲸鱼"})
-			a = ui.Local(ea, "whale", func() local { return local{} })
-			b = ui.Local(eb, "whale", func() local { return local{} })
-		})
-	}, 260, 150)
-	if err := tt.Click("第一只鲸鱼"); err != nil {
-		t.Fatal(err)
-	}
-	if a.poked.IsZero() || !b.poked.IsZero() {
-		t.Fatal("poke leaked between instances")
-	}
-	before := append([]byte(nil), tt.Image().Pix...)
-	tt.Advance(440 * time.Millisecond)
-	if bytes.Equal(before, tt.Image().Pix) {
-		t.Fatal("poke did not animate")
-	}
-	tt.Advance(400 * time.Millisecond)
-	after := append([]byte(nil), tt.Image().Pix...)
-	tt.Advance(time.Second)
-	if !bytes.Equal(after, tt.Image().Pix) {
-		t.Fatal("poke did not stop")
-	}
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	old := a.poked
-	if err := tt.Click("第一只鲸鱼"); err != nil {
-		t.Fatal(err)
-	}
-	if a.poked != old {
-		t.Fatal("reduce motion accepted poke")
-	}
-	tt.SetPreferences(ui.Preferences{})
-	disabled = true
-	tt.Frame()
-	if err := tt.Click("第一只鲸鱼"); err != nil {
-		t.Fatal(err)
-	}
-	if a.poked != old {
-		t.Fatal("disabled accepted poke")
-	}
-}
-
-func TestWhalePokeStopsWhenQuietIsSelected(t *testing.T) {
-	motion := Normal
-	var state *local
-	tt := ui.NewTester(func(c *ui.Context) {
-		e := View(c, Options{Size: 100, Pokeable: true, Label: "角色", Motion: motion})
-		state = ui.Local(e, "whale", func() local { return local{} })
-	}, 120, 120)
-	if err := tt.Click("角色"); err != nil {
-		t.Fatal(err)
-	}
-	if state.poked.IsZero() {
-		t.Fatal("poke did not start")
-	}
-	tt.Advance(theme.WhalePoke.Duration / 4)
-	motion = Quiet
-	tt.Frame()
-	if !state.poked.IsZero() {
-		t.Fatal("quiet did not cancel the in-flight poke")
-	}
-	motion = Normal
-	tt.Frame()
-	if !state.poked.IsZero() {
-		t.Fatal("cancelled poke resumed")
-	}
-}
-
 func TestRunningMotionRespondsToPreferenceChanges(t *testing.T) {
 	motion := Normal
 	tt := ui.NewTester(func(c *ui.Context) {
@@ -382,7 +309,7 @@ func TestWhaleTextureAndHoverLifecycle(t *testing.T) {
 	var own *local
 	tt := ui.NewTester(func(c *ui.Context) {
 		ui.Box(c).Padding(20).Children(func() {
-			e := View(c, Options{Size: 100, Live: true, Pet: true, Pokeable: true, Label: "鲸鱼"})
+			e := View(c, Options{Size: 100, Live: true, Pet: true, Label: "鲸鱼"})
 			own = ui.Local(e, "whale", func() local { return local{} })
 		})
 	}, 160, 160)
@@ -408,9 +335,5 @@ func TestWhaleTextureAndHoverLifecycle(t *testing.T) {
 	if own.texture.eye.happy != 0 || own.texture.eye.blink != 1 {
 		t.Fatal("hover exit did not restore eyes")
 	}
-	tt.Key(0, ui.KeyTab)
-	tt.Key(0, ui.KeyEnter)
-	if own.poked.IsZero() {
-		t.Fatal("keyboard did not poke whale")
-	}
+
 }

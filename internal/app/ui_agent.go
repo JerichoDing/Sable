@@ -30,7 +30,7 @@ type skillImportDraft struct {
 // agentView 画 Agent 配置页。
 func (a *App) agentView(c *ui.Context) {
 	a.pal = theme.PaletteFor(c.Theme())
-	ui.Scroll(c.Key("agent-page")).Fill().Children(func() {
+	ui.Scroll(c.Key("agent-page")).Scrollbars(false).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(topBar(c)+theme.Space5, pagePad, theme.Space5, pagePad).Gap(theme.Space4).Children(func() {
 			a.pageHeading(c, "Agent", "Skills · MCP · 自动化 · 环境")
 			ui.Row(c).Children(func() {

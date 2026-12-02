@@ -4,6 +4,10 @@
 
 组件按两层独立目录组织：通用基础组件位于 `internal/components/`，业务组件位于 `internal/business/components/`，对应独立文档位于 [`docs/components/README.md`](components/README.md)。依赖严格单向：页面 → 业务/基础组件 → `internal/theme` / MyGo，禁止基础或业务组件反向依赖 `internal/app`、`internal/chat`、Store 或 sidecar。参考采集与明暗截图位于 [`docs/references/beautifului/reference-matrix.md`](references/beautifului/reference-matrix.md)。下文早期历史章节（如 `mygo-music`/cloudmusic 演化记录）仅作历史追溯，当前视觉与控件以本节、[`internal/theme`](../internal/theme/) 与迁移计划为准。
 
+## 2026-12-02 原生窗口规范
+
+矩形控件统一使用 8 DIP。焦点描边及光晕继承中性灰，选中与错误独立取色。滚动区隐藏双轴滚动条并保留原生滚动。桌面侧栏默认 264 DIP，阅读宽度上限 800 DIP。设置最大 1040×760 DIP，分类栏宽 220 DIP，模型抽屉宽 480 DIP。窗口宽度 ≤850 DIP 时导航覆盖内容，≤600 DIP 时设置四边留 12 DIP 并用分类选择框。页面标题桌面 24、窄窗 22 DIP。筛选点击范围桌面 36、粗指针 44 DIP。
+
 ## 强制使用规则（所有 UI 开发必须遵守）
 
 1. **取色只经 Palette**：视图与组件代码不从 `ui.Hex`/`ui.RGBA` 取色，一律 `theme.PaletteFor(c.Theme())` 拿语义色；语义缺失时先扩 Palette，不在视图里写色值。
@@ -33,7 +37,7 @@
 | `Accent` / `OnAccent` / `AccentInk` / `AccentTint` / `AccentBorder` | 主强调操作底、可读前景、文本色、浅底与语义边框 | `#cf313a` / `#ffffff` / `#b5222b` / `Primary 11%` / `Accent 32%` | `#cf313a` / `#ffffff` / `#ff848b` / `Primary 16%` / `Accent 35%` |
 | `SecondarySource` | 次要品牌源值（固定不改写，非错误色） | `#c74579` | `#c74579` |
 | `Secondary` / `OnSecondary` / `SecondaryInk` / `SecondaryTint` / `SecondaryBorder` | 次要品牌底、可读前景、文本色、浅底与语义边框 | `#b83569` / `#ffffff` / `#9f2658` / `Secondary 11%` / `Secondary 32%` | `#c74579` / `#ffffff` / `#f082ad` / `Secondary 16%` / `Secondary 35%` |
-| `FocusRing` | 键盘焦点指示描边（≥3:1） | `#cf313a` | `#ff848b` |
+| `FocusRing` | 键盘焦点指示描边（≥3:1） | `#707070` | `#bdbdbd` |
 | `Danger` / `DangerTint` / `DangerBorder` | 错误与破坏性动作（独立于主/次品牌色） | `#9f2618` / `#dc3528 11%` / `#dc3528 32%` | `#ff8a80` / `#ff6b60 15%` / `#ff6b60 35%` |
 | `Warning` / `WarningTint` / `WarningBorder` | 警告/等待 | `#7c4a03` / `#e08b1b 13%` / `#e08b1b 32%` | `#f0bd65` / `#f0bd65 15%` / `#f0bd65 35%` |
 | `Success` / `SuccessTint` / `SuccessBorder` | 成功/完成 | `#186a3b` / `#1f9d55 11%` / `#1f9d55 32%` | `#6ee097` / `#52d182 15%` / `#52d182 35%` |
@@ -43,11 +47,13 @@
 | `ChartLine` / `ChartSecondary` / `ChartFill` / `ChartGrid` | 洞察折线主/次色、填充与网格线 | `Accent` / `Secondary` / `AccentTint` / `LineSoft` | `AccentInk` / `SecondaryInk` / `AccentTint` / `LineSoft` |
 | `TooltipBg` / `TooltipText` / `TooltipMuted` / `TooltipBorder` | 工具提示浮层 | `#22242a` / `#f7f8fa` / `#b2b6c2` / `#383b44` | `#121316` / `#f3f4f7` / `#b3b6c2` / `#2f3138` |
 
-窗口背景表达式：`"light-dark(#fafafa, #16171a)"`（`theme.WindowBackground`，与 `Bg` 严格一致）。圆角阶梯补充 `RadiusChip=6`、`RadiusControl=8`、`RadiusCard=10`、`RadiusPopover=12`、`RadiusWindow=14`、`RadiusPromptPill=22`、`RadiusPill=999`；动效补充 `MotionFast=100ms`、`MotionMedium=150ms`、`MotionSmooth=200ms`、`MotionPixelDrive=650ms`、`MotionPixelOrbit=950ms`、`TurnRailBusyPeriod=1000ms`。
+窗口背景表达式：`"light-dark(#fafafa, #16171a)"`（`theme.WindowBackground`，与 `Bg` 严格一致）。矩形圆角共用 `RadiusUI=8`，语义圆形使用 `RadiusPill`；动效补充 `MotionFast=100ms`、`MotionMedium=150ms`、`MotionSmooth=200ms`、`MotionPixelDrive=650ms`、`MotionPixelOrbit=950ms`、`TurnRailBusyPeriod=1000ms`。
 
 氛围配色预设（`internal/theme/presets.go`，明暗全组合经 WCAG AA ≥4.5:1 校验）：默认（Beautiful UI）、Mono、Paper、Moonlight，以及 2026-11-24 汲取自 Proma 与 EverMe 审计增补的 **森境 (`forest`)**、**深海 (`ocean`)** 与 **暖纸 (`warmpaper`)**。
 
 Turn Rail 与记忆健康条令牌（`internal/theme/tokens.go`）：`TurnRailWidth=28`、`TurnRailRowHeight=16`、`TurnRailMarkIdleWidth=12`、`TurnRailMarkHoverWidth=18`、`TurnRailMarkWidth=20`、`TurnRailMarkHeight=2`、`TurnRailPreviewWidth=264`、`TurnRailMinChatWidth=560`、`ScrollToBottomHeight=30`、`MemoryBudgetBarHeight=6`。
+
+简化 Bot 创建弹窗使用 `BotCreateModalWidth=440`、`BotCreateModalHeight=400`；同时创建团队时使用 `BotProvisionModalHeight=440`，避免少量字段落在过高的空白弹窗中。
 
 图标按钮悬停软圆：`theme.HoverRing()`（灰 14%，明暗通用）。
 
@@ -73,7 +79,7 @@ Turn Rail 与记忆健康条令牌（`internal/theme/tokens.go`）：`TurnRailWi
 
 ## 圆角与间距
 
-- 圆角阶梯：`RadiusSmall 6`（分段轨道、chip）/ `RadiusInput 8` / `RadiusCard 12`（卡片浮层）/ `RadiusComposer 16`（工具按钮/中型卡片）/ `RadiusBubble 18`（消息气泡、多行输入卡）/ `RadiusComposerCompact 22`（单行输入胶囊）/ `RadiusPill 999`（胶囊与圆形按钮）。22DIP 来自固定参考的 composer 样式，现用于原生单行输入框。
+- 矩形包括输入框、分段筛选、聊天气泡、卡片、菜单与设置窗口，均使用 8 DIP。
 - 间距：4 的倍数刻度 `Space1..Space6 = 4/8/12/16/20/24`，另有半档 `SpaceHalf = 2`（标题+副题一类的紧凑行对，原为散落的 `Gap(2)` 一次性值，按「出现第二次即升级」收敛）；页面水平边距 `pagePad = 40`（cloudmusic 同款，页面级布局值，不进全局刻度）。
 
 ## 控件规格
@@ -130,10 +136,10 @@ Flat 是默认模式，助手正文无底色、圆角与内边距；Bubble 使�
 团队成员卡片网格的最小列宽为 `TeamCardMinWidth=260` DIP；窗口较窄时减少列数，卡片及其操作保持可达。
 
 1. **悬停**：颜色层过渡 `ColorFade`（120ms）——行/图标垫 `Hover`/`HoverRing`，kit 主按钮采用 `AccentHover`（品牌底混白 12%，保持深色前景可读）。
-2. **按下**：缩放代替变色——图标按钮收到 `PressScaleIcon` 0.88，胶囊按钮 `PressScalePill` 0.96，姿态动画走 spring（`ui.Snappy`）。
-3. **选中**：垫 `Press` 层或低透明度强调色；选中态须有非颜色提示（缩放、图层、图标形态变化之一）。持久选择必须当帧反馈，不依赖 hover 动画推进；导航/文件/记忆行补勾号及 checked 语义。共享分段控件由轨道持有动画状态，移动时当帧描出目标、持续请求绘制帧，到位后停止；减少动态效果时立即定位。
-4. **图符切换**（播放/暂停一类）：两图符交叉缩放（0.4→1）+ 淡入淡出，`SpringIconSwap`（340ms · bounce 0.3）。
-5. **弹层进入**：原生 Dialog 和自绘 Popover 通过基础组件门面复用 `internal/components/motion`，以 `MenuEnterScale` 和 `Space1`/`Space3` 位移配合 `ui.Snappy` 淡入；首帧建立姿态，之后由绘制帧推进并停止。搜索弹层向上轻入，输入区上浮菜单从锚点方向进入。默认/焦点/键盘/Escape/外部点击沿用原生控件；选中、禁用由内容决定。系统减少动态效果时直接显示。关闭即时生效，尚无通用退出动画。
+2. **按下和释放**当帧绘制 Press 或悬停底色，保持控件尺寸与位置。
+3. **选中**当帧绘制勾号、选中底或滑块。分段控件与开关的指示器直接定位到新值。
+4. **图符切换**直接显示当前态，如发送箭头、停止方块、菜单展开与收起。
+5. **弹层与嵌套页**在最终位置响应输入。打开、关闭、焦点返回与 Escape 由原生控件管理。
 
 ## 组件状态矩阵
 
@@ -183,7 +189,7 @@ Gallery 输出 `dsbot-identity-false.png`（明）/`dsbot-identity-true.png`（�
 
 - `Faint`（约 30% 透明度）作正文对比度大概率低于 WCAG AA 4.5:1：**只用于占位符、禁用、装饰性文字**；可读的辅助文字一律 `Muted` 及以上。
 - 本项目多处 `FocusRing(false)`（侧栏行、聊天气泡、返回按钮）：关掉默认焦点环的控件**必须提供替代的可见焦点指示**（自定义描边、底色变化或图层），否则不得关。键盘可达性整体属于未验证项，做键盘导航时优先补齐。
-- 按压缩放（0.88/0.96）是状态的非颜色提示，保留。
+- 按下时直接显示 Press 层，键盘使用中性灰焦点环。
 
 ## 动效
 
@@ -194,8 +200,6 @@ Gallery 输出 `dsbot-identity-false.png`（明）/`dsbot-identity-true.png`（�
 | `MotionSlow` | 600ms | slow 档：大位移/入场（预留） |
 | `DetailStaggerStep` | 30ms | Bot 配置卡片依次入场的间隔，最多累积四步；参考 DS-Bot 设置面板 |
 | `CopyFeedbackHold` | 1600ms | 复制成功状态的停留时间；重复复制重新计时 |
-| `SpringIconSwap` | spring 340ms · bounce 0.3 | 图符切换（如播放/暂停形态） |
-| `PressScaleIcon` / `PressScalePill` | 0.88 / 0.96 | 按压缩放 |
 | `ui.Snappy` | 框架内置 | 一般姿态动画默认值 |
 
 420–800ms 的零散时长是 cloudmusic 的一次性取值，不迁移；新动效先归档（fast/base/slow + spring），归不进才新增 token。
@@ -204,9 +208,9 @@ Bot 模型选择器的厂商标题复用列表行状态：默认透明、hover �
 
 Bot 详情名称入口使用透明默认底、Hover/Press 反馈和原生焦点；编辑时使用 Surface 输入底、FontTitle 与 RadiusInput，保存中 disabled，错误以 Danger 显示并保留草稿。名称与编辑字段没有 selected 状态。
 
-Bot 详情说明使用 FontSecondary/Text；长说明默认五行，展开/收起控制使用透明底、Hover/Press、`PressScalePill`、原生焦点和旋转箭头，expanded 通过原生状态表达。内容尺寸及后续分区位置使用 `ui.Snappy`，系统减少动态效果时停止过渡；说明为空时使用现有详情链接状态。
+Bot 详情说明使用 FontSecondary/Text；长说明默认五行，展开/收起控制使用透明底、Hover/Press、原生焦点和旋转箭头，expanded 通过原生状态表达。内容和后续分区一次定位；说明为空时使用现有详情链接状态。
 
-Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`RadiusInput`、Card/Hairline 默认态、Hover/Press、`ColorFade` 与 `PressScalePill`；保留原生焦点，disabled 不能触发，无 selected 状态。操作容器按可用宽度换行。
+Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`RadiusInput`、Card/Hairline 默认态、Hover/Press、`ColorFade`；保留原生焦点，disabled 不能触发，无 selected 状态。操作容器按可用宽度换行。
 
 角色动效偏好复用 `SettingsSegmentWidth` 三段控件及其状态矩阵；静态、运行、安静、活泼及系统减少动态效果的具体表现见 [角色组件](whale-component.md)。
 
@@ -260,7 +264,7 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 | `SettingsLogoSize` | 20 | 厂商管理及模型列表左侧品牌图 |
 
 - 字段标签与输入间距 Space1；自定义表单等宽双列、列间 Space3，URL 独占整行；说明/计数为 12/400、行高 MenuLineHeight=18。列表名称 13/400，ID 12/400；长值省略并保留 tooltip，操作与开关不收缩。空名称回退为 ID。
-- 操作 default 为 Card/Hairline，quiet 为透明/Muted，primary 为 Accent/OnAccent，danger 为中性底/Danger；hover 在 ColorFade=120ms 内双向过渡，primary 使用 AccentHover；press 为 Press 叠层与 Snappy/PressScalePill；focus 保留原生环；disabled 使用原生 Disabled，不能触发操作。普通操作无持久 selected 状态，默认模型使用勾号与“当前默认”表达。
+- 操作 default 为 Card/Hairline，quiet 为透明/Muted，primary 为 Accent/OnAccent，danger 为中性底/Danger；hover 在 ColorFade=120ms 内双向过渡，primary 使用 AccentHover；press 为 Press 叠层；focus 保留原生环；disabled 使用原生 Disabled，不能触发操作。普通操作无持久 selected 状态，默认模型使用勾号与“当前默认”表达。
 - 输入保留原生编辑、IME、Password 和 focus ring；焦点增加 Accent 边框，hover 只过渡底色，不缩放文字或输入区。搜索空结果有明确反馈，loading/error/success 使用说明文字和对应语义色。
 - 厂商菜单使用与聊天菜单一致的 Bg、MenuRim、ComposerMenuElevation 双层阴影和 120ms 缩放进出；选中带勾号、Checked 与 Press，键盘高亮使用 Hover。箭头旋转 120ms；展开模型仅做轻微入场位移，不插值列表宽高。移除确认使用同档进出场动效，长错误区可滚动，Escape 只关闭当前弹层。
 - 回归范围、截图与行为验证见 [模型设置 UI 回归](model-settings-ui-regression.md)。
@@ -278,8 +282,8 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 - 左侧添加按钮与发送按钮均为 `ComposerActionSize=28`，圆形；加号 `IconSmall=14`，展开旋转 `ComposerPlusOpenAngle=45°`，颜色与旋转采用 `ColorFade`。主会话添加菜单和 @ 候选使用 `ComposerMenuWidth=240`。文件和图片操作各用两行展示名称、支持格式和单项上限，引用操作使用紧凑行。详情工具菜单使用 `ComposerAddMenuWidth=180`。
 - 群聊输入区的群成员点名候选菜单使用 `GroupMentionMenuMinWidth=220` DIP 作为最小宽度。
-- 无附件时编辑器与两个操作按钮同排。有附件时卡内上方显示横向滚动的附件列表，下方工具行显示已用数量、原始字节和上限。卡片宽 `ComposerAttachmentWidth=208`，图片在 `ComposerThumbnailSize=48` 的方框内等比完整展示。文件名与格式、大小分两行，移除按钮的无障碍名称包含文件名。
-- 添加按钮状态：default 中性 Hover 表面和 Hairline 边框；hover/expanded 使用 Press，expanded 另有加号旋转；press 使用 PressScaleIcon；focus 原生焦点环；文件选择器开启时 disabled。
+- 编辑器固定在操作行上方。附件托盘显示文件预览、已用项数和容量，添加或移除附件保留编辑器焦点。
+- 添加按钮默认透明，悬停显示 Hover，按下或展开时显示 Press，加号直接切换到展开姿态。键盘保留原生焦点环。
 - 菜单行状态：default 透明，hover Hover，press/键盘高亮 Press，focus 原生环；引用候选用 Checked/ActiveDescendant 标记高亮；空结果独立展示。Escape/外部点击关闭，选择引用后焦点回到编辑器；方向键、Enter/Tab 选择，Enter 不泄漏成发送。
 - 加载期间显示进度提示并禁止发送；格式、大小、读取错误显示 Danger，合法附件与草稿保留。移除按钮保留原生 default/hover/press/focus；附件和图片的已发送预览是只读展示。
 
@@ -287,11 +291,12 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 用户明确要求还原 DS-Bot 鲸鱼，组件规范、状态矩阵与对照证据见 [whale-component.md](whale-component.md)。`internal/whale` 是 app/chat 共享入口；`internal/theme/whale.go` 是鲸鱼关键帧、时长、缓动与交互幅度的唯一来源。鲸鱼专用墨色/腹部/阴影只从 `PaletteFor` 取值；原始美术顶点与 fill-box 坐标是保真几何例外。系统减少动态效果优先于组件动效配置；历史消息默认静态。
 
-### 输入框行内对齐修正（2026-11-11）
+### 主会话输入框（2026-12-02）
 
-- 编辑器显式使用 `WeightRegular`、`ComposerLineHeight=24` 和上下 `SpaceHalf=2`，单行总高 28，与两侧圆钮共享垂直中线；多行保留底部对齐。
-- 单排容器不再额外设置 Gap；编辑器左右各 `Space2=8` 是按钮与文字之间唯一留白。占位提示收敛为“发消息…”，添加入口 tooltip 保留附件/@说明。
-- 输入卡 default 保持 Hairline；hover/focus 使用 `ComposerBorderActive`（明 `#141414` 30%、暗 `#f2f2f2` 30%，参考 DS 的 ink 30% 边线），原生编辑焦点继续保留。下方模型名称使用 FontCaption/WeightRegular。
+- 新会话的输入卡最低 144 DIP。Sable 标识与项目选择器并排，当前项目可读取 Git 分支时才展示分支名。
+- 对话中的输入卡最低 96 DIP，停靠在消息列表下方。两种布局均使用全宽编辑器、24 DIP 行高与独立的底部工具行。多行草稿超过预留空间后增高，达到窗口内的高度上限后在编辑器内滚动。
+- 附件与模式在左，模型、麦克风与发送／停止在右。新会话显示模式文字，对话中使用带说明的图标。操作钮 28 DIP，麦克风和发送／停止为圆形，输入卡为 8 DIP 圆角。
+- 对话的卡外状态行显示会话短 ID、Pi SDK 估算费用与上下文占比。未能确认的数据用横线表示，麦克风保留不可用原因。
 
 ### DS 左侧边栏（2026-11-11）
 
@@ -366,7 +371,7 @@ Bot 会话紧凑操作使用 `ControlHeightRow`、`Space3` 横向内边距、`Ra
 
 ### 实机设置面板校准（2026-11-12）
 
-- 本机 DS-Bot 的设置面板：`SettingsDialogRadius=16`，`SettingsRule=0.5`；`SettingsScrim` 浅色黑32%/深色黑50%，`SettingsShadow` 黑24%，Y24/blur80。
+- 本机 DS-Bot 的设置面板：`SettingsDialogRadius=8`，`SettingsRule=0.5`；`SettingsScrim` 浅色黑32%/深色黑50%，`SettingsShadow` 黑24%，Y24/blur80。
 - 标题区高44，内边距16/56/4/20；关闭按钮绝对定位 top/right12，32圆形。导航仍为198宽、32行高，常规13号文字和16号线图标，选中使用中性背景，不额外添加勾号。
 - 列表分组使用 Card 表面；`SettingsRowPaddingY=10`、水平12、分隔0.5；标题水平4。标签13/400，说明12；长路径在非列表表单继续省略并提供 tooltip。
 - 消息布局分段使用 `SettingsSegmentWidth=220`、`SettingsSegmentHeight=34`；外观选择为3个等宽图标卡片，`SettingsAppearanceHeight=84`。

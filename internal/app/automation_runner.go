@@ -38,8 +38,8 @@ func (a *App) runAutomationContext(ctx context.Context, rc automation.RunContext
 		ProjectRoot: task.ProjectRoot,
 		Model:       task.Model,
 		SessionID:   reuseID,
-		Text:        task.Prompt,
-		Grant:       grant,
+		Text:        task.Prompt, Name: task.Name,
+		Grant: grant,
 	}, report)
 	if err != nil {
 		return automation.RunOutcome{}, err

@@ -157,7 +157,7 @@ func TestUIComputerOnboardingAndHUDStops(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
 			a, _ := computerTestApp(t)
-			tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+			tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 			tt.SetDark(dark)
 			tt.Frame()
 			if err := tt.Click("computer-onboarding-toggle"); err != nil {

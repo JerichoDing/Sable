@@ -17,8 +17,10 @@ type fadeState struct {
 }
 
 type fadeChannel struct {
-	key   string
-	epoch uint64
+	epoch               uint64
+	from, target, shown ui.Color
+	start               time.Time
+	pressed             bool
 }
 
 // ColorFade animates within one theme and motion preference. Start a new
@@ -36,10 +38,29 @@ func ColorFade(c *ui.Context, el ui.Element, key string, target ui.Color) ui.Col
 		state.reduced, state.dark, state.bg, state.accent = reduced, dark, bg, accent
 		state.epoch++
 	}
-	if reduced {
-		return target
+	channel := ui.Local(el, key, func() fadeChannel { return fadeChannel{epoch: state.epoch, shown: target, target: target} })
+	pressed := el.Pressed()
+	switch {
+	case reduced || channel.epoch != state.epoch || pressed || channel.pressed:
+		channel.start = time.Time{}
+		channel.shown, channel.target = target, target
+	case channel.target != target:
+		channel.start = c.Now()
+		channel.from, channel.target = channel.shown, target
 	}
-	return el.AnimateColor(fadeChannel{key, state.epoch}, target, ui.Animation{Duration: theme.ColorFade})
+	channel.epoch, channel.pressed = state.epoch, pressed
+	if !channel.start.IsZero() {
+		fraction := min(float32(1), float32(c.Now().Sub(channel.start))/float32(theme.ColorFade))
+		channel.shown = channel.from.Mix(target, ui.EaseOut(fraction))
+		if fraction < 1 {
+			c.AnimationFrame()
+			c.After(theme.ColorFade - c.Now().Sub(channel.start))
+		} else {
+			channel.start = time.Time{}
+			channel.shown = target
+		}
+	}
+	return channel.shown
 }
 
 func scalarFade(c *ui.Context, el ui.Element, key string, target float32, duration time.Duration) float32 {
@@ -49,11 +70,6 @@ func scalarFade(c *ui.Context, el ui.Element, key string, target float32, durati
 	return el.AnimateTo(key, target, ui.Animation{Duration: duration})
 }
 
-// Rotation animates a disclosure glyph's angle, snapping under ReduceMotion.
-func Rotation(c *ui.Context, el ui.Element, key string, target float32) float32 {
-	return scalarFade(c, el, key, target, theme.ColorFade)
-}
-
 // EdgeShown fades a scroll-edge material without changing its layout.
 func EdgeShown(c *ui.Context, el ui.Element, shown bool) float32 {
 	var target float32
@@ -61,43 +77,6 @@ func EdgeShown(c *ui.Context, el ui.Element, shown bool) float32 {
 		target = 1
 	}
 	return scalarFade(c, el, "edge-shown", target, theme.ScrollEdgeFade)
-}
-
-type entranceState struct {
-	started time.Time
-	skipped bool
-}
-
-func entrance(c *ui.Context, panel ui.Element, key string, offsetY float32) {
-	state := ui.Local(panel, key, func() entranceState { return entranceState{started: c.Now()} })
-	if c.Preferences().ReduceMotion {
-		state.skipped = true
-	}
-	// Turning motion back on is not a new mount.
-	if state.skipped {
-		return
-	}
-	pose := ui.Pose{}
-	if !c.Now().After(state.started) {
-		pose = ui.Pose{Y: offsetY, Scale: theme.MenuEnterScale, Fade: 1}
-		c.AnimationFrame()
-	}
-	panel.AnimatePose(pose, ui.Snappy)
-}
-
-// PopupEntrance applies a restrained scale + Y entrance for popovers/menus.
-func PopupEntrance(c *ui.Context, panel ui.Element, offsetY float32) {
-	entrance(c, panel, "popup-entered", offsetY)
-}
-
-// DialogEntrance applies a subtle scale + slide entrance for centered dialogs.
-func DialogEntrance(c *ui.Context, panel ui.Element, offsetY float32) {
-	entrance(c, panel, "dialog-entered", offsetY)
-}
-
-// IconEntrance fades and scales in a newly mounted confirmation glyph.
-func IconEntrance(c *ui.Context, icon ui.Element) {
-	entrance(c, icon, "icon-entered", 0)
 }
 
 // CopyFeedback tracks a brief confirmation window after a copy action.

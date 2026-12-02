@@ -57,7 +57,7 @@ Bot 和群聊的创建、编辑、复制、删除或归档写入成功后，即�
 
 跨团队切换后，Bot、群聊及副本操作按原团队和表单身份处理迟到结果；写入已完成但刷新失败时仍清理对应已保存草稿并在当前页面提示。`TestTeamSaveAfterSwitchDoesNotReplaceOtherTeamForm`、`TestTeamCopyAfterSwitchKeepsNewCopyDraft` 和 `TestTeamCommittedWriteAfterSwitchFinishesDespiteRefreshFailure` 覆盖这些情况。
 
-附加的 Bot 侧栏样式与收起头像由 `TestSidebarBotDisplayAndCollapsedAvatars` 和 `TestSidebarBotIconsWrapAtMinimumWidth` 覆盖。界面回归使用 MyGo Tester；部分明暗主题和窄窗口已离屏检查，不能证明原生窗口视觉、系统中文输入法、VoiceOver 或系统文件选择器的体验。原型与真实原生应用的逐项实机对照尚未完成，不能据此宣称 20 项整体验收通过。
+2026-11-30 用户要求侧栏 Bot 始终显示头像和名称，因此取消原型中的 Bot 折叠及显示样式切换；`TestSidebarBotsRemainVisible` 覆盖入口。界面回归使用 MyGo Tester；部分明暗主题和窄窗口已离屏检查，不能证明原生窗口视觉、系统中文输入法、VoiceOver 或系统文件选择器的体验。原型与真实原生应用的逐项实机对照尚未完成。
 
 项目 Bot 引用保存会在同一数据库事务内比较编辑时的原始引用，防止另一个窗口或较晚完成的旧操作覆盖新选择；冲突时提示重新读取，后台失败不会静默消失。`TestProjectBotReferencesRejectStaleReplacement`、`TestProjectBotPickerRejectsExternalChangeAndReloads` 和 `TestProjectBotSaveCompletesAfterLeavingAndReturning` 覆盖并发、重试及切换项目后的结果。
 

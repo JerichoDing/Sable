@@ -32,21 +32,18 @@ func (tooltipOnlyTraySink) SetIcon([]byte, bool) error { return nil }
 // SetIcon 等在非主线程会同步投递到主循环并等待，而主线程每帧都会进入 update 取锁，
 // 持锁调用会形成「旋转 goroutine 等主线程 ↔ 主线程等锁」的死锁。
 type trayStatusController struct {
-	mu                  sync.Mutex
-	sink                traySink
-	dock                dockSink
-	offAppear           func()
-	attachment          uint64
-	stopRotation        chan struct{}
-	stopDockPulse       chan struct{}
-	working             bool
-	pulseStepsRemaining int
-	badge               assets.TrayBadge
-	tooltip             string
-	step                int
-	dark                bool
-	darkKnown           bool
-	initialized         bool
+	mu           sync.Mutex
+	sink         traySink
+	offAppear    func()
+	attachment   uint64
+	stopRotation chan struct{}
+	working      bool
+	badge        assets.TrayBadge
+	tooltip      string
+	step         int
+	dark         bool
+	darkKnown    bool
+	initialized  bool
 }
 
 // trayState 是一帧内聚合出的托盘状态；view() 开头计算一次，供 vortex 与托盘共用。
@@ -72,20 +69,6 @@ func (a *App) initTrayStatus(sink traySink, dock ...dockSink) {
 
 func (a *App) closeTrayStatus() {
 	a.trayStatus.close()
-}
-
-// triggerTrayClickPulse plays a snappy 120° rotation pulse on the top-right
-// macOS status bar (menu bar tray) icon when clicked.
-func (a *App) triggerTrayClickPulse() {
-	a.trayStatus.triggerTrayPulse()
-}
-
-// triggerDockClickPulse plays the tactile press + 120° vortex spin + inner ripple
-// + sheen sweep animation on the macOS Dock icon AND pulses in-app Vortex icons.
-func (a *App) triggerDockClickPulse() {
-	a.brandPulseEpoch++
-	a.trayStatus.triggerDockPulse()
-	a.invalidate()
 }
 
 // clearTrayUnread dismisses transient completed/failed menu bar dots once the
@@ -187,7 +170,7 @@ func (c *trayStatusController) attach(sink traySink, dock dockSink, onAppear fun
 	c.offAppear = nil
 	c.attachment++
 	generation := c.attachment
-	c.sink, c.dock = sink, dock
+	c.sink = sink
 	c.initialized, c.darkKnown = false, false
 	c.mu.Unlock()
 	if off != nil {
@@ -229,71 +212,12 @@ func (c *trayStatusController) close() {
 		close(c.stopRotation)
 		c.stopRotation = nil
 	}
-	if c.stopDockPulse != nil {
-		close(c.stopDockPulse)
-		c.stopDockPulse = nil
-	}
 	c.sink = nil
-	c.dock = nil
 	c.working = false
-	c.pulseStepsRemaining = 0
 	c.mu.Unlock()
 	if off != nil {
 		off()
 	}
-}
-
-func (c *trayStatusController) triggerTrayPulse() {
-	c.mu.Lock()
-	if c.sink == nil {
-		c.mu.Unlock()
-		return
-	}
-	c.pulseStepsRemaining += theme.TrayRotationSteps
-	if c.pulseStepsRemaining > theme.TrayRotationSteps*3 {
-		c.pulseStepsRemaining = theme.TrayRotationSteps * 3
-	}
-	if c.stopRotation == nil {
-		stop := make(chan struct{})
-		c.stopRotation = stop
-		go c.spinLoop(stop)
-	}
-	c.mu.Unlock()
-}
-
-func (c *trayStatusController) triggerDockPulse() {
-	c.mu.Lock()
-	dock := c.dock
-	if dock == nil {
-		c.mu.Unlock()
-		return
-	}
-	if c.stopDockPulse != nil {
-		close(c.stopDockPulse)
-	}
-	stop := make(chan struct{})
-	c.stopDockPulse = stop
-	c.mu.Unlock()
-
-	go func() {
-		frames := assets.DockPulseFrames()
-		ticker := time.NewTicker(theme.DockPulseInterval)
-		defer ticker.Stop()
-		for _, frame := range frames {
-			select {
-			case <-stop:
-				return
-			case <-ticker.C:
-				c.mu.Lock()
-				d := c.dock
-				c.mu.Unlock()
-				if d == nil {
-					return
-				}
-				_ = d.SetIcon(frame)
-			}
-		}
-	}()
 }
 
 func (c *trayStatusController) update(working bool, badge assets.TrayBadge, tooltip string) {
@@ -320,7 +244,7 @@ func (c *trayStatusController) update(working bool, badge assets.TrayBadge, tool
 		c.dark, c.darkKnown = fresh, true
 	}
 	dark := c.dark
-	if !working && c.pulseStepsRemaining == 0 {
+	if !working {
 		c.step = 0
 	}
 	stateChanged := !c.initialized || c.working != working || c.badge != badge || needDark
@@ -331,7 +255,7 @@ func (c *trayStatusController) update(working bool, badge assets.TrayBadge, tool
 	c.initialized = true
 	step := c.step
 
-	active := working || c.pulseStepsRemaining > 0
+	active := working
 	if active && c.stopRotation == nil {
 		stop := make(chan struct{})
 		c.stopRotation = stop
@@ -352,68 +276,23 @@ func (c *trayStatusController) update(working bool, badge assets.TrayBadge, tool
 }
 
 func (c *trayStatusController) spinLoop(stop chan struct{}) {
-	timer := time.NewTimer(c.nextSpinInterval())
-	defer timer.Stop()
+	ticker := time.NewTicker(theme.TrayRotateInterval)
+	defer ticker.Stop()
 	for {
 		select {
 		case <-stop:
 			return
-		case <-timer.C:
-			keepGoing, nextWait := c.stepFrame(stop)
-			if !keepGoing {
+		case <-ticker.C:
+			c.mu.Lock()
+			if !c.working || c.sink == nil || c.stopRotation != stop {
+				c.mu.Unlock()
 				return
 			}
-			timer.Reset(nextWait)
+			c.step = (c.step + 1) % theme.TrayRotationSteps
+			step, dark, badge, sink := c.step, c.dark, c.badge, c.sink
+			c.mu.Unlock()
+			frame, template := assets.TrayFrame(step, dark, badge)
+			_ = sink.SetIcon(frame, template)
 		}
 	}
-}
-
-func (c *trayStatusController) nextSpinInterval() time.Duration {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.pulseStepsRemaining > 0 {
-		return theme.TrayPulseInterval
-	}
-	return theme.TrayRotateInterval
-}
-
-func (c *trayStatusController) stepFrame(stop chan struct{}) (bool, time.Duration) {
-	c.mu.Lock()
-	if c.sink == nil || (!c.working && c.pulseStepsRemaining <= 0) {
-		if c.stopRotation == stop {
-			c.stopRotation = nil
-		}
-		c.mu.Unlock()
-		return false, 0
-	}
-	stepDelta := 1
-	nextWait := theme.TrayRotateInterval
-	if c.pulseStepsRemaining > 0 {
-		// Smooth ease-out burst rotation on menu bar click.
-		if c.pulseStepsRemaining > 12 {
-			stepDelta = 2
-		}
-		if stepDelta > c.pulseStepsRemaining {
-			stepDelta = c.pulseStepsRemaining
-		}
-		c.pulseStepsRemaining -= stepDelta
-		nextWait = theme.TrayPulseInterval
-	}
-	c.step = (c.step + stepDelta) % theme.TrayRotationSteps
-	if !c.working && c.pulseStepsRemaining == 0 {
-		c.step = 0
-		if c.stopRotation == stop {
-			c.stopRotation = nil
-		}
-	}
-	step := c.step
-	keepGoing := c.working || c.pulseStepsRemaining > 0
-	sink := c.sink
-	dark := c.dark // 不在 goroutine 中调用 sink.Dark()（见类型注释）
-	badge := c.badge
-	c.mu.Unlock()
-
-	frame, isTemplate := assets.TrayFrame(step, dark, badge)
-	_ = sink.SetIcon(frame, isTemplate)
-	return keepGoing, nextWait
 }

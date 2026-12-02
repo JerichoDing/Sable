@@ -1,106 +1,77 @@
 package app
 
 import (
-	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/chat"
-	"sable/internal/services/settings"
 	"sable/internal/theme"
 )
 
-func TestSidebarBotDisplayAndCollapsedAvatars(t *testing.T) {
+func TestSidebarCreatesBotWithNameAndResponsibility(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		a := groupTestApp(t)
-		a.settingsStore = settings.NewStore(filepath.Join(t.TempDir(), "settings.json"))
-		a.sessionManager = chat.NewManager(nil, a.newChat, nil)
-		t.Cleanup(a.sessionManager.Close)
-		a.projectChats = map[string]*chat.Chat{}
-		a.frame.width = theme.SidebarMinWidth
-		tt := ui.NewTester(a.view, 1000, 700)
+		tt := ui.NewTester(a.view, 1000, 800)
 		tt.SetDark(dark)
 		tt.Frame()
-		bot := a.teamUI.bots[0]
-		row := foundationRect(t, tt, "Bot "+bot.Name)
-		if row.W <= theme.ControlHeightNav {
-			t.Fatal("default Bot list is not a full row")
+		scheduleClick(t, tt, "创建 Bot")
+		if !tt.Focused("编辑Bot 名称") {
+			t.Fatal("new Bot name did not receive focus")
 		}
-		scheduleClick(t, tt, "Bot 显示设置")
-		if !tt.Focused("Bot 样式 列表") {
-			t.Fatal("Bot display menu did not focus the selected list option")
+		if _, ok := tt.Find("编辑Bot 工作目录"); ok {
+			t.Fatal("creation exposed advanced configuration")
 		}
-		if item, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Bot 样式 列表"); !ok || !item.Checked {
-			t.Fatal("list style should be the selected menu item")
+		if _, ok := tt.Find("选择 Bot 模型"); ok {
+			t.Fatal("creation exposed model configuration")
 		}
-		if item, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "收起时显示头像"); !ok || !item.Checked {
-			t.Fatal("collapsed avatars should be enabled in the menu")
+		scheduleClick(t, tt, "编辑Bot 名称")
+		tt.Type("文档助手")
+		scheduleClick(t, tt, "Bot 角色说明")
+		tt.Type("整理项目文档并核对事实")
+		if dir := os.Getenv("SABLE_BOT_FORM_SNAPSHOT_DIR"); dir != "" {
+			tt.Advance(theme.MotionSlow * 2)
+			tt.Frame()
+			name := "bot-create-light.png"
+			if dark {
+				name = "bot-create-dark.png"
+			}
+			writeBotIdentityPNG(t, filepath.Join(dir, name), tt.Image())
 		}
-		scheduleClick(t, tt, "Bot 样式 图标")
-		if item, ok := tt.AccessByRole(ui.RoleMenuItemRadio, "Bot 样式 图标"); !ok || !item.Checked {
-			t.Fatal("icon style should be the selected menu item")
+		scheduleClick(t, tt, "保存 Bot")
+		found := false
+		for _, b := range a.teamUI.bots {
+			if b.Name == "文档助手" && b.Instructions == "整理项目文档并核对事实" && b.ProjectRoot == a.projectRoot {
+				found = true
+			}
 		}
-		tt.Key(0, ui.KeyEscape)
-		tt.Frame()
-		if a.sidebarBotDisplayOpen || !tt.Focused("Bot 显示设置") {
-			t.Fatal("Escape did not return focus to Bot settings")
-		}
-		row = foundationRect(t, tt, "Bot "+bot.Name)
-		if row.W != theme.ControlHeightNav {
-			t.Fatalf("icon width = %v", row.W)
-		}
-		scheduleClick(t, tt, "分区 团队 Bot")
-		row = foundationRect(t, tt, "Bot "+bot.Name)
-		if row.W != theme.ControlHeightNav {
-			t.Fatal("collapsed section did not retain avatars")
-		}
-		scheduleClick(t, tt, "Bot "+bot.Name)
-		teamID, botID := a.chat.TeamIdentity()
-		if teamID != bot.Team || botID != bot.ID || a.chat.IsProjectConversation() {
-			t.Fatal("avatar did not open the Bot's direct conversation")
-		}
-		scheduleClick(t, tt, "Bot 显示设置")
-		if !tt.Focused("Bot 样式 图标") {
-			t.Fatal("Bot display menu did not restore focus to the selected icon option")
-		}
-		scheduleClick(t, tt, "收起时显示头像")
-		if item, ok := tt.AccessByRole(ui.RoleMenuItemCheckBox, "收起时显示头像"); !ok || item.Checked {
-			t.Fatal("collapsed avatars should be disabled in the menu")
-		}
-		tt.Key(0, ui.KeyEscape)
-		tt.Frame()
-		if _, ok := tt.Find("Bot " + bot.Name); ok {
-			t.Fatal("collapsed Bot avatar remained visible after disabling it")
-		}
-		saved, err := a.settingsStore.Load()
-		if err != nil || !saved.SidebarBotIcons || !saved.SidebarBotHideCollapsed {
-			t.Fatalf("preferences were not saved: %+v, %v", saved, err)
-		}
-		scheduleClick(t, tt, "分区 团队 Bot")
-		row = foundationRect(t, tt, "Bot "+bot.Name)
-		if row.W != theme.ControlHeightNav {
-			t.Fatal("expanding lost the icon preference")
+		if !found || a.teamUI.mode != "" {
+			t.Fatal("simple form did not save the real Bot")
 		}
 	}
 }
 
-func TestSidebarBotIconsWrapAtMinimumWidth(t *testing.T) {
-	a := groupTestApp(t)
-	a.sidebarBotIcons = true
-	a.frame.width = theme.SidebarMinWidth
-	for i := 0; i < 9; i++ {
+func TestSidebarBotsRemainVisible(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		a := groupTestApp(t)
+		a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+		t.Cleanup(a.sessionManager.Close)
+		tt := ui.NewTester(a.view, 1000, 700)
+		tt.SetDark(dark)
+		tt.Frame()
 		bot := a.teamUI.bots[0]
-		bot.ID, bot.Name = fmt.Sprintf("extra-%d", i), fmt.Sprintf("Extra %d", i)
-		a.teamUI.bots = append(a.teamUI.bots, bot)
-	}
-	tt := ui.NewTester(a.view, 1000, 700)
-	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
-	tt.Frame()
-	first := foundationRect(t, tt, "Bot "+a.teamUI.bots[0].Name)
-	last := foundationRect(t, tt, "Bot Extra 8")
-	if last.Y <= first.Y || last.X+last.W > theme.SidebarMinWidth {
-		t.Fatalf("icons did not wrap within sidebar: first=%+v last=%+v", first, last)
+		if _, ok := tt.Find("Bot " + bot.Name); !ok {
+			t.Fatal("Bot is not visible")
+		}
+		if _, ok := tt.Find("分区 团队 Bot"); ok {
+			t.Fatal("Bot list must not require expansion")
+		}
+		scheduleClick(t, tt, "Bot "+bot.Name)
+		teamID, botID := a.chat.TeamIdentity()
+		if teamID != bot.Team || botID != bot.ID || !a.chat.IsPersonalBotConversation() {
+			t.Fatal("Bot did not open its personal conversation")
+		}
 	}
 }
 

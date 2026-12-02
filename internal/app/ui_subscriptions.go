@@ -239,6 +239,7 @@ func (a *App) runSubscription(req protocol.SubscriptionAuthRequest) {
 				s.err = ""
 				if res.Status != "pending" {
 					if res.Status == "success" {
+						a.providerConfigurationChanged(res.ProviderID)
 						s.defaultProvider = res.ProviderID
 					}
 					s.answer = ""

@@ -102,14 +102,12 @@ func (ch *Chat) scanWorkspaceContext() {
 	s.loading, s.err = true, ""
 	ctx, cancel := context.WithCancel(context.Background())
 	s.cancel = cancel
+	var extra []string
+	if ch.ProjectDirectories != nil {
+		extra = slices.Clone(ch.ProjectDirectories(root))
+	}
 	ch.launchUIWork(func() {
-		var paths []string
-		var err error
-		if root == "" {
-			err = fmt.Errorf("当前会话没有工作目录")
-		} else {
-			paths, err = workspaceContextFiles(ctx, root)
-		}
+		paths, err := projectContextFiles(ctx, root, extra)
 		ch.onMain(func() {
 			if !s.open || s.generation != generation || s.owner != ch.currentSessionID() || s.root != ch.projectRoot {
 				return
@@ -129,6 +127,27 @@ func (ch *Chat) scanWorkspaceContext() {
 			ch.invalidate()
 		})
 	})
+}
+
+func projectContextFiles(ctx context.Context, root string, extra []string) ([]string, error) {
+	var paths []string
+	var err error
+	if root == "" {
+		err = fmt.Errorf("当前会话没有工作目录")
+	} else {
+		paths, err = workspaceContextFiles(ctx, root)
+		for _, dir := range extra {
+			if err != nil {
+				break
+			}
+			var files []string
+			files, err = workspaceContextFiles(ctx, dir)
+			for _, rel := range files {
+				paths = append(paths, filepath.Join(dir, rel))
+			}
+		}
+	}
+	return paths, err
 }
 
 func (ch *Chat) closeWorkspaceContext() {
@@ -171,20 +190,68 @@ func (ch *Chat) applyWorkspaceContext() {
 	if len(added) == 0 {
 		return
 	}
+	ch.addProjectFiles(root, added)
+}
+
+// ReferenceProjectFile attaches an explicitly selected project file to this draft.
+func (ch *Chat) ReferenceProjectFile(path string) {
+	root := ch.ProjectRoot()
+	if filepath.IsAbs(path) {
+		if rel, err := filepath.Rel(root, path); err == nil && filepath.IsLocal(rel) {
+			path = rel
+		}
+	}
+	if ch.history.only || ch.deleting || ch.attachmentReadPending() {
+		ch.composer.notice = "会话当前无法添加上下文"
+		return
+	}
+	for _, f := range ch.pending {
+		if f.workspacePath == path {
+			ch.FocusComposer()
+			return
+		}
+	}
+	ch.addProjectFiles(root, []string{path})
+	ch.FocusComposer()
+}
+
+func (ch *Chat) addProjectFiles(root string, added []string) {
+	var extra []string
+	if ch.ProjectDirectories != nil {
+		extra = slices.Clone(ch.ProjectDirectories(root))
+	}
 	ch.loadAttachments(len(added), func(i int, b attachmentBudget) (attachment, string, error) {
 		path := added[i]
-		dir, err := os.OpenRoot(root)
+		dirPath, rel := root, path
+		if filepath.IsAbs(path) {
+			dirPath = ""
+			for _, member := range extra {
+				r, e := filepath.Rel(member, path)
+				if e == nil && filepath.IsLocal(r) {
+					dirPath, rel = member, r
+					break
+				}
+			}
+			if dirPath == "" {
+				return attachment{}, path, fmt.Errorf("文件不属于当前项目")
+			}
+		}
+		dir, err := os.OpenRoot(dirPath)
 		if err != nil {
 			return attachment{}, path, err
 		}
 		defer dir.Close()
-		f, err := dir.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+		f, err := dir.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return attachment{}, path, err
 		}
 		defer f.Close()
-		file, err := b.readOpen(f, path)
-		file.workspacePath = path
+		name := path
+		if filepath.IsAbs(path) {
+			name = filepath.Join(filepath.Base(dirPath), rel)
+		}
+		file, err := b.readOpen(f, name)
+		file.workspacePath, file.workspaceRoot = path, dirPath
 		return file, path, err
 	})
 }
@@ -200,16 +267,7 @@ func (ch *Chat) workspaceContextDialog(c *ui.Context) {
 	}
 	open := true
 	components.Modal(c, &open, components.ModalOptions{Key: "workspace-context", Title: "添加上下文", Subtitle: "工作区文件 · 可多选", Width: theme.UserMessageMaxWidth, Sound: ch.Sound,
-		Footer: func() {
-			ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
-				if textAction(c.Key("cancel"), ch.pal, "取消添加上下文", "取消", false, false, false, false).Clicked() {
-					ch.closeWorkspaceContext()
-				}
-				if textAction(c.Key("apply"), ch.pal, "完成添加上下文", fmt.Sprintf("完成 · %d", len(s.selected)), false, s.loading || s.err != "" || ch.attachmentReadPending(), true, false).Clicked() {
-					ch.applyWorkspaceContext()
-				}
-			})
-		},
+		OnSave: ch.applyWorkspaceContext, SaveLabel: "完成添加上下文", SaveDisabled: s.loading || s.err != "" || ch.attachmentReadPending(),
 	}, func() {
 		ui.Text(c, "选择工作区文件，发送时会附带文件内容。支持文本和图片。").FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).Wrap()
 		if s.root != "" {
@@ -227,7 +285,7 @@ func (ch *Chat) workspaceContextDialog(c *ui.Context) {
 			s.focus = false
 		}
 		_, h := c.Size()
-		ui.Scroll(c.Key("workspace-files")).FillWidth().MaxHeight(min(theme.BrowserPreviewHeight, h/3)).Children(func() {
+		ui.Scroll(c.Key("workspace-files")).Scrollbars(false).FillWidth().MaxHeight(min(theme.BrowserPreviewHeight, h/3)).Children(func() {
 			if s.loading {
 				ui.Text(c, "正在读取工作区文件…").FontSize(theme.FontSecondary).TextColor(ch.pal.Muted)
 				return

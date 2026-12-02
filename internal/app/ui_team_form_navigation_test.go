@@ -47,6 +47,7 @@ func TestTeamBotFormEscapeKeepsDraftAndCopyParent(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	tt.Frame()
+	scheduleClick(t, tt, "暂存并返回")
 	if a.teamUI.mode != "" || !tt.Focused("team-resume-bot") {
 		t.Fatal("form Escape did not expose its retained draft")
 	}
@@ -54,7 +55,8 @@ func TestTeamBotFormEscapeKeepsDraftAndCopyParent(t *testing.T) {
 	if a.teamUI.draft.Name != want {
 		t.Fatal("resume lost Bot draft")
 	}
-	scheduleClick(t, tt, "team-form-cancel")
+	scheduleClick(t, tt, "关闭弹窗")
+	scheduleClick(t, tt, "放弃团队表单修改")
 	s, _ := a.teamRuntime.Repository(context.Background())
 	got, err := s.Bot(context.Background(), bot.Team, bot.ID)
 	if err != nil || got.Name != bot.Name || a.hasTeamDraft("bot") {
@@ -66,7 +68,7 @@ func TestTeamGroupFormEscapeKeepsMembershipDraft(t *testing.T) {
 	a := groupTestApp(t)
 	a.nav, a.teamUI.tab = "team", 1
 	tt := foundationTester(a, 800, 1000, a.teamView)
-	scheduleClick(t, tt, "team-group-new")
+	scheduleClick(t, tt, "创建群聊")
 	scheduleClick(t, tt, "编辑群名称")
 	tt.Type("New group")
 	member := a.teamUI.bots[1]
@@ -75,6 +77,7 @@ func TestTeamGroupFormEscapeKeepsMembershipDraft(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 	tt.Frame()
+	scheduleClick(t, tt, "暂存并返回")
 	if a.teamUI.groupMode != "" || !tt.Focused("team-resume-group") {
 		t.Fatal("group form did not return to its resume action")
 	}
@@ -214,7 +217,7 @@ func TestTeamManagementHeadersStayReachable(t *testing.T) {
 		for _, dark := range []bool{false, true} {
 			a := groupTestApp(t)
 			a.nav = "team"
-			label := "返回 Bot 列表"
+			label := "关闭弹窗"
 			switch kind {
 			case "bot":
 				a.editTeamBot(a.teamUI.bots[0])
@@ -226,7 +229,7 @@ func TestTeamManagementHeadersStayReachable(t *testing.T) {
 				a.teamUI.tab = 2
 				p := a.capabilityPage(a.teamUI.teamID)
 				p.editor, p.mode, p.draft = true, "edit", newCapabilityDraft(team.Capability{CapabilitySummary: team.CapabilitySummary{Team: a.teamUI.teamID, Kind: "mcp"}})
-				label = "返回能力库"
+				label = "关闭弹窗"
 			}
 			tt := foundationTester(a, 320, 580, a.teamView)
 			tt.SetDark(dark)
@@ -307,6 +310,7 @@ func TestSettingsManagementReturnsAfterFormEscape(t *testing.T) {
 	tt.Type("retained group")
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
+	scheduleClick(t, tt, "暂存并返回")
 	if a.settingsOpen || a.teamUI.groupMode != "" {
 		t.Fatal("first Escape skipped management list")
 	}
@@ -407,7 +411,7 @@ func TestSettingsReturnDoesNotReviveDiscardedSourceDraft(t *testing.T) {
 		scheduleClick(t, tt, "打开 Bot 管理")
 		if kind == "bot" {
 			scheduleClick(t, tt, "team-resume-bot")
-			scheduleClick(t, tt, "team-form-cancel")
+			scheduleClick(t, tt, "关闭弹窗")
 		} else {
 			a.teamUI.tab = 2
 			tt.Frame()

@@ -41,7 +41,7 @@ afterEach(async () => {
 });
 
 /** 隔离 agentDir 后跑一次组装。 */
-async function run(req: { projectRoot: string; readOnly?: boolean }, br: BridgeLike) {
+async function run(req: { projectRoot: string; readOnly?: boolean; fullAccess?: boolean }, br: BridgeLike) {
   const dir = await mkdtemp(join(tmpdir(), "sc2-toolchain-"));
   tmpAgentDirs.push(dir);
   if (originalAgentDir === null) {
@@ -88,6 +88,21 @@ describe("assembleToolchain", () => {
     } finally {
       await rm(cwd, { recursive: true, force: true }).catch(() => {});
     }
+  });
+
+  it("clarification is available in every mode and full access bypasses tool approval", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "sc2-modes-"));
+    try {
+      for (const mode of [{}, { fullAccess: true }, { readOnly: true }]) {
+        const { result, events } = await run({ projectRoot: cwd, ...mode }, fakeBridge());
+        expect(result.options.customTools?.some(tool => tool.name === "ask_user")).toBe(true);
+        if (mode.fullAccess) {
+          expect(await result.permissions.handle({ toolName: "write", input: { path: "draft", content: "text" } })).toEqual({});
+          expect(events).toEqual([]);
+        }
+        await result.dispose();
+      }
+    } finally { await rm(cwd, { recursive: true, force: true }); }
   });
 
   it("MCP 工具非空：并入 customTools 且保持顺序", async () => {

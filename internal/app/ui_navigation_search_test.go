@@ -413,9 +413,13 @@ func TestBotActivityTracksPendingPermissionAcrossSurfaces(t *testing.T) {
 	client := &attentionFixtureClient{sidebarFixtureClient: &sidebarFixtureClient{}, events: make(chan protocol.Event, 1), resolved: make(chan struct{}, 1)}
 	a.sessionManager.UseClient(client)
 	(<-jobs)() // Initial connection attempt is delivered on the UI thread.
+	binding := team.Context{Kind: "direct", SessionID: ch.SessionID(), ID: ch.TeamContextID(), Team: bot.Team, ProjectRoot: ch.ProjectRoot(), Bot: bot.ID}
+	if err := a.sessionManager.TrackQueuedRun(binding, team.Run{ID: "active-run", Context: binding.ID, Team: binding.Team, State: "running"}, nil); err != nil {
+		t.Fatal(err)
+	}
 	bot.RunState, other.RunState = "running", "running"
 	send := func(e protocol.Event) {
-		e.SessionID = ch.SessionID()
+		e.SessionID, e.RunID = ch.SessionID(), "active-run"
 		client.events <- e
 		(<-jobs)()
 	}
@@ -452,8 +456,7 @@ func TestBotActivityTracksPendingPermissionAcrossSurfaces(t *testing.T) {
 	}
 	send(protocol.Event{Type: protocol.EventToolEnd, ToolCallID: "send"})
 	send(protocol.Event{Type: protocol.EventMessageEnd, Role: "assistant", Text: "done"})
-	client.events <- protocol.Event{Type: protocol.EventPermissionRequest, SessionID: ch.SessionID(), RequestID: "attention", ToolName: "write"}
-	(<-jobs)()
+	send(protocol.Event{Type: protocol.EventPermissionRequest, RequestID: "attention", ToolName: "write"})
 	state, label := teamBotActivity(bot, a.teamBotSignals())
 	if state != whale.Alert || label != "等待处理" {
 		t.Fatalf("pending permission not reflected: %v %q", state, label)
@@ -509,7 +512,8 @@ func TestBotDirectoryOpensContextAwaitingPermission(t *testing.T) {
 	a.sessionManager.UseClient(client)
 	(<-jobs)()
 	(<-jobs)()
-	client.events <- protocol.Event{Type: protocol.EventPermissionRequest, SessionID: group.SessionID(), RequestID: "group-prompt", ToolName: "write"}
+	a.sessionManager.TrackQueuedRun(binding, team.Run{ID: "group-active-run", Team: binding.Team, Context: binding.ID, State: "running"}, nil)
+	client.events <- protocol.Event{Type: protocol.EventPermissionRequest, SessionID: group.SessionID(), RunID: "group-active-run", RequestID: "group-prompt", ToolName: "write"}
 	(<-jobs)()
 	a.teamUI.bots = []team.Bot{bot}
 	sidebar := foundationTester(a, 400, 500, a.teamSidebar)

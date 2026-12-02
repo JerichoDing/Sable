@@ -20,8 +20,8 @@ func TestSettingsContentTopAnchoredAndClose(t *testing.T) {
 			t.Fatal("missing modal")
 		}
 		title, _ := tt.Find("设置页标题")
-		first, _ := tt.Find("主题")
-		if panel.X < theme.SidebarRailWidth || first.Y > title.Y+theme.Space6*4 || first.Y < title.Y {
+		first, _ := tt.Find("默认模型")
+		if panel.X < theme.Space6 || first.Y > title.Y+theme.Space6*4 || first.Y < title.Y {
 			t.Fatalf("size=%v modal=%+v title=%+v content=%+v", size, panel, title, first)
 		}
 		if err := tt.Click("模型"); err != nil {
@@ -145,13 +145,13 @@ func TestConfiguredProviderActionsPreserveStateUntilSaved(t *testing.T) {
 	}
 }
 
-func TestProviderSelectionRemovesUnavailableDefaultAndSearchFilters(t *testing.T) {
+func TestProviderSelectionPreservesUnavailableDefaultAndSearchFilters(t *testing.T) {
 	a := modelTestApp(t)
 	a.syncModelConfig(protocol.ListModelsResponse{Models: []protocol.ModelInfo{{ID: "alpha/one", Name: "One"}, {ID: "beta/two", Name: "Two"}}})
 	a.setDefaultModel("alpha/one")
 	a.syncModelConfig(protocol.ListModelsResponse{Models: []protocol.ModelInfo{{ID: "beta/two", Name: "Two"}}})
-	if a.model != "" {
-		t.Fatal("disabled default remained selected")
+	if a.model != "alpha/one" {
+		t.Fatal("refresh lost unavailable selection")
 	}
 	a.settingsOpen, a.settingsTab, a.modelDefaultsOpen = true, "general", false
 	tt := ui.NewTester(a.view, 1180, 900)

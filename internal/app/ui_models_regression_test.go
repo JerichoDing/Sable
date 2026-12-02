@@ -120,6 +120,10 @@ func TestProviderDrawerRetainsIsolatedDraftsAcrossVendorSwitches(t *testing.T) {
 				t.Fatalf("custom provider's draft was not restored: %+v", req)
 			}
 			click("取消服务商编辑")
+			if !a.providerDiscard {
+				t.Fatal("missing unsaved provider protection")
+			}
+			click("放弃")
 			if a.providerDrafts != nil || a.providerDraft.apiKey != "" || a.customAPIKey != "" {
 				t.Fatal("closing the editor retained unsaved credentials")
 			}
@@ -446,6 +450,10 @@ func TestModelProviderAddCancelAndBusySelection(t *testing.T) {
 	if err := tt.Click("取消服务商编辑"); err != nil {
 		t.Fatal(err)
 	}
+	if !a.providerDiscard || a.providerDraft.apiKey != "unsaved-secret" {
+		t.Fatal("cancel did not protect the changed key")
+	}
+	scheduleClick(t, tt, "放弃")
 	if a.providerDraft.apiKey != "" || a.providerFormOpen || len(a.channelProviders) != 2 {
 		t.Fatal("cancel retained a key or modified saved providers")
 	}
@@ -494,6 +502,16 @@ func TestProviderDrawerKeepsIMECompositionAndDiscardsKeyOnCancel(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
+			if !a.providerDiscard || a.providerDraft.apiKey != "unsaved-secret" {
+				t.Fatal("Escape discarded modified credentials without confirmation")
+			}
+			scheduleClick(t, tt, "继续编辑")
+			if !a.providerFormOpen || a.providerDraft.apiKey != "unsaved-secret" {
+				t.Fatal("continue editing lost the credential")
+			}
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			scheduleClick(t, tt, "放弃")
 			if a.providerFormOpen || a.providerDraft.apiKey != "" || !tt.Focused("添加服务商") {
 				t.Fatal("Escape after composition did not discard the key and return to its entry")
 			}

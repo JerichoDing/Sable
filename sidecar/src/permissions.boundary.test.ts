@@ -80,7 +80,7 @@ describe("path boundary", () => {
     const { gate, events } = newGate(allowedRootsFor("/tmp/proj", []));
     const r = await gate.handle({ toolName: "read", input: { path: "~/secret.md" } });
     expect(r.block).toBe(true);
-    const b = gate.handle({ toolName: "bash", input: { command: "ls" } });
+    const b = gate.handle({ toolName: "bash", input: { command: "ls -la" } });
     expect(events).toHaveLength(1); // bash 直接进确认
     gate.resolve(events[0].requestId!, true);
     expect(await b).toEqual({});

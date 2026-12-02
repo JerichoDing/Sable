@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"runtime"
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/assets"
@@ -12,6 +11,7 @@ import (
 )
 
 func (a *App) openSettingsTo(tab string) {
+	a.frame.overlay = false
 	if tab != "" {
 		a.settingsTab = tab
 	} else if a.settingsTab == "" {
@@ -55,7 +55,7 @@ func (a *App) accountRow(c *ui.Context) {
 		}
 	}).Children(func() {
 		b := ui.ButtonBase(c.Key("account")).Grow(1).MinWidth(0).Height(theme.ControlHeightAccount).
-			PaddingX(theme.Space2).Gap(theme.SidebarNavPadX).Radius(theme.RadiusControl).AlignItems(ui.Center).Justify(ui.Start).
+			PaddingX(theme.Space2).Gap(theme.SidebarNavPadX).Radius(theme.RadiusComposerCompact).AlignItems(ui.Center).Justify(ui.Start).
 			FocusRing(false).Role(ui.RolePopUpButton).Label("Agent 状态").Tooltip(statusText).Description(statusText).Expanded(a.accountOpen)
 		abg := ui.Transparent
 		if b.Pressed() || a.accountOpen {
@@ -72,9 +72,8 @@ func (a *App) accountRow(c *ui.Context) {
 		b.Children(func() {
 			ui.Box(c).Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Center().Shrink(0).Children(func() {
 				assets.Vortex(c.Key("account-vortex"), assets.VortexOptions{
-					Size:       theme.VortexAccountSize,
-					State:      a.vortexState(),
-					PulseEpoch: a.brandPulseEpoch,
+					Size:  theme.VortexAccountSize,
+					State: a.vortexState(),
 				})
 				ui.Box(c).Absolute().Right(0).Bottom(0).Size(theme.Space2, theme.Space2).Radius(theme.RadiusPill).
 					Background(dotColor).Border(1.5, p.Sidebar)
@@ -91,14 +90,14 @@ func (a *App) accountRow(c *ui.Context) {
 				if taskCount > 99 {
 					badge = "99+"
 				}
-				ui.Box(c).MinWidth(18).Height(16).PaddingX(5).Radius(theme.RadiusPill).Background(p.Accent).Center().Shrink(0).Children(func() {
+				ui.Box(c).MinWidth(18).Height(16).PaddingX(5).Radius(theme.RadiusControl).Background(p.Accent).Center().Shrink(0).Children(func() {
 					ui.Text(c, badge).FontSize(theme.SidebarRoleFont).FontWeight(theme.WeightLabel).TextColor(p.OnAccent).SingleLine()
 				})
 			}
 			ui.Icon(c, icons.UpDown).Size(theme.CompactGlyph, theme.CompactGlyph).TextColor(p.Muted).Shrink(0)
 		})
 		if b.Clicked() {
-			a.triggerDockClickPulse()
+
 			a.accountOpen = !a.accountOpen
 		}
 		a.accountMenu(c, b, state, taskCount)
@@ -114,18 +113,14 @@ func (a *App) accountMenu(c *ui.Context, row ui.Element, state connState, taskCo
 	ui.PopoverBase(c.Key("account-menu"), row, &a.accountOpen, func(panel ui.Element) {
 		panel.AttachTo(row, ui.AnchorTopStart, ui.AnchorBottomStart).Margin(0, 0, theme.Space1+theme.SpaceHalf, 0).
 			Role(ui.RoleMenu).FocusGroup(ui.Vertical).Label("账户与工具菜单")
-		popoverSurface(c, panel, theme.Space1)
+		popoverSurface(c, panel)
 		if w := row.Bounds().W; w > 0 {
 			panel.MinWidth(max(w+theme.ControlHeightPill, theme.SidebarMinWidth))
 		} else {
 			panel.MinWidth(theme.SidebarMinWidth)
 		}
-		shortcut := "Ctrl+,"
-		if runtime.GOOS == "darwin" {
-			shortcut = "⌘,"
-		}
 		if state == statusFailed && a.chat != nil {
-			if a.menuItem(c, "menu-retry", icons.Refresh, "重新连接 Agent", "").AutoFocus().Clicked() {
+			if a.menuItem(c, "menu-retry", icons.Refresh, "重新连接 Agent").AutoFocus().Clicked() {
 				a.accountOpen = false
 				a.chat.RetryConnect()
 			}
@@ -141,17 +136,17 @@ func (a *App) accountMenu(c *ui.Context, row ui.Element, state connState, taskCo
 				a.accountOpen = false
 				a.chat.OpenBackgroundTasks()
 			}
-			if a.menuItem(c, "menu-archived", iconArchive, "已归档", "").Clicked() {
+			if a.menuItem(c, "menu-archived", iconArchive, "已归档").Clicked() {
 				a.accountOpen = false
 				a.chat.OpenArchivedSessions()
 			}
 		}
-		if a.menuItem(c, "menu-channels", iconChannels, "模型与渠道", "").Clicked() {
+		if a.menuItem(c, "menu-channels", iconChannels, "模型与渠道").Clicked() {
 			a.accountOpen = false
 			a.navigate("channels")
 		}
 		components.MenuDivider(c)
-		if a.menuItem(c, "menu-settings", iconSettings, "设置…", shortcut).Clicked() {
+		if a.menuItem(c, "menu-settings", iconSettings, "设置…").Clicked() {
 			a.accountOpen = false
 			a.openSettingsTo("")
 		}
@@ -188,7 +183,7 @@ func (a *App) sidebarStatusActions(c *ui.Context) {
 			if count > 99 {
 				badge = "99+"
 			}
-			ui.Box(c).Absolute().Right(0).Top(0).MinWidth(theme.IconSmall).PaddingX(theme.SpaceHalf).Radius(theme.RadiusPill).Background(a.pal.Accent).Center().Children(func() {
+			ui.Box(c).Absolute().Right(0).Top(0).MinWidth(theme.IconSmall).PaddingX(theme.SpaceHalf).Radius(theme.RadiusControl).Background(a.pal.Accent).Center().Children(func() {
 				ui.Text(c, badge).FontSize(theme.SidebarChipFont).TextColor(a.pal.OnAccent).SingleLine()
 			})
 		})
@@ -241,16 +236,15 @@ func (a *App) statusButton(c *ui.Context) {
 	b.Children(func() {
 		ui.Box(c).Size(theme.IconNav+theme.Space1, theme.IconNav+theme.Space1).Center().Children(func() {
 			assets.Vortex(c.Key("rail-status-vortex"), assets.VortexOptions{
-				Size:       theme.IconNav,
-				State:      a.vortexState(),
-				PulseEpoch: a.brandPulseEpoch,
+				Size:  theme.IconNav,
+				State: a.vortexState(),
 			})
 			ui.Box(c).Absolute().Right(0).Bottom(0).Size(theme.PulseDotSize, theme.PulseDotSize).Radius(theme.RadiusPill).
 				Background(dotColor).Border(1.2, p.Sidebar)
 		})
 	})
 	if b.Clicked() {
-		a.triggerDockClickPulse()
+
 		if state == statusFailed && a.chat != nil {
 			a.chat.RetryConnect()
 		} else {

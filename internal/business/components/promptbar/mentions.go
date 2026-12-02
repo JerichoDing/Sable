@@ -9,9 +9,11 @@ import (
 // MentionTokens shows the Bot references belonging to the current draft. A nil
 // callback keeps the recipients visible while the host is submitting the draft.
 func MentionTokens(c *ui.Context, names []string, onRemove func(int)) {
-	if len(names) == 0 { return }
+	if len(names) == 0 {
+		return
+	}
 	remove := -1
-	ui.ScrollHorizontal(c.Key("bot-mentions")).Label("已引用的 Bot").FillWidth().Height(theme.ControlHeightRow).Children(func() {
+	ui.ScrollHorizontal(c.Key("bot-mentions")).Scrollbars(false).Label("已引用的 Bot").FillWidth().Height(theme.ControlHeightRow).Children(func() {
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 			for i, name := range names {
 				components.Chip(c, components.ChipOptions{
@@ -21,5 +23,7 @@ func MentionTokens(c *ui.Context, names []string, onRemove func(int)) {
 			}
 		})
 	})
-	if remove >= 0 && onRemove != nil { onRemove(remove) }
+	if remove >= 0 && onRemove != nil {
+		onRemove(remove)
+	}
 }

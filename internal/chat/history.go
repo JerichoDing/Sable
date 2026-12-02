@@ -27,6 +27,7 @@ type historyState struct {
 	preview            *scopedHistoryPreview
 	revision           string
 	allProjects        bool
+	category           int
 	archive            string
 	rows               []sessionMeta
 	next, total        int
@@ -449,7 +450,7 @@ func (ch *Chat) historyFooter(c *ui.Context) {
 // The focused search field keeps keyboard input while arrows move the
 // highlighted result. Never select results from an older or pending query.
 func (ch *Chat) navigationSearchKey(k ui.TextKey) bool {
-	if k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown && k.Key != ui.KeyEnter) {
+	if k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown && k.Key != ui.KeyHome && k.Key != ui.KeyEnd && k.Key != ui.KeyEnter) {
 		return false
 	}
 	h := &ch.historySearch
@@ -459,6 +460,15 @@ func (ch *Chat) navigationSearchKey(k ui.TextKey) bool {
 	}
 	h.syncCursor(rows)
 	switch k.Key {
+	case ui.KeyHome, ui.KeyEnd:
+		for i := range rows {
+			if rows[i].enabled() {
+				h.cursor = i
+				if k.Key == ui.KeyHome {
+					break
+				}
+			}
+		}
 	case ui.KeyDown:
 		for i := h.cursor + 1; i < len(rows); i++ {
 			if rows[i].enabled() {

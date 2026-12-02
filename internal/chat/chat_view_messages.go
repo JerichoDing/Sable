@@ -48,6 +48,9 @@ func (ch *Chat) messageRowView(c *ui.Context, row transcriptRow) {
 				ch.thinkingBlock(c, m)
 				ch.toolsBlock(c, m)
 			}
+			if isLast && m.failure != nil {
+				ch.replyFailureCard(c.Key(m.id), m.failure, false)
+			}
 			if m.text == "" {
 				if isLast && !m.done {
 					ch.streamIndicator(c, m)
@@ -184,7 +187,7 @@ func formatMessageTime(at, now time.Time) string { return business.FormatMessage
 func (ch *Chat) streamIndicator(c *ui.Context, m *message) {
 	p := business.TranscriptProjector{
 		Done: m.done, HasText: m.text != "", HasThinking: m.thinking != "",
-		ShowThinking: ch.displayPrefs.ShowThinking, HasTools: len(m.tools) > 0,
+		ShowThinking: ch.displayPrefs.ShowThinking, HasTools: !ch.displayPrefs.HideToolCalls && len(m.tools) > 0,
 	}
 	switch p.Indicator() {
 	case business.IndicatorActivity:
@@ -269,7 +272,31 @@ func (ch *Chat) userMessage(c *ui.Context, m *message) {
 							FontSize(theme.FontCaption).TextColor(ch.pal.OnUserBubble).Wrap().Label(fmt.Sprintf("已发送引用 %d", m.id)).Tooltip(m.quote)
 					}
 					if m.text != "" {
-						ui.Text(c, m.text).Font(ch.DisplayPreferences().FontFamily).FontSize(ch.contentFontSize()).FontWeight(theme.WeightRegular).FixedLineHeight(ch.contentLineHeight(theme.ChatUserLine)).TextColor(ch.pal.OnUserBubble).Selectable()
+						text := m.text
+						if m.automationSource {
+							label := "自动化任务"
+							if m.automationName != "" {
+								label = "由自动化「" + m.automationName + "」发送"
+							}
+							ui.Text(c, label).Wrap().FontSize(theme.FontCaption).TextColor(ch.pal.OnUserBubble)
+							const previewRunes = 180
+							preview := business.TruncateChatText(text, previewRunes)
+							if lines := strings.SplitN(preview, "\n", 5); len(lines) == 5 {
+								preview = strings.Join(lines[:4], "\n") + "…"
+							}
+							if preview != text {
+								label := "展开全文"
+								if m.sourceExpanded {
+									label = "收起全文"
+								} else {
+									text = preview
+								}
+								if ch.compactAction(c, "automation-expand", label, label, false).Expanded(m.sourceExpanded).Clicked() {
+									m.sourceExpanded = !m.sourceExpanded
+								}
+							}
+						}
+						ui.Text(c, text).Font(ch.DisplayPreferences().FontFamily).FontSize(ch.contentFontSize()).FontWeight(theme.WeightRegular).FixedLineHeight(ch.contentLineHeight(theme.ChatUserLine)).TextColor(ch.pal.OnUserBubble).Selectable()
 					}
 				})
 			})
@@ -346,7 +373,7 @@ const slowToolThreshold = 45 * time.Second
 // toolsBlock：工具调用折叠汇总与详情（接入 Beautiful UI Tool Chips 业务组件，
 // 融入 EverMe 人话动作标签、耗时显示与长耗时温和提醒）。
 func (ch *Chat) toolsBlock(c *ui.Context, m *message) {
-	if len(m.tools) == 0 {
+	if ch.displayPrefs.HideToolCalls || len(m.tools) == 0 {
 		return
 	}
 	now := ch.now()
@@ -509,7 +536,7 @@ func (ch *Chat) transcriptView(c *ui.Context, paneWidth float32, msgs []*message
 					ch.messageRowView(c, row)
 				})
 			})
-		}).Fill().Label("对话消息").Padding(0, sidePadding, theme.Space4, sidePadding).Justify(ui.Start)
+		}).TrackScroll(&ch.transcriptScroll).Scrollbars(false).Fill().Label("对话消息").Padding(0, sidePadding, theme.Space4, sidePadding).Justify(ui.Start)
 		ch.turnRailOverlay(c, turns)
 		ch.scrollToBottomOverlay(c)
 	})
@@ -538,13 +565,13 @@ func (ch *Chat) turnRailOverlay(c *ui.Context, turns []bizcomponents.TurnRailTur
 }
 
 func (ch *Chat) scrollToBottomOverlay(c *ui.Context) {
-	if ch.list.AtEnd() {
+	if ch.list.AtEnd() || ch.transcriptScroll.MaxY-ch.transcriptScroll.Y <= theme.TranscriptReturnDistance {
 		return
 	}
 	ui.Row(c.Key("scroll-bottom-wrap")).Absolute().Bottom(theme.Space2).Left(0).Right(0).Justify(ui.Center).Children(func() {
 		btn := ui.ButtonBase(c.Key("scroll-to-bottom")).Height(theme.ScrollToBottomHeight).
-			PaddingX(theme.Space3).Gap(theme.Space1).Radius(theme.RadiusPill).
-			AlignItems(ui.Center).Justify(ui.Center).Label("回到底部").Tooltip("滚动到最新消息").
+			PaddingX(theme.Space3).Gap(theme.Space1).Radius(theme.RadiusControl).
+			AlignItems(ui.Center).Justify(ui.Center).Label("回到最新").Tooltip("滚动到最新消息").
 			Border(theme.BorderHairline, ch.pal.LineStrong).Shadow(0, 4, 14, -4, ch.pal.PopoverShadow)
 		bg := ch.pal.Card
 		if btn.Pressed() {
@@ -555,7 +582,7 @@ func (ch *Chat) scrollToBottomOverlay(c *ui.Context) {
 		btn.Background(components.ColorFade(c, btn, "scroll-bottom-bg", bg))
 		btn.Children(func() {
 			ui.Icon(c, iconChevronDown).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted).Shrink(0)
-			ui.Text(c, "回到底部").FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).TextColor(ch.pal.Text).SingleLine()
+			ui.Text(c, "回到最新").FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).TextColor(ch.pal.Text).SingleLine()
 		})
 		if btn.Clicked() {
 			components.EmitAudio(ch.Sound, components.EventPress)

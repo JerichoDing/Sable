@@ -67,60 +67,38 @@ func TestMemoryHealthBarAndDualPreviewEditMode(t *testing.T) {
 	}
 }
 
-func TestPowerShortcutsSidebarFontScaleAndNewSession(t *testing.T) {
+func TestWorkspaceNavigationShortcutsRespectModals(t *testing.T) {
 	a := newDialogTestApp()
 	a.nav = "files"
-	a.displayPrefs = a.displayPrefs.Normalized()
-	baseBody := a.displayPrefs.ContentFontSize
-	baseCode := a.displayPrefs.CodeFontSize
-	baseTerm := theme.NormalizeUserFont(a.terminalFontSize, theme.TerminalFontDefault)
-
+	prefs := a.displayPrefs.Normalized()
 	tt := ui.NewTester(a.view, theme.WindowWidth, theme.WindowHeight)
 	tt.Frame()
-
-	// Cmd+B toggles sidebar rail.
-	initialRail := a.frame.rail
+	for _, key := range []ui.Key{ui.KeyEqual, ui.KeyMinus, ui.Key0, ui.KeyF} {
+		tt.Key(ui.Cmd, key)
+	}
+	tt.Frame()
+	if a.nav != "files" || a.frame.rail || a.displayPrefs.Normalized() != prefs {
+		t.Fatal("disabled shortcut changed application state")
+	}
+	tt.Key(ui.Cmd, ui.KeyK)
+	tt.Frame()
+	if _, ok := tt.Find("会话搜索词"); !ok {
+		t.Fatal("search shortcut did not open the dialog")
+	}
+	tt.Key(ui.Cmd, ui.KeyN)
+	if a.nav != "files" {
+		t.Fatal("shortcut escaped the modal")
+	}
+	tt.Key(0, ui.KeyEscape)
 	tt.Key(ui.Cmd, ui.KeyB)
 	tt.Frame()
-	if a.frame.rail == initialRail {
-		t.Fatal("Cmd+B did not toggle sidebar rail state")
+	if !a.frame.rail {
+		t.Fatal("sidebar shortcut did not collapse sidebar")
 	}
-
-	// Cmd+= increases content, code, and terminal font sizes independently of UI chrome.
-	tt.Key(ui.Cmd, ui.KeyEqual)
-	tt.Frame()
-	if a.displayPrefs.ContentFontSize != baseBody+1 || a.displayPrefs.CodeFontSize != baseCode+1 || a.terminalFontSize != baseTerm+1 {
-		t.Fatalf("Cmd+= font sizes = (%d,%d,%d), want (%d,%d,%d)",
-			a.displayPrefs.ContentFontSize, a.displayPrefs.CodeFontSize, a.terminalFontSize,
-			baseBody+1, baseCode+1, baseTerm+1)
-	}
-
-	// Cmd+- decreases font sizes back.
-	tt.Key(ui.Cmd, ui.KeyMinus)
-	tt.Frame()
-	if a.displayPrefs.ContentFontSize != baseBody {
-		t.Fatalf("Cmd+- body size = %d, want %d", a.displayPrefs.ContentFontSize, baseBody)
-	}
-
-	// Cmd+= twice then Cmd+0 resets to defaults.
-	tt.Key(ui.Cmd, ui.KeyEqual)
-	tt.Frame()
-	tt.Key(ui.Cmd, ui.KeyEqual)
-	tt.Frame()
-	tt.Key(ui.Cmd, ui.Key0)
-	tt.Frame()
-	if a.displayPrefs.ContentFontSize != theme.ContentFontDefault ||
-		a.displayPrefs.CodeFontSize != theme.CodeFontDefault ||
-		a.terminalFontSize != theme.TerminalFontDefault {
-		t.Fatalf("Cmd+0 did not reset font sizes to defaults: (%d,%d,%d)",
-			a.displayPrefs.ContentFontSize, a.displayPrefs.CodeFontSize, a.terminalFontSize)
-	}
-
-	// Cmd+N navigates back to chat.
 	tt.Key(ui.Cmd, ui.KeyN)
 	tt.Frame()
 	if a.nav != "chat" {
-		t.Fatalf("Cmd+N nav = %q, want chat", a.nav)
+		t.Fatal("new session button stopped working")
 	}
 }
 

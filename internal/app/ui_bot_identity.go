@@ -95,7 +95,7 @@ func botAvatar(c *ui.Context, id BotIdentity, disabled bool) ui.Element {
 }
 
 // botIdentityRow is the shared list/menu identity choice. State matrix:
-// default=clear; hover=Hover; press=Press + kit scale; focus=native ring;
+// default=clear; hover=Hover; press=Press; focus=native ring;
 // selected=immediate Press + checkmark + Checked semantics;
 // disabled=noninteractive/no hover, framework-dimmed but retains all labels.
 // Offline is a status, not automatically disabled; callers decide availability.

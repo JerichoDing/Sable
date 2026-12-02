@@ -110,7 +110,7 @@ func (ch *Chat) onMessageStart(e protocol.Event) {
 
 // newReply 建 assistant 占位（记录模型与时刻，供消息头显示）。
 func (ch *Chat) newReply() *message {
-	return &message{id: ch.next(), model: orDefault(ch.sessionModel, ch.model), at: time.Now()}
+	return &message{id: ch.next(), turn: ch.retryConfig(), model: orDefault(ch.sessionModel, ch.model), at: time.Now()}
 }
 
 // onDelta 追加流式文本到当前 assistant 消息。
@@ -268,6 +268,10 @@ func (ch *Chat) onMessageEnd(e protocol.Event) {
 		}
 	}
 	if e.Role == "user" {
+		if ch.retryUser != nil && !e.Replay && !strings.HasPrefix(e.MessageID, "hist-") {
+			ch.retryUser = nil
+			return
+		}
 		last := ch.lastUser()
 		replay := e.Replay || strings.HasPrefix(e.MessageID, "hist-")
 		visibleText := e.Text
@@ -287,6 +291,10 @@ func (ch *Chat) onMessageEnd(e protocol.Event) {
 			ch.appendQuotedUser(visibleText, presentationFiles(e.Presentation, e.Images), e.Quote)
 		}
 		if m := ch.lastUser(); m != nil {
+			if e.Presentation != nil {
+				m.automationSource = e.Presentation.AutomationSource
+				m.automationName = e.Presentation.AutomationName
+			}
 			applyTime(m)
 		}
 		return
@@ -295,6 +303,18 @@ func (ch *Chat) onMessageEnd(e protocol.Event) {
 		applyTime(m)
 		if e.Text != "" {
 			m.text = e.Text
+		}
+		if e.Replay && e.ReplyModel != "" {
+			m.model = e.ReplyModel
+			m.turn = retryConfiguration{}
+			if a := e.ReplyAttempt; a != nil {
+				m.turn = retryConfiguration{m.model, a.Thinking, a.Tier, a.Plan, a.FullAccess}
+			}
+		}
+		if e.Replay && e.Outcome == "failed" {
+			m.failure = ch.failureFor(e, m)
+		} else if e.Replay && e.Outcome == "succeeded" && e.ReplyToEntryID != "" {
+			ch.markAttemptRecovered(nil, e.ReplyToEntryID)
 		}
 		if ch.manager != nil {
 			m.done = true
@@ -305,18 +325,32 @@ func (ch *Chat) onMessageEnd(e protocol.Event) {
 // onSessionEnd 收尾当前流式消息。
 func (ch *Chat) onSessionEnd(e protocol.Event) {
 	var m *message
-	if n := len(ch.messages); n > 0 && !ch.messages[n-1].mine && !ch.messages[n-1].done {
+	if n := len(ch.messages); n > 0 && !ch.messages[n-1].mine {
 		m = ch.messages[n-1]
 	}
-	if m == nil && e.Error != "" {
-		m = ch.newReply()
-		ch.messages = append(ch.messages, m)
+	if e.Outcome == "failed" || e.Error != "" {
+		if m == nil {
+			m = ch.newReply()
+			ch.messages = append(ch.messages, m)
+		}
+		m.failure = ch.failureFor(e, m)
+		ch.latestFailure = m.failure
+		if m.failure.category == "鉴权失败" {
+			ch.authFailedModel = m.model
+		}
+	} else if e.Outcome == "succeeded" && ch.activeAttemptUser != nil {
+		ch.markAttemptRecovered(ch.activeAttemptUser, "")
+	} else if e.Outcome == "cancelled" && m != nil {
+		m.text += "\n\n已停止"
 	}
 	if m != nil {
-		if e.Error != "" {
-			m.text += "\n\n> ⚠️ " + e.Error
-		}
 		m.done = true
+	}
+	ch.retryUser, ch.activeAttemptUser = nil, nil
+	ch.contextUsageRatio, ch.sessionCostUSD = e.ContextUsageRatio, e.SessionCostUSD
+	if ch.manager == nil {
+		ch.stopping = false
+		ch.applyNextModel()
 	}
 	ch.cancelQuestion() // 会话终止：挂起提问一并收尾
 	ch.perm = nil

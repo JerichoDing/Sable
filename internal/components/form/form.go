@@ -351,7 +351,7 @@ func InputWithAction(c *ui.Context, value *string, opts InputActionOptions) ui.E
 				box.Shadow(0, 0, 0, 2, p.DangerTint)
 			} else if editor.Focused() && !opts.Disabled {
 				border = p.FocusRing
-				box.Shadow(0, 0, 0, 2.5, p.AccentTint)
+				box.Shadow(0, 0, 0, 2, p.FocusRing.Alpha(0.2))
 			} else if box.Hovered() && !opts.Disabled {
 				border = p.LineStrong
 			}

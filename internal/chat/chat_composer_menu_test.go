@@ -21,7 +21,7 @@ func TestComposerAddMenuPlacementAndKeyboard(t *testing.T) {
 				ch.input = "保留草稿"
 				tt := ui.NewTester(func(c *ui.Context) {
 					ch.pal = theme.PaletteFor(c.Theme())
-					ui.Column(c).Fill().Justify(ui.End).Children(func() { ch.inputRow(c, c.Theme()) })
+					ui.Column(c).Fill().Justify(ui.End).Children(func() { ch.inputRow(c) })
 				}, width, 300)
 				tt.SetDark(dark)
 				tt.Frame()
@@ -140,14 +140,14 @@ func TestComposerAddMenuSkipsDisabledItemsAtAttachmentLimit(t *testing.T) {
 	}
 }
 
-func TestComposerPlusRotationOnDismissAndReducedMotion(t *testing.T) {
+func TestComposerPlusSnapsOnDismiss(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(fmt.Sprintf("reduced=%v", reduced), func(t *testing.T) {
 			ch := New("")
 			ch.input = "保留草稿"
 			tt := ui.NewTester(func(c *ui.Context) {
 				ch.pal = theme.PaletteFor(c.Theme())
-				ui.Column(c).Fill().Justify(ui.End).Children(func() { ch.inputRow(c, c.Theme()) })
+				ui.Column(c).Fill().Justify(ui.End).Children(func() { ch.inputRow(c) })
 			}, 420, 300)
 			tt.SetPreferences(ui.Preferences{ReduceMotion: reduced})
 			tt.Frame()
@@ -187,12 +187,8 @@ func TestComposerPlusRotationOnDismissAndReducedMotion(t *testing.T) {
 			tt.Advance(theme.MotionSlow)
 			tt.Frame()
 			end := mask()
-			if reduced {
-				if !bytes.Equal(first, end) || !bytes.Equal(mid, end) {
-					t.Fatal("rotation continued with reduced motion")
-				}
-			} else if bytes.Equal(first, end) || bytes.Equal(mid, end) {
-				t.Fatal("icon did not rotate over time")
+			if !bytes.Equal(first, end) || !bytes.Equal(mid, end) {
+				t.Fatal("add icon moved after dismissal")
 			}
 			if ch.composer.plusOpen || ch.input != "保留草稿" {
 				t.Fatal("dismissal changed the draft or left the menu open")

@@ -22,6 +22,7 @@ import (
 	"sable/internal/components"
 	"sable/internal/orchestration/queue"
 	"sable/internal/protocol"
+	"sable/internal/services/settings"
 	"sable/internal/theme"
 	"sable/internal/whale"
 )
@@ -55,6 +56,7 @@ type toolCall struct {
 // attachment holds text or a validated image; binary data never enters prompt text.
 type attachment struct {
 	name          string
+	workspaceRoot string // source of an explicitly selected file
 	workspacePath string // relative path for a workspace context selection
 	content       string
 	image         *protocol.PromptImage
@@ -65,12 +67,17 @@ type attachment struct {
 
 // message 是一条聊天消息。assistant 含 thinking/工具卡片/markdown 三层。
 type message struct {
-	id       int
-	entryID  string
-	mine     bool
-	text     string
-	quote    string
-	thinking string
+	failure                          *replyFailure
+	turn                             retryConfiguration
+	originalContext                  *promptContext
+	automationName                   string
+	automationSource, sourceExpanded bool
+	id                               int
+	entryID                          string
+	mine                             bool
+	text                             string
+	quote                            string
+	thinking                         string
 	// thinkingOpen 保留用户对思考过程折叠面板的选择，避免每帧按 done 重置。
 	thinkingOpen     bool
 	thinkingOpenSet  bool
@@ -225,11 +232,21 @@ type ArchivedTeamItem struct {
 
 // Chat 是 Chat 页状态。除 mu 保护的字段外仅主线程访问。
 type Chat struct {
-	topicUI           topicUIState
-	messageMenu       messageMenuState
-	messageEdit       messageEditState
-	messageDeleteBusy bool
-	messageLink       messageLinkState
+	ReadModelLibrary                 func() settings.ModelLibrary
+	SaveModelLibrary                 func(settings.ModelLibrary)
+	authFailedModel                  string
+	missingModelID, missingModelName string
+	latestFailure, confirmRetry      *replyFailure
+	retryUser                        *message
+	submittedDraft                   *submittedComposerDraft
+	activeAttemptUser                *message
+	contextUsageRatio                *float64
+	sessionCostUSD                   *float64
+	topicUI                          topicUIState
+	messageMenu                      messageMenuState
+	messageEdit                      messageEditState
+	messageDeleteBusy                bool
+	messageLink                      messageLinkState
 
 	// Sound emits optional click feedback when enabled in Settings.
 	Sound *components.AudioService
@@ -256,6 +273,9 @@ type Chat struct {
 	BotModelPicker            func(*ui.Context, string) ui.Element
 	BotDetailName             func(*ui.Context, string)
 	OnDetailClosed            func()
+	DraftProjectSelector      func(*ui.Context)
+	ProjectDisplayName        func(string) string
+	ProjectDirectories        func(string) []string
 	WorkingFolder             func(*ui.Context, ui.Element)
 	OnWorkingFolderClosed     func()
 	manager                   *Manager
@@ -265,6 +285,8 @@ type Chat struct {
 	modelChanging             bool
 	modelChangeEpoch          uint64
 	modelUncertain            bool
+	nextModel                 string
+	stopping                  bool
 	runID, lastOutcome        string
 	automationGrant           *protocol.AutomationGrant
 	runActive, unread         bool
@@ -321,8 +343,9 @@ type Chat struct {
 	pinned             bool   // Last known pin for a live session not yet listed by the SDK.
 	manualSessionName  string // Preserves a renamed live session before it appears on disk.
 	// planMode 是计划模式（新会话只读工具白名单；R-M2.4）。
-	planMode bool
-	messages []*message
+	planMode   bool
+	fullAccess bool
+	messages   []*message
 	// models 保留渠道与显示名；ID 是选择的唯一标识，不能用短名判等。
 	models               []protocol.ModelInfo
 	modelsLoaded         bool
@@ -349,7 +372,6 @@ type Chat struct {
 	botSettingsEpoch     uint64
 	botCapabilityRefocus bool
 	botModelRefocus      bool
-	botSettingsReturn    bool
 	detailRefocus        bool
 	detailWidth          float32
 	composerRefocus      bool
@@ -459,6 +481,7 @@ type Chat struct {
 	attachmentPreview *attachmentPreview
 	composer          composerState
 	list              ui.ListState
+	transcriptScroll  ui.ScrollState
 	sessList          ui.ListState
 	md                markdown.Options
 	nextID            int

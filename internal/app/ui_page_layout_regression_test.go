@@ -5,8 +5,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/term"
-	"sable/internal/theme"
 )
+
+const desktopRegressionWidth, desktopRegressionHeight = 880, 580
 
 func TestUIPageContentStartsInMainPaneAtMinimumWindow(t *testing.T) {
 	pages := []struct {
@@ -32,12 +33,12 @@ func TestUIPageContentStartsInMainPaneAtMinimumWindow(t *testing.T) {
 				a := newDialogTestApp()
 				a.nav = page.nav
 				a.term = term.NewPage(t.TempDir())
-				tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+				tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 				tt.SetVibrancy(false)
 				tt.SetDark(dark)
 				tt.Frame()
 				r, ok := tt.Find(page.marker)
-				if !ok || r.W <= 0 || r.H <= 0 || r.X < sidebarWidth || r.X+r.W > theme.WindowMinWidth || r.Y+r.H > theme.WindowMinHigh {
+				if !ok || r.W <= 0 || r.H <= 0 || r.X < sidebarWidth || r.X+r.W > desktopRegressionWidth || r.Y+r.H > desktopRegressionHeight {
 					t.Fatalf("%s marker is clipped or still in sidebar: %+v found=%v", page.marker, r, ok)
 				}
 				a.term.Close()

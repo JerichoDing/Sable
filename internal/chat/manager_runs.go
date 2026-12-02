@@ -42,6 +42,18 @@ func (m *Manager) drain() {
 			continue
 		}
 		e := item.event
+		ch := m.views[e.SessionID]
+		if ch != nil {
+			if !e.Replay && e.RunID == "" {
+				switch e.Type {
+				case protocol.EventAgentStart, protocol.EventAgentEnd, protocol.EventSkillActivated, protocol.EventPermissionRequest, protocol.EventQuestionRequest, protocol.EventMessageStart, protocol.EventMessageDelta, protocol.EventMessageEnd, protocol.EventThinkingDelta, protocol.EventToolStart, protocol.EventToolUpdate, protocol.EventToolEnd, protocol.EventSessionEnd:
+					continue
+				}
+			}
+			if e.RunID != "" && (e.RunID != ch.runID || !ch.runActive) {
+				continue
+			}
+		}
 		if !e.Replay && m.OnSessionEvent != nil {
 			m.OnSessionEvent(e)
 		}
@@ -55,7 +67,6 @@ func (m *Manager) drain() {
 			m.Refresh(e.ProjectRoot)
 			continue
 		}
-		ch := m.views[e.SessionID]
 		if ch == nil {
 			if !e.Replay && e.Type == protocol.EventSessionEnd {
 				m.teamChanged()
@@ -67,9 +78,6 @@ func (m *Manager) drain() {
 		}
 		if e.Replay && ch.ignoreReplay {
 			m.finishReplay(ch)
-			continue
-		}
-		if e.RunID != "" && (e.RunID != ch.runID || !ch.runActive) {
 			continue
 		}
 		if e.Type == protocol.EventSessionEnd {
@@ -110,7 +118,7 @@ func (m *Manager) finishRun(ch *Chat, e protocol.Event) {
 	if !ch.runActive || e.RunID != ch.runID {
 		return
 	}
-	ch.runActive, ch.lastOutcome = false, e.Outcome
+	ch.runActive, ch.stopping, ch.lastOutcome = false, false, e.Outcome
 	if ch.team != nil {
 		ch.team.run.ID, ch.team.run.State = e.RunID, e.Outcome
 		m.teamChanged()
@@ -130,6 +138,7 @@ func (m *Manager) finishRun(ch *Chat, e protocol.Event) {
 		}
 	}
 	ch.perm = nil
+	ch.applyNextModel()
 	if ch.Queue != nil && ch.sessionID != "" {
 		ch.Queue.OnSessionEnd(ch.sessionID, e.RunID, e.Outcome)
 	}
@@ -198,6 +207,8 @@ func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Conte
 		return
 	}
 	ready := ch.ready
+	usedModel := ch.sessionModel
+	submitted := ch.submittedDraft
 	accepted, archiveDone := m.trackPromptAcceptance(req.SessionID)
 	// Only a message sent from an already archived conversation restores it.
 	// A later explicit archive action must not be undone by a slow prompt.
@@ -221,16 +232,12 @@ func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Conte
 				err = fmt.Errorf("sidecar 未连接")
 			}
 		}
-		if ctx.Err() != nil {
-			if c := m.Client(); c != nil {
-				_ = c.Abort(context.Background(), protocol.AbortRequest{SessionID: req.SessionID, RunID: req.RunID})
-			}
-		}
 		// A later archive choice must reach the sidecar after this prompt's
 		// acceptance, which itself restores archived sessions.
 		m.finishPromptAcceptance(req.SessionID, accepted)
 		if err == nil {
 			m.dispatch(func() {
+				ch.recordAcceptedModel(usedModel)
 				if restoreArchived && ch.archived && !m.archiving[req.SessionID] && m.archiveRevision[req.SessionID] == archiveRevision {
 					m.archiveSession(ch, ch.projectRoot, req.SessionID, false, nil)
 				} else {
@@ -240,6 +247,13 @@ func (m *Manager) submit(ch *Chat, req protocol.PromptRequest, ctx context.Conte
 		}
 		if err != nil {
 			m.dispatch(func() {
+				if submitted != nil && ch.runActive && req.RunID == ch.runID && ctx.Err() == nil {
+					ch.restoreDraft(submitted.document)
+					ch.pending = append(submitted.files, ch.pending...)
+					if ch.composer.quote == "" {
+						ch.composer.quote = submitted.quote
+					}
+				}
 				outcome := "failed"
 				message := err.Error()
 				if ctx.Err() != nil {

@@ -162,7 +162,7 @@ func View(c *ui.Context, props Props) ui.Element {
 							if expanded {
 								angle = 90
 							}
-							chev.Rotate(components.Rotation(c, chev, "tr-chev", angle))
+							chev.Rotate(angle)
 						}
 					})
 					if btn.Clicked() {

@@ -89,10 +89,17 @@ func (ch *Chat) SetDefaultModel(id string) {
 
 // Plan mode changes the tool registry for this conversation while it is idle.
 func (ch *Chat) togglePlan() {
+	ch.setExecutionMode(!ch.planMode, false)
+}
+
+func (ch *Chat) setExecutionMode(plan, fullAccess bool) {
 	if ch.isQueuedConversation() || ch.hasQueuedModelWork() || ch.attachmentReadPending() || ch.streaming() || ch.runActive || ch.compacting || ch.preparing || ch.modelChanging || ch.history.only || ch.deleting {
 		return
 	}
-	ch.planMode = !ch.planMode
+	if ch.planMode == plan && ch.fullAccess == fullAccess {
+		return
+	}
+	ch.planMode, ch.fullAccess = plan, fullAccess
 	if ch.team == nil {
 		if ch.manager != nil {
 			ch.manager.prepare(ch)
@@ -173,6 +180,12 @@ func (ch *Chat) Compact(customInstructions string) {
 // ---------------------------------------------------------------------------
 
 // send 提交输入（主线程）。/stress 走本地压测流。
+type submittedComposerDraft struct {
+	document richtext.Text
+	files    []attachment
+	quote    string
+}
+
 func (ch *Chat) send() {
 	if ch.queueMode() {
 		if ch.sendPreconditions().DraftReady() {
@@ -189,13 +202,16 @@ func (ch *Chat) send() {
 	quote := ch.composer.quote
 	draft := ch.draftDocument().Text()
 	ch.clearSubmittedDraft()
+	ch.list.ScrollToEnd()
 	ch.appendQuotedUser(text, files, quote)
 
 	if text == "/stress" && len(files) == 0 && ch.team == nil {
 		go ch.stressFeed()
 		return
 	}
+	ch.submittedDraft = &submittedComposerDraft{draft, slices.Clone(files), quote}
 	ch.submitPrompt(text, files, draft, quote)
+	ch.submittedDraft = nil
 }
 
 // enqueueDraft pushes the user's draft into Go's Deferred Queue while a run is
@@ -298,6 +314,13 @@ func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Tex
 	if ch.history.only || (ch.manager != nil && ch.runActive) || ch.teamBlocked() || ch.isQueuedConversation() {
 		return
 	}
+	ch.latestFailure = nil
+	retryID := ""
+	ch.activeAttemptUser = ch.lastUser()
+	if ch.retryUser != nil {
+		retryID = ch.retryUser.entryID
+		ch.activeAttemptUser = ch.retryUser
+	}
 	ch.messages = append(ch.messages, ch.newReply())
 	full, images := buildPromptPayload(text, files)
 	var planCtx string
@@ -307,6 +330,24 @@ func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Tex
 	var vaultCtx *protocol.VaultUserContext
 	if ch.VaultContextFor != nil {
 		vaultCtx = ch.VaultContextFor()
+	}
+	if user := ch.activeAttemptUser; user != nil {
+		if ch.retryUser != nil && user.originalContext != nil {
+			planCtx, vaultCtx = user.originalContext.planning, user.originalContext.vault
+		} else {
+			user.originalContext = &promptContext{project: ch.projectRoot, planning: planCtx, vault: vaultCtx}
+			if ch.ProjectDirectories != nil {
+				user.originalContext.extraDirs = slices.Clone(ch.ProjectDirectories(ch.projectRoot))
+			}
+		}
+	}
+	presentation := messagePresentation(text, files)
+	if user := ch.activeAttemptUser; user != nil && user.automationSource {
+		if presentation == nil {
+			presentation = &protocol.MessagePresentation{Text: text, Attachments: []protocol.TextAttachment{}}
+		}
+		presentation.AutomationSource = true
+		presentation.AutomationName = user.automationName
 	}
 	skillMentions := business.ExtractSkillMentions(full)
 	ch.mu.RLock()
@@ -328,11 +369,12 @@ func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Tex
 		ch.manager.updateDirectory(ch.projectRoot)
 		ch.manager.submit(ch, protocol.PromptRequest{
 			SessionID:       sid,
+			RetryEntryID:    retryID,
 			RunID:           ch.runID,
 			Text:            full,
 			Quote:           quote,
 			Images:          images,
-			Presentation:    messagePresentation(text, files),
+			Presentation:    presentation,
 			RolePurpose:     purpose,
 			ThinkingLevel:   thinking,
 			ServiceTier:     tier,
@@ -350,10 +392,11 @@ func (ch *Chat) submitPrompt(text string, files []attachment, draft richtext.Tex
 	go func() {
 		if err := c.Prompt(context.Background(), protocol.PromptRequest{
 			SessionID:       sid,
+			RetryEntryID:    retryID,
 			Text:            full,
 			Quote:           quote,
 			Images:          images,
-			Presentation:    messagePresentation(text, files),
+			Presentation:    presentation,
 			RolePurpose:     purpose,
 			ThinkingLevel:   thinking,
 			ServiceTier:     tier,
@@ -380,6 +423,12 @@ func (ch *Chat) resend() {
 	if last < 0 || ch.streaming() {
 		return
 	}
+	for _, reply := range ch.messages[last+1:] {
+		if reply.failure != nil {
+			ch.requestRetry(reply.failure)
+			return
+		}
+	}
 	ch.takeOverAutomation()
 	m := ch.messages[last]
 	ch.messages = ch.messages[:last]
@@ -400,6 +449,10 @@ func (ch *Chat) appendQuotedUser(text string, files []attachment, quote string) 
 // stop 停止当前回合：下发 abort；终态由 session-end/agent-end 事件
 // 收尾（挂起提问一并取消）。
 func (ch *Chat) stop() {
+	if ch.stopping || !ch.streaming() {
+		return
+	}
+	ch.stopping = true
 	ch.mu.RLock()
 	c := ch.client
 	sid := ch.sessionID
@@ -422,18 +475,24 @@ func (ch *Chat) stop() {
 	go func() {
 		err := c.Abort(context.Background(), protocol.AbortRequest{SessionID: sid, RunID: runID})
 		if err != nil {
-			ch.onMain(func() { ch.setErr(fmt.Errorf("停止失败：%w", err)) })
+			ch.onMain(func() {
+				if ch.runID == runID && ch.stopping {
+					ch.stopping = false
+					ch.SetActionError(fmt.Errorf("停止失败：%w", err))
+				}
+			})
 		}
 	}()
 }
 
 func (ch *Chat) applyEnd(sessionID, errText string) {
-	if m := ch.streamingReply(); m != nil {
-		if errText != "" {
-			m.text += "\n\n> ⚠️ " + errText
-		}
-		m.done = true
+	outcome := "succeeded"
+	if ch.stopping {
+		outcome = "cancelled"
+	} else if errText != "" {
+		outcome = "failed"
 	}
+	ch.onSessionEnd(protocol.Event{SessionID: sessionID, Error: errText, Outcome: outcome})
 }
 
 // removeAttachment 移除待发送附件。

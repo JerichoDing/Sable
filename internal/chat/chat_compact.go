@@ -44,9 +44,9 @@ func (ch *Chat) compactHeader(c *ui.Context, width float32) {
 		ui.Box(c).Grow(1).Basis(0).MinWidth(0).Center().Children(func() {
 			ui.Row(c).MinWidth(0).MaxWidthPercent(100).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 				if group := ch.ActiveSessionGroup(); group != "" && ch.OnProjectOpen != nil {
-					name := filepath.Base(group)
+					name := ch.projectDisplayName(group)
 					project := ui.ButtonBase(c.Key("chat-project")).Height(theme.ChatTitleHeight).MaxWidth(theme.SidebarWidth).
-						MinWidth(0).Shrink(1).PaddingX(theme.Space2).Radius(theme.RadiusPill).AlignItems(ui.Center).
+						MinWidth(0).Shrink(1).PaddingX(theme.Space2).Radius(theme.RadiusControl).AlignItems(ui.Center).
 						Label("返回所属项目 " + group).Tooltip(group)
 					bg := ui.Transparent
 					if project.Hovered() || project.FocusVisible() {
@@ -89,9 +89,9 @@ func (ch *Chat) compactHeader(c *ui.Context, width float32) {
 			tools.Role(ui.RolePopUpButton).Expanded(ch.toolsOpen)
 			ui.PopoverBase(c.Key("session-tools"), tools, &ch.toolsOpen, func(panel ui.Element) {
 				_, height := c.Size()
-				components.StylePopoverPanel(c, panel, -theme.Space1).Width(theme.SidebarWidth).
+				components.StylePopoverPanel(c, panel).Width(theme.SidebarWidth).
 					MaxHeight(height - 2*theme.Space4).Padding(theme.Space3).FocusGroup(ui.Vertical)
-				ui.Scroll(c.Key("session-tools-scroll")).Label("会话工具列表").FillWidth().MinHeight(0).Grow(1).Gap(theme.Space2).Children(func() {
+				ui.Scroll(c.Key("session-tools-scroll")).Scrollbars(false).Label("会话工具列表").FillWidth().MinHeight(0).Grow(1).Gap(theme.Space2).Children(func() {
 					components.MenuSection(c, "执行偏好")
 					ch.sessionExecutionOptions(c)
 					components.MenuDivider(c)
@@ -136,9 +136,6 @@ func (ch *Chat) compactPanels(c *ui.Context) {
 	_, h := c.Size()
 	ch.dialog(c, "session-drawer", &ch.sessionDrawer, sessColWidth+2*theme.Space5, func() {
 		ui.Box(c).Height(h - 7*theme.Space5).Children(func() { ch.sessionColumnWithList(c, sessColWidth, &ch.drawerSessList) })
-		if textAction(c.Key("close-session-drawer"), ch.pal, "关闭会话目录", "返回对话", false, false, false, false).Clicked() {
-			ch.sessionDrawer = false
-		}
 	})
 	if !ch.PanelOpen() || !ch.compactView || (ch.shellView && ch.inlinePanel) {
 		return
@@ -146,9 +143,6 @@ func (ch *Chat) compactPanels(c *ui.Context) {
 	open := true
 	ch.dialog(c, "right-panel-drawer", &open, ch.PanelWidth()+2*theme.Space5, func() {
 		ui.Box(c).Height(h - 7*theme.Space5).Children(func() { ch.rightPanelView(c) })
-		if textAction(c.Key("close-right-panel"), ch.pal, "关闭右面板", "返回对话", false, false, false, false).Clicked() {
-			ch.ClosePanel()
-		}
 	})
 	if !open {
 		ch.ClosePanel()

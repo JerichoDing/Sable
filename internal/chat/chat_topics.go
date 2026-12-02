@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -344,10 +343,10 @@ func (ch *Chat) topicDialogs(c *ui.Context) {
 				group := ch.ActiveSessionGroup()
 				project := "独立对话"
 				if group != "" {
-					project = filepath.Base(group)
+					project = ch.projectDisplayName(group)
 				}
 				ui.Text(c, project).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…")
-				ui.Scroll(c.Key("message-share-body")).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() { ui.Text(c, s.text).FontSize(theme.FontBody).TextColor(ch.pal.Text).Wrap() })
+				ui.Scroll(c.Key("message-share-body")).Scrollbars(false).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() { ui.Text(c, s.text).FontSize(theme.FontBody).TextColor(ch.pal.Text).Wrap() })
 			})
 			ui.Text(c, "预览这条消息的分享样式。").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
 			if s.shareCopyStatus != "" {
@@ -372,10 +371,6 @@ func (ch *Chat) topicDialogs(c *ui.Context) {
 							s.shareCopyStatus = "已复制消息"
 						}
 					})
-				}
-				if textAction(c.Key("message-share-done"), ch.pal, "完成分享预览", "完成", false, false, true, false).Clicked() {
-					s.share = false
-					ch.messageMenu.refocus = true
 				}
 			})
 		})
@@ -409,7 +404,7 @@ func (ch *Chat) topicDialogs(c *ui.Context) {
 			} else if len(s.topics) == 0 && s.err == "" {
 				ui.Text(c, "还没有话题。可以从消息操作中创建话题。").FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).Wrap()
 			}
-			ui.Scroll(c.Key("topic-list")).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() {
+			ui.Scroll(c.Key("topic-list")).Scrollbars(false).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() {
 				ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 					for _, topic := range s.topics {
 						topic := topic
@@ -424,15 +419,12 @@ func (ch *Chat) topicDialogs(c *ui.Context) {
 				if s.err != "" && textAction(c.Key("topic-retry"), ch.pal, "重试加载话题", "重试", false, s.busy, false, false).Clicked() {
 					ch.listTopics()
 				}
-				if textAction(c.Key("topic-close"), ch.pal, "关闭话题", "完成", false, s.busy, true, false).Clicked() {
-					s.open = false
-				}
 			})
 			return
 		}
 		ui.Text(c, "会话话题").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
 		ui.Box(c).FillWidth().Radius(theme.RadiusInput).Background(ch.pal.Surface).Padding(theme.Space3).Children(func() {
-			ui.Scroll(c.Key("topic-text")).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() { ui.Text(c, active.Text).FontSize(theme.FontBody).TextColor(ch.pal.Text).Wrap() })
+			ui.Scroll(c.Key("topic-text")).Scrollbars(false).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() { ui.Text(c, active.Text).FontSize(theme.FontBody).TextColor(ch.pal.Text).Wrap() })
 		})
 		ui.Row(c).FillWidth().Children(func() {
 			remove := textAction(c.Key("topic-delete"), ch.pal, "删除话题", "删除话题", false, s.busy, false, false)

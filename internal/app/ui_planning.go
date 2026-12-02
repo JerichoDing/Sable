@@ -65,37 +65,44 @@ type planningQuickDraft struct {
 }
 
 type planningPageState struct {
-	planTab             int // 0=清单, 1=日历, 2=提醒, 3=系统同步
-	planNavOpen         bool
-	planNavRefocus      bool
-	planTodos           workspaceList[[]planning.Todo]
-	planEvents          workspaceList[[]planning.CalendarEvent]
-	planRems            workspaceList[[]planning.Reminder]
-	planGroups          workspaceList[[]planning.Group]
-	planTags            workspaceList[[]planning.Tag]
-	planSyncConns       []planning.NativeConnection
-	planSyncConflicts   []planning.SyncConflict
-	planSyncBusy        bool
-	planFilter          bizcomponents.PlanningNavSmartFilter
-	planSelectedGroupID string
-	planSelectedTagID   string
-	planSelectedTodoID  string
-	planDetailRefocus   string
-	planDueOpenID       string
-	planDueMonth        time.Time
-	planCalendarMode    bizcomponents.CalendarGridMode
-	planCalendarAnchor  time.Time
-	planEdit            *planningEditor
-	planEditorSave      business.MutationGuard
-	planDeleteID        planningRow
-	planCompleting      map[planningRow]*business.MutationGuard
-	planQuery, planErr  string
-	planQuickOpen       bool
-	planQuickRefocus    bool
-	planQuickSource     string
-	planQuickEpoch      uint64
-	planQuickDrafts     map[string]*planningQuickDraft
-	planNewTagName      string
+	planTab                    int // 0=清单, 1=日历, 2=提醒, 3=系统同步
+	planNavOpen                bool
+	planNavRefocus             bool
+	planTodos                  workspaceList[[]planning.Todo]
+	planEvents                 workspaceList[[]planning.CalendarEvent]
+	planRems                   workspaceList[[]planning.Reminder]
+	planGroups                 workspaceList[[]planning.Group]
+	planTags                   workspaceList[[]planning.Tag]
+	planSyncConns              []planning.NativeConnection
+	planSyncConflicts          []planning.SyncConflict
+	planSyncBusy               bool
+	planFilter                 bizcomponents.PlanningNavSmartFilter
+	planSelectedGroupID        string
+	planSelectedTagID          string
+	planSelectedTodoID         string
+	planDetailRefocus          string
+	planDueOpenID              string
+	planDueMonth               time.Time
+	planCalendarMode           bizcomponents.CalendarGridMode
+	planCalendarAnchor         time.Time
+	planEdit                   *planningEditor
+	planInitial                planningEditor
+	planDiscard, planEditFocus bool
+	planEditorSave             business.MutationGuard
+	planDeleteID               planningRow
+	planCompleting             map[planningRow]*business.MutationGuard
+	planQuery, planErr         string
+	planUndo                   struct {
+		todo           planning.Todo
+		previous, root string
+		until          time.Time
+	}
+	planQuickOpen    bool
+	planQuickRefocus bool
+	planQuickSource  string
+	planQuickEpoch   uint64
+	planQuickDrafts  map[string]*planningQuickDraft
+	planNewTagName   string
 }
 
 func (a *App) ensurePlanningContext() {
@@ -232,7 +239,7 @@ func (a *App) planningView(c *ui.Context) {
 				a.refreshPlanning()
 			}
 			ui.Box(c).Grow(1)
-			quick := a.ghostButton(c, "planning-quick-capture", "新建任务 (⌘⇧T)", false, func() { a.togglePlanningQuickCapture("page") }).Label("planning-quick-capture")
+			quick := a.ghostButton(c, "planning-quick-capture", "新建任务", false, func() { a.togglePlanningQuickCapture("page") }).Label("planning-quick-capture")
 			a.planningQuickCapturePopover(c, quick, "page")
 			label := "刷新"
 			if loading {
@@ -293,6 +300,9 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 		if td.Status == planning.TodoStatusCompleted {
 			counts.Completed++
 			continue
+		}
+		if td.Status == planning.TodoStatusInProgress {
+			counts.Active++
 		}
 		if td.DueAt != nil {
 			if *td.DueAt <= endToday {
@@ -398,7 +408,7 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 				}
 				components.Popover(c, anchor, &a.planNavOpen, components.PopoverOptions{Key: "planning-nav-menu", Width: theme.SidebarWidth, Label: "规划筛选与分组菜单"}, func(panel ui.Element) {
 					panel.AttachTo(anchor, ui.AnchorBottomStart, ui.AnchorTopStart)
-					ui.Scroll(c.Key("planning-nav-menu-scroll")).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(navigation)
+					ui.Scroll(c.Key("planning-nav-menu-scroll")).Scrollbars(false).FillWidth().MaxHeight(min(theme.SidebarSearchHeight, func() float32 { _, h := c.Size(); return h / 2 }())).Children(navigation)
 				})
 			}
 			filter := -1
@@ -406,17 +416,30 @@ func (a *App) planThreePaneTodoTab(c *ui.Context) {
 				switch a.planFilter {
 				case bizcomponents.PlanningNavFilterAll:
 					filter = 0
-				case bizcomponents.PlanningNavFilterActive:
+				case bizcomponents.PlanningNavFilterPending:
 					filter = 1
-				case bizcomponents.PlanningNavFilterCompleted:
+				case bizcomponents.PlanningNavFilterActive:
 					filter = 2
+				case bizcomponents.PlanningNavFilterCompleted:
+					filter = 3
 				}
 			}
-			if segmented(c, &filter, "全部任务", "进行中", "已完成") {
-				a.planFilter = []bizcomponents.PlanningNavSmartFilter{bizcomponents.PlanningNavFilterAll, bizcomponents.PlanningNavFilterActive, bizcomponents.PlanningNavFilterCompleted}[filter]
+			if segmented(c, &filter, "全部任务", "待处理", "进行中", "已完成") {
+				a.planFilter = []bizcomponents.PlanningNavSmartFilter{bizcomponents.PlanningNavFilterAll, bizcomponents.PlanningNavFilterPending, bizcomponents.PlanningNavFilterActive, bizcomponents.PlanningNavFilterCompleted}[filter]
 				a.planSelectedGroupID, a.planSelectedTagID = "", ""
 			}
-			ui.Scroll(c.Key("planning-todo-list")).Grow(1).FillWidth().Children(func() {
+			if strings.TrimSpace(a.planQuery) != "" {
+				ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+					ui.Text(c, itoa(len(filtered))+" 个任务")
+					if len(filtered) == 0 {
+						a.ghostButton(c, "clear-task-search", "清除搜索", false, func() { a.planQuery = "" })
+					}
+				})
+			}
+			if undo := a.planUndo; undo.root == a.projectRoot && now.Before(undo.until) {
+				a.ghostButton(c, "undo-task-state", "撤销上次状态更改", false, func() { a.setTodoStatus(undo.todo, undo.previous, false) })
+			}
+			ui.Scroll(c.Key("planning-todo-list")).Scrollbars(false).Grow(1).FillWidth().Children(func() {
 				ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 					if len(filtered) == 0 {
 						message := "暂无匹配的任务，请调整搜索或筛选条件。"
@@ -510,6 +533,22 @@ func (a *App) planTodoInlineDetail(c *ui.Context, td planning.Todo, now time.Tim
 			a.namedGhostButton(c, "planning-detail-edit", "编辑", false, func() { a.editPlanTodo(td) })
 			a.namedGhostButton(c, "planning-detail-close", "收起", false, func() { a.planSelectedTodoID, a.planDetailRefocus, a.planDueOpenID = "", td.ID, "" })
 		})
+		labels := []string{"待处理", "进行中", "已完成"}
+		states := []string{planning.TodoStatusOpen, planning.TodoStatusInProgress, planning.TodoStatusCompleted}
+		choice := labels[0]
+		for i, status := range states {
+			if td.Status == status {
+				choice = labels[i]
+			}
+		}
+		if ui.Select(c.Key("todo-state-"+td.ID), &choice, labels).Label("任务状态").Disabled(a.planRowBusy("todo", td.ID)).Changed() {
+			for i, label := range labels {
+				if label == choice {
+					a.setTodoStatus(td, states[i], true)
+					break
+				}
+			}
+		}
 		if td.Notes != "" {
 			ui.Text(c, td.Notes).FontSize(theme.FontSecondary).TextColor(a.pal.Muted).Wrap()
 		}
@@ -593,6 +632,9 @@ func (a *App) filteredPlanTodos(todos []planning.Todo, endToday, endWeek int64) 
 	q := strings.ToLower(strings.TrimSpace(a.planQuery))
 	out := make([]planning.Todo, 0, len(todos))
 	for _, td := range todos {
+		if a.planFilter == bizcomponents.PlanningNavFilterPending && td.Status != planning.TodoStatusOpen || a.planFilter == bizcomponents.PlanningNavFilterActive && td.Status != planning.TodoStatusInProgress {
+			continue
+		}
 		if a.planFilter == bizcomponents.PlanningNavFilterCompleted {
 			if td.Status != planning.TodoStatusCompleted {
 				continue
@@ -632,6 +674,14 @@ func (a *App) filteredPlanTodos(todos []planning.Todo, endToday, endWeek int64) 
 }
 
 func (a *App) togglePlanTodo(td planning.Todo, completed bool) {
+	status := planning.TodoStatusOpen
+	if completed {
+		status = planning.TodoStatusCompleted
+	}
+	a.setTodoStatus(td, status, true)
+}
+
+func (a *App) setTodoStatus(td planning.Todo, status string, remember bool) {
 	svc, _, _ := a.planningHost()
 	if svc == nil {
 		return
@@ -641,15 +691,20 @@ func (a *App) togglePlanTodo(td planning.Todo, completed bool) {
 	if !ok {
 		return
 	}
-	exp := td.UpdatedAt
+	exp, root := td.UpdatedAt, a.projectRoot
 	a.launchWorkspaceIO(func() func() {
-		_, err := svc.CompleteTodo(context.Background(), td.ID, completed, &exp)
+		current, err := svc.UpdateTodo(context.Background(), planning.UpdateTodoInput{ID: td.ID, ExpectedUpdatedAt: &exp, Status: planning.PatchValue(status)})
 		return func() {
 			g.Finish(t)
 			if err != nil {
 				a.planErr = "更新任务状态失败：" + err.Error()
 			} else {
 				a.planErr = ""
+				if remember {
+					a.planUndo.todo, a.planUndo.previous, a.planUndo.root, a.planUndo.until = current, td.Status, root, time.Now().Add(8*time.Second)
+				} else {
+					a.planUndo.until = time.Time{}
+				}
 				a.requestPlanning(true)
 			}
 			a.invalidate()
@@ -913,7 +968,7 @@ func (a *App) planRemsList(c *ui.Context) {
 			Acknowledged: r.Status == planning.ReminderStatusAcknowledged,
 		})
 	}
-	ui.Scroll(c.Key("planning-rems-scroll")).Grow(1).FillWidth().Children(func() {
+	ui.Scroll(c.Key("planning-rems-scroll")).Scrollbars(false).Grow(1).FillWidth().Children(func() {
 		bizcomponents.ReminderList(c, bizcomponents.ReminderListProps{
 			Model: bizcomponents.ReminderListModel{
 				Key:   "planning-active-rems",
@@ -959,7 +1014,7 @@ func (a *App) planSyncTab(c *ui.Context) {
 			RemoteSummary: truncate(cf.RemoteSnapshot, 80),
 		})
 	}
-	ui.Scroll(c.Key("planning-sync-scroll")).Grow(1).FillWidth().Children(func() {
+	ui.Scroll(c.Key("planning-sync-scroll")).Scrollbars(false).Grow(1).FillWidth().Children(func() {
 		bizcomponents.NativeSyncPanel(c, bizcomponents.NativeSyncPanelProps{
 			Model: bizcomponents.NativeSyncPanelModel{
 				Key:           "planning-eventkit-sync",

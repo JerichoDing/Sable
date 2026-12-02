@@ -3,6 +3,8 @@ package chat
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/egoist/mygo/ui"
@@ -19,14 +21,15 @@ import (
 // 输入区
 // ---------------------------------------------------------------------------
 
-// inputRow 是 DS 紧凑输入区：默认一行，自动长高；Enter 发送，
-// Shift+Enter 换行。发送/停止留在卡内，模型选择移至标题栏；
-// 附件在卡内顶部滚动，整区接受拖放。
-func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
+// The editor and toolbar keep their native identities when the first turn starts.
+func (ch *Chat) inputRow(c *ui.Context) {
 	// Shrink(0)：输入区钉在底部，消息列表（Grow 1，独立滚动）让位，
 	// 输入框多行增高 / 窗口变矮时也不被压缩。
 	wrap := ui.Column(c.Key("composer-wrap")).FillWidth().Padding(0, chatPadX, theme.ChatComposerBottom, chatPadX).Gap(theme.Space1).AlignItems(ui.Center).Shrink(0)
 	wrap.Children(func() {
+		if f := ch.latestFailure; f != nil {
+			ch.replyFailureCard(c.Key("current-run-error"), f, true)
+		}
 		if ch.SecretPrompts != nil {
 			ch.SecretPrompts(c)
 		}
@@ -43,7 +46,7 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 							ImageCount: len(qm.Images),
 						})
 					}
-					ui.Scroll(c.Key("composer-queue-box")).Label("排队列表").FillWidth().MaxWidth(theme.ChatContentMaxWidth).MaxHeight(3 * theme.ControlHeightRow).Children(func() {
+					ui.Scroll(c.Key("composer-queue-box")).Scrollbars(false).Label("排队列表").FillWidth().MaxWidth(theme.ChatContentMaxWidth).MaxHeight(3 * theme.ControlHeightRow).Children(func() {
 						props := bizcomponents.MessageQueueProps{
 							Model: bizcomponents.MessageQueueModel{
 								Key:        "chat-queue",
@@ -89,68 +92,60 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 				}
 			}
 		}
-		// Native opaque Card powered by Beautiful UI Prompt Bar (Pill) shell.
-		// One line by default; attachments and multiline input grow the same card.
+		welcome := ch.welcomeComposer()
+		minHeight := theme.ChatComposerHeight
+		if welcome {
+			minHeight = theme.WelcomeComposerHeight
+		}
 		ch.draftDocument()
-		var areaFocused bool
-		multiline := len(ch.pending) > 0 || strings.Contains(ch.input, "\n")
+		focused := false
 		card := bizcomponents.PromptBarShell(c, bizcomponents.PromptBarShellOptions{
-			Label:     "composer-card",
-			Mode:      bizcomponents.PromptBarModePill,
-			Multiline: multiline,
-			MaxWidth:  theme.ChatContentMaxWidth,
-			MinHeight: theme.ComposerMinHeight,
-			Padding:   theme.ChatGlassPadding,
-			Gap:       theme.Space2,
-			Focused:   ch.composer.editorFocused,
+			Label: "composer-card", Mode: bizcomponents.PromptBarModeRounded,
+			MaxWidth: theme.ChatContentMaxWidth, MinHeight: minHeight,
+			Padding: theme.Space2, Gap: theme.Space2, Focused: ch.composer.editorFocused,
 		}, func() {
 			ch.composerQuote(c)
 			ch.attachmentTray(c)
-			editor := func() {
-				area := ch.messageEditor(c)
-				if !ch.PanelOpen() && !ch.find.open {
-					components.AutoFocusOnce(area)
-				}
-				if ch.composerRefocus {
-					area.Focus()
-					ch.composerRefocus = false
-				}
-				areaFocused = area.Focused()
-				ch.composer.editorFocused = areaFocused
-				ch.composerMentions(c, area)
+			if len(ch.pending) > 0 {
+				ui.Text(c, ch.attachmentUsage()).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine()
 			}
-			hasFiles := len(ch.pending) > 0
-			// Keep the native editor mounted under the same parent as the tray changes.
-			ui.Row(c.Key("editor-row")).FillWidth().AlignItems(ui.End).Children(func() {
-				if !hasFiles {
-					ch.composerPlus(c)
-				}
-				editor()
-				if !hasFiles {
-					ch.sendButton(c)
-				}
+			area := ch.messageEditor(c, welcome, minHeight)
+			if !ch.PanelOpen() && !ch.find.open {
+				components.AutoFocusOnce(area)
+			}
+			if ch.composerRefocus {
+				area.Focus()
+				ch.composerRefocus = false
+			}
+			focused = area.Focused()
+			ch.composer.editorFocused = focused
+			ch.composerMentions(c, area)
+
+			ui.Row(c.Key("composer-tools")).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+				ch.composerPlus(c)
+				width := wrap.Bounds().W
+				ch.composerMode(c, welcome && (width == 0 || width >= theme.SidebarWidth+2*theme.Space6))
+				ui.Spacer(c)
+				ch.modelChip(c)
+				ch.microphone(c)
+				ch.sendButton(c)
 			})
-			if !hasFiles {
-				ui.Row(c.Key("composer-mode-row")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-					ch.modelChip(c)
-					ch.composerMode(c)
-				})
-			}
-			if hasFiles {
-				ui.Row(c.Key("attachment-actions")).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-					ch.composerPlus(c)
-					ch.modelChip(c)
-					ch.composerMode(c)
-					ui.Text(c, ch.attachmentUsage()).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-					ch.sendButton(c)
-				})
-			}
 		})
-		if areaFocused {
+		card.PaddingX(theme.Space3)
+		if focused {
 			card.Border(theme.ChatGlassBorder, ch.pal.FocusRing)
+		}
+		if !welcome {
+			ch.composerFooter(c)
 		}
 		if ch.attachmentReadPending() {
 			ui.Text(c, "正在添加附件，完成后可发送或切换模式。").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
+		}
+		if reason := ch.projectContextProblem(); reason != "" {
+			ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
+		}
+		if reason := ch.modelProblem(); reason != "" {
+			ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
 		}
 		if ch.modelChanging {
 			ui.Text(c, "正在切换模型…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
@@ -176,23 +171,94 @@ func (ch *Chat) inputRow(c *ui.Context, t *ui.Theme) {
 	}
 }
 
+func (ch *Chat) welcomeComposer() bool {
+	return len(ch.messages) == 0 && ch.team == nil && !ch.history.only
+}
+
+func (ch *Chat) composerFooter(c *ui.Context) {
+	p := ch.pal
+	ui.Row(c.Key("composer-footer")).Label("会话用量栏").FillWidth().MaxWidth(theme.ChatContentMaxWidth).
+		Padding(theme.Space1, theme.Space1, 0, theme.Space1).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
+		ui.Icon(c, icons.Monitor).Size(theme.IconSmall, theme.IconSmall).TextColor(p.Muted).Shrink(0)
+		id := ch.currentSessionID()
+		label := "对话"
+		if id != "" {
+			chars := []rune(id)
+			label += " " + string(chars[:min(8, len(chars))])
+		}
+		ui.Text(c, label).Tooltip(ch.currentTitle()).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
+		cost := "本任务 —"
+		if ch.sessionCostUSD != nil {
+			switch amount := *ch.sessionCostUSD; {
+			case amount > 0 && amount < 0.0001:
+				cost = "本任务 <$0.0001"
+			case amount > 0 && amount < 0.01:
+				cost = fmt.Sprintf("本任务 $%.4f", amount)
+			default:
+				cost = fmt.Sprintf("本任务 $%.2f", amount)
+			}
+		}
+		ui.Text(c, cost).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Tooltip("当前会话的 SDK 估算费用，横线表示暂无可确认的费用数据")
+		usage := "—"
+		ratio := float32(0)
+		if ch.contextUsageRatio != nil {
+			ratio = min(1, max(0, float32(*ch.contextUsageRatio)))
+			usage = fmt.Sprintf("%.0f%%", *ch.contextUsageRatio*100)
+		}
+		ui.Box(c).Size(theme.IconSmall, theme.IconSmall).Shrink(0).Margin(0, 0, 0, theme.Space1).Draw(func(painter *ui.Painter, r ui.Rect) {
+			var ring ui.Path
+			x, y := r.X+r.W/2, r.Y+r.H/2
+			ring.Circle(x, y, r.W/2-theme.BorderHairline)
+			painter.StrokePath(&ring, theme.SpaceHalf, p.Hairline)
+			if ratio > 0 {
+				painter.Transform(ui.Rotation(-90), x, y, func() { painter.StrokePath(ring.Trim(0, ratio), theme.SpaceHalf, p.Muted) })
+			}
+		})
+		ui.Text(c, usage).FontSize(theme.FontCaption).TextColor(p.Muted).Tooltip("上下文用量").SingleLine()
+	})
+}
+
+func (ch *Chat) microphone(c *ui.Context) {
+	const reason = "语音输入未接入转写服务，可键入或粘贴正文"
+	ui.ButtonBase(c.Key("microphone")).Label("语音输入不可用").Description(reason).Tooltip(reason).Disabled(true).Size(theme.ComposerActionSize, theme.ComposerActionSize).Radius(theme.RadiusPill).Border(theme.BorderHairline, ch.pal.Hairline).Shrink(0).Center().Children(func() {
+		ui.Icon(c, icons.Microphone).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
+	})
+}
+
 // Model chip chevron uses the same artwork as provider selectors.
 var iconChevronDown = icons.ChevronDown
 
 // switchModel applies an explicit selection to the current idle session.
 func (ch *Chat) switchModel(id string) {
-	if id == "" || id == ch.currentModelID() || ch.isQueuedConversation() || ch.history.only || ch.streaming() || ch.runActive || ch.compacting || ch.preparing || ch.modelChanging || ch.deleting || ch.attachmentReadPending() || ch.hasQueuedModelWork() {
+	if id == "" || (id == ch.currentModelID() && (ch.nextModel == "" || ch.streaming())) || ch.isQueuedConversation() || ch.history.only || ch.compacting || ch.preparing || ch.modelChanging || ch.deleting || ch.attachmentReadPending() || ch.hasQueuedModelWork() {
+		return
+	}
+	bound := orDefault(ch.sessionModel, ch.model)
+	if id == bound {
+		ch.nextModel, ch.composer.notice = "", ""
+		ch.invalidate()
+		return
+	}
+	if ch.streaming() {
+		ch.nextModel = id
+		ch.composer.notice = "将在下次发送时使用 " + id
+		ch.invalidate()
 		return
 	}
 	sid := ch.currentSessionID()
 	if sid == "" {
-		ch.model = id
+		ch.model, ch.nextModel = id, ""
 		ch.invalidate()
 		return
 	}
 	ch.mu.RLock()
 	client := ch.client
 	ch.mu.RUnlock()
+	if client != nil && ch.manager != nil && ch.team == nil && ch.ready != nil && ch.ready.closed && ch.ready.err != nil {
+		ch.model, ch.sessionModel, ch.nextModel = id, "", ""
+		ch.manager.prepare(ch)
+		return
+	}
 	if client == nil || ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil) {
 		ch.composer.notice = "会话尚未连接，无法切换模型"
 		return
@@ -243,8 +309,16 @@ func (ch *Chat) switchModel(id string) {
 			if err != nil {
 				ch.composer.notice = "切换模型失败：" + err.Error()
 			} else {
-				ch.model = res.ResolvedModel
+				previous := ch.thinkingLevel
+				ch.model, ch.nextModel = res.ResolvedModel, ""
 				ch.applyModelBinding(protocol.SessionResponse{SessionID: sid, ResolvedModel: res.ResolvedModel, TextOnlyModel: res.TextOnlyModel, ModelControls: res.ModelControls})
+				if slices.Contains(ch.modelControls.ThinkingLevels, previous) {
+					ch.thinkingLevel = previous
+				} else if len(ch.modelControls.ThinkingLevels) > 1 && ch.thinkingLevel == "" {
+					ch.composer.notice = "请选择新模型的思考档位"
+				} else if previous != "" && previous != ch.thinkingLevel {
+					ch.composer.notice = "新模型不支持原思考档位，已使用模型默认设置"
+				}
 			}
 			if ch.Queue != nil {
 				ch.Queue.Evaluate(sid)
@@ -255,11 +329,25 @@ func (ch *Chat) switchModel(id string) {
 	ch.invalidate()
 }
 
+func (ch *Chat) applyNextModel() {
+	if ch.nextModel == "" {
+		return
+	}
+	id := ch.nextModel
+	if ch.models != nil && !slices.ContainsFunc(ch.models, func(m protocol.ModelInfo) bool { return m.ID == id }) {
+		return
+	}
+	ch.switchModel(id)
+}
+
 func (ch *Chat) hasQueuedModelWork() bool {
 	return ch.Queue != nil && ch.currentSessionID() != "" && len(ch.Queue.Snapshot(ch.currentSessionID())) > 0
 }
 
 func (ch *Chat) currentModelID() string {
+	if ch.nextModel != "" {
+		return ch.nextModel
+	}
 	if ch.sessionModel != "" {
 		return ch.sessionModel
 	}
@@ -275,10 +363,43 @@ func (ch *Chat) sendPreconditions() business.SendPreconditions {
 		PromptPolicy: ch.promptPolicy(), Draft: ch.input,
 		Queued: ch.isQueuedConversation(), TeamBlocked: ch.teamBlocked(),
 		ReadOnly: ch.history.only, Deleting: ch.deleting,
-		SessionUnready:     ch.modelChanging || ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil || ch.manager.Client() == nil),
+		SessionUnready:     ch.projectContextProblem() != "" || ch.preparing || ch.modelProblem() != "" || ch.modelChanging || ch.manager != nil && (ch.ready == nil || !ch.ready.closed || ch.ready.err != nil || ch.manager.Client() == nil),
 		UnsupportedImages:  ch.unsupportedDraftImages(),
 		LoadingAttachments: ch.attachmentReadPending(),
 	}
+}
+
+// A standalone chat can use a directly bound SDK model. The desktop shell
+// supplies the catalog loader even before its first successful response.
+func (ch *Chat) modelProblem() string {
+	if ch.nextModel != "" && !ch.streaming() && !ch.modelChanging && (ch.models == nil || slices.ContainsFunc(ch.models, func(m protocol.ModelInfo) bool { return m.ID == ch.nextModel })) {
+		return "下一轮模型尚未绑定，请在模型菜单中重新选择"
+	}
+	if ch.models == nil && ch.OnRetryModels == nil && ch.modelsError == "" && ch.authFailedModel == "" {
+		return ""
+	}
+	if ch.modelsError != "" {
+		return "模型列表加载失败，请打开模型菜单重试"
+	}
+	if !ch.modelsLoaded {
+		return "正在检查可用模型…"
+	}
+	id := ch.currentModelID()
+	if id != "" && ch.authFailedModel == id {
+		return "鉴权失败，请在模型设置更新凭据，或选择其他模型"
+	}
+	if id == "" {
+		return "请选择可用模型"
+	}
+	for _, m := range ch.models {
+		if m.ID == id {
+			if id == ch.sessionModel && len(ch.modelControls.ThinkingLevels) > 1 && !slices.Contains(ch.modelControls.ThinkingLevels, ch.thinkingLevel) {
+				return "请选择当前模型支持的思考档位"
+			}
+			return ""
+		}
+	}
+	return "所选模型不可用：" + id + "。请重新选择或配置模型。"
 }
 
 func (ch *Chat) canSend() bool { return business.CanSend(ch.sendPreconditions()) }
@@ -300,14 +421,13 @@ func (ch *Chat) queueMode() bool {
 	return !ch.teamBlocked() && ch.Queue.PendingDispatch(sid)
 }
 
-// sendButton 是内嵌发送/停止圆钮：Accent 底、向上箭头，
-// 流式中换方块停止；禁用态 Hairline。
+// The same action switches immediately between send and stop.
 func (ch *Chat) sendButton(c *ui.Context) {
 	busy := ch.streaming()
 	if ch.queueMode() {
 		ready := ch.sendPreconditions().DraftReady()
 		button := ch.compactAction(c, "queue-draft", "加入队列", "排队", !ready).
-			MinHeight(theme.ComposerActionSize).Height(theme.ComposerActionSize).Radius(theme.RadiusPill).
+			MinHeight(theme.ComposerActionSize).Height(theme.ComposerActionSize).Radius(theme.RadiusControl).
 			Tooltip("加入本会话队列，按顺序发送")
 		if button.Clicked() && ready {
 			ch.send()
@@ -321,50 +441,23 @@ func (ch *Chat) sendButton(c *ui.Context) {
 	// 焦点：保留默认焦点环（可访问性：FocusRing(false) 须有替代
 	// 焦点指示，圆钮不另做替代描边，故不关）。
 	send := ui.ButtonBase(c.Key("send-button")).Size(theme.ComposerActionSize, theme.ComposerActionSize).Shrink(0).Radius(theme.RadiusPill).
-		Label(sendLabel(busy)).Tooltip(sendLabel(busy)).Cursor(ui.CursorPointer).Disabled(!busy && !ready)
-	fill := ch.pal.Hairline
+		Label(sendLabel(busy)).Tooltip(sendLabel(busy)).Cursor(ui.CursorPointer).Disabled(ch.stopping || !busy && !ready)
+	fill := ch.pal.Muted
 	if busy || ready {
 		fill = ch.pal.Accent
 		if send.Hovered() {
 			fill = ch.pal.AccentHover
 		}
 	}
-	send.Background(components.ColorFade(c, send, "send-bg", fill))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if send.Pressed() {
-			pose.Scale = theme.PressScalePill // 圆形主操作钮取 pill 档（原 0.92 为档外魔法数）
-		}
-		send.AnimatePose(pose, ui.Snappy)
+	if send.Pressed() && (ready || busy) {
+		fill = ch.pal.AccentHover
 	}
-	fg := ch.pal.OnAccentIcon
-	if !busy && !ready {
-		fg = ch.pal.Muted
-	}
-	send.Center().Children(func() {
-		to := float32(0)
+	send.Background(fill).Center().Children(func() {
+		glyph := icons.Send
 		if busy {
-			to = 1
+			glyph = icons.Stop
 		}
-		v := to
-		if !c.Preferences().ReduceMotion {
-			v = send.AnimateTo("busy", to, ui.Animation{Spring: theme.SpringIconSwap})
-		} else {
-			v = send.Jump("busy", to)
-		}
-		ui.Box(c).Size(theme.IconBody, theme.IconBody).Children(func() {
-			for _, glyph := range []struct {
-				svg   *ui.SVG
-				shown float32
-			}{{icons.ArrowUp, 1 - v}, {icons.Stop, v}} {
-				if glyph.shown <= 0.01 {
-					continue
-				}
-				s := 0.4 + 0.6*glyph.shown
-				ui.Icon(c, glyph.svg).Absolute().Top(0).Left(0).Size(theme.IconBody, theme.IconBody).
-					Scale(s, s).Opacity(min(glyph.shown, 1)).TextColor(fg)
-			}
-		})
+		ui.Icon(c, glyph).Size(theme.IconBody, theme.IconBody).TextColor(ch.pal.OnAccentIcon)
 	})
 	if busy {
 		if send.Clicked() {
@@ -382,4 +475,13 @@ func sendLabel(busy bool) string {
 		return "停止"
 	}
 	return "发送"
+}
+
+func (ch *Chat) projectContextProblem() string {
+	for _, f := range ch.pending {
+		if f.workspaceRoot != "" && f.workspaceRoot != ch.projectRoot && (ch.ProjectDirectories == nil || !slices.Contains(ch.ProjectDirectories(ch.projectRoot), f.workspaceRoot)) {
+			return "引用不属于当前项目，请移除或切回原项目：" + f.name
+		}
+	}
+	return ""
 }

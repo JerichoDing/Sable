@@ -1067,7 +1067,7 @@ func TestBotSettingsEntranceKeepsEditingAvailable(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Type(" edited")
-			tt.Advance(theme.MotionSlow + 4*theme.DetailStaggerStep)
+			tt.Advance(theme.MotionSlow)
 			tt.Frame()
 			if s.form.draft.Name != "Original edited" {
 				t.Fatalf("editing during entrance lost input: %q", s.form.draft.Name)
@@ -1079,7 +1079,7 @@ func TestBotSettingsEntranceKeepsEditingAvailable(t *testing.T) {
 	}
 }
 
-func TestBotSettingsEntranceMotionPreference(t *testing.T) {
+func TestBotSettingsOpensWithoutSliding(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		t.Run(map[bool]string{false: "animated", true: "reduced"}[reduced], func(t *testing.T) {
 			a := &App{}
@@ -1095,7 +1095,7 @@ func TestBotSettingsEntranceMotionPreference(t *testing.T) {
 			tt.Advance(theme.MotionBase)
 			tt.Frame()
 			changed := !bytes.Equal(initial, tt.Image().Pix)
-			if changed == reduced {
+			if changed {
 				t.Fatalf("visual change = %v with reduced motion = %v", changed, reduced)
 			}
 		})

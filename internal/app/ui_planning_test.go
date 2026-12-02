@@ -288,11 +288,11 @@ func TestPlanningEditorsUseAnchoredAndOverlayForms(t *testing.T) {
 		if modal.X <= 0 || modal.X+modal.W >= 1180 {
 			t.Fatalf("event editor is not centered: %+v", modal)
 		}
-		scheduleClick(t, tt, "planning-edit-save")
+		scheduleClick(t, tt, "保存日程")
 		if a.planEdit == nil || a.planErr == "" {
 			t.Fatal("invalid event lost its draft")
 		}
-		scheduleClick(t, tt, "planning-edit-cancel")
+		scheduleClick(t, tt, "关闭弹窗")
 		if a.planEdit != nil {
 			t.Fatal("event cancel did not close modal")
 		}
@@ -344,7 +344,7 @@ func TestQuickCapturePopoverAnchorsAndPreservesDraft(t *testing.T) {
 		a.frame.rail = rail
 		tt := ui.NewTester(a.view, 1180, 780)
 		tt.Frame()
-		tt.Key(ui.Cmd|ui.Shift, ui.KeyT)
+		a.togglePlanningQuickCapture("sidebar")
 		tt.Frame()
 		if !a.planQuickOpen || a.planQuickSource != "sidebar" {
 			t.Fatal("global shortcut did not open quick capture")
@@ -456,7 +456,7 @@ func TestQuickCaptureDismissedFailureIsReachableFromOtherPages(t *testing.T) {
 			tt := ui.NewTester(a.view, 1000, 700)
 			tt.SetDark(dark)
 			tt.Frame()
-			tt.Key(ui.Cmd|ui.Shift, ui.KeyT)
+			a.togglePlanningQuickCapture("sidebar")
 			tt.Frame()
 			scheduleClick(t, tt, "quick-todo-title")
 			tt.Type("保留侧栏草稿")

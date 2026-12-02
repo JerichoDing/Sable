@@ -1,6 +1,6 @@
 # Sable Beautiful UI 组件文档索引
 
-会话页面组合：[对话阅读区与会话内查找](business/conversation-transcript.md) · [输入区](business/promptbar.md) · [会话模型选择器](business/model-selector.md) · [消息队列](business/messagequeue.md) · [侧栏](business/sidebarnav.md)。
+会话页面组合：[多目录项目创建](business/project-creation.md) · [回复失败与重试](business/reply-failure.md) · [对话阅读区与会话内查找](business/conversation-transcript.md) · [输入区](business/promptbar.md) · [会话模型选择器](business/model-selector.md) · [消息队列](business/messagequeue.md) · [侧栏](business/sidebarnav.md)。
 
 > 版本：`v1.0`（2026-11-24）  
 > 视觉规范单一来源：[`docs/design-tokens.md`](../design-tokens.md) · Token 代码单一来源：[`internal/theme`](../../internal/theme)  

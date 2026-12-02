@@ -291,7 +291,7 @@ func (m *Manager) openModel(root, id string, inherit *Chat, scoped *teamConversa
 	ch.lastActivity = time.Now()
 	ch.ready = &sessionReady{done: make(chan struct{})}
 	if inherit != nil {
-		ch.model, ch.planMode, ch.thinkingLevel, ch.efficiencyMode = inherit.model, inherit.planMode, inherit.thinkingLevel, inherit.efficiencyMode
+		ch.model, ch.planMode, ch.fullAccess, ch.thinkingLevel, ch.efficiencyMode = inherit.model, inherit.planMode, inherit.fullAccess, inherit.thinkingLevel, inherit.efficiencyMode
 		ch.attachedDirs = slices.Clone(inherit.attachedDirs)
 	}
 	m.views[id] = ch
@@ -326,7 +326,7 @@ func (m *Manager) prepare(ch *Chat) {
 	ch.owner, ch.connecting, ch.connErr = false, true, ""
 	ch.mu.Unlock()
 	req := protocol.SessionRequest{ProjectRoot: ch.projectRoot, ProjectTrusted: ch.trustFor(ch.projectRoot), SessionID: ch.sessionID, ReuseLive: true,
-		Model: ch.model, ReadOnly: ch.planMode, AttachedDirs: slices.Clone(ch.attachedDirs), Vault: ch.vaultAccess,
+		Model: ch.model, ReadOnly: ch.planMode, FullAccess: ch.fullAccess, AttachedDirs: slices.Clone(ch.attachedDirs), Vault: ch.vaultAccess,
 		PlanningEnabled: ch.planningEnabled, CalendarEnabled: ch.calendarEnabled,
 		ThinkingLevel: ch.thinkingLevel, EfficiencyMode: ch.efficiencyMode}
 	// Reconnect the model that actually owns this conversation. During a cold
@@ -376,7 +376,7 @@ func (m *Manager) prepare(ch *Chat) {
 					ch.history.err = err.Error()
 				}
 			} else {
-				ch.applyModelBinding(res)
+				ch.applySessionBinding(res)
 				if initialGroupPending {
 					ch.initialGroupPending = false
 				}

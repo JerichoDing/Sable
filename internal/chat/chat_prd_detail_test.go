@@ -18,7 +18,7 @@ func TestDetailTopicsAndChangesReturnToOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if err := tt.Click("关闭话题"); err != nil {
+	if err := tt.Click("关闭弹窗"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

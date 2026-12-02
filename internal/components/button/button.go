@@ -81,7 +81,7 @@ func Button(c *ui.Context, opts Options) ui.Element {
 	case SizeCompact:
 		height, padX, radius, fontSize = theme.SettingsActionHeight, theme.Space2, theme.RadiusControl, theme.FontCaption
 	case SizePill:
-		height, padX, radius, fontSize = theme.ControlHeightPill, theme.PillPaddingX, theme.RadiusPill, theme.FontBody
+		height, padX, radius, fontSize = theme.ControlHeightPill, theme.PillPaddingX, theme.RadiusControl, theme.FontBody
 	}
 
 	b := ui.ButtonBase(ctx).Height(height).PaddingX(padX).Gap(theme.Space1 + theme.SpaceHalf).
@@ -166,13 +166,6 @@ func Button(c *ui.Context, opts Options) ui.Element {
 	}
 	if disabled {
 		b.Opacity(0.5)
-	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if b.Pressed() && !disabled {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
 	}
 
 	b.Children(func() {
@@ -276,13 +269,6 @@ func IconButton(c *ui.Context, opts IconButtonOptions) ui.Element {
 	}
 	if opts.Disabled {
 		b.Opacity(0.45)
-	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if b.Pressed() && !opts.Disabled {
-			pose.Scale = theme.PressScaleIcon
-		}
-		b.AnimatePose(pose, ui.Snappy)
 	}
 	b.Children(func() {
 		if opts.Icon != nil {

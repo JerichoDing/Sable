@@ -361,7 +361,7 @@ describe("prompt", () => {
     ctx.sessions.set("s-err", s);
     await call("prompt")({ sessionId: "s-err", text: "x", runId: "run-error" }, ctx);
     await Bun.sleep(0);
-    expect(events).toEqual([{ type: "session-end", sessionId: "s-err", error: "boom", runId: "run-error", outcome: "failed" }]);
+    expect(events).toEqual([{ type: "session-end", sessionId: "s-err", error: "provider unavailable", runId: "run-error", outcome: "failed" }]);
   });
 });
 

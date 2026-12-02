@@ -227,7 +227,7 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 	})
 	ui.Row(c).FillWidth().Shrink(0).Padding(theme.Space1, theme.Space3, theme.Space2, theme.Space3).Children(func() {
 		wasComposing := p.addressComposing
-		input := ui.TextInput(c, &p.draft).FillWidth().MinWidth(0).Radius(theme.RadiusPill).Placeholder("输入网址").Label("面板浏览器地址").Disabled(p.id == "" || p.closed)
+		input := ui.TextInput(c, &p.draft).FillWidth().MinWidth(0).Radius(theme.RadiusInput).Placeholder("输入网址").Label("面板浏览器地址").Disabled(p.id == "" || p.closed)
 		if p.id != "" {
 			p.restoreRetryFocus(root, input, windowActive)
 		}

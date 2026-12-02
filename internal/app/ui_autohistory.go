@@ -79,7 +79,7 @@ func (a *App) autoHistoryList(c *ui.Context) {
 			ErrorText: r.Error,
 		})
 	}
-	ui.Scroll(c.Key("auto-history-list")).MaxHeight(220).FillWidth().Children(func() {
+	ui.Scroll(c.Key("auto-history-list")).Scrollbars(false).MaxHeight(220).FillWidth().Children(func() {
 		ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
 			bizcomponents.TaskRows(c, bizcomponents.TaskRowsProps{
 				Model: bizcomponents.TaskRowsModel{

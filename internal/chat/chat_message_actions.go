@@ -27,8 +27,8 @@ func (ch *Chat) messageAction(c *ui.Context, label, title string, glyph *ui.SVG,
 	}
 	b.Background(components.ColorFade(c, b, "msg-act-bg", bg)).Children(func() {
 		if confirmed {
-			icon := ui.Icon(c.Key("confirmation"), glyph).Size(theme.ChatActionIcon, theme.ChatActionIcon).TextColor(ch.pal.Success)
-			components.IconEntrance(c, icon)
+			ui.Icon(c.Key("confirmation"), glyph).Size(theme.ChatActionIcon, theme.ChatActionIcon).TextColor(ch.pal.Success)
+
 		} else {
 			ui.Icon(c.Key("default"), glyph).Size(theme.ChatActionIcon, theme.ChatActionIcon).TextColor(ch.pal.Muted)
 		}
@@ -55,7 +55,11 @@ func (ch *Chat) copyMessageButton(c *ui.Context, m *message) ui.Element {
 	b := ch.messageAction(c, fmt.Sprintf("复制消息 %d", m.id), title, glyph, false, copied)
 	if b.Clicked() {
 		c.Services().WriteClipboard(m.text)
-		m.copyFeedback.Mark(c)
+		if c.Services().ReadClipboard() == m.text {
+			m.copyFeedback.Mark(c)
+		} else {
+			ch.composer.notice = "复制失败，请重试"
+		}
 	}
 	return b
 }

@@ -9,10 +9,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/richtext"
 	"sable/internal/assets"
 	"sable/internal/business"
 	bizcomponents "sable/internal/business/components"
 	"sable/internal/components"
+	"sable/internal/git"
+	"sable/internal/icons"
 	"sable/internal/theme"
 )
 
@@ -24,7 +27,13 @@ const chatHeaderH = 48
 // chatPadX 是 DS 对话与输入框两侧的可见边距。原生列表无 CSS scrollbar gutter。
 const chatPadX = theme.Space4
 
-// View 画 Chat 页。
+func (ch *Chat) projectDisplayName(root string) string {
+	if ch.ProjectDisplayName != nil {
+		return ch.ProjectDisplayName(root)
+	}
+	return filepath.Base(root)
+}
+
 func (ch *Chat) View(c *ui.Context) { ch.shellView = false; ch.view(c, false) }
 
 // ViewCompact 在窄主区或并排会话中把会话目录与 Changes 放入弹层，
@@ -60,7 +69,7 @@ func (ch *Chat) ClosePanel() {
 		ch.OnDetailClosed()
 	}
 	ch.rightPanel, ch.detailEditing, ch.detailMoreOpen, ch.detailRefocus = panelNone, false, false, false
-	ch.botSettingsOpen, ch.botModelRefocus, ch.botSettingsReturn = false, false, false
+	ch.botSettingsOpen, ch.botModelRefocus = false, false
 	ch.botCapabilityRefocus = false
 	ch.detailResizing = false
 	ch.detailDrag.Held = false
@@ -78,9 +87,8 @@ func (ch *Chat) SetMessageStyle(style string) { ch.flatMessages = style != "bubb
 
 func (ch *Chat) view(c *ui.Context, compact bool) {
 	width, _ := c.Size()
-	ch.compactView = compact || (ch.PanelOpen() && width < theme.WindowWidth)
+	ch.compactView = compact || width <= theme.SettingsNarrowBreakpoint || (ch.PanelOpen() && width < theme.WindowWidth)
 	ch.pal = theme.PaletteFor(c.Theme())
-	t := c.Theme()
 	// 帧首快照：计数、Key 与行构建全部读同一份切片。历史回放等
 	// 更新经 onMain 派发，可能在帧内重入；不快照会出现 List 计数与
 	// Key(i) 之间的索引越界 panic（真实 App 启动竞态，2026-11-09
@@ -121,7 +129,7 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 		}
 		// The shell reuses this pane for different Chats. Scope native editor,
 		// selection, undo and one-shot focus state to the owning conversation.
-		main := ui.Column(c.Key(ch)).Grow(1).Basis(0).MinWidth(0).Fill().Label("chat-main").OnShortcut(ui.Cmd, ui.KeyF, ch.OpenTranscriptFind)
+		main := ui.Column(c.Key(ch)).Grow(1).Basis(0).MinWidth(0).Fill().Label("chat-main")
 		main.Children(func() {
 			if ch.find.open && ch.find.owner != ch.currentSessionID() {
 				ch.find = transcriptFind{}
@@ -133,7 +141,13 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 			}
 			// Keep the heading outside the scroll viewport: a jump to the start of
 			// a virtual row must never put its first line underneath the toolbar.
-			if len(msgs) == 0 {
+			ordinaryWelcome := ch.welcomeComposer()
+			if ordinaryWelcome {
+				ui.Spacer(c)
+				ui.Scroll(c.Key("welcome-scroll")).Scrollbars(false).FillWidth().MinHeight(0).Shrink(1).Children(func() {
+					ch.welcomeView(c)
+				})
+			} else if len(msgs) == 0 {
 				ch.welcomeView(c)
 			} else {
 				ch.transcriptView(c, main.Bounds().W, msgs, rows, msgFirstRow)
@@ -152,7 +166,29 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 				}
 				if !ch.isQueuedConversation() {
 					ch.queueStatusBanner(c)
-					ch.inputRow(c, t)
+					ch.inputRow(c)
+					if ordinaryWelcome && len(ch.pending) == 0 {
+						ui.Row(c.Key("welcome-suggestions")).FillWidth().Justify(ui.Center).PaddingX(theme.Space3).Wrap().Gap(theme.Space1).Children(func() {
+							for _, prompt := range []string{"概览项目结构", "解释一段代码", "整理待办事项", "检查最近改动"} {
+								if ch.compactAction(c, prompt, prompt, prompt, false).Clicked() {
+									doc := ch.draftDocument()
+									value := doc.Text()
+									line := prompt
+									if value.Len() > 0 {
+										line = "\n" + line
+									}
+									value = value.Append(line, richtext.Attributes{})
+									doc.SetText(value)
+									doc.SetSelection(value.Len(), value.Len())
+									ch.draftDocument()
+									ch.FocusComposer()
+								}
+							}
+						})
+					}
+					if ordinaryWelcome {
+						ui.Spacer(c)
+					}
 				}
 			}
 		})
@@ -167,6 +203,7 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 	ch.worktreeModal(c)
 	ch.permissionModal(c)
 	ch.questionModal(c)
+	ch.retryConfirmation(c)
 	ch.teamMemoryDialog(c)
 	ch.teamResolutionDialog(c)
 	ch.topicDialogs(c)
@@ -242,21 +279,27 @@ func (ch *Chat) CurrentTitle() string { return ch.currentTitle() }
 
 // dialog 是 Chat 弹层的统一外观；520/560 等宽度是各表单的内容预算，
 // 高度始终给最小窗口留出边距，长正文由调用方放进 Scroll。
-func (ch *Chat) dialog(c *ui.Context, key string, open *bool, width float32, body func()) {
+func (ch *Chat) dialog(c *ui.Context, key string, open *bool, width float32, body func(), actions ...components.ModalActionsOptions) {
 	w, h := c.Size()
 	topSafe := max(theme.ModalTopInset, c.TitleBar().Height+theme.Space3)
 	ui.DialogBase(c.Key(key), open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ch.pal.CardShade).Padding(topSafe, theme.Space6, theme.Space6, theme.Space6)
-		offset := theme.Space3
 		if key == "navigation-search-dialog" {
-			offset = -(theme.Space2 + theme.SpaceHalf)
 			panel.Label("搜索面板")
 		}
-		components.DialogEntrance(c, panel, offset)
+
 		panel.Width(min(width, w-2*theme.Space6)).MaxHeight(h-topSafe-theme.Space6).
 			Padding(theme.Space5).Gap(theme.Space3).Radius(theme.RadiusWindow).
 			Background(ch.pal.Card).Border(theme.PopoverBorderWidth, ch.pal.PopoverEdge).
 			Shadow(0, 16, 40, -8, ch.pal.PopoverShadow)
+		ui.Row(c).Absolute().Top(theme.Space2).Right(theme.Space2).Children(func() {
+			opts := components.ModalActionsOptions{}
+			if len(actions) > 0 {
+				opts = actions[0]
+			}
+			opts.OnClose, opts.Sound = func() { *open = false }, ch.Sound
+			components.ModalActions(c, opts)
+		})
 		body()
 	})
 }
@@ -348,7 +391,7 @@ func (ch *Chat) statusDot(c *ui.Context) {
 	} else {
 		dot = ui.Box(c.Key("conn-dot"))
 	}
-	dot.Radius(theme.RadiusPill).AlignItems(ui.Center).Label(label).Shrink(0)
+	dot.Radius(theme.RadiusControl).AlignItems(ui.Center).Label(label).Shrink(0)
 	bg := ui.Transparent
 	if failed && dot.Pressed() {
 		bg = ch.pal.Press
@@ -422,60 +465,40 @@ func (ch *Chat) welcomeView(c *ui.Context) {
 		ch.scopedWelcome(c)
 		return
 	}
-	vortexState := assets.VortexIdle
-	statusText := "项目会话"
-	statusVariant := components.BadgeNeutral
-	statusPulse := false
-	if _, active := ch.LiveAvatarActivity(); active {
-		vortexState = assets.VortexWorking
-		statusText = "运行中"
-		statusVariant = components.BadgeAccent
-		statusPulse = true
-	}
-	wsName := ""
-	if root := strings.TrimSpace(ch.ProjectRoot()); root != "" {
-		wsName = filepath.Base(root)
-	}
-	ui.Box(c).Grow(1).FillWidth().Center().Padding(theme.Space4).Label("聊天欢迎区").Children(func() {
-		ui.Column(c).AlignItems(ui.Center).Gap(theme.Space3).MaxWidth(theme.SidebarSearchWidth).Children(func() {
-			assets.Vortex(c.Key("welcome-vortex"), assets.VortexOptions{
-				Size:        theme.VortexHeroSize,
-				State:       vortexState,
-				Interactive: true,
-				Label:       "Sable 旋涡图标",
-			})
-			ui.Text(c, "有什么可以帮你？").FontSize(theme.FontDisplay).FontWeight(theme.WeightMedium).
-				TextColor(ch.pal.Text)
-			ui.Text(c, "直接输入你的想法，或从工作区开始。").FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).Wrap()
-			ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Wrap().Justify(ui.Center).Children(func() {
-				components.StatusTag(c, components.StatusTagOptions{
-					Key:     "welcome-status-tag",
-					Label:   statusText,
-					Variant: statusVariant,
-					Pulse:   statusPulse,
+	root := ch.ActiveSessionGroup()
+	ui.Box(c).FillWidth().Center().Padding(0, chatPadX, theme.Space3, chatPadX).Label("聊天欢迎区").Children(func() {
+		header := ui.Row(c.Key("welcome-header")).FillWidth().MaxWidth(theme.ChatContentMaxWidth).AlignItems(ui.Center).Gap(theme.Space2)
+		header.Children(func() {
+			assets.Vortex(c.Key("welcome-vortex"), assets.VortexOptions{Size: theme.VortexHeroSize, Label: "Sable 旋涡图标"})
+			ui.Text(c, "Sable").FontSize(theme.FontHeading).FontWeight(theme.WeightBold).TextColor(ch.pal.Text).SingleLine().Grow(1).MinWidth(0)
+			if ch.DraftProjectSelector != nil {
+				ch.DraftProjectSelector(c)
+			} else if root != "" {
+				ui.Text(c, ch.projectDisplayName(root)).FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).SingleLine().Ellipsis("…").MinWidth(0)
+			}
+			// Cache the Git read for this draft and invalidate it when the project changes.
+			type branchInfo struct{ root, name string }
+			branch := ui.Local(header, "branch", func() branchInfo { return branchInfo{} })
+			if branch.root != root {
+				branch.root, branch.name = root, ""
+				if root != "" {
+					ch.launchUIWork(func() {
+						name, err := git.Branch(root)
+						ch.onMain(func() {
+							if err == nil && branch.root == root {
+								branch.name = name
+							}
+						})
+					})
+				}
+			}
+			if branch.name != "" {
+				ui.Row(c).Height(theme.ComposerActionSize).MinWidth(0).MaxWidth(theme.ComposerModelLabelMax).PaddingX(theme.Space3).Gap(theme.Space1).
+					Radius(theme.RadiusControl).Border(theme.BorderHairline, ch.pal.Hairline).Background(ch.pal.Card).AlignItems(ui.Center).Children(func() {
+					ui.Icon(c, icons.Branch).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
+					ui.Text(c, branch.name).Label("当前分支 " + branch.name).Tooltip(branch.name).SingleLine().Ellipsis("…").MinWidth(0).FontSize(theme.FontSecondary).TextColor(ch.pal.Text)
 				})
-				if wsName != "" && wsName != "." && wsName != string(filepath.Separator) {
-					components.Badge(c, components.BadgeOptions{
-						Text:    wsName,
-						Variant: components.BadgeNeutral,
-						Pill:    true,
-					})
-				}
-			})
-			ui.Row(c.Key("welcome-shortcuts")).Margin(theme.Space2, 0, 0, 0).Gap(theme.Space3).
-				AlignItems(ui.Center).Justify(ui.Center).Wrap().Children(func() {
-				for _, hint := range []struct{ key, label string }{
-					{"⌘N", "新会话"},
-					{"⌘B", "侧栏"},
-					{"⌘K", "搜索会话"},
-					{"⌘±", "字号"},
-				} {
-					ui.Row(c).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-						components.Kbd(c, hint.key)
-						ui.Text(c, hint.label).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine()
-					})
-				}
-			})
+			}
 		})
 	})
 }

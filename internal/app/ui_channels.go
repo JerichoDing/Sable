@@ -13,7 +13,6 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/business"
-	"sable/internal/components"
 	"sable/internal/protocol"
 	"sable/internal/services/settings"
 	"sable/internal/theme"
@@ -22,6 +21,7 @@ import (
 // channelController owns the window's model catalog, its projection into chats,
 // and the provider editor. Only the UI thread changes this state.
 type channelController struct {
+	modelLibrary   settings.ModelLibrary
 	modelResource  business.AsyncResource[protocol.ListModelsResponse]
 	modelWrite     business.MutationGuard
 	modelLoadEpoch uint64 // workspace/connection generation, not the refresh counter
@@ -43,6 +43,7 @@ type channelController struct {
 	providerEditorFromAdd, providerAddFocus, providerEditorFocus  bool
 	providerSelectorFocus                                         bool
 	modelDefaultsOpen                                             bool
+	providerDirty, providerDiscard                                bool
 	providerInspection                                            providerInspectionState
 
 	subscription  subscriptionUIState
@@ -56,7 +57,7 @@ func (a *App) channelsView(c *ui.Context) {
 	// 顶部让位（chat 页 48px 头部同构）：红绿灯带下沿 topBar(c) 再留
 	// Space2——macOS 实测 topBar=40、内容起于 48，与消息区表头对齐，
 	// 副题不再叠进红绿灯带；底部维持页面原有 Space5。
-	ui.Scroll(c.Key("channels-page-" + strconv.Itoa(a.providerEditEpoch))).Fill().Children(func() {
+	ui.Scroll(c.Key("channels-page-" + strconv.Itoa(a.providerEditEpoch))).Scrollbars(false).Fill().Children(func() {
 		ui.Column(c).FillWidth().Shrink(0).Padding(topBar(c)+theme.Space2, theme.Space5, theme.Space5, theme.Space5).
 			Gap(theme.Space4).Children(func() {
 			ui.Text(c, "渠道").Label("渠道页面标题").Shrink(0).FontSize(theme.FontTitle).FontWeight(theme.WeightMedium).TextColor(a.pal.Text)
@@ -203,7 +204,7 @@ func (a *App) customModelForm(c *ui.Context) {
 		a.providerInspectionControls(c)
 		ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 			a.settingsNote(c, "配置和密钥仅保存在本机。", a.pal.Muted).Grow(1).Basis(0)
-			if a.settingsAction(c, "add-model", "添加模型", settingsPrimary, a.channelSaving || a.providerInspection.busy).Clicked() {
+			if !a.providerFormOpen && a.settingsAction(c, "add-model", "添加模型", settingsPrimary, a.channelSaving || a.providerInspection.busy).Clicked() {
 				a.addModel()
 			}
 		})
@@ -320,6 +321,7 @@ func (a *App) submitModelConfig(client piClientRef, req protocol.SetModelsConfig
 				}
 				return
 			}
+			a.providerConfigurationChanged(req.ProviderID)
 			a.publishModelConfig(res, same)
 			if same && saved != nil {
 				saved()
@@ -386,6 +388,17 @@ func (a *App) setModelsStatus(loading bool, err string) {
 	a.invalidate()
 }
 
+func (a *App) providerConfigurationChanged(id string) {
+	if a.chat != nil {
+		a.chat.ProviderConfigurationChanged(id)
+	}
+	for _, ch := range a.openChats() {
+		if ch != nil && ch != a.chat {
+			ch.ProviderConfigurationChanged(id)
+		}
+	}
+}
+
 func (a *App) syncChatModels(models []protocol.ModelInfo) {
 	a.channelModelsError = ""
 	a.channelModels = make([]protocol.ModelInfo, len(models))
@@ -406,14 +419,6 @@ func (a *App) setDefaultModel(id string) {
 		return
 	}
 	a.model = id
-	if a.chat != nil {
-		a.chat.SetDefaultModel(id)
-	}
-	for _, ch := range a.openChats() {
-		if ch != nil && ch != a.chat {
-			ch.SetDefaultModel(id)
-		}
-	}
 	a.invalidate()
 }
 
@@ -444,7 +449,7 @@ func (a *App) defaultModelRow(c *ui.Context) {
 			if a.modelDefaultsOpen {
 				angle = 180
 			}
-			chev.Rotate(components.Rotation(c, chev, "default-model-chev", angle))
+			chev.Rotate(angle)
 		})
 		if anchor.Clicked() {
 			a.modelDefaultsOpen = !a.modelDefaultsOpen
@@ -455,7 +460,7 @@ func (a *App) defaultModelRow(c *ui.Context) {
 		a.settingsMenuSurface(c, panel)
 		w, h := c.Size()
 		panel.Width(min(theme.SettingsDefaultModelMenuWidth, w-theme.Space6*2)).Padding(theme.Space2)
-		ui.Scroll(c.Key("default-model-popup-scroll")).FillWidth().MaxHeight(min(theme.ProviderMenuMaxHeight, h/2)).Children(func() {
+		ui.Scroll(c.Key("default-model-popup-scroll")).Scrollbars(false).FillWidth().MaxHeight(min(theme.ProviderMenuMaxHeight, h/2)).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() { a.defaultModelsContent(c) })
 		})
 		if panel.OverlayShortcut(0, ui.KeyEscape) {

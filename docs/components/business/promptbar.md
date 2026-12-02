@@ -105,7 +105,7 @@ promptbar.View(c, promptbar.Props{
 
 ## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
 
-- **状态矩阵**：`default`（`Card` + `Hairline` 描边 + 轻阴影）/ `hover`（`LineStrong`）/ `focus`（`FocusRing` 描边）/ `multiline & attachments`（圆角平滑从全胶囊 `RadiusComposerCompact` 过渡到 `RadiusBubble` 并自然长高）/ `streaming`（主按钮切换为停止按钮）/ `disabled`（半透明并屏蔽发送）。
+- **状态矩阵**：`default`（`Card` + `Hairline` 描边 + 轻阴影）/ `hover`（`LineStrong`）/ `focus`（`FocusRing` 描边）/ `multiline & attachments`（保持 8 DIP 圆角并随内容自然长高）/ `streaming`（主按钮切换为停止按钮）/ `disabled`（半透明并屏蔽发送）。
 - **IME 保护**：调用 `input.ProtectIMEEscape(editor)`，中文拼音组合期间按 Enter 确认候选不误发送、按 Escape 退出候选不误关弹层。
 - **音效**：发送 `EventPulse`，停止 `EventRelease`，附件/@/命令/模型触发 `EventPress`，移除附件 `EventRelease`；空输入禁用态不发声。
 
@@ -116,7 +116,7 @@ promptbar.View(c, promptbar.Props{
 
 ## 6. 使用页面、数据映射、差异与来源许可
 
-- **生产使用点**：`internal/chat/chat_view_input.go`（主会话 Pill Composer，通过 `promptbar.Shell` 复用 Pill 形态，同时完整保留 `@` 文件/成员补全、拖放/粘贴附件与快捷键行为）。
+- **生产使用点**：`internal/chat/chat_view_input.go`（主会话使用 `promptbar.Shell` 的圆角容器，同时完整保留 `@` 文件/成员补全、拖放/粘贴附件与快捷键行为）。
 - **缺口说明**：当前无语音输入后端，`OnVoice` 保持 `nil`（不显示假麦克风按钮）。
 - **参考与许可**：[Beautiful UI `#prompt-bar`](https://www.beautifului.dev/#prompt-bar)（MIT License）；截图见 `docs/references/beautifului/screenshots/prompt-bar-pill-{light,dark}.png`。
 
@@ -126,7 +126,7 @@ promptbar.View(c, promptbar.Props{
 
 | 会话或草稿状态 | 用户能做什么 |
 |---|---|
-| 空闲，空白或仅空格 | 发送禁用，不创建空消息；只附一张图或一个文本文件即可提交。 |
+| 空闲，空白或仅空格 | 发送禁用，不创建空消息；仅附文件或引用也需要输入正文。 |
 | 空闲，可发送 | 点击发送或默认 Enter 直接提交。Shift+Enter 换行；开启 Enter 换行偏好后，可用 ⌘Enter 或 Ctrl+Enter 提交。 |
 | 输入法组合 / 引用候选 | IME 先处理确认键。非组合状态下，普通 Enter/Tab 先补全候选；Escape 收起候选，不发送。 |
 | 选择或读取附件中、压缩中、受管会话尚未就绪或已断连 | 不提交、不清稿，不将仍在读取的文件和文字拆成两条。附件移除只影响选中的文件。 |
@@ -135,7 +135,17 @@ promptbar.View(c, promptbar.Props{
 | 队列较长 | 队列在输入卡上方独立滚动，底部编辑器和停止钮保持可触达。队列支持上移、移除和清空；普通会话另有引导、插队。Bot 不显示绕过 Host 的 SDK 操作。 |
 | hover / press / focus / disabled | 排队按钮沿用会话操作按钮的悬停、按压和原生键盘焦点；草稿不可提交时，仍可停止当前回合。 |
 
-**参考观察**：本机 Orca 1.4.277（macOS）的空闲 Bot 输入区分为编辑区与附件/发送操作行。通过辅助功能写入 `@` 后，「发送」从禁用变为可用；另写入两行草稿，切换会话时原会话仍为空，再回 Bot 两行均在。清空测试草稿后占位提示回来，发送再次禁用。未向 Orca 发送消息；上表的运行时状态是 Sable 的 Host/队列行为，而非推断的 Orca 行为。Sable 保留紧凑单行布局，不照搬 Orca 的听写或权限菜单。
+**参考观察**：本机 Orca 1.4.277（macOS）的空闲 Bot 输入区分为编辑区与附件/发送操作行。通过辅助功能写入 `@` 后，「发送」从禁用变为可用；另写入两行草稿，切换会话时原会话仍为空，再回 Bot 两行均在。清空测试草稿后占位提示回来，发送再次禁用。未向 Orca 发送消息；上表的运行时状态是 Sable 的 Host/队列行为，而非推断的 Orca 行为。Sable 的两种主会话布局共享同一个原生编辑器。
+
+### 执行模式
+
+| 状态 | 操作与反馈 |
+|---|---|
+| 自动 | 常规读取和明确无副作用的命令直接执行；文件修改、删除及无法判定安全性的工具调用请求权限。 |
+| 完全访问 | 工具权限不再逐次询问；仍遵守已授权目录、只读文档库、私密 Bot 目录及电脑控制等独立授权边界。 |
+| 计划模式 | 使用只读工具，不执行写入操作。 |
+| 需求不明确 | 三种模式均可使用带选项的问题向用户澄清；问题与工具权限审批互不替代。 |
+| 切换 / 运行中 | 空闲时切换保留当前会话与草稿；运行、排队或读取附件期间禁用切换。Bot 私聊的模式在下一次运行生效。 |
 
 ### Bot 引用与群聊收件人
 
@@ -147,7 +157,7 @@ promptbar.View(c, promptbar.Props{
 | 草稿搬移或恢复 | 空会话切换模型或进入计划模式时，文字、引用与附件一起转移。Bot 私聊的提交被 Host 拒绝时，原引用和随后输入的草稿一起恢复。 |
 | 群聊 | 点名按钮或 `@` 候选把成员加入输入卡内的收件人行。每项可单独移除，空正文时退格移除最后一项。发送后按成员身份去重投递，`@all` 可单独提交。 |
 
-模型参数位于对话左上角。可用档位和生效时机见[会话模型选择器](model-selector.md)。
+主会话使用上下两行。新会话最低 144 DIP，对话中最低 96 DIP。附件和权限入口在左，模型、麦克风和发送／停止固定在右。状态切换时编辑器保留草稿、选区和焦点。会话的 SDK 估算费用及上下文占比显示在卡片下方。可用档位和生效时机见[会话模型选择器](model-selector.md)。
 
 ### 主会话附件
 

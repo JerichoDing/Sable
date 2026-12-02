@@ -222,7 +222,7 @@ func (p *UsagePanel) View(c *ui.Context) {
 				Sound:     p.ch.Sound,
 			})
 		}
-		ui.Scroll(c.Key("usage-records")).TrackScroll(&p.scroll).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
+		ui.Scroll(c.Key("usage-records")).Scrollbars(false).TrackScroll(&p.scroll).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
 			if p.side {
 				if len(p.questions) == 0 && !p.loading && p.err == "" {
 					usageLine(c, "当前页没有侧边问答记录。")

@@ -31,10 +31,10 @@ func (a *App) navItem(c *ui.Context, icon *ui.SVG, id, label string) ui.Element 
 }
 
 func (a *App) sidebarNewSession(c *ui.Context) {
-	bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
-		Key: "sidebar-new-session", Icon: icons.Plus, Label: "新建会话",
-		Disabled: a.chat == nil, Sound: a.clickAudioService(), OnClick: a.newSessionFromShortcut,
-	})
+	if a.iconButton(c.Key("sidebar-new-session"), icons.Plus, theme.IconSmall, a.pal.Muted, "新建会话").
+		Size(theme.ControlHeightSegmented, theme.ControlHeightSegmented).Disabled(a.chat == nil).Clicked() {
+		a.newIndependentSession()
+	}
 }
 
 // navSelected is shared by the expanded NavRow and the rail icon buttons so both
@@ -81,7 +81,7 @@ func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *boo
 			if *collapsed {
 				angle = 0
 			}
-			chev.Rotate(components.Rotation(c, chev, "disc-chev", angle))
+			chev.Rotate(angle)
 		})
 		for _, render := range extra {
 			render(c)
@@ -180,10 +180,14 @@ func (a *App) sidebarBotsSection(c *ui.Context) {
 	if len(visible) == 0 && addFn == nil {
 		return
 	}
-	expanded := a.sidebarDisclosure(c, "bots", "团队 Bot", &a.botsCollapsed, addLabel, addFn, a.sidebarBotDisplayButton)
-	if !expanded && (a.sidebarBotHideCollapsed || len(visible) == 0) {
-		return
-	}
+	ui.Row(c.Key("sec-bots")).FillWidth().AlignItems(ui.Center).Margin(theme.SidebarPad, theme.SpaceHalf, theme.Space1, theme.Space1).Children(func() {
+		ui.Text(c, "团队 Bot").FontSize(theme.SidebarSectionFont).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted).Grow(1)
+		if addFn != nil {
+			if a.iconButton(c.Key("add"), icons.Plus, theme.CompactGlyph, a.pal.Muted, addLabel).Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall).Clicked() {
+				addFn()
+			}
+		}
+	})
 	if len(visible) == 0 {
 		hint := "暂无可见 Bot，创建 Bot"
 		if addLabel == "初始化 Chief 团队" {
@@ -202,14 +206,6 @@ func (a *App) sidebarBotsSection(c *ui.Context) {
 		return
 	}
 	signals := a.teamBotSignals()
-	if !expanded || a.sidebarBotIcons {
-		ui.Row(c.Key("bot-icons")).FillWidth().Wrap().Gap(theme.Space1).PaddingX(theme.Space1).Children(func() {
-			for _, b := range visible {
-				a.sidebarBotItem(c, "bot-"+b.ID, b, signals, true)
-			}
-		})
-		return
-	}
 	bySection := make(map[string][]team.Bot)
 	knownSections := make(map[string]bool, len(u.sections))
 	for _, sec := range u.sections {
@@ -238,10 +234,10 @@ func (a *App) sidebarBotsSection(c *ui.Context) {
 }
 
 func (a *App) sidebarBotRow(c *ui.Context, key string, b team.Bot, signals map[teamBotKey]teamBotSignals) {
-	a.sidebarBotItem(c, key, b, signals, false)
+	a.sidebarBotItem(c, key, b, signals)
 }
 
-func (a *App) sidebarBotItem(c *ui.Context, key string, b team.Bot, signals map[teamBotKey]teamBotSignals, compact bool) {
+func (a *App) sidebarBotItem(c *ui.Context, key string, b team.Bot, signals map[teamBotKey]teamBotSignals) {
 	p := a.pal
 	teamID, botID := "", ""
 	if a.chat != nil {
@@ -253,11 +249,7 @@ func (a *App) sidebarBotItem(c *ui.Context, key string, b team.Bot, signals map[
 	row := ui.ButtonBase(c.Key(key)).Height(theme.ControlHeightNav).PaddingX(theme.Space2).Gap(theme.MenuItemGap).Radius(theme.RadiusInput).
 		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).
 		Label("Bot " + b.Name).Description(status).Tooltip(b.Name + " · " + status).Checked(selected).Disabled(a.teamUI.busy)
-	if compact {
-		row.Size(theme.ControlHeightNav, theme.ControlHeightNav).Padding(0).Center().Shrink(0)
-	} else {
-		row.FillWidth()
-	}
+	row.FillWidth()
 	if a.sidebarReveal == "bot:"+b.Team+":"+b.ID && !strings.HasPrefix(key, "pin-") {
 		row.ScrollIntoView()
 	}
@@ -282,9 +274,6 @@ func (a *App) sidebarBotItem(c *ui.Context, key string, b team.Bot, signals map[
 				Live: true, Pet: !a.teamUI.busy, ID: b.Team + "\x00" + b.ID,
 			})
 		})
-		if compact {
-			return
-		}
 		weight := theme.WeightRegular
 		if selected {
 			weight = theme.WeightMedium
@@ -460,7 +449,7 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 		add := a.iconButton(c.Key("project-add"), icons.Plus, theme.IconSmall, a.pal.Muted, "添加项目文件夹").
 			Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Disabled(a.workspacePicking)
 		if add.Clicked() {
-			a.chooseWorkspaceDirectoryAndSwitch()
+			a.beginProjectCreate(nil)
 		}
 	})
 	if len(a.projectRoots) == 0 {
@@ -472,7 +461,7 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 	}
 	for _, root := range a.projectRoots {
 		root := root
-		name := filepath.Base(root)
+		name := a.projectName(root)
 		if name == "." || name == string(filepath.Separator) {
 			name = root
 		}
@@ -483,11 +472,6 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 			if !collapsed {
 				chevron = icons.ChevronDown
 				toggleLabel = "收起项目 " + root
-			}
-			toggle := a.iconButton(c.Key("project-toggle"), chevron, theme.IconXS, a.pal.Muted, toggleLabel).
-				Size(theme.ControlHeightPill, theme.ControlHeightPill).Role(ui.RoleDisclosure).Expanded(!collapsed)
-			if toggle.Clicked() {
-				a.projectCollapsed[root] = !collapsed
 			}
 			selected := !a.settingsOpen && (root == group && a.nav == "chat" || a.nav == "project" && a.projectDetailRoot == root)
 			row := ui.ButtonBase(c.Key("project-select")).Grow(1).Basis(0).MinWidth(0).Height(theme.ControlHeightPill).
@@ -501,9 +485,16 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 			if row.Clicked() {
 				a.openProject(root)
 			}
+			toggle := ui.ButtonBase(c.Key("project-toggle")).Size(theme.ControlHeightPill, theme.ControlHeightPill).
+				Center().Role(ui.RoleDisclosure).Expanded(!collapsed).Label(toggleLabel)
+			toggle.Children(func() { ui.Icon(c, chevron).Size(theme.IconXS, theme.IconXS).TextColor(a.pal.Muted) })
+			if toggle.Clicked() {
+				a.projectCollapsed[root] = !collapsed
+			}
 		})
 		if !collapsed {
-			ui.Column(c.Key("project-sessions-"+root)).FillWidth().Padding(0, 0, 0, theme.Space3).Children(func() {
+			ui.Column(c.Key("project-sessions-"+root)).FillWidth().Margin(0, 0, 0, theme.Space3).
+				Padding(0, theme.Space2, 0, theme.Space2).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).Children(func() {
 				state := a.ensureProjectSidebar(root)
 				filter := normalizeSidebarSessionStatus(a.sidebarSessionStatus)
 				other := state != nil && (!state.loaded || state.err != "" || (filter == "archived" && (state.loading || state.statusErr != "")))

@@ -78,8 +78,8 @@ func TestDSChromeComposerGrowsAndSendsMultiline(t *testing.T) {
 		tt.SetDark(dark)
 		tt.Frame()
 		initial := auditInside(t, tt, "composer-card", 420, 580)
-		// The mode selector occupies the second composer row.
-		if initial.H > theme.ComposerMinHeight+theme.ComposerActionSize+2*theme.Space2 {
+		// A new conversation reserves a larger writing area before typing.
+		if initial.H < theme.WelcomeComposerHeight || initial.H > theme.WelcomeComposerHeight+2 {
 			t.Fatalf("empty composer too tall: %+v", initial)
 		}
 		if err := tt.Click("消息输入"); err != nil {
@@ -92,6 +92,11 @@ func TestDSChromeComposerGrowsAndSendsMultiline(t *testing.T) {
 		if ch.input != "第一行\n第二行" {
 			t.Fatalf("Shift+Enter draft=%q", ch.input)
 		}
+		for _, line := range []string{"第三行", "第四行", "第五行"} {
+			tt.Key(ui.Shift, ui.KeyEnter)
+			tt.Type(line)
+		}
+		tt.Frame()
 		grown := auditInside(t, tt, "composer-card", 420, 580)
 		if grown.H <= initial.H {
 			t.Fatalf("multiline did not grow: before=%+v after=%+v", initial, grown)
@@ -103,7 +108,7 @@ func TestDSChromeComposerGrowsAndSendsMultiline(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("Enter did not submit")
 		}
-		if fake.lastPrompt() != "第一行\n第二行" || ch.input != "" {
+		if fake.lastPrompt() != "第一行\n第二行\n第三行\n第四行\n第五行" || ch.input != "" {
 			t.Fatalf("prompt=%q draft=%q", fake.lastPrompt(), ch.input)
 		}
 		tt.Frame()
@@ -151,7 +156,7 @@ func TestDSChromeStandaloneDirectorySharesDataNotListState(t *testing.T) {
 	if !ch.sessionDrawer {
 		t.Fatal("standalone header did not open directory")
 	}
-	if err := tt.Click("关闭会话目录"); err != nil {
+	if err := tt.Click("关闭弹窗"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

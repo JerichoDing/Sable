@@ -52,7 +52,7 @@ func StyleInputSurface(c *ui.Context, el ui.Element, disabled bool) {
 	}
 	el.Background(motion.ColorFade(c, el, "field-bg", bg))
 	if el.Focused() && !disabled {
-		el.BorderColor(p.FocusRing).Shadow(0, 0, 0, 2.5, p.AccentTint)
+		el.BorderColor(p.FocusRing).Shadow(0, 0, 0, 2, p.FocusRing.Alpha(0.2))
 	}
 }
 
@@ -162,7 +162,7 @@ func TextField(c *ui.Context, value *string, opts FieldOptions) ui.Element {
 			box.Shadow(0, 0, 0, 2, p.DangerTint)
 		} else if editor.Focused() && !opts.Disabled {
 			border = p.FocusRing
-			box.Shadow(0, 0, 0, 2.5, p.AccentTint)
+			box.Shadow(0, 0, 0, 2, p.FocusRing.Alpha(0.2))
 		} else if box.Hovered() && !opts.Disabled {
 			border = p.LineStrong
 		}
@@ -213,7 +213,7 @@ func TextArea(c *ui.Context, value *string, opts FieldOptions) ui.Element {
 			box.Shadow(0, 0, 0, 2, p.DangerTint)
 		} else if editor.Focused() && !opts.Disabled {
 			border = p.FocusRing
-			box.Shadow(0, 0, 0, 2.5, p.AccentTint)
+			box.Shadow(0, 0, 0, 2, p.FocusRing.Alpha(0.2))
 		} else if box.Hovered() && !opts.Disabled {
 			border = p.LineStrong
 		}
@@ -640,13 +640,6 @@ func Select(c *ui.Context, value *string, opts SelectOptions) ui.Element {
 	if opts.Disabled {
 		trigger.Opacity(0.5)
 	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if !opts.Disabled && trigger.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		trigger.AnimatePose(pose, ui.Snappy)
-	}
 	trigger.Children(func() {
 		if opts.Leading != nil {
 			opts.Leading()
@@ -658,7 +651,7 @@ func Select(c *ui.Context, value *string, opts SelectOptions) ui.Element {
 		if sel.Open() {
 			angle = 180
 		}
-		chev.Rotate(motion.Rotation(c, chev, "sel-chev", angle))
+		chev.Rotate(angle)
 	})
 
 	menuLabel := opts.MenuLabel
@@ -666,7 +659,7 @@ func Select(c *ui.Context, value *string, opts SelectOptions) ui.Element {
 		menuLabel = opts.Label + "选项"
 	}
 	sel.Popup(func(panel ui.Element) {
-		overlay.StylePopoverPanel(c, panel, -theme.Space1).Margin(theme.Space1, 0, 0, 0).Label(menuLabel)
+		overlay.StylePopoverPanel(c, panel).Margin(theme.Space1, 0, 0, 0).Label(menuLabel)
 		if opts.MenuWidth > 0 {
 			panel.Width(opts.MenuWidth)
 		} else if w := trigger.Bounds().W; w > 0 {
@@ -677,7 +670,7 @@ func Select(c *ui.Context, value *string, opts SelectOptions) ui.Element {
 		if vh > 0 {
 			maxH = min(maxH, vh/2)
 		}
-		ui.Scroll(c.Key("sel-opts")).FillWidth().MinHeight(0).MaxHeight(maxH).Gap(theme.SpaceHalf).Children(func() {
+		ui.Scroll(c.Key("sel-opts")).Scrollbars(false).FillWidth().MinHeight(0).MaxHeight(maxH).Gap(theme.SpaceHalf).Children(func() {
 			for _, opt := range opts.Options {
 				opt := opt
 				active := opt.Value == *value

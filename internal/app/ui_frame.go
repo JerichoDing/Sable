@@ -13,6 +13,7 @@ type frameState struct {
 	width           float32
 	rail            bool
 	dragging        bool
+	overlay, narrow bool
 	sidebarPriority bool
 }
 
@@ -68,6 +69,13 @@ func (a *App) resolveWindowFrame(width float32) frameLayout {
 	if d := a.currentDock(); a.nav == "chat" && d != nil && !d.full {
 		cfg.PanelWidth, cfg.WorkspacePanel = d.width, true
 	}
+	a.frame.narrow = width <= theme.NavigationOverlayBreakpoint
+	if a.frame.narrow {
+		cfg.Rail = true
+		cfg.Metrics.SidebarRailWidth = 0
+	} else {
+		a.frame.overlay = false
+	}
 	layout := frameFromBudget(cfg)
 	if layout.panelWidth == 0 {
 		a.frame.sidebarPriority = false
@@ -119,16 +127,19 @@ func (a *App) workspaceTools(c *ui.Context) {
 		listRowFeedback(c, btn, a.pal, a.workspaceMenu)
 		btn.Children(func() {
 			assets.Vortex(c.Key("sidebar-brand-vortex"), assets.VortexOptions{
-				Size:       theme.IconNav,
-				State:      a.vortexState(),
-				PulseEpoch: a.brandPulseEpoch,
+				Size:  theme.IconNav,
+				State: a.vortexState(),
 			})
 			ui.Text(c, "Sable").FontSize(theme.SidebarBrandFont).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).SingleLine().Ellipsis("…").MinWidth(0)
 		})
 	}
 	if btn.Clicked() {
-		a.triggerDockClickPulse()
-		a.workspaceMenu = !a.workspaceMenu
+
+		if a.frame.narrow && a.frameLayout.rail {
+			a.frame.overlay = true
+		} else {
+			a.workspaceMenu = !a.workspaceMenu
+		}
 	}
 	a.workspaceRoutePopover(c, btn)
 }
@@ -140,9 +151,9 @@ func (a *App) workspaceRoutePopover(c *ui.Context, anchor ui.Element) {
 	}
 	anchor.Role(ui.RolePopUpButton).Expanded(a.workspaceMenu)
 	ui.PopoverBase(c.Key("workspace-menu"), anchor, &a.workspaceMenu, func(panel ui.Element) {
-		popoverSurface(c, panel, -theme.Space1).Width(theme.SidebarWidth).Role(ui.RoleMenu).FocusGroup(ui.Vertical)
+		popoverSurface(c, panel).Width(theme.SidebarWidth).Role(ui.RoleMenu).FocusGroup(ui.Vertical)
 		_, h := c.Size()
-		ui.Scroll(c.Key("workspace-routes")).FillWidth().MaxHeight(h - 2*theme.Space4).Gap(theme.StackDividerGap).Children(func() {
+		ui.Scroll(c.Key("workspace-routes")).Scrollbars(false).FillWidth().MaxHeight(h - 2*theme.Space4).Gap(theme.StackDividerGap).Children(func() {
 			a.workspaceRoutes(c)
 		})
 		if panel.OverlayShortcut(0, ui.KeyEscape) {
@@ -243,5 +254,26 @@ func (a *App) saveFramePreference() {
 	s.SidebarLayout = sidebarLayoutVersion
 	if err := a.settingsStore.Save(s); err != nil {
 		a.appearanceError = "保存侧栏设置失败：" + err.Error()
+	}
+}
+
+// At compact widths the full navigation floats over the content and is
+// dismissed by selection, Escape, or clicking its backdrop.
+func (a *App) navigationOverlay(c *ui.Context) {
+	if !a.frame.narrow || !a.frame.overlay {
+		return
+	}
+	beforeRoute, beforeView := a.currentRoute(), a.chat
+	ui.DialogBase(c.Key("narrow-navigation"), &a.frame.overlay, func(back, panel ui.Element) {
+		back.Background(a.pal.SettingsScrim).AlignItems(ui.Start)
+		panel.Width(theme.SidebarWidth).FillHeight().Background(a.pal.Sidebar).Label("导航菜单")
+		prior := a.frameLayout
+		a.frameLayout.sidebar = theme.SidebarWidth
+		a.frameLayout.rail = false
+		a.sidebar(c)
+		a.frameLayout = prior
+	})
+	if a.currentRoute() != beforeRoute || beforeView != a.chat || a.settingsOpen || a.projectCreate != nil {
+		a.frame.overlay = false
 	}
 }

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -19,13 +20,15 @@ const modelSelectorWidth, modelSelectorListHeight float32 = 360, 300
 
 // modelSelectorState 只属于当前 Chat，不与并排会话共享搜索或焦点。
 type modelSelectorState struct {
-	open      bool
-	query     string
-	highlight string // 完整 ID，不依赖过滤后的索引
-	reveal    bool
-	chosen    string // OnTextKey 在帧间写入，视图中执行切换
-	refocus   bool   // 键盘取消/选择后还给触发器；外部点击不抢回焦点
-	anchor    string // header and details share choices but only one owns the popup
+	category   string
+	showHidden bool
+	open       bool
+	query      string
+	highlight  string // 完整 ID，不依赖过滤后的索引
+	reveal     bool
+	chosen     string // OnTextKey 在帧间写入，视图中执行切换
+	refocus    bool   // 键盘取消/选择后还给触发器；外部点击不抢回焦点
+	anchor     string // header and details share choices but only one owns the popup
 }
 
 // SetModelMenu 兼容只有 ID 的调用者；生产入口使用 SetModels 保留显示名。
@@ -37,12 +40,24 @@ func (ch *Chat) SetModelMenu(ids []string) {
 	ch.SetModels(models)
 }
 
+// ProviderConfigurationChanged permits a new attempt after this provider's credentials change.
+func (ch *Chat) ProviderConfigurationChanged(id string) {
+	if strings.HasPrefix(ch.authFailedModel, id+"/") {
+		ch.authFailedModel = ""
+	}
+}
+
 // SetModels 在 UI 线程注入真实配置；拷贝、去重，避免渠道刷新与菜单共享切片。
 func (ch *Chat) SetModels(models []protocol.ModelInfo) {
+	selected := ch.currentModelID()
+	for _, m := range ch.models {
+		if m.ID == selected {
+			ch.missingModelID, ch.missingModelName = m.ID, m.Name
+		}
+	}
 	ch.modelsLoaded, ch.modelsError = true, ""
 	ch.models = make([]protocol.ModelInfo, 0, len(models))
 	seen := make(map[string]bool, len(models))
-	valid := ch.model == ""
 	for _, m := range models {
 		if m.ID == "" || seen[m.ID] {
 			continue
@@ -55,11 +70,6 @@ func (ch *Chat) SetModels(models []protocol.ModelInfo) {
 			m.Provider, _, _ = strings.Cut(m.ID, "/")
 		}
 		ch.models = append(ch.models, m)
-		valid = valid || m.ID == ch.model
-	}
-	// 沿用原规则：配置是唯一来源，已删除的选择回到 SDK 默认。
-	if !valid && ch.team == nil {
-		ch.model = ""
 	}
 	if !seen[ch.modelSelector.highlight] {
 		ch.modelSelector.highlight = ""
@@ -72,6 +82,8 @@ func (ch *Chat) SetModelsStatus(loading bool, err string) {
 	ch.modelsLoaded, ch.modelsError = !loading, err
 	ch.invalidate()
 }
+
+func (ch *Chat) FocusModelSelector() { ch.modelSelector.refocus = true; ch.invalidate() }
 
 func (ch *Chat) modelDisplayName() string {
 	for _, m := range ch.models {
@@ -87,6 +99,12 @@ func (ch *Chat) modelDisplayName() string {
 
 // applyModelBinding installs the capabilities of the resolved Agent. A paid
 // tier must be selected again when binding a different session or model.
+// Session creation and restoration include usage. A model-only response has no usage snapshot.
+func (ch *Chat) applySessionBinding(res protocol.SessionResponse) {
+	ch.contextUsageRatio, ch.sessionCostUSD = res.ContextUsageRatio, res.SessionCostUSD
+	ch.applyModelBinding(res)
+}
+
 func (ch *Chat) applyModelBinding(res protocol.SessionResponse) {
 	model := orDefault(res.ResolvedModel, ch.model)
 	sameBinding := ch.sessionModel == model && ch.sessionID == res.SessionID
@@ -144,16 +162,20 @@ func (ch *Chat) modelTurnControls(c *ui.Context) {
 			*selected = values[index]
 		}
 	}
+	choice("思考强度", levels, ch.effortLabels(), &ch.thinkingLevel)
+	choice("服务速度", tiers, map[string]string{"default": "标准", "priority": "优先（用量较高）", "flex": "弹性（较慢）"}, &ch.serviceTier)
+}
+
+func (ch *Chat) effortLabels() map[string]string {
 	effortLabels := map[string]string{"off": "关闭", "minimal": "极低", "low": "低", "medium": "中", "high": "高", "xhigh": "极高", "max": "最高"}
 	if ch.modelControls.ThinkingToggle {
-		for _, level := range levels {
+		for _, level := range ch.modelControls.ThinkingLevels {
 			if level != "off" {
 				effortLabels[level] = "开启"
 			}
 		}
 	}
-	choice("思考强度", levels, effortLabels, &ch.thinkingLevel)
-	choice("服务速度", tiers, map[string]string{"default": "标准", "priority": "优先（用量较高）", "flex": "弹性（较慢）"}, &ch.serviceTier)
+	return effortLabels
 }
 
 // matchingModels 先按渠道首次出现的顺序分组，再按名称/渠道/完整 ID 过滤；
@@ -181,7 +203,7 @@ func matchingModels(models []protocol.ModelInfo, query string) []protocol.ModelI
 }
 
 // modelChip 是 composer 的模型下拉入口（参考 Pilot ModelSelector）。
-// 状态矩阵：default=Muted；hover=Hover/ColorFade；press=PressScalePill；
+// 状态矩阵：default=Muted；hover=Hover/ColorFade；press=Press；
 // focus=保留默认环；expanded=Press+箭头旋转；selected=行勾选；
 // loading/error/empty 分开反馈；刷新期间保留已有候选，错误提供重试。
 func (ch *Chat) modelChip(c *ui.Context) {
@@ -196,9 +218,12 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 	}
 	name := ch.modelDisplayName()
 	modelID := ch.model
-	if ch.sessionModel != "" {
-		modelID = ch.sessionModel
+	if ch.currentModelID() != "" {
+		modelID = ch.currentModelID()
 		name = shortModel(modelID)
+		if ch.missingModelID == modelID && ch.missingModelName != "" {
+			name = ch.missingModelName
+		}
 		for _, m := range ch.models {
 			if m.ID == modelID {
 				name = m.Name
@@ -206,7 +231,7 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 			}
 		}
 	}
-	disabled := ch.history.only || ch.deleting || ch.compacting || ch.modelChanging || ch.streaming() || ch.runActive || ch.preparing || ch.attachmentReadPending() || ch.hasQueuedModelWork() || ch.isQueuedConversation()
+	disabled := ch.history.only || ch.deleting || ch.compacting || ch.modelChanging || ch.preparing || ch.attachmentReadPending() || ch.hasQueuedModelWork() || ch.isQueuedConversation()
 	if ch.deleting {
 		s.open = false
 	}
@@ -246,13 +271,6 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 		}
 		chip.Background(components.ColorFade(c, chip, "bg", bg))
 	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if chip.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		chip.AnimatePose(pose, ui.Snappy)
-	}
 	chip.Children(func() {
 		if wide {
 			provider, _, _ := strings.Cut(modelID, "/")
@@ -275,23 +293,30 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 			ui.Icon(c, iconChevronDown).Size(theme.Space3, theme.Space3).Shrink(0).TextColor(p.Muted)
 			return
 		}
-		assets.Model(c, modelID, "", theme.IconBody)
+		if ch.modelProblem() != "" && ch.modelsLoaded {
+			ui.Icon(c, icons.AlertCircle).Size(theme.IconBody, theme.IconBody).TextColor(p.Danger).Shrink(0)
+		} else {
+			assets.Model(c, modelID, "", theme.IconBody)
+		}
 		// 触发器最多 200 宽文字：长 ID 不挤走输入栏发送按钮。
-		ui.Text(c, name).FontSize(theme.FontCaption).FontWeight(theme.WeightRegular).
-			TextColor(p.Muted).SingleLine().Ellipsis("…").MaxWidth(200).MinWidth(0)
+		ui.Text(c, name).FontSize(theme.FontSecondary).FontWeight(theme.WeightRegular).
+			TextColor(p.Text).SingleLine().Ellipsis("…").MaxWidth(theme.ComposerModelLabelMax).MinWidth(0).Tooltip(name)
+		if modelID == ch.sessionModel && len(ch.modelControls.ThinkingLevels) > 1 && ch.thinkingLevel != "" {
+			ui.Text(c, orDefault(ch.effortLabels()[ch.thinkingLevel], ch.thinkingLevel)).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Shrink(0)
+		}
 		arrow := ui.Icon(c, iconChevronDown).Size(theme.Space3, theme.Space3).TextColor(p.Muted).Shrink(0)
 		angle := float32(0)
 		if s.open {
 			angle = 180
 		}
-		arrow.Rotate(components.Rotation(c, arrow, "model-chevron", angle))
+		arrow.Rotate(angle)
 	})
 	if s.anchor != owner {
 		return
 	}
 	ui.PopoverBase(c.Key("model-dropdown"), chip, &s.open, func(panel ui.Element) {
 		w, _ := c.Size()
-		components.StylePopoverPanel(c, panel, -theme.Space1).Width(min(modelSelectorWidth, w-2*theme.Space1)).Margin(theme.Space1, theme.Space1, 0, 0).
+		components.StylePopoverPanel(c, panel).Width(min(modelSelectorWidth, w-2*theme.Space1)).Margin(theme.Space1, theme.Space1, 0, 0).
 			Padding(theme.Space2).Gap(theme.Space2).Label("模型列表")
 		search := ui.TextInputBase(c.Key("model-search"), &s.query).FillWidth().
 			Padding(theme.Space2).Radius(theme.RadiusInput).Background(p.Surface).
@@ -302,16 +327,39 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 		if search.Changed() {
 			s.highlight, s.reveal = "", true
 		}
-		models := matchingModels(ch.models, s.query)
+		if ch.ReadModelLibrary != nil {
+			cats := []string{"全部", "最近使用", "收藏"}
+			for _, m := range ch.models {
+				cat := "服务商 · " + m.Provider
+				if !slices.Contains(cats, cat) {
+					cats = append(cats, cat)
+				}
+			}
+			if !slices.Contains(cats, s.category) {
+				s.category = "全部"
+			}
+			if ui.Select(c.Key("model-category"), &s.category, cats).Label("模型分类").Changed() {
+				s.highlight = ""
+				s.reveal = true
+			}
+		}
+		models, hidden := ch.libraryModels(s.query)
+		if hidden > 0 && textAction(c.Key("hidden-models"), p, "已隐藏模型", fmt.Sprintf("已隐藏（%d）", hidden), s.showHidden, false, false, false).Clicked() {
+			s.showHidden = !s.showHidden
+		}
+		if ch.ReadModelLibrary != nil {
+			ui.Textf(c, "%d 个模型", len(models)).FontSize(theme.FontCaption).TextColor(p.Muted)
+		}
 		ch.modelTurnControls(c)
-		listHeight := modelSelectorListHeight
+		_, vh := c.Size()
+		listHeight := min(float32(modelSelectorListHeight), max(theme.ControlHeightRow, vh-6*theme.ControlHeightRow))
 		if len(ch.modelControls.ThinkingLevels) > 1 {
 			listHeight -= theme.ControlHeightRow + theme.Space4
 		}
 		if len(ch.modelControls.ServiceTiers) > 1 {
 			listHeight -= theme.ControlHeightRow + theme.Space4
 		}
-		ui.Scroll(c.Key("model-options")).FillWidth().MaxHeight(listHeight).Children(func() {
+		ui.Scroll(c.Key("model-options")).Scrollbars(false).FillWidth().MaxHeight(listHeight).Children(func() {
 			if !ch.modelsLoaded || ch.modelsError != "" {
 				text := "模型列表尚未就绪，正在等待连接或加载。"
 				col := p.Muted
@@ -327,6 +375,10 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 				}
 				ui.Text(c, text).FontSize(theme.FontSecondary).TextColor(p.Muted).Padding(theme.Space3).Wrap()
 			}
+			if len(models) == 0 && s.query != "" && textAction(c.Key("clear-model-query"), p, "清除搜索", "清除搜索", false, false, false, false).Clicked() {
+				s.query, s.highlight, s.reveal = "", ch.currentModelID(), true
+				search.Focus()
+			}
 			provider := ""
 			for i, m := range models {
 				if i == 0 || m.Provider != provider {
@@ -335,7 +387,29 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 						TextColor(p.Muted).Padding(theme.Space1, theme.Space2).Background(p.Surface).
 						FillWidth().SingleLine().Ellipsis("…")
 				}
-				ch.modelOption(c, search, m)
+				ui.Row(c.Key(m.ID)).FillWidth().AlignItems(ui.Center).Children(func() {
+					ch.modelOption(c, search, m)
+					if ch.SaveModelLibrary != nil {
+						prefs := ch.modelLibrary()
+						fav := slices.Contains(prefs.Favorites, m.ID)
+						star := "☆"
+						if fav {
+							star = "★"
+						}
+						if ch.compactAction(c, "favorite", "收藏模型 "+m.ID, star, false).Checked(fav).Clicked() {
+							prefs.Favorites = toggleModelID(prefs.Favorites, m.ID)
+							ch.SaveModelLibrary(prefs)
+						}
+						hide := "隐藏"
+						if slices.Contains(prefs.Hidden, m.ID) {
+							hide = "显示"
+						}
+						if ch.compactAction(c, "hide", hide+"模型 "+m.ID, hide, false).Clicked() {
+							prefs.Hidden = toggleModelID(prefs.Hidden, m.ID)
+							ch.SaveModelLibrary(prefs)
+						}
+					}
+				})
 			}
 		})
 		ui.Text(c, "切换后用于当前会话的下一条消息。").
@@ -370,7 +444,8 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 	if s.chosen != "" {
 		id := s.chosen
 		s.chosen = ""
-		if s.open && slices.ContainsFunc(matchingModels(ch.models, s.query), func(m protocol.ModelInfo) bool { return m.ID == id }) {
+		matches, _ := ch.libraryModels(s.query)
+		if s.open && slices.ContainsFunc(matches, func(m protocol.ModelInfo) bool { return m.ID == id }) {
 			s.open, s.refocus = false, true
 			ch.switchModel(id)
 		}
@@ -384,7 +459,7 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 func (ch *Chat) modelOption(c *ui.Context, search ui.Element, m protocol.ModelInfo) {
 	s, p := &ch.modelSelector, ch.pal
 	selected, highlighted := m.ID == ch.currentModelID(), m.ID == s.highlight
-	row := ui.ButtonBase(c.Key("model-option-" + m.ID)).FillWidth().Padding(theme.Space2).
+	row := ui.ButtonBase(c.Key("model-option-" + m.ID)).Grow(1).Basis(0).MinWidth(0).Padding(theme.Space2).
 		Gap(theme.Space2).Radius(theme.RadiusSmall).AlignItems(ui.Center).
 		Label("选择模型 " + m.ID).Checked(selected).KeepFocus()
 	bg := ui.Transparent
@@ -406,13 +481,6 @@ func (ch *Chat) modelOption(c *ui.Context, search ui.Element, m protocol.ModelIn
 		row.ScrollIntoView()
 		s.reveal = false
 	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if row.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		row.AnimatePose(pose, ui.Snappy)
-	}
 	row.Children(func() {
 		assets.Model(c, m.ID, m.Provider, theme.AvatarSize)
 		ui.Column(c).Grow(1).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
@@ -432,11 +500,11 @@ func (ch *Chat) modelOption(c *ui.Context, search ui.Element, m protocol.ModelIn
 
 // OnTextKey 在帧间调用，只写状态，不保留或调用上一帧的 Element。
 func (ch *Chat) modelSearchKey(k ui.TextKey) bool {
-	if k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown && k.Key != ui.KeyEnter) {
+	if k.Mods != 0 || (k.Key != ui.KeyUp && k.Key != ui.KeyDown && k.Key != ui.KeyHome && k.Key != ui.KeyEnd && k.Key != ui.KeyEnter) {
 		return false
 	}
 	s := &ch.modelSelector
-	models := matchingModels(ch.models, k.Text())
+	models, _ := ch.libraryModels(k.Text())
 	if len(models) == 0 {
 		return true // 无匹配时 Enter 不能泄漏给消息输入。
 	}
@@ -448,6 +516,10 @@ func (ch *Chat) modelSearchKey(k ui.TextKey) bool {
 		}
 	}
 	switch k.Key {
+	case ui.KeyHome:
+		index = 0
+	case ui.KeyEnd:
+		index = len(models) - 1
 	case ui.KeyDown:
 		index = (index + 1) % len(models)
 	case ui.KeyUp:

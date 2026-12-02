@@ -7,7 +7,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/chat"
-	"sable/internal/components"
 	"sable/internal/services/settings"
 	"sable/internal/theme"
 )
@@ -67,7 +66,7 @@ func (a *App) searchField(c *ui.Context) {
 	field := ui.Row(c.Key("sidebar-search-field")).Height(theme.ControlHeightSearch).Radius(theme.SidebarSearchFieldRadius).
 		PaddingX(theme.SidebarNavPadX).Gap(theme.SidebarSwitcherInset).AlignItems(ui.Center).Margin(0, 0, theme.SidebarNavPadX, 0)
 	if focused {
-		field.Background(p.Card).Shadow(0, 0, 0, 2.5, p.AccentTint).Border(theme.BorderHairline, p.FocusRing)
+		field.Background(p.Card).Shadow(0, 0, 0, 2, p.FocusRing.Alpha(0.2)).Border(theme.BorderHairline, p.FocusRing)
 	} else if field.Hovered() {
 		field.Background(p.Field).Border(theme.BorderHairline, p.LineStrong)
 	} else {
@@ -105,8 +104,6 @@ func (a *App) searchField(c *ui.Context) {
 				a.sidebarQuery = ""
 				a.resetFileSearch()
 			}
-		} else if !focused {
-			components.Kbd(c, "⌘K")
 		}
 		q := strings.TrimSpace(a.sidebarQuery)
 		if in.Changed() && q == "" {
@@ -123,7 +120,7 @@ func (a *App) searchField(c *ui.Context) {
 		cb.Popup(func(panel ui.Element) {
 			panel.AttachTo(field, ui.AnchorBottomStart, ui.AnchorTopStart).
 				Margin(6, 0, 0, 0).MaxWidth(sideW + 80)
-			popoverSurface(c, panel, -theme.Space1)
+			popoverSurface(c, panel)
 			if w := field.Bounds().W; w > 0 {
 				panel.MinWidth(w)
 			}
@@ -250,8 +247,6 @@ func (a *App) openSidebarSuggestion(item chat.NavigationSearchItem) bool {
 			a.pinnedCollapsed = false
 		}
 		a.revealSidebarSessionStatus(item.Archived, item.Pinned)
-	case strings.HasPrefix(item.ID, "bot:"):
-		a.botsCollapsed = false
 	case strings.HasPrefix(item.ID, "group:"):
 		a.groupsCollapsed = false
 	}

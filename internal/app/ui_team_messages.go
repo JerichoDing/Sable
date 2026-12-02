@@ -122,7 +122,7 @@ func (a *App) teamGroupConversation(c *ui.Context) {
 			a.teamHandoffPanel(c)
 			return
 		}
-		ui.Scroll(c.Key("group-message-log-" + u.groupOpen)).TrackScroll(a.teamPageScroll("messages")).Label("群消息记录").FillWidth().Grow(1).MinHeight(0).Children(func() {
+		ui.Scroll(c.Key("group-message-log-" + u.groupOpen)).Scrollbars(false).TrackScroll(a.teamPageScroll("messages")).Label("群消息记录").FillWidth().Grow(1).MinHeight(0).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space3).Children(func() {
 				if len(u.groupPosts) == 0 && !u.busy && u.err == "" {
 					hint := "发送消息开始协作。未点名时交给 Admin；@all 点名全部当前成员。"

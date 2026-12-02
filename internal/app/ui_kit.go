@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/components"
+	"sable/internal/icons"
 	"sable/internal/theme"
 )
 
@@ -17,13 +18,13 @@ func protectIMEEscape(el ui.Element) {
 }
 
 // popoverSurface styles the native owner's panel without replacing its anchor.
-func popoverSurface(c *ui.Context, panel ui.Element, offsetY float32) ui.Element {
-	return components.StylePopoverPanel(c, panel, offsetY)
+func popoverSurface(c *ui.Context, panel ui.Element) ui.Element {
+	return components.StylePopoverPanel(c, panel)
 }
 
-func (a *App) menuItem(c *ui.Context, key string, icon *ui.SVG, label, shortcut string) ui.Element {
+func (a *App) menuItem(c *ui.Context, key string, icon *ui.SVG, label string) ui.Element {
 	return components.MenuItem(c, components.MenuItemOptions{
-		Key: key, Icon: icon, Label: label, Shortcut: shortcut, Sound: a.clickAudioService(),
+		Key: key, Icon: icon, Label: label, Sound: a.clickAudioService(),
 	})
 }
 
@@ -53,7 +54,7 @@ func (a *App) iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Col
 
 // roundButton is the button of iconButton, without its icon.
 func (a *App) roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.Element {
-	b := ui.ButtonBase(c).Size(size+theme.IconButtonPad, size+theme.IconButtonPad).Center().Radius(theme.RadiusPill).Label(label).Tooltip(label).TextColor(color)
+	b := ui.ButtonBase(c).Size(size+theme.IconButtonPad, size+theme.IconButtonPad).Center().Radius(theme.RadiusControl).Label(label).Tooltip(label).TextColor(color)
 	bg := ui.Transparent
 	if b.Pressed() {
 		bg = a.pal.Press
@@ -61,13 +62,6 @@ func (a *App) roundButton(c *ui.Context, size float32, color ui.Color, label str
 		bg = a.pal.Hover
 	}
 	b.Background(components.ColorFade(c, b, "bg", bg))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if b.Pressed() {
-			pose.Scale = theme.PressScaleIcon
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	if b.Clicked() {
 		components.EmitAudio(a.clickAudioService(), components.EventPress)
 	}
@@ -76,7 +70,7 @@ func (a *App) roundButton(c *ui.Context, size float32, color ui.Color, label str
 
 // pillButton is a rounded capsule button with an optional icon and label.
 func (a *App) pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Color) ui.Element {
-	b := ui.ButtonBase(c).Height(theme.ControlHeightPill).PaddingX(theme.PillPaddingX).Gap(theme.Space2).Radius(theme.RadiusPill).AlignItems(ui.Center).Label(label).TextColor(fg)
+	b := ui.ButtonBase(c).Height(theme.ControlHeightPill).PaddingX(theme.PillPaddingX).Gap(theme.Space2).Radius(theme.RadiusControl).AlignItems(ui.Center).Label(label).TextColor(fg)
 	fill := bg
 	pal := theme.PaletteFor(c.Theme())
 	if b.Hovered() {
@@ -90,13 +84,6 @@ func (a *App) pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Co
 		}
 	}
 	b.Background(components.ColorFade(c, b, "bg", fill))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	b.Children(func() {
 		if icon != nil {
 			ui.Icon(c, icon).Size(theme.IconSmall, theme.IconSmall)
@@ -115,12 +102,24 @@ func (a *App) pillButton(c *ui.Context, icon *ui.SVG, label string, bg, fg ui.Co
 
 // segmented delegates to Beautiful UI's foundation Segmented control.
 func segmented(c *ui.Context, selected *int, labels ...string) bool {
+	height := theme.ControlHeightPill
+	if c.Preferences().Pointer == ui.PointerCoarse {
+		height = theme.TouchTargetMin
+	}
 	return components.Segmented(c, selected, components.SegmentedOptions{
-		Labels: labels,
+		Labels: labels, Height: height,
 	})
 }
 
 const pagePad = 40
+
+func pageTitleSize(c *ui.Context) float32 {
+	w, _ := c.Size()
+	if w <= theme.SettingsNarrowBreakpoint {
+		return theme.FontDisplay
+	}
+	return theme.FontPageTitle
+}
 
 func (a *App) pageHeading(c *ui.Context, title, sub string) {
 	ui.Column(c).FillWidth().Shrink(0).Gap(theme.Space2).Margin(0, 0, theme.Space4, 0).Children(func() {
@@ -128,7 +127,7 @@ func (a *App) pageHeading(c *ui.Context, title, sub string) {
 			if sub != "" {
 				ui.Text(c, sub).FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).TextColor(a.pal.Muted).LetterSpacing(0.3)
 			}
-			ui.Text(c, title).FontSize(theme.FontHeading).FontWeight(theme.WeightBold).TextColor(a.pal.Text).LetterSpacing(-0.5)
+			ui.Text(c, title).FontSize(pageTitleSize(c)).FontWeight(theme.WeightBold).TextColor(a.pal.Text).LetterSpacing(-0.5)
 		})
 		components.DashedDivider(c, false)
 	})
@@ -150,6 +149,23 @@ func (a *App) namedGhostButton(c *ui.Context, key, label string, disabled bool, 
 	a.ghostButton(c, key, label, disabled, fn).Label(key)
 }
 
+func actionGlyph(label string) *ui.SVG {
+	switch label {
+	case "新建", "新建任务", "新建日程", "新建笔记", "新建会话":
+		return icons.Plus
+	case "刷新":
+		return icons.Refresh
+	case "删除":
+		return icons.Trash
+	case "编辑", "修改":
+		return icons.Edit
+	case "对话", "开始对话":
+		return iconChat
+	default:
+		return nil
+	}
+}
+
 func listRowFeedback(c *ui.Context, row ui.Element, p theme.Palette, selected bool) {
 	bg := ui.Transparent
 	if row.Hovered() {
@@ -159,16 +175,12 @@ func listRowFeedback(c *ui.Context, row ui.Element, p theme.Palette, selected bo
 	if selected || row.Pressed() {
 		row.Background(p.Press)
 	}
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if row.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		row.AnimatePose(pose, ui.Snappy)
-	}
 }
 
 func (a *App) ghostButton(c *ui.Context, key, label string, busy bool, fn func()) ui.Element {
+	if icon := actionGlyph(label); icon != nil {
+		return components.IconButton(c, components.IconButtonOptions{Key: key, Icon: icon, Label: label, Tooltip: label, Disabled: busy, Sound: a.clickAudioService(), OnClick: fn})
+	}
 	b := ui.ButtonBase(c.Key(key)).Height(theme.ControlHeightPill).
 		PaddingX(theme.Space4).Radius(theme.RadiusInput).
 		AlignItems(ui.Center).Label(label).Disabled(busy)
@@ -180,13 +192,6 @@ func (a *App) ghostButton(c *ui.Context, key, label string, busy bool, fn func()
 		bg = a.pal.Press
 	}
 	b.Background(components.ColorFade(c, b, "bg", bg))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if !busy && b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	color := a.pal.Muted
 	if busy {
 		b.Opacity(0.5)

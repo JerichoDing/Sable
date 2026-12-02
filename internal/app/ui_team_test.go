@@ -303,11 +303,11 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 	scheduleClick(t, tt, "新建团队")
 	scheduleClick(t, tt, "编辑团队名称")
 	tt.Type("Test Team")
-	scheduleClick(t, tt, "team-form-save")
+	scheduleClick(t, tt, "保存 Bot")
 	if a.teamUI.mode != "" || len(a.teamUI.bots) != 1 || a.teamUI.actor == "" {
 		t.Fatalf("provision: %+v", a.teamUI)
 	}
-	scheduleClick(t, tt, "team-bot-new")
+	scheduleClick(t, tt, "创建 Bot")
 	scheduleClick(t, tt, "编辑Bot 名称")
 	tt.Type("Research")
 	panel := foundationRect(t, tt, "团队管理表单")
@@ -315,7 +315,7 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 	tt.Frame()
 	scheduleClick(t, tt, "Bot 角色说明")
 	tt.Type("Check evidence")
-	scheduleClick(t, tt, "team-form-save")
+	scheduleClick(t, tt, "保存 Bot")
 	if a.teamUI.err != "" || len(a.teamUI.bots) != 2 {
 		t.Fatalf("create: %+v", a.teamUI)
 	}
@@ -328,7 +328,7 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 	selectTeamBotAction(t, a, tt, bot.ID, "team-edit-")
 	scheduleClick(t, tt, "编辑Bot 名称")
 	tt.Type(" updated")
-	scheduleClick(t, tt, "team-form-save")
+	scheduleClick(t, tt, "保存 Bot")
 	s, _ := a.teamRuntime.Repository(context.Background())
 	got, err := s.Bot(context.Background(), bot.Team, bot.ID)
 	if err != nil || got.Revision != 2 || got.Name == bot.Name {
@@ -343,10 +343,10 @@ func TestTeamUICreateEditCopySearchAndDelete(t *testing.T) {
 	if a.teamUI.mode != "edit" || a.teamUI.draft.ID != bot.ID {
 		t.Fatal("copy did not return to its source configuration")
 	}
-	scheduleClick(t, tt, "team-form-cancel")
+	scheduleClick(t, tt, "关闭弹窗")
 	scheduleClick(t, tt, "搜索团队 Bot")
 	tt.Type("副本")
-	if _, ok := tt.Find("team-edit-" + bot.ID); ok {
+	if _, ok := tt.Find("编辑 Bot " + bot.Name); ok {
 		t.Fatal("search retained nonmatching Bot")
 	}
 	var copy team.Bot
@@ -387,11 +387,11 @@ func TestTeamUIBusyFailurePreservesDraftAndMainGuard(t *testing.T) {
 	var pending []func()
 	a.teamUI.work = func(fn func()) { pending = append(pending, fn) }
 	tt.Frame()
-	scheduleClick(t, tt, "team-form-save")
+	scheduleClick(t, tt, "保存 Bot")
 	if !a.teamUI.busy || len(pending) != 1 {
 		t.Fatal("write did not enter busy state")
 	}
-	scheduleClick(t, tt, "team-form-save")
+	scheduleClick(t, tt, "保存 Bot")
 	if len(pending) != 1 {
 		t.Fatal("double-click submitted duplicate write")
 	}
@@ -435,12 +435,12 @@ func TestTeamBotSearchByRoleKeepsDetailsAndEdit(t *testing.T) {
 			t.Fatal("role title search retained a nonmatching Bot")
 		}
 		scheduleClick(t, tt, "查看 Bot Research")
-		if _, ok := tt.Find("team-edit-" + bot.ID); !ok {
+		if _, ok := tt.Find("编辑 Bot " + bot.Name); !ok {
 			t.Fatal("role title search hid the selected Bot details")
 		}
-		scheduleClick(t, tt, "team-edit-"+bot.ID)
-		scheduleClick(t, tt, "team-form-save")
-		if !tt.Focused("team-edit-" + bot.ID) {
+		scheduleClick(t, tt, "编辑 Bot "+bot.Name)
+		scheduleClick(t, tt, "保存 Bot")
+		if !tt.Focused("编辑 Bot " + bot.Name) {
 			t.Fatal("save did not restore focus to matching Bot")
 		}
 	}

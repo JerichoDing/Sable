@@ -318,7 +318,7 @@ func TestStylePopoverPanelKeepsNativeSelectAttachmentAndKeys(t *testing.T) {
 				anchor := sel.Trigger.Size(80, theme.ControlHeightRow).Label("锚点").AutoFocus()
 				sel.Popup(func(panel ui.Element) {
 					panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Margin(0, 0, theme.Space2, 0)
-					overlay.StylePopoverPanel(c, panel, theme.Space1).Width(160).Label("原生选单")
+					overlay.StylePopoverPanel(c, panel).Width(160).Label("原生选单")
 					for _, v := range []string{"A", "B"} {
 						sel.Item(v).Height(theme.MenuRowHeight).Children(func() { ui.Text(c, v) })
 					}

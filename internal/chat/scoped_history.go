@@ -137,16 +137,11 @@ func (ch *Chat) scopedHistoryPreviewView(c *ui.Context) {
 	ui.Text(c, "历史消息 · 只读").FontSize(theme.FontTitle).TextColor(ch.pal.Text)
 	ui.Text(c, ch.scopedHistoryLabel()).FontSize(theme.FontSecondary).TextColor(ch.pal.Muted).Wrap()
 	ui.Text(c, "会话级全文命中；从首条消息开始阅读，不改变当前会话。").FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Wrap()
-	back, close, reload := false, false, false
+	back, reload := false, false
 	ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).Children(func() {
 		back = textAction(c, ch.pal, "返回上下文历史搜索", "返回搜索", false, false, false, false).Clicked()
-		close = textAction(c, ch.pal, "关闭上下文历史预览", "关闭", false, false, false, false).Clicked()
 		reload = textAction(c, ch.pal, "重新加载上下文历史消息", "重新加载", false, h.loading, false, false).Clicked()
 	})
-	if close {
-		ch.closeNavigationSearch()
-		return
-	}
 	if back {
 		h.invalidate()
 		h.loading = false
@@ -184,7 +179,7 @@ func (ch *Chat) scopedHistoryPreviewView(c *ui.Context) {
 					ui.Text(c, fmt.Sprintf("含 %d 张图片", len(e.Images))).FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
 				}
 			})
-		}).FillWidth().Grow(1).MinHeight(0)
+		}).Scrollbars(false).FillWidth().Grow(1).MinHeight(0)
 	})
 	if p.next >= 0 && h.err == "" {
 		if textAction(c, ch.pal, "加载后续上下文历史消息", "加载后续消息", false, h.loading, false, false).Clicked() {

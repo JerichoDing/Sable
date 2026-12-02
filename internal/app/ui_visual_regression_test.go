@@ -21,7 +21,7 @@ func TestUIChromeBackgroundLayersAndMainBounds(t *testing.T) {
 			wantSidebar := color.RGBA{R: p.Sidebar.R, G: p.Sidebar.G, B: p.Sidebar.B, A: p.Sidebar.A}
 			wantMain := color.RGBA{R: p.Bg.R, G: p.Bg.G, B: p.Bg.B, A: p.Bg.A}
 			a := newDialogTestApp()
-			tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+			tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 			tt.SetVibrancy(false)
 			tt.SetDark(dark)
 			tt.Frame()
@@ -29,13 +29,18 @@ func TestUIChromeBackgroundLayersAndMainBounds(t *testing.T) {
 			if got := rgbAt(img, 20, 220); got != wantSidebar {
 				t.Fatalf("sidebar background = %+v, want %+v", got, wantSidebar)
 			}
-			if got := rgbAt(img, sidebarWidth+100, 220); got != wantMain {
+			main, ok := tt.Find("chat-main")
+			if !ok {
+				t.Fatal("missing chat pane")
+			}
+			// The gutter stays exposed even when the centered welcome header moves on resize.
+			if got := rgbAt(img, int(main.X+theme.Space2), int(main.Y+main.H/2)); got != wantMain {
 				t.Fatalf("main background = %+v, want %+v", got, wantMain)
 			}
 			if wantSidebar == wantMain {
 				t.Fatalf("sidebar and main background collapsed to same color: %+v", wantMain)
 			}
-			if r, ok := tt.Find("消息输入"); !ok || r.X < sidebarWidth || r.X+r.W > theme.WindowMinWidth || r.Y+r.H > theme.WindowMinHigh {
+			if r, ok := tt.Find("消息输入"); !ok || r.X < sidebarWidth || r.X+r.W > desktopRegressionWidth || r.Y+r.H > desktopRegressionHeight {
 				t.Fatalf("composer is outside main viewport: %+v found=%v", r, ok)
 			}
 		})
@@ -70,7 +75,7 @@ func TestUIChromeSemanticTheme(t *testing.T) {
 		tt := ui.NewTester(func(c *ui.Context) {
 			a.view(c)
 			got = *c.Theme()
-		}, theme.WindowMinWidth, theme.WindowMinHigh)
+		}, desktopRegressionWidth, desktopRegressionHeight)
 		tt.SetDark(dark)
 		tt.Frame()
 		p := theme.PaletteFor(&got)
@@ -90,12 +95,12 @@ func TestUIChromeSemanticTheme(t *testing.T) {
 func TestUIChatAvatarAndInputPositions(t *testing.T) {
 	ch := chat.New("")
 	ch.SetModels(nil)
-	tt := ui.NewTester(ch.View, theme.WindowMinWidth-sidebarWidth, theme.WindowMinHigh)
+	tt := ui.NewTester(ch.View, desktopRegressionWidth-sidebarWidth, desktopRegressionHeight)
 	tt.Frame()
-	if r, ok := tt.Find("模型 选择模型"); !ok || r.H <= 0 || r.Y+r.H > theme.WindowMinHigh {
+	if r, ok := tt.Find("模型 选择模型"); !ok || r.H <= 0 || r.Y+r.H > desktopRegressionHeight {
 		t.Fatalf("model selector has invalid composer position: %+v found=%v", r, ok)
 	}
-	if r, ok := tt.Find("消息输入"); !ok || r.Y+r.H > theme.WindowMinHigh {
+	if r, ok := tt.Find("消息输入"); !ok || r.Y+r.H > desktopRegressionHeight {
 		t.Fatalf("input has invalid position: %+v found=%v", r, ok)
 	}
 }

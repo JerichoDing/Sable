@@ -26,7 +26,7 @@ func enterCapabilitySkill(t *testing.T, tt *ui.Tester, name string) {
 	tt.Type(name)
 	scheduleClick(t, tt, "Skill 正文")
 	tt.Type("# Assigned skill\nSummarize evidence.")
-	scheduleClick(t, tt, "capability-save")
+	scheduleClick(t, tt, "保存能力")
 }
 func TestCapabilityUICreateReviewPackAssignAndArchive(t *testing.T) {
 	for _, dark := range []bool{false, true} {
@@ -50,7 +50,7 @@ func TestCapabilityUICreateReviewPackAssignAndArchive(t *testing.T) {
 			tt.Type("TOKEN")
 			scheduleClick(t, tt, "环境变量-0-value")
 			tt.Type("test-secret")
-			scheduleClick(t, tt, "capability-save")
+			scheduleClick(t, tt, "保存能力")
 			if a.teamUI.err != "" || len(p.items) != 2 {
 				t.Fatal(a.teamUI.err, p.items)
 			}
@@ -73,7 +73,7 @@ func TestCapabilityUICreateReviewPackAssignAndArchive(t *testing.T) {
 			scheduleClick(t, tt, "Pack")
 			scheduleClick(t, tt, "Pack 成员 notes")
 			scheduleClick(t, tt, "Pack 成员 summary")
-			scheduleClick(t, tt, "capability-save")
+			scheduleClick(t, tt, "保存能力")
 			if a.teamUI.err != "" || len(p.items) != 3 {
 				t.Fatal(a.teamUI.err, p.items)
 			}
@@ -137,7 +137,7 @@ func TestCapabilityUIDraftConflictAndBusyPreventDuplicate(t *testing.T) {
 	scheduleClick(t, tt, "capability-edit-summary")
 	scheduleClick(t, tt, "Skill 正文")
 	tt.Type(" retained draft")
-	scheduleClick(t, tt, "capability-editor-back")
+	scheduleClick(t, tt, "关闭弹窗")
 	scheduleClick(t, tt, "Bot")
 	scheduleClick(t, tt, "能力库")
 	if p.draft == nil || !strings.Contains(p.draft.input.Spec.Skill, "retained draft") {
@@ -152,11 +152,11 @@ func TestCapabilityUIDraftConflictAndBusyPreventDuplicate(t *testing.T) {
 	if _, err := s.SaveCapability(context.Background(), a.teamUI.actor, team.CapabilityInput{Team: d.Team, Name: d.Name, Kind: d.Kind, Revision: d.Revision, Description: "changed elsewhere", Spec: d.Spec}); err != nil {
 		t.Fatal(err)
 	}
-	scheduleClick(t, tt, "capability-save")
+	scheduleClick(t, tt, "保存能力")
 	if a.teamUI.err == "" || p.draft == nil || !p.editor || !strings.Contains(p.draft.input.Spec.Skill, "retained draft") {
 		t.Fatal("conflict erased draft")
 	}
-	scheduleClick(t, tt, "返回能力库")
+	scheduleClick(t, tt, "关闭弹窗")
 	scheduleClick(t, tt, "capability-discard")
 	scheduleClick(t, tt, "capability-new")
 	scheduleClick(t, tt, "编辑能力名称")
@@ -165,9 +165,9 @@ func TestCapabilityUIDraftConflictAndBusyPreventDuplicate(t *testing.T) {
 	tt.Type("Instructions")
 	var jobs []func()
 	a.teamUI.work = func(fn func()) { jobs = append(jobs, fn) }
-	scheduleClick(t, tt, "capability-save")
-	scheduleClick(t, tt, "capability-save")
-	scheduleClick(t, tt, "返回能力库")
+	scheduleClick(t, tt, "保存能力")
+	scheduleClick(t, tt, "保存能力")
+	scheduleClick(t, tt, "关闭弹窗")
 	if len(jobs) != 1 || !p.editor {
 		t.Fatal("busy allowed duplicate save/navigation", len(jobs))
 	}

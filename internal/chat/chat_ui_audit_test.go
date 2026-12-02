@@ -134,7 +134,7 @@ func TestUIAuditWorktreeDialogBoundsAndEscape(t *testing.T) {
 	tt := ui.NewTester(ch.View, 880, 580)
 	tt.Frame()
 	auditInside(t, tt, "worktree-create", 880, 580)
-	auditInside(t, tt, "worktree-close", 880, 580)
+	auditInside(t, tt, "关闭弹窗", 880, 580)
 	tt.Key(0, ui.KeyEscape)
 	if ch.wtree.open {
 		t.Fatal("Escape did not dismiss worktree modal")

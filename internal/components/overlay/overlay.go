@@ -21,34 +21,29 @@ import (
 type PopoverOptions struct {
 	Key     string
 	Width   float32
-	OffsetY float32
 	Padding float32 // Optional override; defaults to theme.PopoverPadding
 	Label   string
 }
 
 // StylePopoverPanel applies the shared Beautiful UI overlay surface and its
-// only entrance, in place. The native owner keeps its anchor, focus, sizing,
-// keyboard/IME handlers and dismissal; offsetY is paint motion, not placement.
-func StylePopoverPanel(c *ui.Context, panel ui.Element, offsetY float32) ui.Element {
+// elevation, in place. The native owner keeps its anchor, focus, sizing,
+// keyboard/IME handlers and dismissal.
+func StylePopoverPanel(c *ui.Context, panel ui.Element) ui.Element {
 	p := theme.PaletteFor(c.Theme())
-	motion.PopupEntrance(c, panel, offsetY)
+
 	panel.Padding(theme.PopoverPadding).Gap(theme.StackDividerGap).Radius(theme.RadiusPopover).Background(p.PopoverFill)
 	return surface.ApplyElevation(panel, p, surface.ElevationOverlay)
 }
 
 // Popover renders an anchored Beautiful UI overlay panel (--shadow-overlay)
-// with smooth pop-in entrance and backdrop/Escape dismissal managed by MyGo's PopoverBase.
+// with backdrop/Escape dismissal managed by MyGo's PopoverBase.
 func Popover(c *ui.Context, anchor ui.Element, open *bool, opts PopoverOptions, body func(panel ui.Element)) {
 	ctx := c
 	if opts.Key != "" {
 		ctx = c.Key(opts.Key)
 	}
-	offset := opts.OffsetY
-	if offset == 0 {
-		offset = theme.Space1
-	}
 	ui.PopoverBase(ctx, anchor, open, func(panel ui.Element) {
-		StylePopoverPanel(c, panel, offset)
+		StylePopoverPanel(c, panel)
 		if opts.Padding > 0 {
 			panel.Padding(opts.Padding)
 		}
@@ -157,7 +152,7 @@ func DropdownButton(c *ui.Context, open *bool, opts DropdownButtonOptions, menuB
 		if *open {
 			angle = 180
 		}
-		chev.Rotate(motion.Rotation(c, chev, "dd-chev", angle))
+		chev.Rotate(angle)
 	})
 	if btn.Clicked() && !opts.Disabled {
 		*open = !*open
@@ -374,7 +369,7 @@ func Dialog(c *ui.Context, open *bool, opts DialogOptions, body func()) {
 	}
 	ui.DialogBase(ctx, open, func(backdrop, panel ui.Element) {
 		backdrop.Background(p.SettingsScrim).Padding(topSafe, theme.Space6, theme.Space6, theme.Space6)
-		motion.DialogEntrance(c, panel, theme.Space3)
+
 		panel.Width(min(width, w-2*theme.Space6)).MaxHeight(h-topSafe-theme.Space6).
 			Padding(pad).Gap(theme.Space3).Radius(theme.RadiusWindow).
 			Background(p.Card).Border(theme.PopoverBorderWidth, p.PopoverEdge).
@@ -396,18 +391,62 @@ func Dialog(c *ui.Context, open *bool, opts DialogOptions, body func()) {
 // rounded-window 14px, .primitive-card-bar header with close button, body area,
 // and optional .primitive-card-footer action bar).
 type ModalOptions struct {
-	Key         string
-	Title       string
-	Subtitle    string // Optional secondary or monospace path subtitle
-	MonoSub     bool   // Renders Subtitle in monospace (e.g. "components/Modal.tsx")
-	Badge       string
-	BadgeTone   typography.BadgeVariant
-	Width       float32
-	HideClose   bool
-	HeaderRight func()
-	Footer      func()
-	Sound       *audio.Service
-	OnClose     func()
+	Key          string
+	Title        string
+	Subtitle     string // Optional secondary or monospace path subtitle
+	MonoSub      bool   // Renders Subtitle in monospace (e.g. "components/Modal.tsx")
+	Badge        string
+	BadgeTone    typography.BadgeVariant
+	Width        float32
+	HideClose    bool
+	HeaderRight  func()
+	Footer       func()
+	Sound        *audio.Service
+	OnClose      func()
+	OnSave       func()
+	SaveLabel    string
+	SaveDisabled bool
+	OnEdit       func()
+}
+
+// ModalActions keeps the same icon-only actions in the top-right corner of
+// centered dialogs. Labels remain available to assistive technology.
+type ModalActionsOptions struct {
+	OnSave, OnEdit, OnClose func()
+	SaveLabel               string
+	CloseLabel              string
+	SaveDisabled, Disabled  bool
+	FocusSave               bool
+	FocusClose              bool
+	Sound                   *audio.Service
+}
+
+func ModalActions(c *ui.Context, opts ModalActionsOptions) {
+	ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+		if opts.OnSave != nil {
+			label := opts.SaveLabel
+			if label == "" {
+				label = "保存"
+			}
+			save := button.IconButton(c, button.IconButtonOptions{Key: "modal-save", Icon: icons.Check, Label: label, Tooltip: label, Disabled: opts.Disabled || opts.SaveDisabled, Sound: opts.Sound, OnClick: opts.OnSave})
+			if opts.FocusSave && !opts.Disabled && !opts.SaveDisabled {
+				save.Focus().ScrollIntoView()
+			}
+		}
+		if opts.OnEdit != nil {
+			button.IconButton(c, button.IconButtonOptions{Key: "modal-edit", Icon: icons.Edit, Label: "编辑", Tooltip: "编辑", Disabled: opts.Disabled, Sound: opts.Sound, OnClick: opts.OnEdit})
+		}
+		if opts.OnClose != nil {
+			label := opts.CloseLabel
+			if label == "" {
+				label = "关闭弹窗"
+			}
+			close := button.IconButton(c, button.IconButtonOptions{Key: "modal-close", Icon: icons.Close, Label: label, Tooltip: "关闭", Disabled: opts.Disabled, Sound: opts.Sound, OnClick: opts.OnClose})
+			if opts.FocusClose && !opts.Disabled {
+				close.Focus().ScrollIntoView()
+			}
+		}
+	})
 }
 
 // Modal renders a structured Beautiful UI modal window with a top .primitive-card-bar,
@@ -427,7 +466,7 @@ func Modal(c *ui.Context, open *bool, opts ModalOptions, body func()) {
 	}
 	ui.DialogBase(ctx, open, func(backdrop, panel ui.Element) {
 		backdrop.Background(p.SettingsScrim).Padding(topSafe, theme.Space6, theme.Space6, theme.Space6)
-		motion.DialogEntrance(c, panel, theme.Space3)
+
 		panel.Width(min(width, w-2*theme.Space6)).MaxHeight(h-topSafe-theme.Space6).
 			Radius(theme.RadiusWindow).Clip().
 			Background(p.Card).Border(theme.PopoverBorderWidth, p.PopoverEdge).
@@ -437,7 +476,7 @@ func Modal(c *ui.Context, open *bool, opts ModalOptions, body func()) {
 		}
 
 		// Top bar (.primitive-card-bar)
-		if opts.Title != "" || opts.Subtitle != "" || !opts.HideClose || opts.HeaderRight != nil {
+		if opts.Title != "" || opts.Subtitle != "" || !opts.HideClose || opts.HeaderRight != nil || opts.OnSave != nil || opts.OnEdit != nil {
 			ui.Row(c.Key("modal-hdr")).FillWidth().
 				Padding(theme.Space2+theme.SpaceHalf, theme.Space3).
 				Gap(theme.Space2).AlignItems(ui.Center).Justify(ui.SpaceBetween).
@@ -468,22 +507,11 @@ func Modal(c *ui.Context, open *bool, opts ModalOptions, body func()) {
 					if opts.HeaderRight != nil {
 						opts.HeaderRight()
 					}
+					var close func()
 					if !opts.HideClose {
-						button.IconButton(c, button.IconButtonOptions{
-							Key:      "modal-close",
-							Icon:     icons.Close,
-							Label:    "关闭弹窗",
-							Size:     theme.ComposerActionSize,
-							IconSize: theme.IconSmall,
-							Sound:    opts.Sound,
-							OnClick: func() {
-								*open = false
-								if opts.OnClose != nil {
-									opts.OnClose()
-								}
-							},
-						})
+						close = func() { *open = false }
 					}
+					ModalActions(c, ModalActionsOptions{OnSave: opts.OnSave, SaveLabel: opts.SaveLabel, SaveDisabled: opts.SaveDisabled, OnEdit: opts.OnEdit, OnClose: close, Sound: opts.Sound})
 				})
 			})
 		}

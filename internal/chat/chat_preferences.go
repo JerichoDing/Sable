@@ -10,6 +10,7 @@ type DisplayPreferences struct {
 	CodeFontSize        int
 	FontFamily          string
 	CodeFontFamily      string
+	HideToolCalls       bool
 	ShowThinking        bool
 	EnterInsertsNewline bool
 	BubbleWidth         int

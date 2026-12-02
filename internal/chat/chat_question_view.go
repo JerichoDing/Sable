@@ -52,7 +52,7 @@ func (ch *Chat) questionModal(c *ui.Context) {
 			},
 			BodySlot: func() {
 				// 内容区独立滚动，提交/取消操作始终留在弹窗底部。
-				ui.Scroll(c.Key("question-body")).Label("question-body").MaxHeight(height - 10*theme.Space5 - theme.ControlHeightPill).FillWidth().Children(func() {
+				ui.Scroll(c.Key("question-body")).Scrollbars(false).Label("question-body").MaxHeight(height - 10*theme.Space5 - theme.ControlHeightPill).FillWidth().Children(func() {
 					ui.Column(c).Gap(theme.Space3).FillWidth().Children(func() {
 						for qi := range q.questions {
 							item := q.questions[qi]

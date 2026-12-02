@@ -210,7 +210,7 @@ func View(c *ui.Context, props Props) ui.Element {
 				if props.OnSearch != nil {
 					sl := m.SearchLabel
 					if sl == "" {
-						sl = "搜索… ⌘K"
+						sl = "搜索…"
 					}
 					sb := ui.ButtonBase(c.Key("sb-search")).FillWidth().Height(theme.ControlHeightNav).
 						PaddingX(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusControl).
@@ -245,7 +245,7 @@ func View(c *ui.Context, props Props) ui.Element {
 		}
 
 		// Scrollable collapsible sections.
-		sc := ui.Scroll(c.Key("sb-scroll")).FillWidth().Grow(1).Basis(0).MinHeight(0)
+		sc := ui.Scroll(c.Key("sb-scroll")).Scrollbars(false).FillWidth().Grow(1).Basis(0).MinHeight(0)
 		if props.Scroll != nil {
 			sc.TrackScroll(props.Scroll)
 		}
@@ -278,7 +278,7 @@ func View(c *ui.Context, props Props) ui.Element {
 									if secCollapsed {
 										angle = 0
 									}
-									chevIcon.Rotate(components.Rotation(c, chevIcon, "sb-sec-chev", angle))
+									chevIcon.Rotate(angle)
 									ui.Text(c, sec.Title).FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).
 										TextColor(p.Muted).SingleLine()
 								})
@@ -418,7 +418,7 @@ func renderRail(c *ui.Context, ctx *ui.Context, props Props, p theme.Palette) ui
 		}
 		if props.OnSearch != nil {
 			components.IconButton(c, components.IconButtonOptions{
-				Key: "rail-search", Icon: icons.Search, Label: "搜索", Tooltip: "搜索 ⌘K",
+				Key: "rail-search", Icon: icons.Search, Label: "搜索", Tooltip: "搜索",
 				Size: theme.ControlHeightNav, Sound: props.Sound, OnClick: props.OnSearch,
 			})
 		}

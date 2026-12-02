@@ -118,6 +118,14 @@ func Open(ctx context.Context, path string) (*Store, error) {
 			return fail(err)
 		}
 	}
+	// EventKit stores only completion. Keep the local start instant independently
+	// so an incomplete reminder can be either pending or already in progress.
+	if _, err = db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS todo_starts (
+		todo_id TEXT PRIMARY KEY REFERENCES todos(id) ON DELETE CASCADE, started_at INTEGER NOT NULL);
+		CREATE TRIGGER IF NOT EXISTS clear_completed_start AFTER UPDATE OF status ON todos
+		WHEN NEW.status = 'completed' BEGIN DELETE FROM todo_starts WHERE todo_id = NEW.id; END;`); err != nil {
+		return fail(err)
+	}
 	var journal string
 	if err = db.QueryRowContext(ctx, "PRAGMA journal_mode=WAL").Scan(&journal); err != nil {
 		return fail(err)

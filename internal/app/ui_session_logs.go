@@ -41,18 +41,16 @@ func (a *App) sessionTransportLogsDialog(c *ui.Context) {
 	topSafe := max(theme.ModalTopInset, topBar(c)+theme.Space3)
 	ui.DialogBase(c.Key("session-call-logs"), &s.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(a.pal.SettingsScrim).Padding(topSafe, theme.SettingsInsetX, theme.SettingsInsetY, theme.SettingsInsetX)
-		components.DialogEntrance(c, panel, theme.Space3)
+
 		panel.Width(min(theme.SettingsWidth, w-2*theme.SettingsInsetX)).Height(min(theme.SettingsHeight, h-topSafe-theme.SettingsInsetY)).
 			Background(a.pal.Bg).Radius(theme.SettingsDialogRadius).Border(theme.SettingsRule, a.pal.Hairline).Clip().Label("会话调用日志面板")
 		ui.Column(c).Fill().Padding(theme.Space4).Gap(theme.Space3).Children(func() {
 			ui.Row(c).FillWidth().Gap(theme.Space2).Children(func() {
 				ui.Text(c, "会话调用日志").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).Grow(1)
-				if a.settingsAction(c, "关闭会话调用日志", "关闭", settingsNeutral, false).Clicked() {
-					s.open = false
-				}
+				components.ModalActions(c, components.ModalActionsOptions{CloseLabel: "关闭会话调用日志", OnClose: func() { s.open = false }, Sound: a.clickAudioService()})
 			})
 			ui.Text(c, s.sessionID).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Selectable().Label("日志所属会话")
-			ui.Scroll(c.Key("session-call-log-content")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("session-call-log-content")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).FillWidth().Gap(theme.Space3).Children(func() { a.transportLogViewer(c) })
 			})
 		})
@@ -149,7 +147,7 @@ func (a *App) transportLogViewer(c *ui.Context) {
 		a.settingsNote(c, "暂无调用记录；启用后发送一条消息，再刷新查看", a.pal.Muted)
 	}
 	if len(s.response.Logs) > 0 {
-		ui.Scroll(c.Key("plugin-log-list")).FillWidth().Height(theme.PluginLogListHeight).Children(func() {
+		ui.Scroll(c.Key("plugin-log-list")).Scrollbars(false).FillWidth().Height(theme.PluginLogListHeight).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
 				for _, log := range s.response.Logs {
 					title := fmt.Sprintf("%s · %s/%s · %s · %d ms", log.StartedAt, log.Provider, log.Model, log.Status, log.DurationMs)

@@ -61,7 +61,7 @@ func (a *App) teamHandoffPanel(c *ui.Context) {
 		}
 		return "已移除成员"
 	}
-	ui.Scroll(c.Key("handoff-panel-" + u.groupOpen)).TrackScroll(a.teamPageScroll("handoff")).Label("协作交接记录").FillWidth().Grow(1).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("handoff-panel-" + u.groupOpen)).Scrollbars(false).TrackScroll(a.teamPageScroll("handoff")).Label("协作交接记录").FillWidth().Grow(1).MinHeight(0).Children(func() {
 		ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(u.busy).Children(func() {
 			if len(u.handoffs) == 0 {
 				a.settingsNote(c, "暂无交接。成员运行时可把任务交给同群成员；同批子任务结束后统一回传，请求者继续处理。", a.pal.Muted)

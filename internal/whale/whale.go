@@ -13,15 +13,14 @@ import (
 
 // Options contains presentation only. State never starts agent work. Live enables
 // idle fidgets at Lively; transcript callers use the zero-value Idle/Live=false.
-// Pokeable creates a keyboard-accessible button; do not nest it inside a button.
 // Pet enables the reference's row-avatar hover response. Gaze follows the pointer.
 type Options struct {
-	Look                                Look
-	Size                                float32
-	State                               State
-	Motion                              Motion
-	Live, Gaze, Pet, Pokeable, Disabled bool
-	ID, Label                           string
+	Look                      Look
+	Size                      float32
+	State                     State
+	Motion                    Motion
+	Live, Gaze, Pet, Disabled bool
+	ID, Label                 string
 }
 
 type local struct {
@@ -29,29 +28,20 @@ type local struct {
 	pointerX, pointerY                                                    float32
 	pointerSeen                                                           bool
 
-	state                            State
-	started, settled, poked, hovered time.Time
-	over                             bool
-	texture                          texture
+	state                     State
+	started, settled, hovered time.Time
+	over                      bool
+	texture                   texture
 }
 
-// View's state matrix: idle/state motion; hover=pet when requested; click or
-// Enter/Space=poke; focus=native button ring; disabled=still, no interactions;
+// View draws state and optional hover motion. Disabled avatars stay still;
 // selected belongs to the enclosing control. ReduceMotion freezes all layers.
 // Local state is owned by the element, with no global timers or goroutines.
 func View(c *ui.Context, o Options) ui.Element {
-	if o.Pokeable && o.Label == "" {
-		o.Label = "逗逗角色"
-	}
 	if o.Size <= 0 {
 		o.Size = theme.BotAvatarSize
 	}
-	var e ui.Element
-	if o.Pokeable {
-		e = ui.ButtonBase(c).Padding(0).Label(o.Label).Disabled(o.Disabled)
-	} else {
-		e = ui.Box(c)
-	}
+	e := ui.Box(c)
 	e.Size(o.Size, o.Size).Shrink(0)
 	if o.Label != "" {
 		e.Label(o.Label)
@@ -68,13 +58,6 @@ func View(c *ui.Context, o Options) ui.Element {
 		s.started = c.Now()
 	}
 	still := c.Preferences().ReduceMotion || o.Disabled
-	if still || o.Motion == Quiet {
-		// A poke already in flight must not resume if motion is turned back on.
-		s.poked = time.Time{}
-	}
-	if o.Pokeable && e.Clicked() && !still && o.Motion != Quiet {
-		s.poked = c.Now()
-	}
 	over := o.Pet && o.Live && e.Hovered() && !still && o.Motion != Quiet && (state == Idle || state == Alert)
 	if over != s.over {
 		s.over = over
@@ -102,11 +85,7 @@ func View(c *ui.Context, o Options) ui.Element {
 					f.body, f.moving = sample(theme.CharacterWorkingSquash, elapsed, 0)
 				}
 			}
-			if !s.poked.IsZero() && now.Sub(s.poked) < theme.WhalePoke.Duration {
-				f.body, _ = sample(theme.WhalePoke, now.Sub(s.poked), 1)
-				f.originY = .6
-				f.moving = true
-			}
+
 		}
 		gx, gy, happy := 0.0, 0.0, 0.0
 		pet := rest
@@ -139,8 +118,7 @@ func View(c *ui.Context, o Options) ui.Element {
 				f.moving = true
 			}
 			target := rest
-			petting := over && (s.poked.IsZero() || now.Sub(s.poked) >= theme.WhalePoke.Duration)
-			if petting {
+			if over {
 				target = theme.WhalePetRest
 			}
 			pet.X = step(&s.petX, target.X, theme.WhalePetTransition, back)
@@ -164,7 +142,7 @@ func View(c *ui.Context, o Options) ui.Element {
 				f.blink = 1
 			}
 			f.blink *= 1 - closed
-			if petting {
+			if over {
 				t := now.Sub(s.hovered)
 				if t >= theme.WhalePetDelay {
 					u := float64((t-theme.WhalePetDelay)%theme.WhalePetCycle) / float64(theme.WhalePetCycle)

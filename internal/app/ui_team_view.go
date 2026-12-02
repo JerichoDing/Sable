@@ -58,11 +58,11 @@ func (a *App) teamView(c *ui.Context) {
 				}
 			})
 		}
-		ui.Scroll(c.Key("team-page")).TrackScroll(a.teamPageScroll("hub")).Grow(1).MinHeight(0).FillWidth().Children(func() {
+		ui.Scroll(c.Key("team-page")).Scrollbars(false).TrackScroll(a.teamPageScroll("hub")).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			ui.Column(c).FillWidth().Padding(a.managementPageTop(c, "team"), pagePad, theme.Space5, pagePad).Gap(theme.Space3).Children(func() {
 				ui.Column(c).FillWidth().Gap(theme.Space2).Margin(0, 0, theme.Space4, 0).Children(func() {
 					ui.Text(c, "WORKSPACE").FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted)
-					ui.Text(c, "你的 AI 团队").FontSize(theme.FontDisplay).FontWeight(theme.WeightBold).TextColor(a.pal.Text)
+					ui.Text(c, "你的 AI 团队").FontSize(pageTitleSize(c)).FontWeight(theme.WeightBold).TextColor(a.pal.Text)
 					ui.Text(c, "为不同的工作创建角色，让协作更有条理。").FontSize(theme.FontSecondary).TextColor(a.pal.Muted).Wrap()
 				})
 				a.teamWakeAlerts(c)
@@ -80,10 +80,13 @@ func (a *App) teamView(c *ui.Context) {
 						}
 					}
 					ui.Box(c).Grow(1)
-					if a.teamAsyncAction(c, "team-refresh", "刷新", settingsNeutral, u.busy).Label("刷新团队").Clicked() {
+					refresh := a.iconButton(c.Key("team-refresh"), icons.Refresh, theme.IconSmall, a.pal.Muted, "刷新团队").Disabled(u.busy)
+					a.teamAsyncRefocus("team-refresh", refresh)
+					if refresh.Clicked() {
+						a.requestTeamAsyncFocus("team-refresh")
 						a.refreshTeam()
 					}
-					if a.settingsAction(c, "team-provision", "新建团队", settingsNeutral, u.busy || !u.loaded || u.err != "" && len(u.teams) == 0 || u.mode != "" || u.groupMode != "" || a.hasTeamDraft("bot")).Label("新建团队").Clicked() {
+					if a.iconButton(c.Key("team-provision"), icons.Plus, theme.IconSmall, a.pal.Muted, "新建团队").Disabled(u.busy || !u.loaded || u.err != "" && len(u.teams) == 0 || u.mode != "" || u.groupMode != "" || a.hasTeamDraft("bot")).Clicked() {
 						a.newTeamBot(true)
 					}
 				})
@@ -115,7 +118,7 @@ func (a *App) teamView(c *ui.Context) {
 				ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 					searchIn := ui.TextInput(c, &u.query).Label("搜索团队 Bot").Placeholder("搜索名称、职责或模型").Grow(1)
 					protectIMEEscape(searchIn)
-					create := a.settingsAction(c, "team-bot-new", "创建 Bot", settingsPrimary, u.busy || u.actor == "" || a.hasTeamDraft("bot"))
+					create := a.iconButton(c.Key("team-bot-new"), icons.Plus, theme.IconSmall, a.pal.Muted, "创建 Bot").Disabled(u.busy || u.actor == "" || a.hasTeamDraft("bot"))
 					a.teamRecordRefocus("team-bot-new", create)
 					if create.Clicked() {
 						a.newTeamBot(false)
@@ -270,12 +273,12 @@ func (a *App) teamBotDetails(c *ui.Context, b team.Bot) {
 		ui.Text(c, "模型："+model).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
 		ui.Text(c, "工作目录："+b.ProjectRoot).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
 		ui.Row(c).FillWidth().Gap(theme.Space2).Wrap().Children(func() {
-			edit := a.settingsAction(c, "team-edit-"+b.ID, "编辑", settingsNeutral, u.busy || a.hasTeamDraft("bot"))
+			edit := a.iconButton(c.Key("team-edit-"+b.ID), icons.Edit, theme.IconSmall, a.pal.Muted, "编辑 Bot "+b.Name).Disabled(u.busy || a.hasTeamDraft("bot"))
 			a.teamRecordRefocus("team-edit-"+b.ID, edit)
 			if edit.Clicked() {
 				a.editTeamBot(b)
 			}
-			if a.settingsAction(c, "team-chat-"+b.ID, "开始对话", settingsPrimary, u.busy).Clicked() {
+			if a.iconButton(c.Key("team-chat-"+b.ID), iconChat, theme.IconSmall, a.pal.Muted, "与 "+b.Name+" 对话").Disabled(u.busy).Clicked() {
 				a.openTeamBotFromDirectory(b)
 			}
 			auto := a.settingsAction(c, "team-automations-"+b.ID, "定时任务", settingsNeutral, u.busy)

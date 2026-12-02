@@ -148,8 +148,8 @@ func TestBotDetailsInstructionsExpandAndUpdate(t *testing.T) {
 			if !ok || after.H <= before.H {
 				t.Fatalf("instructions did not expand: before=%+v after=%+v reduced=%v dark=%v", before, after, reduced, dark)
 			}
-			if !reduced && (mid.H <= before.H || mid.H >= after.H) {
-				t.Fatalf("instruction expansion skipped motion: before=%+v mid=%+v after=%+v", before, mid, after)
+			if mid.H != after.H {
+				t.Fatalf("expanded content continued moving: mid=%+v after=%+v", mid, after)
 			}
 			if reduced && mid.H != after.H {
 				t.Fatalf("instruction expansion moved with reduced motion: mid=%+v after=%+v", mid, after)

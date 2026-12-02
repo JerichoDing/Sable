@@ -1,6 +1,6 @@
 # DS-Bot 对齐实施记录
 
-当前 Cindy PRD 的 20 项自动化证据与未完成验收见[逐项核对](cindy-prd-audit.md)。
+2026-12-02 完成 Cindy 新建会话、项目、模型与失败恢复的原生实现。新版 A01–A29、U01–U05 的逐项结果、外部依赖及明暗窄窗截图见[交互验收记录](cindy-workflow-acceptance.md)。早期基础操作 1–20 见[原有核对表](cindy-prd-audit.md)。
 
 ## 2026-11-30 Sable PRD 原生布局迁移（进行中）
 

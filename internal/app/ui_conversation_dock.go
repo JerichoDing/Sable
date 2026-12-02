@@ -298,7 +298,7 @@ func (a *App) conversationDockView(c *ui.Context, d *conversationDock) {
 		ui.Box(c).Height(topBar(c)).Shrink(0)
 		closeIndex := -1
 		ui.Row(c).FillWidth().Shrink(0).Height(theme.DetailToolbarHeight).PaddingX(theme.Space2).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			ui.ScrollHorizontal(c.Key("workspace-tabs")).Role(ui.RoleTabList).Grow(1).MinWidth(0).Height(theme.ControlHeightPill).Children(func() {
+			ui.ScrollHorizontal(c.Key("workspace-tabs")).Scrollbars(false).Role(ui.RoleTabList).Grow(1).MinWidth(0).Height(theme.ControlHeightPill).Children(func() {
 				for i, tab := range d.tabs {
 					group := ui.Row(c.Key("workspace-tab-" + strconv.Itoa(tab.id))).Shrink(0).AlignItems(ui.Center).Radius(theme.RadiusInput)
 					if d.active == i {
@@ -519,7 +519,7 @@ func (a *App) conversationFileTree(c *ui.Context, d *conversationDock, tab *conv
 			c.Services().OpenURL(localDirectoryURL(tab.root))
 		}
 	})
-	ui.Scroll(c.Key("workspace-file-tree")).FillWidth().Grow(1).MinHeight(0).Padding(theme.Space2).Children(func() {
+	ui.Scroll(c.Key("workspace-file-tree")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Padding(theme.Space2).Children(func() {
 		if tab.tree.loading {
 			ui.Text(c, "正在读取…").FontSize(theme.FontBody).TextColor(a.pal.Muted)
 			return
@@ -546,7 +546,7 @@ func (a *App) conversationDockStart(c *ui.Context) {
 	if w < theme.NarrowViewportWidth {
 		pad = theme.Space3
 	}
-	ui.Scroll(c.Key("workspace-start-scroll")).Fill().Children(func() {
+	ui.Scroll(c.Key("workspace-start-scroll")).Scrollbars(false).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(pad).Gap(theme.Space3).Children(func() {
 			if a.dockOwner != nil && a.dockOwner.CanSideQuestions() {
 				if a.settingsAction(c, "dock-new-side", "侧边问答", settingsNeutral, false).Label("新建侧边问答标签").FillWidth().Clicked() {

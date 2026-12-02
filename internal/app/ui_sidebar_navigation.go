@@ -24,6 +24,7 @@ func (a *App) currentRoute() appRoute {
 }
 
 func (a *App) openProject(root string) {
+	a.frame.overlay = false
 	if root == "" {
 		return
 	}
@@ -42,6 +43,7 @@ func (a *App) openProject(root string) {
 }
 
 func (a *App) navigate(nav string) {
+	a.frame.overlay = false
 	a.projectOpenEpoch++
 	a.settingsOpen = false
 	cur := a.currentRoute()
@@ -133,6 +135,12 @@ func (a *App) pageTop(c *ui.Context) {
 	edge := ui.Box(c.Key("top-edge")).Absolute().Top(0).Left(0).Right(0).Height(top).DragWindow().
 		Material(glass.ScrollEdge{Hard: true, Background: a.pal.Bg})
 	edge.Opacity(edgeShown(c, edge, a.underTop || edge.Hovered()))
+	if a.frame.narrow {
+		b := a.iconButton(c.Key("open-narrow-navigation"), iconSidebar, theme.IconMenu, a.pal.Text, "打开导航").Absolute().Right(theme.Space3).Top(theme.Space1)
+		if b.Clicked() {
+			a.toggleSidebar()
+		}
+	}
 	if a.navigation.Len() > 0 || a.navigation.CanForward() {
 		ui.Row(c.Key("top-history")).Absolute().Top(0).Left(theme.Space5).Height(topBar(c)).AlignItems(ui.Center).Gap(theme.SpaceHalf).Children(func() {
 			back := a.iconButton(c.Key("route-back"), iconBack, theme.IconNav, a.pal.Muted, "后退").Disabled(a.navigation.Len() == 0)

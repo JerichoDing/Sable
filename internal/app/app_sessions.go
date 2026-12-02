@@ -37,7 +37,7 @@ func (a *App) newChat() *chat.Chat {
 		return names
 	}
 	ch.NavigationSearchItems = func(query string) []chat.NavigationSearchItem { return a.navigationSearchItems(ch, query) }
-	ch.OnNavigationSearchIntent = func() { a.fileSearch.openGeneration++ }
+	ch.OnNavigationSearchIntent = func() { a.fileSearch.openGeneration++; a.frame.overlay = false }
 	ch.OnToggleSplit, ch.OnFork = a.toggleSplit, a.forkToSplit
 	ch.OnToggleSidebar = a.toggleSidebar
 	ch.SidebarCollapsed = func() bool { return a.frameLayout.rail }
@@ -49,6 +49,17 @@ func (a *App) newChat() *chat.Chat {
 	ch.CharacterSettings = func(c *ui.Context) { a.sessionCharacterSettingsView(c, ch) }
 	ch.WorkspaceRoot = func() string { return a.projectRoot }
 	ch.OnProjectOpen = a.openProject
+	ch.ProjectDisplayName = a.projectName
+	ch.ProjectDirectories = func(root string) []string { return a.projects[root].AdditionalDirs }
+	a.attachDraftProjectSelector(ch)
+	ch.ReadModelLibrary = func() settings.ModelLibrary { return a.modelLibrary }
+	ch.SaveModelLibrary = func(p settings.ModelLibrary) {
+		if err := a.persistSettings(func(s *settings.Settings) { s.ModelLibrary = p }); err != nil {
+			a.showActionError(err)
+			return
+		}
+		a.modelLibrary = p
+	}
 	ch.OnNavigationSessionReveal = a.revealSidebarSessionStatus
 	ch.OnSessionMoveReveal = func(from, group, sessionID, origin string, pinned bool) string {
 		if a.chat != ch || a.frameLayout.rail {
@@ -157,8 +168,8 @@ func (a *App) newChat() *chat.Chat {
 	a.attachWorkingFolder(ch)
 	ch.OnOpenCallLogs = func() { a.openSessionTransportLogs(ch) }
 	ch.OnOpenChannels = func() {
-		a.nav = "channels"
-		a.settingsOpen = false
+		a.openSettingsTo("models")
+		a.settingsModelOrigin = ch
 		a.invalidate()
 	}
 	ch.OnRetryModels = a.refreshModels
@@ -195,7 +206,11 @@ func (a *App) newChat() *chat.Chat {
 			if err != nil {
 				return
 			}
-			ch.SetWorkbench(dir)
+			a.onMain(func() {
+				if ch.ProjectRoot() == projectRoot && ch.SessionID() == sessionID {
+					ch.SetWorkbench(dir)
+				}
+			})
 		}()
 	}
 	ch.OnSessionContentChanged = func() {

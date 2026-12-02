@@ -301,7 +301,7 @@ func (p *SidePanel) View(c *ui.Context) {
 			})
 		}
 		if p.listing || p.selected.ID == "" {
-			ui.Scroll(c.Key("side-chat-list")).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space2).Children(func() {
+			ui.Scroll(c.Key("side-chat-list")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space2).Children(func() {
 				if len(p.chats) == 0 && !p.loading && p.err == "" {
 					ui.Text(c, "暂无问答，点击新建开始。").FontSize(theme.FontBody).TextColor(pal.Muted).Wrap()
 				}
@@ -327,7 +327,7 @@ func (p *SidePanel) View(c *ui.Context) {
 				p.archive(!p.selected.Closed)
 			}
 		})
-		ui.Scroll(c.Key("side-question-history")).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
+		ui.Scroll(c.Key("side-question-history")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space3).Children(func() {
 			if len(p.entries) == 0 && !p.loading && p.err == "" {
 				ui.Text(c, "可以询问已完成的工作、当前进度或已有结论。").FontSize(theme.FontBody).TextColor(pal.Muted).Wrap()
 			}
@@ -408,8 +408,5 @@ func (p *SidePanel) View(c *ui.Context) {
 			}
 		})
 	})
-	// A side-pane shortcut belongs to its focused subtree, never the main composer.
-	if root.FocusWithin() && root.OverlayShortcut(ui.Cmd, ui.KeyEnter) {
-		p.send()
-	}
+
 }

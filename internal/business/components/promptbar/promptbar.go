@@ -263,7 +263,7 @@ func View(c *ui.Context, props Props) ui.Element {
 					props.ModelSlot()
 				} else if m.ModelLabel != "" && props.OnOpenModel != nil {
 					btn := ui.ButtonBase(c.Key("pb-model")).Height(theme.SidebarSectionRowHeight).PaddingX(theme.Space2).
-						Gap(theme.Space1).Radius(theme.RadiusPill).AlignItems(ui.Center).
+						Gap(theme.Space1).Radius(theme.RadiusControl).AlignItems(ui.Center).
 						Label("选择模型: " + m.ModelLabel).Tooltip(m.ModelLabel).Disabled(m.Disabled)
 					mbg := ui.Transparent
 					if !m.Disabled {
@@ -296,19 +296,12 @@ func View(c *ui.Context, props Props) ui.Element {
 				// Primary Send / Stop pill button.
 				if m.Streaming {
 					stopBtn := ui.ButtonBase(c.Key("pb-stop")).Size(theme.ComposerActionSize, theme.ComposerActionSize).Center().
-						Radius(theme.RadiusPill).Label("停止生成").Tooltip("停止生成")
+						Radius(theme.RadiusControl).Label("停止生成").Tooltip("停止生成")
 					sbg := p.Accent
 					if stopBtn.Hovered() {
 						sbg = p.AccentHover
 					}
 					stopBtn.Background(components.ColorFade(c, stopBtn, "pb-stop-bg", sbg))
-					if !c.Preferences().ReduceMotion {
-						pose := ui.Pose{}
-						if stopBtn.Pressed() {
-							pose.Scale = theme.PressScaleIcon
-						}
-						stopBtn.AnimatePose(pose, ui.Snappy)
-					}
 					stopBtn.Children(func() {
 						ui.Icon(c, icons.Stop).Size(theme.IconXS, theme.IconXS).TextColor(p.OnAccentIcon)
 					})
@@ -320,7 +313,7 @@ func View(c *ui.Context, props Props) ui.Element {
 					hasInput := len(m.Attachments) > 0 || (props.Text != nil && strings.TrimSpace(*props.Text) != "")
 					canSend := hasInput && !m.Disabled && !m.SendDisabled
 					sendBtn := ui.ButtonBase(c.Key("pb-send")).Size(theme.ComposerActionSize, theme.ComposerActionSize).Center().
-						Radius(theme.RadiusPill).Label("发送消息").Tooltip("发送消息").Disabled(!canSend)
+						Radius(theme.RadiusControl).Label("发送消息").Tooltip("发送消息").Disabled(!canSend)
 					bg := p.Field
 					if canSend {
 						bg = p.Accent
@@ -329,13 +322,6 @@ func View(c *ui.Context, props Props) ui.Element {
 						}
 					}
 					sendBtn.Background(components.ColorFade(c, sendBtn, "pb-send-bg", bg))
-					if !c.Preferences().ReduceMotion {
-						pose := ui.Pose{}
-						if canSend && sendBtn.Pressed() {
-							pose.Scale = theme.PressScaleIcon
-						}
-						sendBtn.AnimatePose(pose, ui.Snappy)
-					}
 					sendBtn.Children(func() {
 						fg := p.OnAccentIcon
 						if !canSend {

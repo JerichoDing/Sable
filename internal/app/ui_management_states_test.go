@@ -56,7 +56,7 @@ func TestManagementReadFocusAndLateNavigation(t *testing.T) {
 				case "definition":
 					a.teamUI.tab = 2
 					a.openCapability(a.capabilityPage(bot.Team).items[0], "edit")
-					focus = "返回能力库"
+					focus = "关闭弹窗"
 					if result == "failure" {
 						focus = "capability-edit-audit-skill"
 					}
@@ -247,7 +247,7 @@ func TestCapabilityNewDraftEntryRestoresFocus(t *testing.T) {
 	tt := foundationTester(a, 320, 580, a.teamView)
 	scheduleClick(t, tt, "capability-new")
 	tt.Frame()
-	if !tt.Focused("返回能力库") {
+	if !tt.Focused("关闭弹窗") {
 		t.Fatal("new capability lost its disappearing trigger focus")
 	}
 	scheduleClick(t, tt, "编辑能力名称")
@@ -260,7 +260,7 @@ func TestCapabilityNewDraftEntryRestoresFocus(t *testing.T) {
 	}
 	scheduleClick(t, tt, "capability-new")
 	tt.Frame()
-	if !tt.Focused("返回能力库") || a.capabilityPage(bot.Team).draft.input.Name != "retained-skill" {
+	if !tt.Focused("关闭弹窗") || a.capabilityPage(bot.Team).draft.input.Name != "retained-skill" {
 		t.Fatal("resuming capability lost draft or focus")
 	}
 }

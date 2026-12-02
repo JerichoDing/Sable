@@ -46,7 +46,8 @@ func TestChatMainResizeKeepsTranscriptAndComposerBounds(t *testing.T) {
 					t.Fatalf("transcript is not centered/bounded at %d: %+v", width, first)
 				}
 				composer := auditInside(t, tt, "composer-card", float32(width), 780)
-				if math.Abs(float64(780-composer.Y-composer.H-theme.ChatComposerBottom)) > 1 || composer.W > theme.ChatContentMaxWidth || math.Abs(float64(composer.X-(float32(width)-composer.W)/2)) > 1 {
+				footer := auditInside(t, tt, "会话用量栏", float32(width), 780)
+				if footer.Y < composer.Y+composer.H || math.Abs(float64(780-footer.Y-footer.H-theme.ChatComposerBottom)) > 1 || composer.W > theme.ChatContentMaxWidth || math.Abs(float64(composer.X-(float32(width)-composer.W)/2)) > 1 {
 					t.Fatalf("composer did not stay docked/bounded: %+v", composer)
 				}
 				auditInside(t, tt, "发送", float32(width), 780)

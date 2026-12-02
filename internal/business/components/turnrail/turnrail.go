@@ -95,7 +95,7 @@ func View(c *ui.Context, props Props) ui.Element {
 
 	root := ui.Row(ctx).AlignItems(ui.Center).Gap(theme.Space2).Label("消息轮次导航")
 	root.Children(func() {
-		ui.Scroll(c.Key("turn-rail-scroll")).TrackScroll(&st.Scroll).
+		ui.Scroll(c.Key("turn-rail-scroll")).Scrollbars(false).TrackScroll(&st.Scroll).
 			Width(theme.TurnRailWidth).Height(railH).Padding(theme.Space1, 0).
 			Children(func() {
 				ui.Column(c).FillWidth().Children(func() {

@@ -105,18 +105,6 @@ func (a *App) applyModelConfig(res protocol.ListModelsResponse, reconcileEditor 
 		}
 	}
 	a.syncChatModels(business.AvailableModels(res))
-	if a.model != "" {
-		valid := false
-		for _, m := range a.channelModels {
-			if m.ID == a.model {
-				valid = true
-				break
-			}
-		}
-		if !valid {
-			a.setDefaultModel("")
-		}
-	}
 	if id := a.subscription.defaultProvider; id != "" && !a.channelRefreshPending {
 		a.subscription.defaultProvider = ""
 		// A same-ID saved API provider may still be usable after subscription
@@ -216,7 +204,7 @@ func (a *App) modelForm(c *ui.Context) {
 		a.providerInspectionControls(c)
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space3).Children(func() {
 			a.settingsNote(c, "密钥仅保存在本机，保存后不回显。", a.pal.Muted).Grow(1).Basis(0)
-			if a.settingsAction(c, "保存模型厂商", "保存厂商", settingsPrimary, a.channelSaving || a.providerInspection.busy).Clicked() {
+			if !a.providerFormOpen && a.settingsAction(c, "保存模型厂商", "保存厂商", settingsPrimary, a.channelSaving || a.providerInspection.busy).Clicked() {
 				a.saveProvider()
 			}
 		})

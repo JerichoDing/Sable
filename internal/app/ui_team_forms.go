@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -15,6 +16,7 @@ import (
 // Drafts belong to a team, independently of the currently mounted form. Back
 // suspends; Cancel explicitly discards.
 type teamFormDraft struct {
+	baseline                  *teamFormDraft
 	mode, groupMode, teamName string
 	bot                       team.Bot
 	group                     team.Group
@@ -22,6 +24,11 @@ type teamFormDraft struct {
 }
 
 func (a *App) captureTeamForm() *teamFormDraft {
+	d := a.teamFormValues()
+	d.baseline = a.teamUI.formBaseline
+	return d
+}
+func (a *App) teamFormValues() *teamFormDraft {
 	u := &a.teamUI
 	g := u.groupDraft
 	g.Members = slices.Clone(g.Members)
@@ -31,6 +38,7 @@ func (a *App) captureTeamForm() *teamFormDraft {
 func (a *App) restoreTeamForm(d *teamFormDraft) {
 	u := &a.teamUI
 	u.formActionFocus = ""
+	u.formBaseline = d.baseline
 	u.mode, u.groupMode, u.teamName = d.mode, d.groupMode, d.teamName
 	u.draft, u.groupDraft, u.role = d.bot, d.group, d.role
 	u.deleteID, u.err = "", ""
@@ -66,11 +74,43 @@ func (a *App) leaveTeamForm(keep bool) {
 	if u.busy {
 		return
 	}
+	if u.formBaseline != nil && !reflect.DeepEqual(a.teamFormValues(), u.formBaseline) {
+		u.formDiscard = true
+		return
+	}
+	a.finishTeamForm(keep)
+}
+
+func (a *App) teamDiscardDialog(c *ui.Context) {
+	u := &a.teamUI
+	if !u.formDiscard {
+		return
+	}
+	components.Modal(c, &u.formDiscard, components.ModalOptions{Key: "leave-team-form", Title: "如何处理未保存的修改？", OnClose: func() { u.formRefocus = true }, Footer: func() {
+		if a.settingsAction(c, "返回编辑团队表单", "继续编辑", settingsNeutral, false).Clicked() {
+			u.formDiscard = false
+			u.formRefocus = true
+		}
+		if a.settingsAction(c, "暂存并返回", "暂存并返回", settingsPrimary, false).Clicked() {
+			a.finishTeamForm(true)
+		}
+		if a.settingsAction(c, "放弃团队表单修改", "放弃修改", settingsDanger, false).Clicked() {
+			a.finishTeamForm(false)
+		}
+	}}, func() { a.settingsNote(c, "暂存后可从团队列表继续编辑。", a.pal.Text) })
+}
+
+func (a *App) finishTeamForm(keep bool) {
+	u := &a.teamUI
+	if u.busy {
+		return
+	}
 	u.formActionFocus = ""
 	kind := "bot"
 	if u.groupMode != "" {
 		kind = "group"
 	}
+	u.formDiscard, u.formRefocus = false, false
 	u.tab = 0
 	if kind == "group" {
 		u.tab = 1
@@ -87,6 +127,7 @@ func (a *App) leaveTeamForm(keep bool) {
 			u.recordFocus = "team-group-new"
 		}
 	}
+	u.formBaseline = nil
 	u.mode, u.groupMode, u.deleteID, u.err = "", "", "", ""
 	u.groupArchiveConfirm = false
 	u.avatarOpen, u.modelOpen = false, false
@@ -114,7 +155,7 @@ func (a *App) teamDraftActions(c *ui.Context, kind string) {
 			a.restoreTeamForm(d)
 			delete(u.formDrafts, key)
 		}
-		if a.settingsAction(c, "team-discard-"+kind, "放弃未保存草稿", settingsNeutral, u.busy).Clicked() {
+		if a.settingsAction(c, "team-discard-"+kind, "放弃未保存草稿", settingsDanger, u.busy).Clicked() {
 			delete(u.formDrafts, key)
 			u.recordFocus = "team-" + kind + "-new"
 		}
@@ -150,11 +191,45 @@ func (a *App) teamManagementForm(c *ui.Context) bool {
 		u.formActionFocus = ""
 		return false
 	}
+	if u.mode != "" || u.groupMode != "" {
+		b := u.formBaseline
+		if b == nil || b.mode != u.mode || b.groupMode != u.groupMode || b.bot.ID != u.draft.ID || b.group.ID != u.groupDraft.ID {
+			u.formBaseline = a.teamFormValues()
+		}
+	}
+	hadConfirmation := u.formDiscard
 	header := func() {
-		backButton := a.settingsAction(c, key+"-back", label, settingsNeutral, u.busy).Label(label)
-		a.teamAsyncRefocus("capability-editor-entry", backButton)
-		if backButton.Clicked() {
-			back()
+		if !a.teamDetailVisible() && u.mode != "" {
+			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+				focusSave := u.formActionFocus == "team-form-save" && !u.busy
+				components.ModalActions(c, components.ModalActionsOptions{OnSave: func() { u.formActionFocus = "team-form-save"; a.saveTeamBot() }, SaveLabel: "保存 Bot", SaveDisabled: u.mode != "provision" && u.actor == "", Disabled: u.busy, FocusSave: focusSave, OnClose: func() { a.leaveTeamForm(false) }, Sound: a.clickAudioService()})
+				if focusSave {
+					u.formActionFocus = ""
+				}
+			})
+		} else if !a.teamDetailVisible() && p.editor && u.groupMode == "" {
+			ui.Row(c).FillWidth().Justify(ui.End).Children(func() {
+				opts := components.ModalActionsOptions{Disabled: u.busy, OnClose: back, Sound: a.clickAudioService()}
+				if focus := u.asyncFocus; focus != nil && focus.key == "capability-editor-entry" && focus.origin.current(a) && !u.busy {
+					opts.FocusClose = true
+					u.asyncFocus = nil
+				}
+				if p.mode == "edit" && p.draft != nil {
+					opts.SaveLabel, opts.SaveDisabled = "保存能力", strings.TrimSpace(p.draft.input.Name) == "" || u.actor == ""
+					opts.FocusSave = u.formActionFocus == "capability-save" && !u.busy
+					opts.OnSave = func() { u.formActionFocus = "capability-save"; a.saveCapability(p) }
+				}
+				components.ModalActions(c, opts)
+				if opts.FocusSave {
+					u.formActionFocus = ""
+				}
+			})
+		} else {
+			backButton := a.settingsAction(c, key+"-back", label, settingsNeutral, u.busy).Label(label)
+			a.teamAsyncRefocus("capability-editor-entry", backButton)
+			if backButton.Clicked() {
+				back()
+			}
 		}
 		if u.busy {
 			a.settingsNote(c, "正在处理，请稍候…", a.pal.Muted).Label("团队表单处理状态").Focusable().AutoFocus()
@@ -167,13 +242,14 @@ func (a *App) teamManagementForm(c *ui.Context) bool {
 		a.teamSubpage(c, key, "团队管理表单", header, func() {
 			body()
 			if u.mode != "" {
-				a.teamBotFormActions(c)
+				a.teamBotFormActions(c, false)
 			} else if u.groupMode != "" {
 				a.teamGroupFormActions(c)
 			} else if p.editor {
-				a.capabilityEditorActions(c, p)
+				a.capabilityEditorActions(c, p, false)
 			}
 		}, back)
+		a.teamDiscardDialog(c)
 		return true
 	}
 	open := true
@@ -187,28 +263,36 @@ func (a *App) teamManagementForm(c *ui.Context) bool {
 				Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
 		} else {
 			backdrop.Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
-			panel.Width(min(theme.FormModalWidth, width-2*theme.Space4)).Height(min(theme.FormModalHeight, height-topBar(c)-theme.Space3-theme.Space4)).
+			formWidth, formHeight := theme.FormModalWidth, theme.FormModalHeight
+			if u.mode == "create" || u.mode == "provision" {
+				formWidth, formHeight = theme.BotCreateModalWidth, theme.BotCreateModalHeight
+				if u.mode == "provision" {
+					formHeight = theme.BotProvisionModalHeight
+				}
+			}
+			panel.Width(min(formWidth, width-2*theme.Space4)).Height(min(formHeight, height-topBar(c)-theme.Space3-theme.Space4)).
 				Padding(theme.Space4).Radius(theme.RadiusPopover)
 		}
-		components.DialogEntrance(c, panel, theme.Space3)
+
 		panel.Background(a.pal.Bg).Border(theme.BorderHairline, a.pal.Hairline).Label("团队管理表单")
 		ui.Column(c).Fill().MinHeight(0).Gap(theme.Space3).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space2).Shrink(0).Children(header)
-			ui.Scroll(c.Key(key + "-body")).TrackScroll(a.teamPageScroll(key)).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key(key + "-body")).Scrollbars(false).TrackScroll(a.teamPageScroll(key)).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).FillWidth().Padding(0, 0, theme.Space4, 0).Gap(theme.Space3).Disabled(u.busy).Children(body)
 			})
 			if u.mode != "" {
-				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.teamBotFormActions(c) })
+				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.teamBotFormActions(c, true) })
 			} else if u.groupMode != "" {
 				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.teamGroupFormActions(c) })
 			} else if p.editor {
-				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.capabilityEditorActions(c, p) })
+				ui.Box(c).FillWidth().Shrink(0).Disabled(u.busy).Children(func() { a.capabilityEditorActions(c, p, true) })
 			}
 		})
 	})
-	if !open && !u.busy {
+	if !open && !u.busy && !hadConfirmation {
 		back()
 	}
+	a.teamDiscardDialog(c)
 	return true
 }
 

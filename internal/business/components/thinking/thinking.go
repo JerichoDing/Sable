@@ -180,7 +180,7 @@ func View(c *ui.Context, props Props) ui.Element {
 			if expanded {
 				angle = 90
 			}
-			chev.Rotate(components.Rotation(c, chev, "think-chev", angle))
+			chev.Rotate(angle)
 		})
 		if hdr.Clicked() {
 			next := !expanded
@@ -265,7 +265,7 @@ func renderExpandedBody(c *ui.Context, props Props, p theme.Palette) {
 		BorderWidth(0, 0, 0, 2).BorderColor(p.Hairline)
 	body.Children(func() {
 		if m.ErrorText != "" {
-			ui.Row(c).FillWidth().Padding(theme.Space2).Gap(theme.Space1 + theme.SpaceHalf).
+			ui.Row(c).FillWidth().Padding(theme.Space2).Gap(theme.Space1+theme.SpaceHalf).
 				Radius(theme.RadiusChip).Background(p.DangerTint).Border(theme.BorderHairline, p.DangerBorder).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icons.AlertCircle).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(p.Danger)
 				ui.Text(c, m.ErrorText).FontSize(theme.FontCaption).TextColor(p.Danger).Wrap().Grow(1).MinWidth(0)
@@ -325,7 +325,7 @@ func renderSteps(c *ui.Context, steps []StepItem, p theme.Palette) {
 
 func renderReasoning(c *ui.Context, prose string, p theme.Palette) {
 	paragraphs := strings.Split(strings.TrimSpace(prose), "\n\n")
-	ui.Scroll(c.Key("think-reasoning-scroll")).FillWidth().MaxHeight(theme.SidebarSearchHeight).Children(func() {
+	ui.Scroll(c.Key("think-reasoning-scroll")).Scrollbars(false).FillWidth().MaxHeight(theme.SidebarSearchHeight).Children(func() {
 		ui.Column(c).FillWidth().Gap(theme.Space1 + theme.SpaceHalf).Children(func() {
 			for i, para := range paragraphs {
 				para = strings.TrimSpace(para)

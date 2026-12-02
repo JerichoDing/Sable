@@ -283,6 +283,7 @@ func (a *App) showExistingOrManagedSession(target *chat.Chat) {
 }
 
 func (a *App) showManagedSession(source, target *chat.Chat) {
+	a.frame.overlay = false
 	if target == nil {
 		return
 	}

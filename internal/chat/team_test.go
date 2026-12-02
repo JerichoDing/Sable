@@ -387,7 +387,7 @@ func TestTeamUIMemoryPreservesDraftAndConflict(t *testing.T) {
 	tt.Type("topic.md")
 	click("Bot 记忆正文")
 	tt.Type("keep this draft")
-	click("关闭 Bot 记忆")
+	click("关闭弹窗")
 	if a.team.memory.open || a.team.memory.content != "keep this draft" || b.team.memory.content != "" {
 		t.Fatal("draft leaked or lost")
 	}
@@ -492,7 +492,7 @@ func TestTeamMemoryActionsFitNarrowWindow(t *testing.T) {
 		tt.Advance(theme.MotionSlow * 2)
 		tt.Frame()
 		var rects []ui.Rect
-		for _, label := range []string{"新建画像记忆", "新建项目记忆", "刷新 Bot 记忆", "关闭 Bot 记忆"} {
+		for _, label := range []string{"新建画像记忆", "新建项目记忆", "刷新 Bot 记忆", "关闭弹窗"} {
 			r := auditInside(t, tt, label, 320, 580)
 			for _, prior := range rects {
 				if r.X < prior.X+prior.W && prior.X < r.X+r.W && r.Y < prior.Y+prior.H && prior.Y < r.Y+r.H {
@@ -520,7 +520,7 @@ func TestTeamMemoryActionsFitNarrowWindow(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		for _, label := range []string{"放弃 Bot 记忆草稿", "继续编辑 Bot 记忆", "保存 Bot 记忆", "关闭 Bot 记忆"} {
+		for _, label := range []string{"放弃 Bot 记忆草稿", "继续编辑 Bot 记忆", "保存 Bot 记忆", "关闭弹窗"} {
 			auditInside(t, tt, label, 320, 580)
 		}
 		if !ch.team.memory.discard {

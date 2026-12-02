@@ -42,7 +42,7 @@ func (ch *Chat) togglePanel(panel chatPanel) {
 	}
 	ch.sessionDrawer, ch.toolsOpen = false, false
 	ch.detailEditing, ch.detailMoreOpen, ch.detailRefocus = false, false, false
-	ch.botSettingsOpen, ch.botModelRefocus, ch.botSettingsReturn = false, false, false
+	ch.botSettingsOpen, ch.botModelRefocus = false, false
 	ch.botCapabilityRefocus = false
 	ch.detailResizing = false
 	ch.detailDrag.Held = false
@@ -59,7 +59,7 @@ func (ch *Chat) titleCapsule(c *ui.Context) {
 		borderCol = ch.pal.Hairline
 	}
 	b := ui.ButtonBase(c.Key("chat-title")).Height(theme.ChatTitleHeight).MaxWidthPercent(100).Shrink(1).MinWidth(0).
-		Radius(theme.RadiusPill).Padding(0, theme.ChatTitlePaddingRight, 0, theme.ChatGlassPadding).Gap(theme.Space2).AlignItems(ui.Center).
+		Radius(theme.RadiusControl).Padding(0, theme.ChatTitlePaddingRight, 0, theme.ChatGlassPadding).Gap(theme.Space2).AlignItems(ui.Center).
 		Label("会话详情").Tooltip(ch.currentTitle()).Checked(ch.rightPanel == panelDetails).Expanded(ch.rightPanel == panelDetails).
 		Border(theme.ChatGlassBorder, borderCol).Shadow(0, 1, 2, 0, ch.pal.ShadowFar)
 	bg := ch.pal.Card
@@ -79,16 +79,9 @@ func (ch *Chat) titleCapsule(c *ui.Context) {
 			if ch.rightPanel == panelDetails {
 				angle = 180
 			}
-			arrow.Rotate(components.Rotation(c, arrow, "title-arrow", angle))
+			arrow.Rotate(angle)
 		}
 	})
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	if b.Clicked() {
 		ch.togglePanel(panelDetails)
 	}
@@ -184,9 +177,8 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 			}
 		})
 		hero := ui.Row(c.Key("detail-hero")).FillWidth().Padding(theme.Space3, theme.Space4, 0, theme.Space4).Gap(theme.Space3).AlignItems(ui.Center)
-		ch.detailReturnMotion(hero)
 		hero.Children(func() {
-			ch.avatarView(c.Key("detail-whale"), whale.Options{Size: theme.BotAvatarSize, State: ch.whaleState(), Live: true, Gaze: true, Pokeable: true, Label: "逗逗角色"})
+			ch.avatarView(c.Key("detail-whale"), whale.Options{Size: theme.BotAvatarSize, State: ch.whaleState(), Live: true, Gaze: true, Label: "角色形象"})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
 				if ch.team != nil && !ch.isGroupConversation() && ch.BotDetailName != nil {
 					ch.BotDetailName(c.Key("detail-bot-name"), ch.currentTitle())
@@ -213,8 +205,7 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 		if ch.team != nil && !ch.isGroupConversation() && ch.OnOpenWorkspacePanel != nil {
 			ch.botDetailTabs(c)
 		}
-		body := ui.Scroll(c.Key("session-details")).TrackScroll(&ch.detailScroll).Grow(1).MinHeight(0).FillWidth().Padding(theme.Space5, theme.Space4, theme.Space4, theme.Space4).Gap(theme.Space4)
-		ch.detailReturnMotion(body)
+		body := ui.Scroll(c.Key("session-details")).Scrollbars(false).TrackScroll(&ch.detailScroll).Grow(1).MinHeight(0).FillWidth().Padding(theme.Space5, theme.Space4, theme.Space4, theme.Space4).Gap(theme.Space4)
 		body.Children(func() {
 			ch.detailSection(c, "模型", func() {
 				if ch.team != nil && ch.BotModelPicker != nil {
@@ -281,13 +272,6 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 					bg = ch.pal.Press
 				}
 				b.Background(components.ColorFade(c, b, "bg", bg))
-				if !c.Preferences().ReduceMotion {
-					pose := ui.Pose{}
-					if root != "" && b.Pressed() {
-						pose.Scale = theme.PressScalePill
-					}
-					b.AnimatePose(pose, ui.Snappy)
-				}
 				b.Children(func() {
 					ui.Text(c, orDefault(root, "尚未选择项目")).FontSize(theme.FontSecondary).TextColor(ch.pal.Text).Wrap().MinWidth(0).Grow(1)
 				})
@@ -449,7 +433,7 @@ func (ch *Chat) OpenBotSettings() {
 	}
 	ch.botSettingsEpoch++
 	ch.rightPanel, ch.botSettingsOpen = panelDetails, true
-	ch.botModelRefocus, ch.botSettingsReturn = false, false
+	ch.botModelRefocus = false
 	ch.detailEditing, ch.detailMoreOpen = false, false
 }
 
@@ -463,7 +447,7 @@ func (ch *Chat) OpenBotSettingsFromModel() {
 // BackFromBotSettings retains the host-owned draft until Save or Cancel.
 func (ch *Chat) BackFromBotSettings() {
 	ch.botSettingsEpoch++
-	ch.botSettingsOpen, ch.botSettingsReturn = false, true
+	ch.botSettingsOpen = false
 	ch.detailRefocus = true
 }
 
@@ -477,14 +461,6 @@ func (ch *Chat) RefocusBotCapabilities() {
 	}
 }
 
-// The overview returns from the left, while the editor exits to the right.
-// These keyed paint transitions retain layout, focus and scroll ownership.
-func (ch *Chat) detailReturnMotion(el ui.Element) {
-	if ch.botSettingsReturn {
-		el.Transition(ui.ElementTransition{Position: true, Animation: &ui.Snappy, Enter: &ui.Motion{X: -theme.Space4}})
-	}
-}
-
 func (ch *Chat) botSettingsEditor(c *ui.Context) {
 	ui.Row(c).FillWidth().Height(theme.DetailToolbarHeight).Shrink(0).Padding(theme.MenuPadding, theme.Space3).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 		if components.AutoFocusOnce(ch.detailAction(c, "bot-settings-back", "返回 Bot 详情", icons.ChevronLeft, false, false)).Clicked() {
@@ -495,14 +471,12 @@ func (ch *Chat) botSettingsEditor(c *ui.Context) {
 			ch.ClosePanel()
 		}
 	})
-	// Match the reference's inward page movement. Transition is paint-only;
-	// MyGo snaps translation to its target for the system Reduce Motion setting.
-	ui.Scroll(c.Key("bot-settings-scroll")).Label("Bot 会话配置").Grow(1).MinHeight(0).FillWidth().Padding(theme.Space4).
-		Transition(ui.ElementTransition{Position: true, Animation: &ui.Snappy, Enter: &ui.Motion{X: theme.Space4}, Exit: &ui.Motion{X: theme.Space4}}).Children(func() {
-		if ch.BotSettings != nil {
-			ch.BotSettings(c.Key("bot-settings"))
-		}
-	})
+	ui.Scroll(c.Key("bot-settings-scroll")).Scrollbars(false).Label("Bot 会话配置").Grow(1).MinHeight(0).FillWidth().Padding(theme.Space4).
+		Children(func() {
+			if ch.BotSettings != nil {
+				ch.BotSettings(c.Key("bot-settings"))
+			}
+		})
 	if ch.BotSettingsFooter != nil {
 		ui.Column(c.Key("bot-settings-footer")).Label("Bot 配置操作").FillWidth().Shrink(0).
 			Padding(theme.Space3, theme.Space4).Gap(theme.Space2).Background(ch.pal.Bg).
@@ -573,10 +547,10 @@ func (ch *Chat) botDetailTabs(c *ui.Context) {
 }
 
 func (ch *Chat) detailAction(c *ui.Context, key, label string, glyph *ui.SVG, selected, disabled bool, confirmation ...bool) ui.Element {
-	return ch.iconAction(c, key, label, glyph, selected, disabled, confirmation...).Radius(theme.RadiusPill)
+	return ch.iconAction(c, key, label, glyph, selected, disabled, confirmation...).Radius(theme.RadiusControl)
 }
 
-// Default card, faded hover, pressed layer/scale and native focus. The caller
+// Default card, faded hover, pressed layer and native focus. The caller
 // exposes only available destinations, so there is no inactive fake control.
 func (ch *Chat) detailLink(c *ui.Context, key, label, text string) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Label(label).FillWidth().MinHeight(theme.ControlHeightRow).
@@ -589,13 +563,6 @@ func (ch *Chat) detailLink(c *ui.Context, key, label, text string) ui.Element {
 		bg = ch.pal.Press
 	}
 	b.Background(components.ColorFade(c, b, "bg", bg))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	b.Children(func() {
 		ui.Text(c, text).FontSize(theme.FontSecondary).TextColor(ch.pal.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(text)
 		ui.Icon(c, icons.ChevronRight).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
@@ -628,7 +595,7 @@ func (ch *Chat) detailQuickLink(c *ui.Context, key, label, title string, glyph *
 }
 
 func (ch *Chat) detailSection(c *ui.Context, title string, body func()) {
-	ui.Column(c).FillWidth().Gap(theme.MenuPadding).Transition(ui.ElementTransition{Position: true, Size: true, Animation: &ui.Snappy}).Children(func() {
+	ui.Column(c).FillWidth().Gap(theme.MenuPadding).Children(func() {
 		ui.Text(c, title).FontSize(theme.FontCaption).FixedLineHeight(theme.MenuLineHeight).TextColor(ch.pal.Muted)
 		body()
 	})
@@ -645,7 +612,7 @@ func (ch *Chat) detailEditor(c *ui.Context) {
 			ch.ClosePanel()
 		}
 	})
-	ui.Scroll(c.Key("detail-settings")).Label("会话角色设置").Grow(1).MinHeight(0).FillWidth().Padding(theme.Space3, theme.Space3, theme.Space5, theme.Space3).Children(func() {
+	ui.Scroll(c.Key("detail-settings")).Scrollbars(false).Label("会话角色设置").Grow(1).MinHeight(0).FillWidth().Padding(theme.Space3, theme.Space3, theme.Space5, theme.Space3).Children(func() {
 		ui.Column(c).FillWidth().Gap(theme.Space4).Children(func() {
 			if ch.CharacterSettings != nil {
 				ch.CharacterSettings(c.Key("session-character"))
@@ -655,7 +622,7 @@ func (ch *Chat) detailEditor(c *ui.Context) {
 }
 func (ch *Chat) detailMenu(c *ui.Context, anchor ui.Element) {
 	ui.PopoverBase(c.Key("detail-menu"), anchor, &ch.detailMoreOpen, func(panel ui.Element) {
-		ch.composerAddMenuSurface(c, panel, anchor, -theme.Space1)
+		ch.composerAddMenuSurface(c, panel, anchor)
 		panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).TransformOrigin(1, 0).Margin(theme.Space1, 0, 0, 0).Label("会话操作菜单")
 		if ch.OnOpenWorkspacePanel != nil {
 			// DS-Bot puts browser and side questions first for a Bot, then

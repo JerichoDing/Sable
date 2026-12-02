@@ -54,10 +54,10 @@ func (a *App) sidebar(c *ui.Context) {
 	}
 	ui.Column(c).Fill().Padding(top, theme.SidebarPad, theme.SidebarPad, theme.SidebarPad).Gap(theme.Space1).DragWindow().Children(func() {
 		a.sidebarTopBar(c)
-		a.sidebarNewSession(c)
 		planning := a.navItem(c, iconPlan, "planning", "规划")
 		a.planningQuickCapturePopover(c, planning, "sidebar")
 		a.planningQuickErrorAction(c, false)
+		bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{Key: "sidebar-automations", Icon: icons.Clock, Label: "自动化", Selected: a.settingsOpen && a.settingsTab == "schedules", Sound: a.clickAudioService(), OnClick: func() { a.openSettingsTo("schedules") }})
 		bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
 			Key: "sidebar-connectors", Icon: icons.Plug, Label: "连接器",
 			Selected: a.settingsOpen && a.settingsTab == "connectors", Sound: a.clickAudioService(),
@@ -66,12 +66,12 @@ func (a *App) sidebar(c *ui.Context) {
 		a.searchField(c)
 		a.sidebarMore(c)
 		ui.Column(c).FillWidth().Grow(1).MinHeight(0).Children(func() {
-			ui.Scroll(c.Key("bot-list")).FillWidth().MaxHeightPercent(theme.SidebarBotsMaxPercent).
+			ui.Scroll(c.Key("bot-list")).Scrollbars(false).FillWidth().MaxHeightPercent(theme.SidebarBotsMaxPercent).
 				Gap(theme.SpaceHalf).Children(func() {
 				a.sidebarPinnedSection(c)
 				a.sidebarBotsSection(c)
 			})
-			ui.Scroll(c.Key("nav")).TrackScroll(&a.navScroll).FillWidth().Grow(1).MinHeight(0).
+			ui.Scroll(c.Key("nav")).Scrollbars(false).TrackScroll(&a.navScroll).FillWidth().Grow(1).MinHeight(0).
 				Gap(theme.SpaceHalf).Children(func() {
 				a.sidebarConversationsSection(c)
 				a.sidebarProjectsSection(c)
@@ -109,7 +109,7 @@ func (a *App) sidebarMore(c *ui.Context) {
 }
 
 func (a *App) workspaceDisplayName() string {
-	base := filepath.Base(strings.TrimSpace(a.projectRoot))
+	base := a.projectName(strings.TrimSpace(a.projectRoot))
 	if base == "" || base == "." || base == string(filepath.Separator) {
 		base = "Sable"
 	}
@@ -126,6 +126,8 @@ func (a *App) workspaceDisplayName() string {
 func (a *App) sidebarTopBar(c *ui.Context) {
 	if left := c.TitleBar().Left; left > 0 {
 		a.sourceSwitcher(c)
+		ui.Box(c.Key("new-session-top")).Absolute().Top((topBar(c) - theme.ControlHeightSegmented) / 2).
+			Right(theme.Space2 + theme.ControlHeightSegmented).Children(func() { a.sidebarNewSession(c) })
 		tools := a.iconButton(c.Key("workspace-tools-top"), iconHome, theme.IconSmall, a.pal.Muted, "工作区工具").
 			Size(theme.ControlHeightSegmented, theme.ControlHeightSegmented).Absolute().Top((topBar(c) - theme.ControlHeightSegmented) / 2).Right(10)
 		if tools.Clicked() {
@@ -137,6 +139,7 @@ func (a *App) sidebarTopBar(c *ui.Context) {
 	ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.Center).Margin(0, 0, theme.SpaceHalf, 0).Children(func() {
 		a.sourceSwitcher(c)
 		ui.Spacer(c)
+		a.sidebarNewSession(c)
 		tools := a.iconButton(c.Key("workspace-tools-top"), iconHome, theme.IconSmall, a.pal.Muted, "工作区工具").Size(theme.ControlHeightSegmented, theme.ControlHeightSegmented)
 		if tools.Clicked() {
 			a.workspaceMenu = !a.workspaceMenu
@@ -159,9 +162,9 @@ func (a *App) sourceSwitcher(c *ui.Context) {
 	b := sel.Trigger.Height(height).PaddingX(theme.SidebarSwitcherInset).Gap(theme.Space1).Radius(theme.MenuItemRadius).AlignItems(ui.Center).
 		FocusRing(false).Label("切换工作区")
 	if left := c.TitleBar().Left; left > 0 {
-		b.Absolute().Top((topBar(c) - height) / 2).Left(left + theme.Space3).MaxWidth(max(72, sideW-left-44))
+		b.Absolute().Top((topBar(c) - height) / 2).Left(left + theme.Space3).MaxWidth(max(72, sideW-left-44-theme.ControlHeightSegmented))
 	} else {
-		b.Margin(0, 0, 0, -7).MaxWidth(max(96, sideW-56))
+		b.Margin(0, 0, 0, -7).MaxWidth(max(72, sideW-56-theme.ControlHeightSegmented))
 	}
 	color := p.Muted
 	bg := ui.Transparent
@@ -181,7 +184,7 @@ func (a *App) sourceSwitcher(c *ui.Context) {
 		ui.Icon(c, icons.UpDown).Size(theme.SidebarSwitcherChevron, theme.SidebarSwitcherChevron).TextColor(p.Muted).Shrink(0)
 	})
 	sel.Popup(func(panel ui.Element) {
-		popoverSurface(c, panel, -theme.Space1).Margin(6, 0, 0, 0).MinWidth(200).MaxWidth(sideW + 64).Label("切换工作区或团队")
+		popoverSurface(c, panel).Margin(6, 0, 0, 0).MinWidth(200).MaxWidth(sideW + 64).Label("切换工作区或团队")
 		option := func(val, label string, active bool) {
 			item := sel.Item(val).Label(label).Height(theme.ControlHeightMenuItem).PaddingX(theme.Space2).Gap(theme.Space2).Radius(theme.MenuItemRadius).AlignItems(ui.Center)
 			if item.Highlighted() {
@@ -202,7 +205,7 @@ func (a *App) sourceSwitcher(c *ui.Context) {
 		if len(roots) > 0 {
 			components.MenuSection(c, "项目工作区")
 			for _, root := range roots {
-				name := filepath.Base(root)
+				name := a.projectName(root)
 				if name == "" || name == "." {
 					name = root
 				}
@@ -224,7 +227,7 @@ func (a *App) sourceSwitcher(c *ui.Context) {
 	if b.Changed() {
 		switch {
 		case chosen == "action:pick-ws":
-			a.chooseWorkspaceDirectoryAndSwitch()
+			a.beginProjectCreate(nil)
 		case chosen == "action:bootstrap-chief":
 			a.bootstrapChiefTeam()
 		case strings.HasPrefix(chosen, "ws:"):

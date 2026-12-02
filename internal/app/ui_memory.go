@@ -186,11 +186,7 @@ func (a *App) selectedMemoryBudgetLimit() int {
 func (a *App) memoryView(c *ui.Context) {
 	a.ensureMemoryContext()
 	list, read, preview := a.memFiles.Current(), a.memVersions.Current(), a.memViewContent.Current()
-	if a.memSelName != "" && !a.memOverviewSelected && a.memViewVersion == "" && !a.memConflict {
-		c.OnShortcut(ui.Cmd, ui.KeyS, func() {
-			a.saveMemory(false)
-		})
-	}
+
 	ui.Column(c).Fill().Padding(topBar(c)+theme.Space2, pagePad, theme.Space4, pagePad).
 		Gap(theme.Space3).Children(func() {
 		if a.memSelName == "" || a.memOverviewSelected {
@@ -229,7 +225,7 @@ func (a *App) memoryView(c *ui.Context) {
 					}
 					a.ghostButton(c, "memory-refresh", label, list.Busy, func() { a.loadMemoryList() }).Disabled(list.Busy)
 				})
-				ui.Scroll(c.Key("memory-file-list")).Grow(1).Children(func() {
+				ui.Scroll(c.Key("memory-file-list")).Scrollbars(false).Grow(1).Children(func() {
 					ui.Column(c).Gap(theme.Space1).Children(func() {
 						switch {
 						case list.Busy:
@@ -311,7 +307,7 @@ func (a *App) memoryView(c *ui.Context) {
 							a.memoryNotice(c, "memory-version-error", "快照读取失败，编辑草稿未改变："+preview.Err, true)
 							a.ghostButton(c, "memory-version-retry", "重试快照", false, func() { a.openMemVersion(a.memViewVersion) }).Label("memory-version-retry").Shrink(0)
 						default:
-							ui.Scroll(c.Key("memory-version-view")).Grow(1).Children(func() {
+							ui.Scroll(c.Key("memory-version-view")).Scrollbars(false).Grow(1).Children(func() {
 								ui.Text(c, preview.Data).FontSize(theme.FontBody).TextColor(a.pal.Text)
 							})
 						}
@@ -381,7 +377,7 @@ func (a *App) memoryView(c *ui.Context) {
 							ListIndent:   theme.Space5 / theme.FontBody,
 						},
 					}
-					ui.Scroll(c.Key("memory-markdown-preview")).Grow(1).FillWidth().
+					ui.Scroll(c.Key("memory-markdown-preview")).Scrollbars(false).Grow(1).FillWidth().
 						Padding(theme.Space3).Radius(theme.RadiusCard).Background(a.pal.Card).
 						Border(theme.BorderHairline, a.pal.Hairline).Label("memory-preview").Children(func() {
 						if strings.TrimSpace(a.memDraft.Value) == "" {
@@ -403,9 +399,6 @@ func (a *App) memoryView(c *ui.Context) {
 					}
 					busy := a.memoryWriteBlocked()
 					a.ghostButton(c, "memory-save", saveLabel, busy, func() { a.saveMemory(a.memConflict) }).Disabled(busy).Shrink(0)
-					if !a.memConflict {
-						components.Kbd(c, "⌘S")
-					}
 					if a.memSelScope == "project" {
 						archiveLabel := "归档"
 						if a.memArchive.Busy() {
@@ -424,7 +417,7 @@ func (a *App) memoryView(c *ui.Context) {
 									a.memArchiveConfirm = false
 									anchor.Focus()
 								}
-								if a.settingsAction(c, "memory-archive-confirm", "归档", settingsDanger, a.memArchive.Busy()).Label("确认归档记忆").Clicked() {
+								if a.settingsAction(c, "memory-archive-confirm", "归档", settingsPrimary, a.memArchive.Busy()).Label("确认归档记忆").Clicked() {
 									a.archiveMemory()
 								}
 							})
@@ -484,7 +477,7 @@ func (a *App) memHistoryList(c *ui.Context) {
 	}
 	ui.Column(c).Shrink(0).Gap(theme.Space1).Children(func() {
 		ui.Text(c, "历史版本").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
-		ui.Scroll(c.Key("memory-history")).Height(2 * theme.ControlHeightRow).Children(func() {
+		ui.Scroll(c.Key("memory-history")).Scrollbars(false).Height(2 * theme.ControlHeightRow).Children(func() {
 			for _, v := range read.Data {
 				version := v
 				row := ui.ButtonBase(c.Key("memory-version-" + v)).FillWidth().Shrink(0).

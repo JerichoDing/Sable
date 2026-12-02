@@ -180,7 +180,7 @@ func View(c *ui.Context, props Props) ui.Element {
 					}
 				}
 				if *props.Query != "" {
-					clr := ui.ButtonBase(c.Key("srch-clear")).Size(theme.SidebarBotAvatar, theme.SidebarBotAvatar).Center().Radius(theme.RadiusPill).
+					clr := ui.ButtonBase(c.Key("srch-clear")).Size(theme.SidebarBotAvatar, theme.SidebarBotAvatar).Center().Radius(theme.RadiusControl).
 						Label("清空搜索").Tooltip("清空搜索").KeepFocus()
 					cbg := ui.Transparent
 					if clr.Pressed() {
@@ -240,7 +240,7 @@ func View(c *ui.Context, props Props) ui.Element {
 		if maxH <= 0 {
 			maxH = 340
 		}
-		ui.Scroll(c.Key("srch-list")).FillWidth().MaxHeight(maxH).Children(func() {
+		ui.Scroll(c.Key("srch-list")).Scrollbars(false).FillWidth().MaxHeight(maxH).Children(func() {
 			ui.Column(c).FillWidth().Padding(theme.Space1 + theme.SpaceHalf).Gap(theme.SpaceHalf).Children(func() {
 				lastGroup := ""
 				for i, item := range m.Items {

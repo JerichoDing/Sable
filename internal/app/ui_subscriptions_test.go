@@ -196,6 +196,7 @@ func TestSubscriptionLogoutCatalogKeepsEditorReachable(t *testing.T) {
 
 func TestSubscriptionCompletionDoesNotDefaultToUnavailableModel(t *testing.T) {
 	a := modelTestApp(t)
+	a.model = ""
 	catalog := protocol.ListModelsResponse{Models: []protocol.ModelInfo{{ID: "sub/off", Provider: "sub"}}, Subscriptions: []protocol.SubscriptionInfo{{ID: "sub", Models: []protocol.ConfiguredModel{{ID: "off", Enabled: true}}}}}
 	for _, loggedIn := range []bool{false, true} {
 		catalog.Subscriptions[0].LoggedIn = loggedIn

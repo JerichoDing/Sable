@@ -175,7 +175,7 @@ func TestCharacterSettingsRightPanelAndTeamBotGuard(t *testing.T) {
 	botChat.OnBotDetails = func() { botOpenedDetails = true }
 	delete(a.projectChats, root)
 	a.chat, a.chats[0] = botChat, botChat
-	a.settingsOpen, a.settingsTab = true, "general"
+	a.settingsOpen, a.settingsTab = true, "appearance"
 	tt.SetDark(false)
 	tt.Frame()
 	if !tt.HasText("编辑 Bot 形象") {

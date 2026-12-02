@@ -36,6 +36,7 @@ func botState(b team.Bot) string {
 }
 
 func (a *App) editTeamBot(b team.Bot) {
+	a.teamUI.formBaseline = nil
 	a.teamPageScroll("team-bot-form").Y = 0
 	a.teamUI.avatarOpen, a.teamUI.modelOpen, a.teamUI.modelQuery = false, false, ""
 	a.teamUI.selected, a.teamUI.draft, a.teamUI.mode, a.teamUI.deleteID = b.ID, b, "edit", ""
@@ -47,6 +48,7 @@ func (a *App) editTeamBot(b team.Bot) {
 }
 
 func (a *App) newTeamBot(provision bool) {
+	a.teamUI.formBaseline = nil
 	a.teamPageScroll("team-bot-form").Y = 0
 	u := &a.teamUI
 	u.avatarOpen, u.modelOpen, u.modelQuery = false, false, ""
@@ -119,8 +121,26 @@ func (a *App) teamBotForm(c *ui.Context) {
 		ui.Text(c, title).FontSize(theme.FontSection).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
 		if u.mode == "provision" {
 			a.settingsListSection(c, "团队", func() {
-				a.settingsGroupedRow(c, func() { a.teamField(c, "团队名称", &u.teamName, "") })
+				a.settingsGroupedRow(c, func() { a.teamField(c, "团队名称", &u.teamName, "").AutoFocus() })
 			})
+		}
+		if u.mode == "create" || u.mode == "provision" {
+			a.settingsListSection(c, "Bot", func() {
+				a.settingsGroupedRow(c, func() {
+					name := a.teamField(c, "Bot 名称", &u.draft.Name, "例如：研究助手")
+					if u.mode == "create" {
+						name.AutoFocus()
+					}
+				})
+				a.settingsGroupedRow(c, func() {
+					ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
+						ui.Text(c, "职责").FontSize(theme.FontSecondary).TextColor(a.pal.Text)
+						input := ui.TextArea(c, &u.draft.Instructions).Label("Bot 角色说明").Placeholder("描述 Bot 负责的工作、工作方式和预期结果").FillWidth().Height(theme.SettingsHeaderHeight * 2)
+						protectIMEEscape(input)
+					})
+				})
+			})
+			return
 		}
 		a.settingsListSection(c, "资料", func() {
 			a.settingsGroupedRow(c, func() { a.teamField(c, "Bot 名称", &u.draft.Name, "") })
@@ -168,7 +188,7 @@ func (a *App) teamBotForm(c *ui.Context) {
 	})
 }
 
-func (a *App) teamBotFormActions(c *ui.Context) {
+func (a *App) teamBotFormActions(c *ui.Context, centered bool) {
 	u := &a.teamUI
 	ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
 		if u.mode == "edit" {
@@ -227,6 +247,9 @@ func (a *App) teamBotFormActions(c *ui.Context) {
 				}
 			})
 		}
+		if centered {
+			return
+		}
 		ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
 			if a.settingsAction(c, "team-form-cancel", "取消", settingsNeutral, false).Clicked() {
 				a.leaveTeamForm(false)
@@ -244,6 +267,17 @@ func (a *App) teamField(c *ui.Context, label string, value *string, placeholder 
 		ui.Text(c, label).FontSize(theme.FontSecondary).TextColor(a.pal.Text)
 		input = ui.TextInput(c, value).Label("编辑" + label).Placeholder(placeholder).FillWidth()
 		protectIMEEscape(input)
+		if a.teamUI.formRefocus && (label == "Bot 名称" || label == "群名称" || label == "团队名称") {
+			input.Focus()
+			a.teamUI.formRefocus = false
+		}
+		if input.Submitted() && !input.Composing() && !a.teamUI.formDiscard && !a.teamUI.busy {
+			if a.teamUI.groupMode != "" {
+				a.saveTeamGroup()
+			} else if a.teamUI.mode != "" && !a.teamUI.copyOpen {
+				a.saveTeamBot()
+			}
+		}
 	})
 	return input
 }

@@ -38,13 +38,6 @@ func (a *App) accentRow(c *ui.Context) {
 					b.LinearGradient(theme.DefaultAccentGradient(a.pal))
 				}
 
-				if !c.Preferences().ReduceMotion {
-					pose := ui.Pose{}
-					if b.Pressed() {
-						pose.Scale = theme.PressScalePill
-					}
-					b.AnimatePose(pose, ui.Snappy)
-				}
 				if b.Clicked() {
 					components.EmitAudio(a.clickAudioService(), components.EventTick)
 					a.setAccent(choice.Light)

@@ -117,7 +117,7 @@ func TestSettingsScheduleControlsStayInsideCard(t *testing.T) {
 		tt := ui.NewTester(a.view, 880, 580)
 		tt.SetDark(dark)
 		tt.Frame()
-		if err := tt.Click("新建"); err != nil {
+		if err := tt.Click("新建定时任务"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -228,9 +228,9 @@ func TestSettingsPagesNavigationAndScroll(t *testing.T) {
 				// The expanded DS-Bot navigation intentionally scrolls at the
 				// compact modal height. Once the lower settings domains are
 				// reached, scroll the independent nav rather than the body.
-				if tab.id == "agent-presets" {
+				if r, ok := tt.Find(tab.label); !ok || r.H < 1 || r.Y+r.H > float32(size[1])-theme.Space6 {
 					panel, _ := tt.Find("设置面板")
-					tt.Scroll(panel.X+theme.SettingsNavWidth/2, panel.Y+panel.H/2, 0, 1200)
+					tt.Scroll(panel.X+theme.SettingsNavWidth/2, panel.Y+panel.H/2, 0, 220)
 				}
 				if err := tt.Click(tab.label); err != nil {
 					t.Fatal(err)

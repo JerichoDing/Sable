@@ -12,7 +12,7 @@ import (
 
 func TestAccentSelectionPersistsAndReachesNativeTheme(t *testing.T) {
 	a := newDialogTestApp()
-	a.settingsOpen = true
+	a.settingsOpen, a.settingsTab = true, "appearance"
 	path := filepath.Join(t.TempDir(), "settings.json")
 	a.settingsStore = settings.NewStore(path)
 	if err := a.settingsStore.Save(settings.Settings{DefaultModel: "test/model"}); err != nil {

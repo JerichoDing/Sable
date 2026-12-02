@@ -57,3 +57,27 @@ func TestAccentValidation(t *testing.T) {
 		t.Fatal("hex normalization")
 	}
 }
+
+func TestNativeRectanglesFocusAndScrollbars(t *testing.T) {
+	for _, r := range []float32{RadiusChip, RadiusUI, RadiusCard, RadiusControl, RadiusInput, RadiusBubble, RadiusPopover, RadiusWindow, RadiusComposerCompact, SettingsDialogRadius} {
+		if r != 8 {
+			t.Fatal("rectangular radius", r)
+		}
+	}
+	for _, source := range []*ui.Theme{ui.LightTheme(), ui.DarkTheme()} {
+		native := *source
+		p := PaletteFor(&native, "#ff55aa")
+		UseAccent(&native, p)
+		want := ui.Hex("#707070")
+		if source.Dark {
+			want = ui.Hex("#bdbdbd")
+		}
+		if native.Focus != want {
+			t.Fatal("keyboard focus inherited accent")
+		}
+		bars := native.ScrollbarStyle
+		if bars.Track.A != 0 || bars.Thumb.A != 0 || bars.Hover.A != 0 || bars.Active.A != 0 || bars.TrackWidth >= 0.001 || bars.ThumbWidth >= 0.001 {
+			t.Fatalf("native scrollbar occupies space or paints: %+v", bars)
+		}
+	}
+}

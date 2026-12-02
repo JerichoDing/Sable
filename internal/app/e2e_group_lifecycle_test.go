@@ -157,7 +157,7 @@ func TestE2EGroupLifecycleRealSidecar(t *testing.T) {
 	tt.Frame()
 
 	// 2. Group: created through the group form with Research as Admin.
-	scheduleClick(t, tt, "team-group-new")
+	scheduleClick(t, tt, "创建群聊")
 	scheduleClick(t, tt, "编辑群名称")
 	tt.Type("E2E group")
 	scheduleClick(t, tt, "群成员 Research")

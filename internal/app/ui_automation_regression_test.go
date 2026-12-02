@@ -44,7 +44,7 @@ func TestAutomationCreateCancelAndValidation(t *testing.T) {
 	if _, ok := tt.Find("auto-prompt"); ok {
 		t.Fatal("creation form displayed before opening")
 	}
-	scheduleClick(t, tt, "auto-new")
+	scheduleClick(t, tt, "新建定时任务")
 	scheduleClick(t, tt, "auto-name")
 	tt.Type("Morning")
 	scheduleClick(t, tt, "auto-prompt")
@@ -63,7 +63,7 @@ func TestAutomationCreateCancelAndValidation(t *testing.T) {
 	if a.automationUI.creating {
 		t.Fatal("cancel did not return to list")
 	}
-	scheduleClick(t, tt, "新建")
+	scheduleClick(t, tt, "新建定时任务")
 	if autoDraft.name != "Morning" {
 		t.Fatal("cancel lost unsaved draft")
 	}
@@ -154,7 +154,7 @@ func TestAutomationPauseResumeAndFailedCreate(t *testing.T) {
 	if len(list) != 1 || !list[0].Enabled {
 		t.Fatal("resume did not persist")
 	}
-	scheduleClick(t, tt, "新建")
+	scheduleClick(t, tt, "新建定时任务")
 	scheduleClick(t, tt, "auto-prompt")
 	tt.Type("Keep this draft")
 	if err := a.autoStore.Close(); err != nil {
@@ -187,7 +187,7 @@ func TestAutomationLayoutAtNarrowWidth(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeBotIdentityPNG(t, filepath.Join(dir, fmt.Sprintf("tasks-%v.png", dark)), tt.Image())
-			scheduleClick(t, tt, "auto-new")
+			scheduleClick(t, tt, "新建定时任务")
 			writeBotIdentityPNG(t, filepath.Join(dir, fmt.Sprintf("task-form-%v.png", dark)), tt.Image())
 		}
 	}

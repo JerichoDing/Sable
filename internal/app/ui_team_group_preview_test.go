@@ -43,7 +43,7 @@ func TestGroupInlinePreviewUsesStoredMessagesAndGoal(t *testing.T) {
 		if !tt.HasText("更新后的消息") {
 			t.Fatal("refresh did not read the new message")
 		}
-		scheduleClick(t, tt, "team-group-open-messages")
+		scheduleClick(t, tt, "打开群聊 Message group")
 		if u.groupOpen != "messages" {
 			t.Fatal("full group actions became inaccessible")
 		}

@@ -121,7 +121,7 @@ func TestTeamGroupUICreateTransferFilterAndCancel(t *testing.T) {
 		tt := foundationTester(a, 1000, 1100, a.teamView)
 		tt.SetDark(dark)
 		tt.Frame()
-		scheduleClick(t, tt, "team-group-new")
+		scheduleClick(t, tt, "创建群聊")
 		scheduleClick(t, tt, "编辑群名称")
 		tt.Type("Research group")
 		scheduleClick(t, tt, "群成员 Research")
@@ -155,12 +155,13 @@ func TestTeamGroupUICreateTransferFilterAndCancel(t *testing.T) {
 		scheduleClick(t, tt, "编辑群名称")
 		tt.Type(" unsaved")
 		scheduleClick(t, tt, "team-group-cancel")
+		scheduleClick(t, tt, "放弃团队表单修改")
 		if a.teamUI.groups[0].Name != g.Name {
 			t.Fatal("cancel persisted")
 		}
 		scheduleClick(t, tt, "搜索群聊")
 		tt.Type("missing")
-		if _, ok := tt.Find("team-group-edit-" + g.ID); ok {
+		if _, ok := tt.Find("配置群 " + g.Name); ok {
 			t.Fatal("group search ignored")
 		}
 	}

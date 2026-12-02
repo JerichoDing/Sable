@@ -50,6 +50,7 @@ func (ch *Chat) NewSession() {
 		ProjectTrusted:  ch.trustFor(ch.projectRoot),
 		Model:           ch.model,
 		ReadOnly:        ch.planMode,
+		FullAccess:      ch.fullAccess,
 		AttachedDirs:    ch.attachedDirs,
 		Vault:           ch.vaultAccess,
 		PlanningEnabled: ch.planningEnabled,
@@ -81,7 +82,7 @@ func (ch *Chat) NewIndependentSession() {
 		ch.NewSession()
 		return
 	}
-	target := ch.manager.openModel(ch.projectRoot, "", ch, nil, false)
+	target := ch.manager.openModel(ch.projectRoot, "", nil, nil, false)
 	group := ""
 	target.groupRoot, target.initialGroupPending = &group, true
 	ch.manager.updateDirectory(target.projectRoot)

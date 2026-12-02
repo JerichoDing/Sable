@@ -215,7 +215,11 @@ func (ch *Chat) sessionActionPopover(c *ui.Context, anchor ui.Element, s session
 				anchor.Focus()
 			}
 			busy := disabled || (action == "delete" && s.running) || (ch.manager != nil && ch.manager.archiving[s.id])
-			if textAction(c.Key("confirm-session-action"), ch.pal, "确认"+verb+"会话", verb, false, busy, true, false).Clicked() {
+			variant := components.VariantPrimary
+			if action == "delete" {
+				variant = components.VariantDanger
+			}
+			if components.Button(c, components.ButtonOptions{Key: "confirm-session-action", Label: verb, AriaLabel: "确认" + verb + "会话", Variant: variant, Disabled: busy, Sound: ch.Sound}).Clicked() {
 				if action == "archive" && ch.manager != nil {
 					ch.sessionArchiveAction(s, true)
 				} else if action == "delete" && ch.manager != nil {
@@ -328,7 +332,7 @@ func (ch *Chat) sessionMoveEditor(c *ui.Context, anchor ui.Element, s sessionMet
 			}
 		})
 	}
-	ui.Scroll(c.Key("session-move-targets")).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
+	ui.Scroll(c.Key("session-move-targets")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
 		item := ch.sessionMoveTarget(c, "移动到独立对话", "独立对话", "", current == "", state.busy)
 		if state.focus && (current == "" || !slices.Contains(roots, current)) {
 			item.Focus()
@@ -338,7 +342,7 @@ func (ch *Chat) sessionMoveEditor(c *ui.Context, anchor ui.Element, s sessionMet
 			choose("")
 		}
 		for _, root := range roots {
-			label := filepath.Base(root)
+			label := ch.projectDisplayName(root)
 			if label == "." || label == string(filepath.Separator) {
 				label = root
 			}

@@ -43,21 +43,14 @@ func iconActionWithPalette(c *ui.Context, p theme.Palette, key, label string, ic
 		bg = p.Press.Over(surface)
 	}
 	b.Background(components.ColorFade(c, b, "bg", bg))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if !disabled && b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	fg := p.Text
 	if disabled {
 		fg = p.Muted
 	}
 	b.Children(func() {
 		if len(confirmation) > 0 && confirmation[0] {
-			glyph := ui.Icon(c.Key("confirmation"), icon).Size(theme.IconBody, theme.IconBody).TextColor(p.Success)
-			components.IconEntrance(c, glyph)
+			ui.Icon(c.Key("confirmation"), icon).Size(theme.IconBody, theme.IconBody).TextColor(p.Success)
+
 		} else {
 			ui.Icon(c.Key("default"), icon).Size(theme.IconBody, theme.IconBody).TextColor(fg)
 		}
@@ -66,7 +59,7 @@ func iconActionWithPalette(c *ui.Context, p theme.Palette, key, label string, ic
 }
 
 // compactAction is a reusable secondary action for dense chat toolbars.
-// Default Card/hairline, hover ColorFade, press Press+scale, native focus,
+// Default Card/hairline, hover ColorFade, press Press fill, native focus,
 // disabled inert; it has no selected state.
 func (ch *Chat) compactAction(c *ui.Context, key, label, text string, disabled bool) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Label(label).MinHeight(theme.ControlHeightRow).
@@ -80,13 +73,6 @@ func (ch *Chat) compactAction(c *ui.Context, key, label, text string, disabled b
 		bg = ch.pal.Press
 	}
 	b.Background(components.ColorFade(c, b, "bg", bg))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if !disabled && b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	fg := ch.pal.Text
 	if disabled {
 		fg = ch.pal.Muted
@@ -136,13 +122,6 @@ func textAction(c *ui.Context, p theme.Palette, label, title string, selected, d
 		}
 	}
 	b.Background(components.ColorFade(c, b, "text-bg", bg))
-	if !c.Preferences().ReduceMotion {
-		pose := ui.Pose{}
-		if !disabled && b.Pressed() {
-			pose.Scale = theme.PressScalePill
-		}
-		b.AnimatePose(pose, ui.Snappy)
-	}
 	b.Children(func() {
 		text := ui.Text(c, title).FontSize(theme.FontSecondary).TextColor(fg).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(title)
 		if selected {

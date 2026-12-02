@@ -1,4 +1,4 @@
-// Tool policy, not an OS sandbox: shell commands still require explicit approval.
+// Tool policy, not an OS sandbox: uncertain or mutating actions require approval in auto mode.
 // Canonical path checks reduce accidental/symlink escapes; a concurrent external
 // filesystem mutation after the last check cannot be made atomic by this hook.
 import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
@@ -10,7 +10,7 @@ import { redactSecrets } from "./runtime/secrets";
 import { isMcpToolName } from "./mcp";
 import type { AutomationGrant, BotSecretEnv, Event } from "./protocol";
 
-const CONFIRM_TOOLS = new Set(["bash", "edit", "write", "powershell", "browser_script"]);
+const CONFIRM_TOOLS = new Set(["bash", "edit", "write", "powershell", "browser_script", "update_bot", "update_group", "delete_group", "update_automation", "delete_automation"]);
 const PATH_TOOLS = new Set(["read", "edit", "write", "grep", "ls", "find"]);
 const READ_PATH_TOOLS = new Set(["read", "grep", "ls", "find"]);
 const REQUIRED_PATH_TOOLS = new Set(["read", "edit", "write"]);
@@ -160,7 +160,7 @@ export class PermissionGate {
     return allowed ? {} : this.denyAutomation(`任务未授权工具：${name}`);
   }
 
-  constructor(sid: string, private readonly emit: (e: Event) => void, roots: string[] = [], cwd = roots[0] ?? process.cwd(), readFiles: string[] = [], protectedPaths: string[] = [], private readonly interactive = true, private readonly secrets: BotSecretEnv[] = [], readOnlyRoots: string[] = [], systemReadOnlyRoots: string[] = []) {
+  constructor(sid: string, private readonly emit: (e: Event) => void, roots: string[] = [], cwd = roots[0] ?? process.cwd(), readFiles: string[] = [], protectedPaths: string[] = [], private readonly interactive = true, private readonly secrets: BotSecretEnv[] = [], readOnlyRoots: string[] = [], systemReadOnlyRoots: string[] = [], private readonly fullAccess = false) {
     this.sid = sid;
     this.cwd = cwd; // Keep actual SDK cwd spelling; a swapped cwd symlink must not escape.
     this.roots = roots.map(r => canonicalPath(r));
@@ -268,7 +268,11 @@ export class PermissionGate {
       if (violation) return this.automation ? this.denyAutomation(violation) : { block: true, reason: violation };
     }
     if (this.automation) return this.automationDecision(event);
-    if (!CONFIRM_TOOLS.has(event.toolName) && !isMcpToolName(event.toolName) && !event.toolName.startsWith("planning_delete_")) return {};
+    if (this.fullAccess) return {};
+    // These exact commands contain no arguments, expansion, redirection, or shell composition.
+    if (event.toolName === "bash" && typeof (event.input as {command?: unknown})?.command === "string" &&
+      /^(?:pwd|ls|whoami|date|uname)$/.test((event.input as {command: string}).command.trim())) return {};
+    if (!CONFIRM_TOOLS.has(event.toolName) && !isMcpToolName(event.toolName) && !/^planning_(?:update|delete)_/.test(event.toolName)) return {};
     if (!this.interactive) return {block: true, reason: "委派子会话无法请求交互审批"};
     const requestId = `perm-${++this.seq}-${Date.now().toString(36)}`;
     return new Promise(resolve => {

@@ -25,7 +25,8 @@ type settingsNavItem struct {
 }
 
 var settingsNavTabs = []settingsNavItem{
-	{id: "general", label: "通用", keywords: "外观 浅色 深色 跟随系统 主题 强调色 字体 字号 消息 气泡 平铺 默认模型 回车 发送 提示音 点击音效 声音 记忆 开机自启", icon: iconSettings},
+	{id: "general", label: "通用", keywords: "默认模型 回车 发送 提示音 点击音效 声音 记忆 开机自启", icon: iconSettings},
+	{id: "appearance", label: "外观", keywords: "显示 阅读 浅色 深色 跟随系统 主题 强调色 字体 字号 消息 气泡 平铺 工具调用 思考", icon: icons.Sliders},
 	{id: "models", label: "模型", keywords: "渠道 provider api key claude openai deepseek gemini 模型列表", icon: icons.Sliders},
 	{id: "local-agents", label: "本地 Agent", keywords: "pi agent 环境变量 node bun sidecar 路径 启动", icon: icons.Terminal},
 	{id: "bots", label: "Bot", keywords: "团队 bot main chief 私密 隔离 归档 置顶 角色", icon: iconBotFace},
@@ -72,22 +73,58 @@ func (a *App) settingsDialog(c *ui.Context) {
 		}
 		a.ensureSettingsTabLoaded(a.settingsTab)
 	}
-	w, _ := c.Size()
-	narrow := w-a.frameLayout.sidebar < theme.NarrowViewportWidth
-	contentPadX := theme.Space6
+	w, h := c.Size()
+	width, height := settingsDimensions(w, h)
+	narrow := w <= theme.SettingsNarrowBreakpoint
+	contentPadX := theme.SettingsInsetX
 	if narrow {
 		contentPadX = theme.Space4
 	}
-	panel := ui.Box(c.Key("settings-page")).Fill().Background(p.Bg).Label("设置面板")
-	panel.Children(func() {
+	nested := a.connectorUI.creating || a.providerFormOpen
+	open := true
+	ui.DialogBase(c.Key("workspace-settings"), &open, func(back, panel ui.Element) {
+		back.Background(p.SettingsScrim)
+		panel.Width(width).Height(height).Radius(theme.RadiusCard).Border(theme.BorderHairline, p.LineSoft).Background(p.Bg).Label("设置面板").Clip()
+
 		a.renderingSettingsDialog = true
 		defer func() { a.renderingSettingsDialog = false }()
 
 		query := strings.ToLower(strings.TrimSpace(a.settingsQuery))
 
-		ui.Row(c.Key("settings-body")).Fill().Padding(topBar(c), 0, 0, 0).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-			a.settingsNavColumn(c, query, justOpened && a.settingsRefocus == "", narrow)
-			ui.Box(c).Width(theme.BorderHairline).Shrink(0).Background(p.Hairline)
+		if narrow {
+			var choices []string
+			selected := ""
+			for _, tab := range settingsNavTabs {
+				choices = append(choices, tab.label)
+				if tab.id == a.settingsTab {
+					selected = tab.label
+				}
+			}
+			ui.Row(c).FillWidth().Padding(theme.Space2, theme.SettingsHeaderRight, theme.Space2, contentPadX).Children(func() {
+				selector := ui.Select(c.Key("settings-categories"), &selected, choices).Label("设置分类").FillWidth()
+				if justOpened {
+					selector.Focus()
+				}
+				if selector.Changed() {
+					for _, tab := range settingsNavTabs {
+						if tab.label == selected {
+							a.settingsTab = tab.id
+							a.settingsQuery = ""
+							a.ensureSettingsTabLoaded(tab.id)
+							break
+						}
+					}
+				}
+			})
+		}
+		if narrow {
+			a.settingsSearch(c, p, false)
+		}
+		ui.Row(c.Key("settings-body")).Grow(1).FillWidth().MinHeight(0).AlignItems(ui.Stretch).Children(func() {
+			if !narrow {
+				a.settingsNavColumn(c, query, justOpened && a.settingsRefocus == "", false)
+				ui.Box(c).Width(theme.BorderHairline).Shrink(0).Background(p.Hairline)
+			}
 
 			ui.Column(c.Key("settings-right")).Grow(1).Basis(0).MinWidth(0).FillHeight().Justify(ui.Start).Children(func() {
 				headerH := theme.SettingsHeaderHeight
@@ -115,7 +152,7 @@ func (a *App) settingsDialog(c *ui.Context) {
 					})
 				}
 				scrollKey := "settings-content-" + a.settingsTab + "-" + query + "-" + strconv.Itoa(a.providerEditEpoch)
-				ui.Scroll(c.Key(scrollKey)).TrackScroll(a.settingsScroll(a.settingsTab)).
+				ui.Scroll(c.Key(scrollKey)).Scrollbars(false).TrackScroll(a.settingsScroll(a.settingsTab)).
 					Grow(1).Basis(0).MinHeight(0).FillWidth().Children(func() {
 					ui.Column(c).FillWidth().Justify(ui.Start).
 						Padding(theme.Space3, contentPadX, theme.Space6, contentPadX).Gap(theme.Space4).Children(func() {
@@ -143,12 +180,19 @@ func (a *App) settingsDialog(c *ui.Context) {
 		})
 
 		closeBtn := a.iconButton(c.Key("settings-close"), iconClose, theme.IconMenu, p.Muted, "关闭设置").
-			Absolute().Top(topBar(c) + theme.Space2).Right(theme.Space3)
-		if closeBtn.Clicked() {
-			a.settingsOpen = false
+			Absolute().Top(theme.Space2).Right(theme.Space3)
+		a.actionErrorNotice(c)
+		if closeBtn.Clicked() && !nested {
+			open = false
 		}
 	})
-	if panel.FocusWithin() && panel.OverlayShortcut(0, ui.KeyEscape) {
+	if !open && !nested {
+		if origin := a.settingsModelOrigin; origin != nil {
+			a.settingsModelOrigin = nil
+			if origin == a.chat {
+				origin.FocusModelSelector()
+			}
+		}
 		a.settingsOpen = false
 	}
 }
@@ -163,7 +207,7 @@ func (a *App) settingsNavColumn(c *ui.Context, query string, focusSearch, narrow
 		Background(p.Sidebar).Padding(theme.Space4, theme.SettingsRowPaddingY, theme.SettingsRowPaddingY, theme.SettingsRowPaddingY).Gap(theme.Space3).Children(func() {
 		ui.Text(c, "设置").FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(p.Text).PaddingX(theme.Space1)
 		a.settingsSearch(c, p, focusSearch)
-		ui.Scroll(c.Key("settings-nav")).TrackScroll(a.settingsScroll("nav")).Grow(1).MinHeight(0).FillWidth().
+		ui.Scroll(c.Key("settings-nav")).Scrollbars(false).TrackScroll(a.settingsScroll("nav")).Grow(1).MinHeight(0).FillWidth().
 			Margin(0, -theme.Space1).Padding(0, theme.Space1).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.StackDividerGap).Children(func() {
 				for _, t := range settingsNavTabs {
@@ -186,7 +230,7 @@ func (a *App) settingsSearch(c *ui.Context, p theme.Palette, focus bool) {
 	field := ui.Row(c.Key("settings-search-row")).FillWidth().Height(theme.SettingsSearchHeight).Shrink(0).Radius(theme.RadiusInput).
 		PaddingX(theme.Space2).Gap(theme.MenuPadding).AlignItems(ui.Center)
 	if focused {
-		field.Background(p.Card).Shadow(0, 0, 0, 2.5, p.AccentTint).Border(theme.BorderHairline, p.FocusRing)
+		field.Background(p.Card).Shadow(0, 0, 0, 2, p.FocusRing.Alpha(0.2)).Border(theme.BorderHairline, p.FocusRing)
 	} else if field.Hovered() {
 		field.Background(p.Field).Border(theme.BorderHairline, p.LineStrong)
 	} else {
@@ -195,7 +239,7 @@ func (a *App) settingsSearch(c *ui.Context, p theme.Palette, focus bool) {
 	field.Children(func() {
 		ui.Icon(c, iconSearch).Size(theme.CompactGlyph, theme.CompactGlyph).TextColor(p.Muted).Shrink(0)
 		in := ui.TextInputBase(c.Key("settings-search"), &a.settingsQuery).Bind(&a.settingsSearchBox).
-			Grow(1).MinWidth(0).Placeholder("搜索设置").FontSize(theme.FontSecondary).TextColor(p.Text).Label("搜索设置")
+			Grow(1).MinWidth(0).Placeholder("搜索设置").FontSize(theme.FontSecondary).TextColor(p.Text).Label("搜索设置").Disabled(a.connectorUI.creating || a.providerFormOpen)
 		if focus {
 			in.Focus()
 		}
@@ -215,8 +259,6 @@ func (a *App) settingsSearch(c *ui.Context, p theme.Palette, focus bool) {
 			if clearBtn.Clicked() {
 				a.settingsQuery = ""
 			}
-		} else if !focused {
-			components.Kbd(c, "⌘F")
 		}
 	})
 }
@@ -373,17 +415,15 @@ func (a *App) settingsTabContentFor(c *ui.Context, tabID string) {
 			a.settingsGroupedRow(c, func() {
 				ui.Row(c).FillWidth().Padding(theme.Space2, 0).Gap(theme.Space4).AlignItems(ui.Center).Children(func() {
 					assets.Vortex(c.Key("about-brand-vortex"), assets.VortexOptions{
-						Size:        theme.VortexAboutSize,
-						State:       a.vortexState(),
-						Interactive: true,
-						PulseEpoch:  a.brandPulseEpoch,
-						Label:       "Sable 品牌标志",
-						OnClick:     a.triggerDockClickPulse,
+						Size:  theme.VortexAboutSize,
+						State: a.vortexState(),
+
+						Label: "Sable 品牌标志",
 					})
 					ui.Column(c).Grow(1).MinWidth(0).Gap(theme.Space1).Children(func() {
 						ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, "Sable").FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(a.pal.Text)
-							ui.Row(c).Height(20).PaddingX(theme.Space2).Radius(theme.RadiusPill).
+							ui.Row(c).Height(20).PaddingX(theme.Space2).Radius(theme.RadiusControl).
 								Background(a.pal.AccentTint).Border(theme.BorderHairline, a.pal.AccentBorder).
 								AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 								ui.Box(c).Size(theme.PulseDotSize, theme.PulseDotSize).Radius(theme.RadiusPill).Background(a.pal.PrimarySource)
@@ -401,16 +441,17 @@ func (a *App) settingsTabContentFor(c *ui.Context, tabID string) {
 			a.settingsRow(c, "当前版本", ver, nil)
 			a.updateRow(c)
 		})
-	default:
-		a.settingsListSection(c, "外观", func() {
+	case "appearance":
+		a.settingsListSection(c, "显示与阅读", func() {
+			a.appearanceRow(c)
 			a.colorThemeRow(c)
 			a.accentRow(c)
 			a.messageStyleRow(c)
 			a.messagePreferencesRows(c)
-			a.appearanceRow(c)
 			a.typographyRows(c)
 		})
 		a.settingsListSection(c, "角色", func() { a.avatarAppearanceRow(c); a.botMotionRow(c) })
+	default:
 		a.settingsListSection(c, "新会话", func() { a.defaultModelRow(c) })
 		a.settingsListSection(c, "输入", func() { a.inputPreferenceRow(c) })
 		a.settingsListSection(c, "任务提醒与交互音效", func() {
@@ -469,4 +510,16 @@ func (a *App) settingsGroupedRow(c *ui.Context, content func()) {
 	a.settingsGroupRows++
 	ui.Column(c).FillWidth().MinHeight(theme.SettingsRowMinHeight).Justify(ui.Center).
 		Padding(theme.SettingsRowPaddingY, theme.SettingsRowPadX).Children(content)
+}
+
+func settingsDimensions(w, h float32) (float32, float32) {
+	inset := theme.Space6
+	if w <= theme.SettingsNarrowBreakpoint {
+		inset = theme.Space3
+	}
+	y := inset
+	if w > theme.SettingsNarrowBreakpoint {
+		y = max(inset, float32(topBarHeight))
+	}
+	return min(theme.SettingsWidth, w-2*inset), min(theme.SettingsHeight, h-2*y)
 }

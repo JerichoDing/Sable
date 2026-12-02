@@ -198,7 +198,7 @@ const sampleDiff = `@@ -1,4 +1,5 @@
 func (s *State) View(c *ui.Context) {
 	p := theme.PaletteFor(c.Theme())
 	c.Root().Background(p.Bg)
-	ui.Scroll(c.Key("biz-gallery-scroll")).TrackScroll(&s.Scroll).Fill().Children(func() {
+	ui.Scroll(c.Key("biz-gallery-scroll")).Scrollbars(false).TrackScroll(&s.Scroll).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(theme.Space4).Gap(theme.Space4).Children(func() {
 			components.Text(c, "Beautiful UI Business Components (16 Required)", components.RoleTitle, components.TextToneDefault)
 			components.Text(c, "离线合成 Fixture 展示 · 所有规定模式受控可切 · 明暗与窄宽适配", components.RoleCaption, components.TextToneMuted)

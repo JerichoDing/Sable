@@ -69,13 +69,13 @@ func TestModelSelectorChannelsEntryNavigates(t *testing.T) {
 	a.syncChatModels(nil)
 	a.settingsOpen = true
 	tt := ui.NewTester(a.chat.View, 880, 580)
-	if err := tt.Click("模型 选择模型"); err != nil {
+	if err := tt.Click("模型 one"); err != nil {
 		t.Fatal(err)
 	}
 	if err := tt.Click("管理模型渠道"); err != nil {
 		t.Fatal(err)
 	}
-	if a.nav != "channels" || a.settingsOpen {
+	if a.nav != "chat" || !a.settingsOpen || a.settingsTab != "models" {
 		t.Fatal("model configuration action did not open the channel page")
 	}
 }
@@ -170,7 +170,6 @@ func TestUIAuditChannelsLongRowsAndFailurePreserveDraft(t *testing.T) {
 	}
 	a.settingsOpen, a.settingsTab, a.modelDefaultsOpen = true, "general", false
 	tt.Frame()
-	tt.Scroll(780, 460, 0, 450)
 	if err := tt.Click("选择模型"); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +180,7 @@ func TestUIAuditChannelsLongRowsAndFailurePreserveDraft(t *testing.T) {
 	if err := tt.Click("默认模型 beta/two"); err != nil {
 		t.Fatal(err)
 	}
-	assertChatHasModel(t, a.chat, long, "beta/two")
+	assertChatHasModel(t, a.newChat(), long, "beta/two")
 }
 
 func TestUIAuditModelStatusSyncToBothChats(t *testing.T) {

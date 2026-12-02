@@ -213,11 +213,11 @@ func TestFoundationMemoryNarrowActionsReachable(t *testing.T) {
 	}
 	seedWorkspaceResult(t, &a.memVersions, a.projectRoot, versions)
 	a.nav = "memory"
-	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 	tt.Frame()
 	for _, label := range []string{"memory-editor", "放弃我的修改", "覆盖保存", "归档"} {
 		r := foundationRect(t, tt, label)
-		foundationInside(t, r, theme.WindowMinWidth, theme.WindowMinHigh)
+		foundationInside(t, r, desktopRegressionWidth, desktopRegressionHeight)
 		t.Logf("%s: %+v", label, r)
 		if label == "memory-editor" && r.H < 160 {
 			t.Errorf("editor squeezed below usable height: %+v", r)
@@ -231,7 +231,7 @@ func TestFoundationMemoryNarrowActionsReachable(t *testing.T) {
 	tt.Frame()
 	for _, label := range []string{"恢复此版本", "关闭预览"} {
 		r := foundationRect(t, tt, label)
-		foundationInside(t, r, theme.WindowMinWidth, theme.WindowMinHigh)
+		foundationInside(t, r, desktopRegressionWidth, desktopRegressionHeight)
 		if r.W < 80 {
 			t.Errorf("snapshot action squeezed: %s=%+v", label, r)
 		}
@@ -386,10 +386,10 @@ func TestFoundationMemoryFailureStatesRemainReachable(t *testing.T) {
 	read, _ := a.memVersions.StartLoad(a.projectRoot)
 	a.memVersions.FinishError(read, strings.Repeat("backend unavailable ", 20))
 	a.nav = "memory"
-	tt := ui.NewTester(a.view, theme.WindowMinWidth, theme.WindowMinHigh)
+	tt := ui.NewTester(a.view, desktopRegressionWidth, desktopRegressionHeight)
 	tt.Frame()
 	for _, label := range []string{"memory-read-error", "memory-read-retry", "memory-editor", "覆盖保存", "归档"} {
-		foundationInside(t, foundationRect(t, tt, label), theme.WindowMinWidth, theme.WindowMinHigh)
+		foundationInside(t, foundationRect(t, tt, label), desktopRegressionWidth, desktopRegressionHeight)
 	}
 	if err := tt.Click("覆盖保存"); err != nil {
 		t.Fatal(err)
@@ -402,6 +402,6 @@ func TestFoundationMemoryFailureStatesRemainReachable(t *testing.T) {
 	a.memViewContent.FinishError(version, strings.Repeat("snapshot unavailable ", 20))
 	tt.Frame()
 	for _, label := range []string{"memory-version-error", "memory-version-retry", "恢复此版本", "关闭预览"} {
-		foundationInside(t, foundationRect(t, tt, label), theme.WindowMinWidth, theme.WindowMinHigh)
+		foundationInside(t, foundationRect(t, tt, label), desktopRegressionWidth, desktopRegressionHeight)
 	}
 }

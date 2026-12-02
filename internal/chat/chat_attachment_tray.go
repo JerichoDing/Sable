@@ -52,7 +52,7 @@ func (ch *Chat) attachmentTray(c *ui.Context) {
 		return
 	}
 	remove := -1
-	ui.ScrollHorizontal(c.Key("pending-attachments")).Label("附件列表").FillWidth().Height(theme.ComposerAttachmentHeight + theme.Space1).Shrink(0).Children(func() {
+	ui.ScrollHorizontal(c.Key("pending-attachments")).Scrollbars(false).Label("附件列表").FillWidth().Height(theme.ComposerAttachmentHeight + theme.Space1).Shrink(0).Children(func() {
 		ui.Row(c).Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			for i, f := range ch.pending {
 				card := ui.Row(c.Key(i)).Width(theme.ComposerAttachmentWidth).Height(theme.ComposerAttachmentHeight).Shrink(0).

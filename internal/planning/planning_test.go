@@ -28,7 +28,7 @@ func newTestService(t *testing.T) (*Service, *time.Time) {
 	return svc, &now
 }
 
-func TestSchemaCreatesAll18Tables(t *testing.T) {
+func TestPlanningSchemaCreatesDomainTables(t *testing.T) {
 	svc, _ := newTestService(t)
 	rows, err := svc.Store().Reader().QueryContext(context.Background(),
 		"SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
@@ -45,7 +45,7 @@ func TestSchemaCreatesAll18Tables(t *testing.T) {
 		tables[name] = true
 	}
 	want := []string{
-		"planning_groups", "calendar_groups", "tags", "todos", "todo_tags",
+		"planning_groups", "calendar_groups", "tags", "todos", "todo_tags", "todo_starts",
 		"calendar_events", "calendar_event_tags", "planning_reminders", "todo_session_links",
 		"planning_sync_profiles", "planning_sync_bindings", "planning_sync_outbox",
 		"planning_sync_cleanup", "planning_sync_profile_conflicts",
@@ -57,8 +57,8 @@ func TestSchemaCreatesAll18Tables(t *testing.T) {
 			t.Errorf("missing expected table %q", w)
 		}
 	}
-	if len(tables) != 18 {
-		t.Errorf("expected 18 tables, got %d (%v)", len(tables), tables)
+	if len(tables) != len(want) {
+		t.Errorf("unexpected table count,, got %d (%v)", len(tables), tables)
 	}
 }
 
@@ -336,4 +336,38 @@ func TestNativeHostAll25ActionsAndGuards(t *testing.T) {
 	if count == 0 {
 		t.Fatalf("expected AgentOperation events to be emitted")
 	}
+}
+
+func TestInProgressSurvivesEditsAndSeparatesPendingTasks(t *testing.T) {
+	svc, _ := newTestService(t)
+	ctx := t.Context()
+	a, err := svc.CreateTodo(ctx, CreateTodoInput{Title: "同名"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := svc.CreateTodo(ctx, CreateTodoInput{Title: "同名"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(status string) {
+		t.Helper()
+		updated, err := svc.UpdateTodo(ctx, UpdateTodoInput{ID: a.ID, Status: PatchValue(status), ExpectedUpdatedAt: &a.UpdatedAt})
+		if err != nil || updated.Status != status {
+			t.Fatalf("status %s: %v %+v", status, err, updated)
+		}
+		a = updated
+	}
+	change(TodoStatusInProgress)
+	a, err = svc.UpdateTodo(ctx, UpdateTodoInput{ID: a.ID, Notes: PatchValue("notes")})
+	if err != nil || a.Status != TodoStatusInProgress {
+		t.Fatal("edit reset task status")
+	}
+	for status, id := range map[string]string{TodoStatusOpen: b.ID, TodoStatusInProgress: a.ID} {
+		rows, err := svc.ListTodos(ctx, TodoFilter{Status: status})
+		if err != nil || len(rows) != 1 || rows[0].ID != id {
+			t.Fatalf("filter %s: %v %+v", status, err, rows)
+		}
+	}
+	change(TodoStatusCompleted)
+	change(TodoStatusOpen)
 }

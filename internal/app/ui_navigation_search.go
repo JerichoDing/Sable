@@ -18,6 +18,10 @@ func (a *App) navigationSearchItems(ch *chat.Chat, query string) []chat.Navigati
 		a.resetFileSearch()
 	}
 	index := business.SearchCoordinator[chat.NavigationSearchItem]{Index: business.NewDirectoryIndex(query)}
+	for _, root := range a.projectRoots {
+		name := a.projectName(root)
+		index.Add("项目", name, chat.NavigationSearchItem{ID: "project:" + root, Section: "项目", Title: name, Subtitle: root, Icon: icons.Folder, Run: func() { a.openProject(root) }}, root)
+	}
 	a.addProjectSessionSearchItems(&index)
 	a.addNavigationItems(ch, &index)
 	items := index.Results(0)
@@ -139,7 +143,7 @@ func (a *App) addNavigationItems(ch *chat.Chat, index *business.SearchCoordinato
 	}
 	if ch != nil {
 		add("new", "新会话", icons.Plus, func() {
-			a.newSessionFromShortcut()
+			a.newIndependentSession()
 		})
 	}
 	if !u.busy && u.mode == "" && u.groupMode == "" && u.actor != "" {

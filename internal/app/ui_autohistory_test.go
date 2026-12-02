@@ -25,7 +25,7 @@ func TestAutoFormSegments(t *testing.T) {
 	tt := foundationTester(a, 740, 900, a.automationSection)
 	tt.Frame()
 
-	if err := tt.Click("auto-new"); err != nil {
+	if err := tt.Click("新建定时任务"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()

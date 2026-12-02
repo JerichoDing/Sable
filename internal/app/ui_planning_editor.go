@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +35,33 @@ func planningDate(ms int64) string {
 func (a *App) openPlanningEditor(d *planningEditor) {
 	a.planEditorSave.Invalidate()
 	a.planEdit, a.planErr = d, ""
+	a.planDiscard, a.planEditFocus = false, false
+	a.planInitial = planningEditor{}
+	if d != nil {
+		a.planInitial = *d
+		a.planInitial.tagIDs = slices.Clone(d.tagIDs)
+	}
+}
+
+func (a *App) requestPlanningClose() {
+	if a.planEdit == nil || a.planEditorSave.Busy() {
+		return
+	}
+	if reflect.DeepEqual(a.planInitial, *a.planEdit) {
+		a.openPlanningEditor(nil)
+		return
+	}
+	a.planDiscard = true
+}
+
+func (a *App) planningDiscardDialog(c *ui.Context) {
+	if !a.planDiscard {
+		return
+	}
+	components.ConfirmDialog(c, &a.planDiscard, components.ConfirmDialogOptions{
+		Key: "planning-discard", Title: "放弃规划修改？", Summary: "关闭后将丢弃这次编辑的内容。", ConfirmLabel: "放弃", CancelLabel: "继续编辑", Danger: true,
+		OnCancel: func() { a.planEditFocus = true }, OnConfirm: func() { a.openPlanningEditor(nil) },
+	})
 }
 
 func (a *App) editPlanTodo(t planning.Todo) {
@@ -94,20 +123,33 @@ func (a *App) editPlanEvent(e planning.CalendarEvent) {
 func (a *App) planningEditorFields(c *ui.Context, draft *planningEditor, saving bool) {
 	ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(saving).Children(func() {
 		titleInput := ui.TextInput(c, &draft.title).Label("planning-edit-title").Placeholder("标题或名称").FillWidth().Disabled(saving)
-		if draft.entity == "group" {
+		if draft.entity == "group" || draft.entity == "event" {
 			titleInput.AutoFocus()
 		}
-		protectIMEEscape(titleInput)
+		if a.planEditFocus {
+			titleInput.Focus()
+			a.planEditFocus = false
+		}
+		submit := func(field ui.Element) {
+			protectIMEEscape(field)
+			if !saving && !a.planDiscard && !field.Composing() && field.Submitted() {
+				a.savePlanningEditor(draft)
+			}
+		}
+		submit(titleInput)
 		if draft.entity == "todo" || draft.entity == "event" {
 			notes := ui.TextArea(c, &draft.notes).Label("planning-edit-notes").Placeholder("备注").FillWidth().Height(theme.ControlHeightRow * 3).Disabled(saving)
 			protectIMEEscape(notes)
+			if !saving && !a.planDiscard && !notes.Composing() && (notes.Shortcut(ui.Cmd, ui.KeyEnter) || notes.Shortcut(ui.Ctrl, ui.KeyEnter)) {
+				a.savePlanningEditor(draft)
+			}
 			start := ui.TextInput(c, &draft.start).Label("planning-edit-start").Placeholder("截止或开始时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
-			protectIMEEscape(start)
+			submit(start)
 			if draft.entity == "todo" {
 				segmented(c, &draft.priority, "无优先级", "低", "中", "高")
 			} else {
 				end := ui.TextInput(c, &draft.end).Label("planning-edit-end").Placeholder("结束时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
-				protectIMEEscape(end)
+				submit(end)
 				ui.Checkbox(c, &draft.allDay, "全天日程").Label("planning-edit-allday")
 			}
 			ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
@@ -150,7 +192,7 @@ func (a *App) planningEditorFields(c *ui.Context, draft *planningEditor, saving 
 		}
 		if draft.entity == "reminder" {
 			trigger := ui.TextInput(c, &draft.start).Label("planning-edit-trigger").Placeholder("提醒时间：YYYY-MM-DD HH:MM").FillWidth()
-			protectIMEEscape(trigger)
+			submit(trigger)
 		}
 	})
 }
@@ -160,7 +202,7 @@ func (a *App) planningEditorActions(c *ui.Context, draft *planningEditor, saving
 		a.settingsNote(c, a.planErr, a.pal.Danger).Label("规划编辑错误")
 	}
 	ui.Row(c).FillWidth().Gap(theme.Space2).Justify(ui.End).Children(func() {
-		a.namedGhostButton(c, "planning-edit-cancel", "取消", saving, func() { a.openPlanningEditor(nil) })
+		a.namedGhostButton(c, "planning-edit-cancel", "取消", saving, a.requestPlanningClose)
 		if a.settingsAction(c, "planning-edit-save", "保存", settingsPrimary, saving).Clicked() {
 			a.savePlanningEditor(draft)
 		}
@@ -173,7 +215,7 @@ func (a *App) planningGroupEditorPopover(c *ui.Context, anchor ui.Element) {
 	if draft == nil || draft.entity != "group" {
 		return
 	}
-	open, saving := true, a.planEditorSave.Busy()
+	open, saving, hadConfirmation := true, a.planEditorSave.Busy(), a.planDiscard
 	components.Popover(c, anchor, &open, components.PopoverOptions{Key: "planning-group-editor", Width: theme.ComposerMenuWidth, Label: "新建分组表单"}, func(panel ui.Element) {
 		panel.AttachTo(anchor, ui.AnchorTopEnd, ui.AnchorBottomEnd).Gap(theme.Space2)
 		ui.Text(c, "新建分组").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
@@ -183,9 +225,10 @@ func (a *App) planningGroupEditorPopover(c *ui.Context, anchor ui.Element) {
 			anchor.Focus()
 		}
 	})
-	if !open && !saving && a.planEdit == draft {
-		a.openPlanningEditor(nil)
+	if !open && !hadConfirmation && !saving && a.planEdit == draft {
+		a.requestPlanningClose()
 	}
+	a.planningDiscardDialog(c)
 }
 
 // Tasks have six fields; events have seven. Preserve the underlying page and
@@ -195,7 +238,7 @@ func (a *App) planningEditorOverlay(c *ui.Context) {
 	if draft == nil || draft.entity == "group" {
 		return
 	}
-	open, saving := true, a.planEditorSave.Busy()
+	open, saving, hadConfirmation := true, a.planEditorSave.Busy(), a.planDiscard
 	w, h := c.Size()
 	drawer := draft.entity == "todo"
 	ui.DialogBase(c.Key("planning-editor-overlay"), &open, func(backdrop, panel ui.Element) {
@@ -207,7 +250,7 @@ func (a *App) planningEditorOverlay(c *ui.Context) {
 			backdrop.Padding(topBar(c)+theme.Space3, theme.Space4, theme.Space4, theme.Space4)
 			panel.Width(min(theme.FormModalWidth, w-2*theme.Space4)).Height(min(theme.FormModalHeight, h-topBar(c)-theme.Space3-theme.Space4)).Padding(theme.Space4).Radius(theme.RadiusPopover)
 		}
-		components.DialogEntrance(c, panel, theme.Space3)
+
 		panel.Background(a.pal.Bg).Border(theme.BorderHairline, a.pal.Hairline).Label("规划编辑表单")
 		ui.Column(c).Fill().MinHeight(0).Gap(theme.Space3).Children(func() {
 			title := "编辑任务"
@@ -221,14 +264,24 @@ func (a *App) planningEditorOverlay(c *ui.Context) {
 					title = "新建任务"
 				}
 			}
-			ui.Text(c, title).FontSize(theme.FontSection).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).Shrink(0)
-			ui.Scroll(c.Key("planning-editor-scroll")).FillWidth().Grow(1).MinHeight(0).Children(func() { a.planningEditorFields(c, draft, saving) })
-			ui.Column(c).FillWidth().Shrink(0).Gap(theme.Space2).Children(func() { a.planningEditorActions(c, draft, saving) })
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Children(func() {
+				ui.Text(c, title).FontSize(theme.FontSection).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).Grow(1).MinWidth(0)
+				if !drawer {
+					components.ModalActions(c, components.ModalActionsOptions{OnSave: func() { a.savePlanningEditor(draft) }, SaveLabel: "保存日程", Disabled: saving, OnClose: a.requestPlanningClose, Sound: a.clickAudioService()})
+				}
+			})
+			ui.Scroll(c.Key("planning-editor-scroll")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Children(func() { a.planningEditorFields(c, draft, saving) })
+			if drawer {
+				ui.Column(c).FillWidth().Shrink(0).Gap(theme.Space2).Children(func() { a.planningEditorActions(c, draft, saving) })
+			} else if a.planErr != "" {
+				a.settingsNote(c, a.planErr, a.pal.Danger).Label("规划编辑错误")
+			}
 		})
 	})
-	if !open && !saving && a.planEdit == draft {
-		a.openPlanningEditor(nil)
+	if !open && !hadConfirmation && !saving && a.planEdit == draft {
+		a.requestPlanningClose()
 	}
+	a.planningDiscardDialog(c)
 }
 
 func (a *App) savePlanningEditor(draft *planningEditor) {

@@ -281,7 +281,7 @@ func TestWorkspaceContextNarrowAndEmpty(t *testing.T) {
 		if !tt.HasText("没有可引用的文件") {
 			t.Fatal("empty workspace has no empty state")
 		}
-		for _, label := range []string{"搜索工作区文件", "取消添加上下文", "完成添加上下文"} {
+		for _, label := range []string{"搜索工作区文件", "关闭弹窗", "完成添加上下文"} {
 			auditInside(t, tt, label, 320, 580)
 		}
 		ch.composer.loading = 1
@@ -289,10 +289,10 @@ func TestWorkspaceContextNarrowAndEmpty(t *testing.T) {
 		if !tt.HasText("等待附件读取完成后应用选择。") {
 			t.Fatal("attachment wait notice is missing")
 		}
-		for _, label := range []string{"搜索工作区文件", "取消添加上下文", "完成添加上下文"} {
+		for _, label := range []string{"搜索工作区文件", "关闭弹窗", "完成添加上下文"} {
 			auditInside(t, tt, label, 320, 580)
 		}
-		if err := tt.Click("取消添加上下文"); err != nil {
+		if err := tt.Click("关闭弹窗"); err != nil {
 			t.Fatal(err)
 		}
 		tt.Frame()
@@ -316,7 +316,7 @@ func TestWorkspaceContextRetryPreservesSelectionAndQuery(t *testing.T) {
 		if _, ok := tt.Find("重试读取工作区文件"); !ok {
 			t.Fatal("failed workspace scan has no retry")
 		}
-		for _, label := range []string{"重试读取工作区文件", "搜索工作区文件", "取消添加上下文", "完成添加上下文"} {
+		for _, label := range []string{"重试读取工作区文件", "搜索工作区文件", "关闭弹窗", "完成添加上下文"} {
 			auditInside(t, tt, label, 320, 580)
 		}
 		if err := tt.Click("搜索工作区文件"); err != nil {

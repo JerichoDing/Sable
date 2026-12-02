@@ -97,7 +97,7 @@ const sampleDiff = `@@ -1,4 +1,5 @@
 func (s *State) View(c *ui.Context) {
 	p := theme.PaletteFor(c.Theme())
 	c.Root().Background(p.Bg)
-	ui.Scroll(c.Key("foundation-gallery-scroll")).TrackScroll(&s.Scroll).Fill().Children(func() {
+	ui.Scroll(c.Key("foundation-gallery-scroll")).Scrollbars(false).TrackScroll(&s.Scroll).Fill().Children(func() {
 		ui.Column(c).FillWidth().Padding(theme.Space4).Gap(theme.Space4).Children(func() {
 			typography.Text(c, "Beautiful UI Foundation Components", typography.RoleTitle, typography.ToneDefault)
 			typography.Text(c, "主品牌 #e4464e · 次品牌 #c74579 · 明暗双主题与状态矩阵", typography.RoleCaption, typography.ToneMuted)

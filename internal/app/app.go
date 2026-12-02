@@ -76,6 +76,7 @@ type App struct {
 	// settingsOpen 显示主内容区中的设置页（见 ui_settings_dialog.go）；
 	// settingsTab 记住上次的设置 tab。
 	settingsOpen                 bool
+	settingsModelOrigin          *chat.Chat
 	settingsWasOpen              bool
 	loginEnabled, loginLoaded    bool
 	loginGeneration              uint64
@@ -96,6 +97,8 @@ type App struct {
 	navScroll                    ui.ScrollState
 	sidebarQuery                 string
 	fileSearch                   fileSearchState
+	filesQuery                   string
+	filesPageSearch              fileSearchState
 	sidebarSearchBox             ui.Handle
 	searchHistory                business.HistoryQueue
 	searchSave                   business.MutationGuard
@@ -106,11 +109,6 @@ type App struct {
 	navigation                   business.RouteHistory[appRoute]
 	underTop                     bool
 	pinnedCollapsed              bool
-	botsCollapsed                bool
-	sidebarBotIcons              bool
-	sidebarBotHideCollapsed      bool
-	sidebarBotDisplayOpen        bool
-	sidebarBotDisplayFocus       bool
 	groupsCollapsed              bool
 	sessionsCollapsed            bool
 	sidebarSessionStatus         string
@@ -209,6 +207,8 @@ type App struct {
 	// vaultPathOverride 是 Obsidian Vault 根目录（PP-13）。
 	vaultPathOverride string
 	// projectRoots 是用户维护的多工作区根目录（PP-16）。
+	projects            map[string]settings.ProjectDefinition
+	projectCreate       *projectCreateForm
 	projectRoots        []string
 	projectCollapsed    map[string]bool
 	projectSelectionKey string
@@ -221,7 +221,7 @@ type App struct {
 	trayStatus          trayStatusController
 	trayCompletedUnread bool
 	trayFailedUnread    bool
-	brandPulseEpoch     uint64
+
 	// frameTray 在 view() 期间缓存本帧托盘状态，避免每帧重复聚合所有会话。
 	frameTray   *trayState
 	projectRoot string
@@ -269,7 +269,7 @@ func Run() error {
 			a.completionSound = s.CompletionSound
 			a.clickSounds = s.ClickSounds
 			a.clickAudioService().SetEnabled(s.ClickSounds)
-			a.displayPrefs = chat.DisplayPreferences{ShowThinking: s.ShowThinking, EnterInsertsNewline: s.EnterInsertsNewline, BubbleWidth: s.BubbleWidth, FlatWidth: s.FlatWidth, ContentFontSize: s.ContentFontSize, CodeFontSize: s.CodeFontSize, FontFamily: s.FontFamily, CodeFontFamily: s.CodeFontFamily}.Normalized()
+			a.displayPrefs = chat.DisplayPreferences{HideToolCalls: s.HideToolCalls, ShowThinking: s.ShowThinking, EnterInsertsNewline: s.EnterInsertsNewline, BubbleWidth: s.BubbleWidth, FlatWidth: s.FlatWidth, ContentFontSize: s.ContentFontSize, CodeFontSize: s.CodeFontSize, FontFamily: s.FontFamily, CodeFontFamily: s.CodeFontFamily}.Normalized()
 			a.terminalFontSize, a.terminalFontFamily = s.TerminalFontSize, s.TerminalFontFamily
 			a.appearance = s.Appearance
 			a.colorTheme = theme.NormalizeColorTheme(s.ColorTheme)
@@ -280,7 +280,6 @@ func Run() error {
 			a.frame.width, a.frame.rail = savedSidebarWidth(s.SidebarWidth, s.SidebarLayout), s.SidebarRail
 			a.sidebarSessionStatus = normalizeSidebarSessionStatus(s.SidebarSessionStatus)
 			a.sidebarSessionPreview = s.SidebarSessionPreview
-			a.sidebarBotIcons, a.sidebarBotHideCollapsed = s.SidebarBotIcons, s.SidebarBotHideCollapsed
 			a.detailWidth = s.DetailPanelWidth
 			a.workspaceWidth = workspaceWidthPreference(s.WorkspacePanelWidth)
 			if s.DefaultModel != "" {
@@ -294,6 +293,8 @@ func Run() error {
 				a.vaultPathOverride = s.VaultRoot
 			}
 			a.projectRoots = append([]string(nil), s.ProjectRoots...)
+			a.projects = s.Projects
+			a.modelLibrary = s.ModelLibrary
 			a.searchHistory.Restore(s.SearchHistory, searchHistoryLimit)
 			a.agentPresets = append([]settings.AgentPreset(nil), s.AgentPresets...)
 			a.trustedProjects = s.TrustedProjects
@@ -390,6 +391,7 @@ func (a *App) view(c *ui.Context) {
 	a.pal = theme.PaletteFor(&t, a.accent, a.colorTheme)
 	p := a.pal
 	theme.UseAccent(&t, p)
+	t.Radius = theme.RadiusUI
 	// 原生控件与自绘 kit 使用同一套 mygo-music 语义。
 	t.Background, t.Surface, t.Text, t.TextMuted, t.Border = p.Bg, p.Card, p.Text, p.Muted, p.Hairline
 	t.SurfaceHover, t.SurfacePressed = p.Hover.Over(p.Card), p.Press.Over(p.Card)
@@ -399,7 +401,6 @@ func (a *App) view(c *ui.Context) {
 		a.term.SetFont(a.terminalFontFamily, theme.NormalizeUserFont(a.terminalFontSize, theme.TerminalFontDefault))
 	}
 	c.SetTheme(&t)
-	a.appShortcuts(c)
 
 	if c.Vibrancy() && (a.appearance == "" || a.appearance == "system") {
 		c.Root().Background(ui.Transparent)
@@ -436,23 +437,23 @@ func (a *App) view(c *ui.Context) {
 		// side 必须在 Row 的 Children 回调内创建：在回调外创建会挂到
 		// 根节点（根是纵向 Box），导致侧栏被堆在主区上方（R-M0 实测
 		/// 会话页整体被挤到窗口下半部）。
-		side := ui.Column(c).Width(a.frameLayout.sidebar).Shrink(0).FillHeight().Label("workspace-sidebar")
-		if !c.Vibrancy() {
-			// 无系统材质平台（Windows/Linux）落回侧栏底色。
-			side.Background(p.Sidebar)
-		}
-		side.Children(func() { a.sidebar(c) })
-		if !a.frameLayout.rail {
-			a.sidebarResize(c)
+		if !a.frame.narrow {
+			side := ui.Column(c).Width(a.frameLayout.sidebar).Shrink(0).FillHeight().Label("workspace-sidebar")
+			if !c.Vibrancy() {
+				// 无系统材质平台（Windows/Linux）落回侧栏底色。
+				side.Background(p.Sidebar)
+			}
+			side.Children(func() { a.sidebar(c) })
+			if !a.frameLayout.rail {
+				a.sidebarResize(c)
+			}
 		}
 		// 主区：左边框 hairline（cloudmusic 同款，替代独立分隔线）。
 		ui.Box(c.Key("main")).Grow(1).Basis(0).MinWidth(0).Fill().Background(p.Bg).
 			BorderWidth(0, 0, 0, 1).BorderColor(p.Hairline).Children(func() {
-			if a.settingsOpen {
-				a.settingsDialog(c)
+			if a.settingsOpen && (a.nav == "channels" || a.chat == nil) {
 				return
 			}
-			a.settingsWasOpen = false
 			switch a.nav {
 			case "project":
 				a.projectView(c)
@@ -482,7 +483,16 @@ func (a *App) view(c *ui.Context) {
 			a.pageTop(c)
 		})
 	})
-	a.actionErrorNotice(c)
+	a.workspaceShortcuts(c)
+	if a.frame.narrow && !a.frame.overlay && a.chat != nil {
+		a.chat.SidebarOverlays(c)
+	}
+	a.navigationOverlay(c)
+	a.settingsDialog(c)
+	a.projectCreationDialog(c)
+	if !a.settingsOpen {
+		a.actionErrorNotice(c)
+	}
 	a.sessionTransportLogsDialog(c)
 	a.syncTrayStatusEndOfFrame()
 }

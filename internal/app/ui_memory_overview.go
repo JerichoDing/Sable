@@ -76,7 +76,7 @@ func (a *App) memoryOverview(c *ui.Context, files []protocol.MemoryFile, loaded,
 	if !loaded && !busy && err == "" {
 		ui.Text(c, "尚未加载记忆文件，请点击刷新。").FontSize(theme.FontSecondary).TextColor(a.pal.Muted)
 	}
-	ui.Scroll(c.Key("memory-overview")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("memory-overview")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Children(func() {
 		width, _ := c.Size()
 		available := max(theme.TeamCardMinWidth, width-a.frameLayout.sidebar-2*pagePad-theme.SidebarResizeWidth-theme.Space2)
 		columns := min(3, max(1, int((available+theme.Space3)/(theme.TeamCardMinWidth+theme.Space3))))
@@ -168,7 +168,7 @@ func (a *App) memoryOverviewDetail(c *ui.Context) {
 			a.memoryNotice(c, "memory-read-error", "读取失败："+read.Err, true)
 			a.ghostButton(c, "memory-inline-retry", "重试", false, func() { a.openMemFile(a.memSelScope, a.memSelName); a.memOverviewSelected = true }).Label("重试读取记忆")
 		case read.Loaded:
-			ui.Scroll(c.Key("memory-inline-content")).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() {
+			ui.Scroll(c.Key("memory-inline-content")).Scrollbars(false).FillWidth().MaxHeight(theme.BotMemoryListHeight).Children(func() {
 				ui.Text(c, a.memDraft.Value).FontSize(theme.FontSecondary).TextColor(a.pal.Text).Wrap().Selectable()
 			})
 			ui.Row(c).FillWidth().Justify(ui.Start).Children(func() {

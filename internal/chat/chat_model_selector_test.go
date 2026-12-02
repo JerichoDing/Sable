@@ -226,8 +226,8 @@ func TestModelSelectorEmptyAndRefresh(t *testing.T) {
 	ch.SetModels(nil)
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	if ch.model != "" || ch.modelSelector.highlight != "" {
-		t.Fatal("refresh retained a removed model")
+	if ch.model != "alpha/new" || ch.modelSelector.highlight != "" || ch.modelProblem() == "" {
+		t.Fatal("removed selection must remain visible and block sending")
 	}
 }
 
@@ -315,8 +315,9 @@ func TestModelSelectorExistingConversationIsPreserved(t *testing.T) {
 			tt := ui.NewTester(ch.View, 880, 580)
 			clickModel(t, tt, "模型 Shared model")
 			if streaming {
-				if _, ok := tt.Find("选择模型 beta/shared"); ok {
-					t.Fatal("active run allowed a model switch")
+				clickModel(t, tt, "选择模型 beta/shared")
+				if ch.nextModel != "beta/shared" || len(fake.modelReqs) != 0 || ch.messages[0].model != "alpha/shared" {
+					t.Fatal("running model changed before completion")
 				}
 				return
 			}

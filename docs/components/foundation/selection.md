@@ -28,7 +28,6 @@ type TabsOptions struct {
     OnChange func(id string)
 }
 
-type SegmentMotion struct { ... } // 确定性 EaseOut (MotionBase) 滑块动效状态，支持中途重定向与 ReduceMotion 直切
 
 type SegmentedOptions struct {
     Key        string
@@ -38,7 +37,6 @@ type SegmentedOptions struct {
     Width      float32        // 可选固定轨道宽度（均分各分段）
     Height     float32        // 可选轨道高度（默认 28 DIP）
     BarStyle   bool           // 圆角矩形条形态（RadiusInput/RadiusSmall + FontSecondary）；默认胶囊形态
-    Motion     *SegmentMotion // 可选：由外部表单持有以跨重建保活动效
     Disabled   bool
     Sound      *audio.Service
     OnChange   func(index int)
@@ -125,7 +123,7 @@ selection.Segmented(c, &planTab, selection.SegmentedOptions{
 
 - **状态矩阵**：全部 5 个控件覆盖 `default` / `hover` / `press` / `focus` / `selected(checked)` / `disabled`。
 - **凹槽轨道与浮起滑块**：`Tabs` 与 `Segmented` 均采用 `Field` 凹槽底 + `LineSoft` 描边，激活项采用 `Card` 浮起胶囊 + `--shadow-btn`（浅色 `LineStrong` / 深色 `Hairline` 描边 + `0 1px 2px` 阴影）。
-- **即时选区反馈**：`Segmented` 在点击当帧即在目标项绘制即时边界标记，同时滑块平滑移动至目标（`ReduceMotion` 时直接跳转，零多余动画帧）；`Switch` 滑块同样尊重 `ReduceMotion`。
+- 分段选中指示与开关滑块在当帧到达新位置，点击、方向键和 Space 使用相同的选中状态。
 - **无障碍**：`Tabs` 使用 `RoleTab`；`Checkbox` 使用勾选图标 + 方框；`RadioGroup` 使用圆点 + 圆形框；`Switch` 使用原生 `SwitchBase`。
 - **音效**：状态真实变化时触发一次 `EventTick`；禁用或重复点击当前已选单选项不发声。
 

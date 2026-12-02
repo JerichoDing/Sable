@@ -171,7 +171,7 @@ func Disclosure(c *ui.Context, expanded *bool, opts DisclosureOptions, body func
 				if *expanded {
 					angle = 90
 				}
-				chev.Rotate(motion.Rotation(c, chev, "disc-chev", angle))
+				chev.Rotate(angle)
 				if opts.Leading != nil {
 					opts.Leading()
 				}
@@ -240,7 +240,7 @@ func ScrollArea(c *ui.Context, state *ui.ScrollState, opts ScrollOptions, conten
 		})
 		return box
 	}
-	sc := ui.Scroll(ctx).FillWidth().MinHeight(0)
+	sc := ui.Scroll(ctx).Scrollbars(false).FillWidth().MinHeight(0)
 	if state != nil {
 		sc.TrackScroll(state)
 	}

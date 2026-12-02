@@ -24,7 +24,7 @@ func teamGoalStateLabel(state string) string {
 // open/closed retains drafts; errors and revision conflicts retain all input.
 func (a *App) teamGoalPanel(c *ui.Context) {
 	u := &a.teamUI
-	ui.Scroll(c.Key("goal-panel-" + u.groupOpen)).TrackScroll(a.teamPageScroll("goal")).Label("群目标面板").FillWidth().Grow(1).MinHeight(0).Children(func() {
+	ui.Scroll(c.Key("goal-panel-" + u.groupOpen)).Scrollbars(false).TrackScroll(a.teamPageScroll("goal")).Label("群目标面板").FillWidth().Grow(1).MinHeight(0).Children(func() {
 		a.teamGoalContent(c, u.goal, u.goalDeliveries, false)
 	})
 }

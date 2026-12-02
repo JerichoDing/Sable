@@ -399,7 +399,7 @@ func (a *App) secretEditPopover(c *ui.Context, anchor ui.Element, name string) {
 	components.Popover(c, anchor, &open, components.PopoverOptions{Key: "secret-edit-" + name, Width: theme.QuickCaptureWidth, Label: "更新密钥"}, func(panel ui.Element) {
 		panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).Gap(theme.Space2)
 		ui.Text(c, "更新密钥 · "+name).FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
-		ui.Scroll(c.Key("secret-edit-fields")).FillWidth().MaxHeight(h / 2).Children(func() {
+		ui.Scroll(c.Key("secret-edit-fields")).Scrollbars(false).FillWidth().MaxHeight(h / 2).Children(func() {
 			ui.Column(c).FillWidth().Gap(theme.Space2).Disabled(u.busy).Children(func() { a.secretEditorFields(c, f) })
 		})
 		a.secretEditorActions(c, anchor)
@@ -419,7 +419,7 @@ func (a *App) secretCreateDrawer(c *ui.Context) {
 			Background(a.pal.Bg).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).Label("新建密钥配置")
 		ui.Column(c).Fill().MinHeight(0).Gap(theme.Space3).Children(func() {
 			ui.Text(c, "新建密钥").FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(a.pal.Text).Shrink(0)
-			ui.Scroll(c.Key("secret-create-fields")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("secret-create-fields")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).FillWidth().Gap(theme.Space3).Disabled(u.busy).Children(func() { a.secretEditorFields(c, f) })
 			})
 			ui.Box(c).FillWidth().Shrink(0).Children(func() { a.secretEditorActions(c, ui.Element{}) })
@@ -553,7 +553,7 @@ func (a *App) agentPresetDrawer(c *ui.Context, pf *presetFormState) {
 				title = "编辑 Agent 预设"
 			}
 			ui.Text(c, title).FontSize(theme.FontTitle).FontWeight(theme.WeightBold).TextColor(a.pal.Text).Shrink(0)
-			ui.Scroll(c.Key("preset-drawer-body")).FillWidth().Grow(1).MinHeight(0).Children(func() {
+			ui.Scroll(c.Key("preset-drawer-body")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).Children(func() {
 				ui.Column(c).FillWidth().Gap(theme.Space3).Children(func() {
 					protectIMEEscape(a.settingsInput(c, &pf.name, "preset-name", "预设名称（例如：代码审查专家）", false).Label("预设名称"))
 					protectIMEEscape(a.settingsInput(c, &pf.roleTitle, "preset-role", "职责头衔（选填）", false).Label("预设职责头衔"))

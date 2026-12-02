@@ -163,35 +163,29 @@ func TestSidebarSearchRevealsSessionWhenSettingsCannotBeSaved(t *testing.T) {
 }
 
 func TestNewSessionRemainsVisibleWhenFilterCannotBeSaved(t *testing.T) {
-	for _, shortcut := range []bool{false, true} {
-		t.Run(map[bool]string{false: "button", true: "shortcut"}[shortcut], func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "settings.json")
-			if err := os.WriteFile(path, []byte("{broken"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			a := groupTestApp(t)
-			a.settingsStore = settings.NewStore(path)
-			a.sessionManager = chat.NewManager(nil, a.newChat, nil)
-			t.Cleanup(a.sessionManager.Close)
-			a.sessionManager.OnSelect = a.showManagedSession
-			old := a.sessionManager.Open(a.projectRoot, "existing", nil)
-			a.chat, a.chats[0], a.sidebarSessionStatus = old, old, "archived"
-			tt := ui.NewTester(a.view, 880, 680)
-			tt.Frame()
-			if shortcut {
-				tt.Key(ui.Cmd, ui.KeyN)
-			} else if err := tt.Click("新建会话"); err != nil {
-				t.Fatal(err)
-			}
-			tt.Frame()
-			row, ok := tt.Access("会话 新会话")
-			if a.chat == old || a.sidebarSessionStatus != "all" || !ok || !row.Checked || !tt.Focused("消息输入") {
-				t.Fatal("new session was hidden or lost focus after the preference write failed")
-			}
-			if _, ok := tt.AccessByRole(ui.RoleAlert, "操作失败提示"); !ok {
-				t.Fatal("preference failure was not reported")
-			}
-		})
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte("{broken"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	a := groupTestApp(t)
+	a.settingsStore = settings.NewStore(path)
+	a.sessionManager = chat.NewManager(nil, a.newChat, nil)
+	t.Cleanup(a.sessionManager.Close)
+	a.sessionManager.OnSelect = a.showManagedSession
+	old := a.sessionManager.Open(a.projectRoot, "existing", nil)
+	a.chat, a.chats[0], a.sidebarSessionStatus = old, old, "archived"
+	tt := ui.NewTester(a.view, 880, 680)
+	tt.Frame()
+	if err := tt.Click("新建会话"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	row, ok := tt.Access("会话 新会话")
+	if a.chat == old || a.sidebarSessionStatus != "all" || !ok || !row.Checked || !tt.Focused("消息输入") {
+		t.Fatal("new session was hidden or lost focus after the preference write failed")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleAlert, "操作失败提示"); !ok {
+		t.Fatal("preference failure was not reported")
 	}
 }
 

@@ -4,8 +4,6 @@
 package selection
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"sable/internal/components/audio"
 	"sable/internal/components/motion"
@@ -105,44 +103,10 @@ type SegmentedOptions struct {
 	Width      float32  // Optional explicit track width with equal-width segments
 	Height     float32  // Optional track height; defaults to ControlHeightSegmented + Space1 (28)
 	BarStyle   bool     // Use rounded-rectangle bar geometry (RadiusInput/RadiusSmall + FontSecondary) instead of pill
-	Motion     *SegmentMotion
-	Disabled   bool
-	Sound      *audio.Service
-	OnChange   func(index int)
-}
 
-// SegmentMotion tracks the sliding thumb across frames with deterministic
-// EaseOut duration (theme.MotionBase) and smooth mid-flight retargeting.
-type SegmentMotion struct {
-	initialized  bool
-	from, target float32
-	started      time.Time
-}
-
-// Position advances the sliding thumb toward target and reports whether
-// another animation frame is needed. Snaps immediately under ReduceMotion.
-func (m *SegmentMotion) Position(target float32, now time.Time, reduced bool) (float32, bool) {
-	if !m.initialized || reduced {
-		m.initialized, m.from, m.target, m.started = true, target, target, now
-		return target, false
-	}
-	at := func() (float32, bool) {
-		if m.from == m.target {
-			return m.target, false
-		}
-		progress := float32(now.Sub(m.started)) / float32(theme.MotionBase)
-		if progress >= 1 {
-			return m.target, false
-		}
-		progress = max(float32(0), progress)
-		return m.from + (m.target-m.from)*ui.EaseOut(progress), true
-	}
-	current, moving := at()
-	if target != m.target {
-		m.from, m.target, m.started = current, target, now
-		return current, true
-	}
-	return current, moving
+	Disabled bool
+	Sound    *audio.Service
+	OnChange func(index int)
 }
 
 // Segmented renders a Beautiful UI sliding-thumb segmented control.
@@ -163,7 +127,7 @@ func Segmented(c *ui.Context, selected *int, opts SegmentedOptions) bool {
 		height = theme.ControlHeightSegmented + theme.Space1
 	}
 	fontSize := theme.FontCaption
-	trackRad := theme.RadiusPill
+	trackRad := theme.RadiusControl
 	if opts.BarStyle {
 		fontSize = theme.FontSecondary
 		trackRad = theme.RadiusInput
@@ -179,11 +143,6 @@ func Segmented(c *ui.Context, selected *int, opts SegmentedOptions) bool {
 
 	before := *selected
 	parts := ui.SegmentedBase(ctx, selected, n)
-	m := opts.Motion
-	if m == nil {
-		m = ui.Local(parts.Track, "seg-m", func() SegmentMotion { return SegmentMotion{} })
-	}
-	reduced := c.Preferences().ReduceMotion
 	dark := p.Dark
 
 	if opts.FillWidth {
@@ -193,35 +152,19 @@ func Segmented(c *ui.Context, selected *int, opts SegmentedOptions) bool {
 	} else {
 		parts.Track.Width(float32(n)*autoSegW + 2*trackPad)
 	}
-	parts.Track.Height(height).Padding(inset).Radius(trackRad).
+	// Keep the entire segment height interactive while drawing the thumb inset.
+	parts.Track.Height(height).PaddingX(inset).Radius(trackRad).
 		Background(p.Field).Border(theme.BorderHairline, p.LineSoft).
 		Disabled(opts.Disabled).Draw(func(painter *ui.Painter, r ui.Rect) {
 		if *selected < 0 || *selected >= n {
 			return
 		}
-		at, moving := m.Position(float32(*selected), painter.Now(), reduced)
-		if moving {
-			painter.AnimationFrame()
-		}
+		at := float32(*selected)
 		segW := autoSegW
 		if fixedFlex {
 			segW = (r.W - 2*trackPad) / float32(n)
 		}
-		rad := (r.H - 2*trackPad) / 2
-		if opts.BarStyle {
-			rad = theme.RadiusSmall
-		}
-		if moving {
-			// Immediately mark destination on the click frame while the thumb glides.
-			dest := ui.Rect{
-				X: r.X + trackPad + float32(*selected)*segW,
-				Y: r.Y + trackPad,
-				W: segW,
-				H: r.H - 2*trackPad,
-			}
-			painter.Fill(dest, p.Hover, rad)
-			painter.Stroke(dest, p.LineStrong, rad, theme.BorderHairline)
-		}
+		rad := theme.RadiusControl
 		thumb := ui.Rect{
 			X: r.X + trackPad + at*segW,
 			Y: r.Y + trackPad,
@@ -239,7 +182,7 @@ func Segmented(c *ui.Context, selected *int, opts SegmentedOptions) bool {
 	if opts.Disabled {
 		parts.Track.Opacity(0.5)
 	}
-	segRad := theme.RadiusPill
+	segRad := theme.RadiusControl
 	if opts.BarStyle {
 		segRad = theme.RadiusSmall
 	}
@@ -250,7 +193,7 @@ func Segmented(c *ui.Context, selected *int, opts SegmentedOptions) bool {
 			if i < len(opts.AriaLabels) && opts.AriaLabels[i] != "" {
 				aria = opts.AriaLabels[i]
 			}
-			seg := parts.Segment(i).FillHeight().Center().Radius(segRad).
+			seg := parts.Segment(i).Height(height).Center().Radius(segRad).
 				Label(aria).Disabled(opts.Disabled)
 			if fixedFlex {
 				seg.Grow(1).Basis(0).MinWidth(0)
@@ -290,7 +233,7 @@ type SwitchOptions struct {
 }
 
 // Switch renders an accessible Beautiful UI toggle switch with primary brand
-// accent, smooth thumb glide (respecting ReduceMotion), focus indicator and
+// accent, immediate selection, focus indicator and
 // semantic tick audio.
 func Switch(c *ui.Context, checked *bool, opts SwitchOptions) ui.Element {
 	p := theme.PaletteFor(c.Theme())
@@ -311,15 +254,10 @@ func Switch(c *ui.Context, checked *bool, opts SwitchOptions) ui.Element {
 	if *checked {
 		target = 1
 	}
-	reduced := c.Preferences().ReduceMotion
-	m := ui.Local(el, "sw-m", func() SegmentMotion { return SegmentMotion{} })
 	hovered := el.Hovered() && !opts.Disabled
 	focused := el.FocusVisible() && !opts.Disabled
 	el.Draw(func(painter *ui.Painter, r ui.Rect) {
-		pos, moving := m.Position(target, painter.Now(), reduced)
-		if moving {
-			painter.AnimationFrame()
-		}
+		pos := target
 		trackOff := p.SegmentTrack.Over(p.Card)
 		if hovered && !*checked {
 			trackOff = p.Hover.Over(trackOff)

@@ -139,7 +139,7 @@ test("SDK resolve 但末条 assistant 报错时仍是失败；重试后成功可
   ctx.emit = e => { events.push(e); if (e.type === "session-end") terminal.resolve(e); };
   await sessionRoutes.createSession({ projectRoot }, ctx);
   await sessionRoutes.prompt({ sessionId: "s", text: "work", runId: "failed" }, ctx);
-  expect(await terminal.promise).toMatchObject({ outcome: "failed", error: "provider failed" });
+  expect(await terminal.promise).toMatchObject({ outcome: "failed", error: "provider unavailable" });
   recovered = true;
   terminal = deferred<Event>();
   await sessionRoutes.prompt({ sessionId: "s", text: "again", runId: "recovered" }, ctx);
@@ -291,4 +291,20 @@ test("whole-session deletion fences an offline message deletion", async () => {
     release.resolve();
     await pending;
   } finally { release.resolve(); SessionManager.list = original; }
+});
+
+test("permission modes rebuild both project and Bot sessions without changing the Bot revision", async () => {
+  const projectRoot = await root();
+  for (const scope of [undefined, { teamId: "team", botId: "bot", contextId: "direct" }]) {
+    const created: Array<{ readOnly?: boolean; fullAccess?: boolean }> = [];
+    const sessionId = scope ? "bot-mode" : "project-mode";
+    const { ctx } = makeCtx(async req => { created.push(req); return { session: fakeSession(sessionId) }; });
+    const base = { projectRoot, sessionId, reuseLive: true, ...(scope ? { scope, botConfig: { name: "Bot", instructions: "", revision: 1 } } : {}) };
+    await sessionRoutes.createSession(base, ctx);
+    await sessionRoutes.createSession({ ...base, fullAccess: true }, ctx);
+    await sessionRoutes.createSession({ ...base, readOnly: true }, ctx);
+    await sessionRoutes.createSession(base, ctx);
+    expect(created.map(r => [!!r.fullAccess, !!r.readOnly])).toEqual([[false, false], [true, false], [false, true], [false, false]]);
+    await expect(sessionRoutes.createSession({ ...base, readOnly: true, fullAccess: true }, ctx)).rejects.toThrow("mutually exclusive");
+  }
 });

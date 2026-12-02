@@ -14,7 +14,7 @@
 - 包路径：`sable/internal/components/overlay`
 
 ```go
-func StylePopoverPanel(c *ui.Context, panel ui.Element, offsetY float32) ui.Element
+func StylePopoverPanel(c *ui.Context, panel ui.Element) ui.Element
 func Popover(c *ui.Context, anchor ui.Element, open *bool, opts PopoverOptions, body func(panel ui.Element))
 func DropdownButton(c *ui.Context, open *bool, opts DropdownButtonOptions, menuBody func(panel ui.Element)) ui.Element
 func MenuSection(c *ui.Context, title string) ui.Element
@@ -23,6 +23,7 @@ func MenuItem(c *ui.Context, opts MenuItemOptions) ui.Element
 func MenuChoiceItem(c *ui.Context, key, label string, selected, multi bool, dotColor ui.Color, sound *audio.Service, onClick func()) ui.Element
 func Dialog(c *ui.Context, open *bool, opts DialogOptions, body func())
 func Modal(c *ui.Context, open *bool, opts ModalOptions, body func())
+func ModalActions(c *ui.Context, opts ModalActionsOptions)
 func ConfirmDialog(c *ui.Context, open *bool, opts ConfirmDialogOptions)
 func TooltipBox(c *ui.Context, title, detail string) ui.Element
 ```
@@ -47,10 +48,12 @@ overlay.TooltipBox(c, "周三", "18.4k tokens")
 
 ## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
 
-- `Popover` / `Dialog`：背景 `PopoverFill` / `Card`，边框 `PopoverEdge`，遮罩 `SettingsScrim`，入场通过 `motion.PopupEntrance` / `motion.DialogEntrance`（尊重 `ReduceMotion`）。
-- `StylePopoverPanel` **原地**修饰已挂载的 `PopoverBase` / `SelectBase.Popup` / `ComboboxBase.Popup`：`RadiusPopover`、`PopoverFill`、`ElevationOverlay` 和一次入场。`offsetY` 只影响绘制；调用方仍可覆盖宽高、边距、`AttachTo` 与 `TransformOrigin`，不要另调 `PopupEntrance`。减少动态时第一次绘制即为最终位置。
+- `Popover` / `Dialog`：背景 `PopoverFill` / `Card`，边框 `PopoverEdge`，遮罩 `SettingsScrim`，打开时直接呈现完成态。
+- `StylePopoverPanel` 使用共享阴影与描边。弹出时立即到达原生锚点，可通过宽高、边距和 `AttachTo` 调整布局。
 - `MenuSection` 是不参与焦点移动的标题；`MenuDivider` 是装饰。`DropdownButton` 的原生纵向焦点组支持方向键、Home/End，跳过禁用项；Enter/Space 激活动作。菜单内的 Escape 回到原触发器，外部点击不抢回焦点。快捷键用 `Kbd` 显示，仅是提示，不自动注册全局快捷键。
 - `MenuItem`：覆盖 `default` / `hover` / `press` / `focus`（`FocusVisible` 显示 `FocusRing` 描边）/ `selected` / `danger`（`Danger` 文本）/ `disabled`。
+- `ModalActions` 将保存、编辑、关闭放在居中弹窗右上角，使用带可访问名称与提示的图标按钮；按传入回调显示相应操作。状态涵盖默认、悬停、按下、键盘焦点与禁用；保存中禁用相关操作，调用方保留业务错误与草稿。
+- `Modal` 的 `OnSave`、`SaveDisabled` 和 `OnEdit` 通过同一动作栏渲染；`OnClose` 在点击关闭、Escape 或遮罩关闭时调用一次。
 - `TooltipBox`：深色高对比表面 `TooltipBg` + `TooltipText` + `TooltipMuted` + `TooltipBorder`（AA 对比度已测）。
 - **音效**：普通 `MenuItem` 触发 `EventPress`，`Danger` 项触发 `EventRelease`；`TooltipBox` 不发声。
 

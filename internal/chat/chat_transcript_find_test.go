@@ -25,7 +25,7 @@ func TestTranscriptFindJumpsBetweenVirtualRowsWithoutChangingDraft(t *testing.T)
 	if err := tt.Click("消息输入"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Key(ui.Cmd, ui.KeyF)
+	ch.OpenTranscriptFind()
 	tt.Frame()
 	if !tt.Focused("对话查找词") {
 		t.Fatal("find shortcut did not focus the local input")
@@ -115,7 +115,8 @@ func TestSwitchChatKeepsDraftAndFindFocusWithTheirOwner(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { current.ViewInShell(c, false) }, 800, 600)
 	tt.Frame()
 	tt.Type("first draft")
-	tt.Key(ui.Cmd, ui.KeyF)
+	first.OpenTranscriptFind()
+	tt.Frame()
 	tt.Type("first query")
 	tt.Frame()
 	current = second

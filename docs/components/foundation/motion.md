@@ -1,10 +1,10 @@
-# Motion（ColorFade / Rotation / EdgeShown / Entrance / CopyFeedback / GlideTrack）
+# Motion（ColorFade / EdgeShown / CopyFeedback / GlideTrack）
 
 ## 1. 目的、适用场景与边界
 
-集中封装 Beautiful UI 动效原语：主题感知颜色微过渡、浮层/弹窗柔和入场、复制成功短暂确认状态，以及导航列表平滑悬停高亮轨（`GlideTrack`）。全部能力统一遵守系统 `ReduceMotion` 偏好与 `internal/theme` 时长档位。
+集中封装 Beautiful UI 动效原语：主题感知颜色微过渡、复制成功短暂确认状态，以及导航列表平滑悬停高亮轨（`GlideTrack`）。全部能力统一遵守系统 `ReduceMotion` 偏好与 `internal/theme` 时长档位。
 
-- **适用**：按钮/列表行 hover 过渡、浮层入场、复制按钮短时勾号反馈（`theme.CopyFeedbackHold`）、侧栏/搜索滑动高亮。
+- **适用**：按钮/列表行 hover 过渡、复制按钮短时勾号反馈（`theme.CopyFeedbackHold`）、侧栏/搜索滑动高亮。
 - **不适用**：选中态背景（选中态须在点击当帧即时绘制，不得经 `ColorFade` 延迟）。
 - **依赖与边界**：仅依赖 `internal/theme`、Go 标准库 `time` 与 MyGo `ui`。
 
@@ -15,11 +15,7 @@
 
 ```go
 func ColorFade(c *ui.Context, el ui.Element, key string, target ui.Color) ui.Color
-func Rotation(c *ui.Context, el ui.Element, key string, target float32) float32
 func EdgeShown(c *ui.Context, el ui.Element, shown bool) float32
-func IconEntrance(c *ui.Context, icon ui.Element)
-func PopupEntrance(c *ui.Context, panel ui.Element, offsetY float32)
-func DialogEntrance(c *ui.Context, panel ui.Element, offsetY float32)
 
 type CopyFeedback struct{ /* unexported */ }
 func (f *CopyFeedback) Trigger(now time.Time)
@@ -63,9 +59,8 @@ copied := copyFB.ActiveIn(c)
 
 | 原语 | 触发 / 运行 | 静止 / 边界 |
 |---|---|---|
-| `ColorFade` | hover 目标变化时按 `theme.ColorFade` 插值 | 深浅主题或 `ReduceMotion` 改变即换 epoch；不恢复旧的中间色 |
-| `Rotation` / `EdgeShown` | 披露箭头转向 / 滚动边缘显示与隐藏 | 减少动态时跳到目标，不留下待恢复的渐变 |
-| `PopupEntrance` / `DialogEntrance` / `IconEntrance` | 每次真正挂载时入场一次 | 停稳不请求帧；已显示时恢复动效不重播，不接管焦点 |
+| `ColorFade` | 悬停按 `theme.ColorFade` 插值，按下与释放当帧切换到底色 | 深浅主题或 `ReduceMotion` 改变即换 epoch；不恢复旧的中间色 |
+| `EdgeShown` | 滚动边缘显示与隐藏 | 减少动态时跳到目标，不留下待恢复的渐变 |
 | `CopyFeedback` | `Mark` 记录截止、播报一次“已复制”并唤醒 UI；重复复制延长截止 | `ActiveIn` 只预约剩余时长，截止返回 false；不持续刷帧，减弱动效下仍可确认 |
 
 这些原语不定义按钮的 press / focus / selected / disabled 语义，由所属控件保留。

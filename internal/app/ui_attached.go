@@ -73,13 +73,6 @@ func (a *App) attachedDirsRows(c *ui.Context) {
 			if !valid {
 				add.Opacity(0.5)
 			}
-			if !c.Preferences().ReduceMotion {
-				pose := ui.Pose{}
-				if valid && add.Pressed() {
-					pose.Scale = theme.PressScalePill
-				}
-				add.AnimatePose(pose, ui.Snappy)
-			}
 			add.Children(func() {
 				ui.Text(c, "添加").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).
 					TextColor(color).SingleLine()

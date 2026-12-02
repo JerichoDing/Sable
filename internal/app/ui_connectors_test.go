@@ -51,7 +51,7 @@ func TestConnectorCustomDraftAndAdvancedDisclosure(t *testing.T) {
 		t.Fatal("invalid URL lost draft or was accepted")
 	}
 	connectorClick(t, tt, "取消编辑连接器")
-	connectorClick(t, tt, "添加自定义连接器")
+	connectorClick(t, tt, "继续编辑")
 	if a.mcpDraft.name != "My service" {
 		t.Fatal("cancel lost draft")
 	}
@@ -114,6 +114,7 @@ func TestConnectorSearchEditAndRemoveConfirmation(t *testing.T) {
 		t.Fatal("duplicate renamed an existing server")
 	}
 	connectorClick(t, tt, "取消编辑连接器")
+	connectorClick(t, tt, "放弃")
 	connectorClick(t, tt, "mcp-delete-Work files")
 	if a.connectorUI.deleting != "Work files" || len(a.mcpConfig) != 2 {
 		t.Fatal("first remove click modified config")
@@ -349,7 +350,7 @@ func TestConnectorImportSelectionCancellationAndFailure(t *testing.T) {
 		t.Fatal("selection did not update")
 	}
 	connectorClick(t, tt, "mcp-import-cancel")
-	connectorClick(t, tt, "添加自定义连接器")
+	connectorClick(t, tt, "继续编辑")
 	if !a.connectorImport.picked["cursor:one"] {
 		t.Fatal("cancel lost import selection")
 	}
@@ -484,6 +485,7 @@ func TestConnectorFormPresentationFollowsVisibleFields(t *testing.T) {
 		}
 		tt.Key(0, ui.KeyEscape)
 		tt.Frame()
+		connectorClick(t, tt, "放弃")
 		if a.connectorUI.creating || !tt.Focused("添加自定义连接器") {
 			t.Fatal("Escape did not close form and return to its entry")
 		}
@@ -530,7 +532,8 @@ func TestConnectorEditorKeepsIMECompositionInEachPresentation(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyEscape)
 			tt.Frame()
-			if a.connectorUI.creating || !tt.Focused("添加自定义连接器") || a.mcpDraft.name != "保留名称" {
+			connectorClick(t, tt, "放弃")
+			if a.connectorUI.creating || !tt.Focused("添加自定义连接器") || a.mcpDraft.name != "" {
 				t.Fatal("Escape after composition did not return to the entry with the draft intact")
 			}
 		})

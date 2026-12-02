@@ -111,7 +111,7 @@ func (a *App) automationSection(c *ui.Context) {
 				a.automationUI.deleteID = ""
 			}
 			ui.Box(c).Grow(1)
-			if a.settingsAction(c, "auto-new", "新建", settingsPrimary, false).Clicked() {
+			if a.settingsAction(c, "auto-new", "新建", settingsPrimary, false).Label("新建定时任务").Clicked() {
 				a.automationUI.creating = true
 				if autoDraft.id != "" {
 					autoDraft = automationDraft{minutes: 60, dayOfMonth: 1}

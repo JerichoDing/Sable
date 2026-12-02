@@ -13,7 +13,7 @@ func TestSidebarActionFailureRemainsVisibleOnOtherPages(t *testing.T) {
 			a := newDialogTestApp()
 			a.chat = a.newChat()
 			a.nav = "memory"
-			tt := ui.NewTester(a.view, 700, 600)
+			tt := ui.NewTester(a.view, 900, 600)
 			tt.SetDark(dark)
 			tt.Frame()
 			if err := tt.Click("搜索会话"); err != nil {

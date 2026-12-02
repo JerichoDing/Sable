@@ -26,6 +26,7 @@ go vet ./internal/...
 
 # Each entry: package | test pattern | flow it covers.
 flows=(
+  "./internal/app|TestCindyProjectRunRecoveryRealSDK|Multi-directory project, active-run model change, authentication failure and draft-preserving retry"
   "./internal/pi|TestConnectHandshake|Sidecar handshake and auth"
   "./internal/pi|TestSessionEventStream|Session streaming"
   "./internal/pi|TestSessionArchiveAndRunIdentityRoundTrip|Session archive and run identity"
@@ -33,7 +34,7 @@ flows=(
   "./internal/pi|TestNativeCrossLanguageRoundTripAndAbort|Native tools (browser/computer/team bridge)"
   "./internal/pi|TestTransportPluginRealSessionRoundTrip|Plugins in a real session"
   "./internal/pi|TestCompiledSidecarDeferredMCPCodemodeAndToolSearch|Deferred MCP with codemode and tool_search"
-  "./internal/chat|TestPiSDKChatUI|Single chat UI: reasoning, attachments, workspace context selection, send, stop, approval, plan and automatic modes, title, project link, latest preview, pin, rename, project grouping, archived search, restore, persistent message topics, and message ID navigation and live/read-only deletion through the Pi SDK"
+  "./internal/chat|TestPiSDKChatUI|Single chat UI: reasoning, attachments, workspace context selection, send, stop, approval, plan, automatic and full access modes, title, project link, latest preview, pin, rename, project grouping, archived search, restore, persistent message topics, and message ID navigation and live/read-only deletion through the Pi SDK"
   "./internal/chat|TestProjectMemoryFromChat|Project chat learns decisions, applies corrections, and isolates recall across projects"
   "./internal/app|TestMemoryCreateAndArchiveRealSidecar|Memory page creates without overwriting and confirms archival against the real sidecar"
   "./internal/app|TestConnectorFormRealSidecarLifecycle|Connector form saves, edits and removes a local MCP service through the real sidecar"

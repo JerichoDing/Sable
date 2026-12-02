@@ -251,7 +251,7 @@ func (a *App) reviewView(c *ui.Context) {
 		if data.list.Skipped > 0 {
 			ui.Text(c, fmt.Sprintf("跳过 %d 个无效或其他项目的文件", data.list.Skipped)).FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 		}
-		ui.Scroll(c.Key("review-sessions")).Grow(1).MinHeight(0).FillWidth().Gap(theme.Space2).Children(func() {
+		ui.Scroll(c.Key("review-sessions")).Scrollbars(false).Grow(1).MinHeight(0).FillWidth().Gap(theme.Space2).Children(func() {
 			if len(data.list.Sessions) == 0 {
 				message := "还没有会话记录。"
 				if snapshot.Busy && !snapshot.Loaded {

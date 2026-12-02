@@ -35,7 +35,20 @@ type AgentPreset struct {
 }
 
 // Settings 是应用设置（按需扩字段；R-M1.3 先有默认模型）。
+// ProjectDefinition uses its canonical primary directory as the project key.
+type ProjectDefinition struct {
+	Name           string   `json:"name"`
+	AdditionalDirs []string `json:"additionalDirs,omitempty"`
+}
+
+type ModelLibrary struct {
+	Favorites []string `json:"favorites,omitempty"`
+	Hidden    []string `json:"hidden,omitempty"`
+	Recent    []string `json:"recent,omitempty"`
+}
+
 type Settings struct {
+	ModelLibrary      ModelLibrary                           `json:"modelLibrary,omitempty"`
 	TrustedProjects   []string                               `json:"trustedProjects,omitempty"`
 	SessionCharacters map[string]map[string]SessionCharacter `json:"sessionCharacters,omitempty"`
 	AgentPresets      []AgentPreset                          `json:"agentPresets,omitempty"`
@@ -53,6 +66,7 @@ type Settings struct {
 	AvatarShape         string  `json:"avatarShape,omitempty"`
 	AvatarColor         string  `json:"avatarColor,omitempty"`
 	BotMotion           string  `json:"botMotion,omitempty"`
+	HideToolCalls       bool    `json:"hideToolCalls,omitempty"`
 	ShowThinking        bool    `json:"showThinking,omitempty"`
 	EnterInsertsNewline bool    `json:"enterInsertsNewline,omitempty"`
 	BubbleWidth         int     `json:"bubbleWidth,omitempty"`
@@ -60,14 +74,12 @@ type Settings struct {
 	MessageStyle        string  `json:"messageStyle,omitempty"`
 	SidebarWidth        float32 `json:"sidebarWidth,omitempty"`
 	// SidebarLayout 是保存 SidebarWidth 时的侧栏宽度方案版本；旧版本宽度不再沿用。
-	SidebarLayout           int     `json:"sidebarLayout,omitempty"`
-	SidebarRail             bool    `json:"sidebarRail,omitempty"`
-	SidebarSessionStatus    string  `json:"sidebarSessionStatus,omitempty"`
-	SidebarSessionPreview   bool    `json:"sidebarSessionPreview,omitempty"`
-	SidebarBotIcons         bool    `json:"sidebarBotIcons,omitempty"`
-	SidebarBotHideCollapsed bool    `json:"sidebarBotHideCollapsed,omitempty"`
-	DetailPanelWidth        float32 `json:"detailPanelWidth,omitempty"`
-	WorkspacePanelWidth     float32 `json:"workspacePanelWidth,omitempty"`
+	SidebarLayout         int     `json:"sidebarLayout,omitempty"`
+	SidebarRail           bool    `json:"sidebarRail,omitempty"`
+	SidebarSessionStatus  string  `json:"sidebarSessionStatus,omitempty"`
+	SidebarSessionPreview bool    `json:"sidebarSessionPreview,omitempty"`
+	DetailPanelWidth      float32 `json:"detailPanelWidth,omitempty"`
+	WorkspacePanelWidth   float32 `json:"workspacePanelWidth,omitempty"`
 	// DefaultModel 是新会话的默认模型（"provider/model"）。
 	DefaultModel string `json:"defaultModel,omitempty"`
 	// Appearance 是外观："system"（默认跟随）| "light" | "dark"。
@@ -81,7 +93,8 @@ type Settings struct {
 	// VaultRoot 是 Obsidian Vault 根目录（只读；PP-13）。
 	VaultRoot string `json:"vaultRoot,omitempty"`
 	// ProjectRoots 是用户维护的多工作区项目根列表（PP-16）。
-	ProjectRoots []string `json:"projectRoots,omitempty"`
+	Projects     map[string]ProjectDefinition `json:"projects,omitempty"`
+	ProjectRoots []string                     `json:"projectRoots,omitempty"`
 	// ActiveProjectRoot restores the selected workspace on a desktop launch.
 	ActiveProjectRoot string `json:"activeProjectRoot,omitempty"`
 }

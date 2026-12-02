@@ -24,6 +24,7 @@ export interface PromptOptions {
   rolePurpose?: RolePurpose;
   /** 只读模式（计划模式）——规范段给更保守的工具约束提醒。 */
   readOnly?: boolean;
+  fullAccess?: boolean;
   /** 效率模式：减少不必要的解释和重复检查，保持结果可验证。 */
   efficiencyMode?: boolean;
   /** 项目 .context/ 摘要块（PP-04；assembleToolchain 异步预取注入，
@@ -73,6 +74,7 @@ const IDENTITY_NOTE =
 const COMMON_RULES = [
   "默认使用中文回复，保留必要的技术术语与代码原文。",
   "目标明确时直接行动：低风险、可验证、可回滚的操作不必反复请求确认，完成后汇报结果与关键假设。",
+  "需求不明确且需要用户决定时，可使用 ask_user 提出带选项的问题；这与权限审批无关。",
   "最终回答中逐个列出本轮生成或修改的文件及其本地路径。",
   "如实汇报工具调用结果与验证结论，不夸大、不编造；不确定时明确说明。",
 ];
@@ -109,7 +111,7 @@ function buildSpecSection(opts?: PromptOptions): string {
   const rules = [
     ...COMMON_RULES,
     ...(opts?.efficiencyMode ? EFFICIENCY_RULES : []),
-    ...(opts?.readOnly ? READONLY_RULES : []),
+    ...(opts?.readOnly ? READONLY_RULES : opts?.fullAccess ? ["当前处于完全访问模式：工具权限无需询问用户；需求不明确时仍可使用 ask_user 澄清。"] : ["当前处于自动模式：一般直接行动；涉及修改、删除或其他危险操作时遵循工具权限审批。"]),
   ];
   return `${SECTION_TITLE}\n\n${SENTINEL}\n\n${rules.map((r) => `- ${r}`).join("\n")}`;
 }

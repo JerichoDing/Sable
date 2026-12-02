@@ -8,7 +8,6 @@ import (
 
 	"sable/internal/business"
 	"sable/internal/chat"
-	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/protocol"
 	"sable/internal/team"
@@ -244,7 +243,7 @@ func (a *App) teamIdentityRail(c *ui.Context) {
 		teamID, botID = a.chat.TeamIdentity()
 	}
 	pending := a.teamBotSignals()
-	ui.Scroll(c.Key("team-identity-rail")).FillWidth().MaxHeight(theme.SidebarSearchHeight / 2).Shrink(0).Children(func() {
+	ui.Scroll(c.Key("team-identity-rail")).Scrollbars(false).FillWidth().MaxHeight(theme.SidebarSearchHeight / 2).Shrink(0).Children(func() {
 		ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 			for _, b := range a.teamUI.bots {
 				state, status := teamBotActivity(b, pending)
@@ -345,8 +344,8 @@ func (a *App) teamAvatarPickerPresentation(c *ui.Context, u *teamUIState, identi
 	}
 	ui.PopoverBase(c.Key("team-avatar-picker"), anchor, &u.avatarOpen, func(panel ui.Element) {
 		height := teamPickerHeight(c, anchor)
-		popoverSurface(c, panel, -theme.Space1).Width(theme.CharacterPickerWidth).MaxHeight(height).Padding(theme.Space3).Label("Bot 形象选择器")
-		ui.Scroll(c.Key("team-avatar-scroll")).FillWidth().MaxHeight(height - theme.Space3*2).Children(func() {
+		popoverSurface(c, panel).Width(theme.CharacterPickerWidth).MaxHeight(height).Padding(theme.Space3).Label("Bot 形象选择器")
+		ui.Scroll(c.Key("team-avatar-scroll")).Scrollbars(false).FillWidth().MaxHeight(height - theme.Space3*2).Children(func() {
 			a.characterPicker(c, look, func(next whale.Look) { u.draft.AvatarShape, u.draft.AvatarColor = next.Shape, next.Color })
 		})
 	})
@@ -562,7 +561,7 @@ func (a *App) teamModelPickerPresentation(c *ui.Context, u *teamUIState, detail 
 		if u.modelOpen {
 			angle = 180
 		}
-		arrow.Rotate(components.Rotation(c, arrow, "angle", angle))
+		arrow.Rotate(angle)
 	})
 	if u.modelRefocus && !u.busy {
 		anchor.Focus()
@@ -613,7 +612,7 @@ func (a *App) teamModelPickerPresentation(c *ui.Context, u *teamUIState, detail 
 		}
 		choices := a.teamModelChoices(a.channelModels, u.modelQuery)
 		defaultGroup := teamModelDefaultGroup(u, choices)
-		ui.Scroll(c.Key("team-model-list")).FillWidth().Grow(1).MinHeight(0).MaxHeight(min(theme.SidebarSearchHeight, height/2)).Children(func() {
+		ui.Scroll(c.Key("team-model-list")).Scrollbars(false).FillWidth().Grow(1).MinHeight(0).MaxHeight(min(theme.SidebarSearchHeight, height/2)).Children(func() {
 			provider := ""
 			groupOpen := true
 			for _, item := range choices {
@@ -635,7 +634,7 @@ func (a *App) teamModelPickerPresentation(c *ui.Context, u *teamUIState, detail 
 								angle = 0
 							}
 							arrow := ui.Icon(c, icons.ChevronDown).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(a.pal.Muted)
-							arrow.Rotate(components.Rotation(c, arrow, "angle", angle))
+							arrow.Rotate(angle)
 							ui.Text(c, name).FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 						})
 						if heading.Clicked() {

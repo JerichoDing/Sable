@@ -147,36 +147,26 @@ func TestTrayFrameBadgesAndRotation(t *testing.T) {
 	}
 }
 
-func TestVortexStatesAndClickPulse(t *testing.T) {
+func TestVortexIdleAndWorking(t *testing.T) {
 	state := VortexIdle
-	clicked := 0
 	tt := ui.NewTester(func(c *ui.Context) {
 		Vortex(c.Key("vortex-hero"), VortexOptions{
-			Size:        88,
-			State:       state,
-			Interactive: true,
-			Label:       "Sable 旋涡图标",
-			OnClick:     func() { clicked++ },
+			Size:  88,
+			State: state,
+			Label: "Sable 旋涡图标",
 		})
 	}, 160, 160)
 	tt.Frame()
 	idleImg := tt.Image()
 
-	// Click triggers tactile press + 120° pulse rotation + inner ripple + sheen sweep.
-	if err := tt.Click("Sable 旋涡图标"); err != nil {
-		t.Fatalf("click vortex icon: %v", err)
-	}
-	if clicked != 1 {
-		t.Fatalf("expected OnClick to fire once, got %d", clicked)
-	}
 	tt.Advance(120 * time.Millisecond)
-	pulseImg := tt.Image()
-	if imagesEqual(idleImg, pulseImg) {
-		t.Fatalf("expected click pulse frame at 120ms to differ from resting idle image")
+	if !imagesEqual(idleImg, tt.Image()) {
+		t.Fatal("idle mark changed")
 	}
 
 	// Switch to working state and verify continuous rotation advances frames.
 	state = VortexWorking
+	tt.Frame()
 	tt.Advance(2 * time.Second)
 	workImg1 := tt.Image()
 	tt.Advance(180 * time.Millisecond)
@@ -186,7 +176,7 @@ func TestVortexStatesAndClickPulse(t *testing.T) {
 	}
 }
 
-func TestDockHIGMarginsAndPulseFrames(t *testing.T) {
+func TestDockHIGMargins(t *testing.T) {
 	base := DockIcon()
 	img, _, err := image.Decode(bytes.NewReader(base))
 	if err != nil {
@@ -200,13 +190,6 @@ func TestDockHIGMarginsAndPulseFrames(t *testing.T) {
 		t.Fatalf("expected center of DockIcon to be opaque")
 	}
 
-	frames := DockPulseFrames()
-	if len(frames) != DockPulseFrameCount {
-		t.Fatalf("expected %d dock pulse frames, got %d", DockPulseFrameCount, len(frames))
-	}
-	if bytes.Equal(frames[0], frames[len(frames)-1]) {
-		t.Fatalf("expected active pulse frame 0 to differ from final resting DockIcon frame")
-	}
 }
 
 func imagesEqual(a, b image.Image) bool {

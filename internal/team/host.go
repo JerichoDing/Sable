@@ -20,6 +20,7 @@ type Runtime interface {
 
 type Prompt struct {
 	ReadOnly      bool                          `json:"readOnly,omitempty"`
+	FullAccess    bool                          `json:"fullAccess,omitempty"`
 	ThinkingLevel string                        `json:"thinkingLevel,omitempty"`
 	ServiceTier   string                        `json:"serviceTier,omitempty"`
 	Text          string                        `json:"text"`
@@ -161,6 +162,10 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 		h.mu.Unlock()
 		return Run{}, errors.New("仅用户发送的 Bot 私聊支持回合模型选项")
 	}
+	if prompt.FullAccess && (prompt.ReadOnly || binding.Kind != "direct" || binding.AutomationTask != "" || background || prompt.Automation != nil) {
+		h.mu.Unlock()
+		return Run{}, errors.New("仅用户发送的 Bot 私聊支持完全访问")
+	}
 	if prompt.ReadOnly && (binding.Kind == "group" || binding.AutomationTask != "" || background || prompt.Automation != nil) {
 		h.mu.Unlock()
 		return Run{}, errors.New("仅用户发送的 Bot 会话支持计划模式")
@@ -198,7 +203,7 @@ func (h *Host) submitIntent(ctx context.Context, team, actor, contextID, runID, 
 	}
 	createCtx, stopCreate := context.WithTimeout(work, 30*time.Second)
 	request := binding.sessionRequest(true, capabilities)
-	request.ReadOnly = prompt.ReadOnly
+	request.ReadOnly, request.FullAccess = prompt.ReadOnly, prompt.FullAccess
 	response, createErr := h.runtime.CreateSession(createCtx, request)
 	stopCreate()
 	if createErr == nil && background && observer != nil {

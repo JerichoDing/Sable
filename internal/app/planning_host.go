@@ -184,9 +184,6 @@ func (a *App) planningQuickErrorAction(c *ui.Context, rail bool) {
 	}
 }
 
-// The keyboard shortcut anchors quick capture to the persistent planning entry.
-func (a *App) openPlanningQuickCapture() { a.togglePlanningQuickCapture("sidebar") }
-
 func (a *App) togglePlanningQuickCapture(source string) {
 	draft := a.planningQuickDraft()
 	if a.planQuickOpen && a.planQuickSource == source {
@@ -220,7 +217,6 @@ func (a *App) planningQuickCapturePopover(c *ui.Context, anchor ui.Element, sour
 		panel.Gap(theme.Space3)
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Children(func() {
 			ui.Text(c, "新建任务").FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
-			ui.Text(c, "⌘⇧T").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 		})
 		titleIn := ui.TextInput(c, &draft.title).Label("quick-todo-title").Placeholder("输入任务标题，回车立即保存…").FillWidth().Disabled(busy).AutoFocus()
 		protectIMEEscape(titleIn)
