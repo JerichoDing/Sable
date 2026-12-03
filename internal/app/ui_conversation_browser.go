@@ -17,6 +17,7 @@ import (
 )
 
 type dockBrowserHost interface {
+	TabOwner(string) string
 	NewUserTab(context.Context, pi.NativeScope) (protocol.BrowserResult, error)
 	UserOperation(context.Context, string, string, protocol.BrowserOperation) (protocol.BrowserResult, error)
 	NativeView(string) *mygo.WebView
@@ -30,24 +31,39 @@ type dockBrowserPage struct {
 	scope                  pi.NativeScope
 	busy, closed           bool
 	addressComposing       bool
+	draftEdited            bool
+	draftRevision          uint64
+	pendingAddress         string
+	addressField           ui.Handle
 	retryFocus             bool
 	ctx                    context.Context
 	cancel, opCancel       context.CancelFunc
-	queue                  []func(context.Context) error
+	queue                  []dockBrowserRequest
+}
+
+func (a *App) dockBrowserHost() dockBrowserHost {
+	if a.dockBrowserOverride != nil {
+		return a.dockBrowserOverride
+	}
+	return a.browserHost()
 }
 
 func (a *App) startDockBrowser(tab *conversationDockTab, scope pi.NativeScope) {
-	host := a.dockBrowserOverride
-	if host == nil {
-		host = a.browserHost()
-	}
+	host := a.dockBrowserHost()
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &dockBrowserPage{host: host, ctx: ctx, cancel: cancel, busy: true, draft: "about:blank", source: "about:blank", scope: scope}
+	p := &dockBrowserPage{host: host, ctx: ctx, cancel: cancel, scope: scope}
 	tab.browser = p
+	a.createDockBrowser(tab)
+}
+
+// Creation and its queued first navigation are bound to this tab's lifetime.
+func (a *App) createDockBrowser(tab *conversationDockTab) {
+	p := tab.browser
+	p.busy, p.err = true, ""
 	a.launchWorkspaceIO(func() func() {
-		ctx, stop := context.WithTimeout(ctx, 30*time.Second)
+		ctx, stop := context.WithTimeout(p.ctx, 30*time.Second)
 		defer stop()
-		r, err := host.NewUserTab(ctx, scope)
+		r, err := p.host.NewUserTab(ctx, p.scope)
 		return func() {
 			if r.Tab != nil {
 				p.id = r.Tab.ID
@@ -59,6 +75,13 @@ func (a *App) startDockBrowser(tab *conversationDockTab, scope pi.NativeScope) {
 			p.busy = false
 			if err != nil {
 				p.err = err.Error()
+				p.closeTarget()
+			} else if p.id == "" {
+				p.err = "浏览器未返回可用标签，请重试"
+			} else if p.pendingAddress != "" {
+				raw := p.pendingAddress
+				p.pendingAddress = ""
+				a.dockBrowserAction(tab, "navigate", raw)
 			}
 			a.invalidate()
 		}
@@ -87,20 +110,28 @@ func (p *dockBrowserPage) close() {
 // Metadata notifications invalidate the UI; no screenshots or polling are used.
 func (p *dockBrowserPage) refresh(tab *conversationDockTab) browser.PageState {
 	state := p.host.PageState(p.id)
-	if state.Tab.URL != "" && state.Tab.URL != p.source {
-		if p.draft == p.source {
-			p.draft = state.Tab.URL
+	if raw := state.Tab.URL; raw != "" && raw != p.source {
+		p.source = raw
+		if !p.draftEdited && p.pendingAddress == "" {
+			p.draft = browserDisplayAddress(raw)
 		}
-		p.source = state.Tab.URL
 	}
-	if state.Tab.Title != "" {
+	if state.Tab.Title != "" && state.Tab.Title != "about:blank" {
 		tab.title = state.Tab.Title
-	} else if state.Tab.URL != "" {
-		tab.title = state.Tab.URL
+	} else if raw := browserDisplayAddress(state.Tab.URL); raw != "" {
+		tab.title = raw
+	} else {
+		tab.title = "新标签页"
 	}
 	return state
 }
-func (a *App) enqueueDockBrowser(tab *conversationDockTab, work func(context.Context) error) {
+
+type dockBrowserRequest struct {
+	action, target string
+	draftRevision  uint64
+}
+
+func (a *App) dockBrowserAction(tab *conversationDockTab, action, target string) {
 	p := tab.browser
 	if p.closed || p.id == "" {
 		return
@@ -109,21 +140,25 @@ func (a *App) enqueueDockBrowser(tab *conversationDockTab, work func(context.Con
 		p.err = "浏览器暂时繁忙，请稍后再试"
 		return
 	}
-	p.queue = append(p.queue, work)
+	p.queue = append(p.queue, dockBrowserRequest{action, target, p.draftRevision})
 	a.runDockBrowserQueue(tab)
 }
+
 func (a *App) runDockBrowserQueue(tab *conversationDockTab) {
 	p := tab.browser
 	if p.closed || p.busy || len(p.queue) == 0 {
 		return
 	}
-	work := p.queue[0]
+	req, id := p.queue[0], p.id
 	p.queue = p.queue[1:]
 	p.busy, p.err = true, ""
 	ctx, cancel := context.WithTimeout(p.ctx, 30*time.Second)
 	p.opCancel = cancel
 	a.launchWorkspaceIO(func() func() {
-		err := work(ctx)
+		err := p.host.SetUserControl(id, true)
+		if err == nil {
+			_, err = p.host.UserOperation(ctx, id, req.action, protocol.BrowserOperation{URL: req.target})
+		}
 		cancel()
 		return func() {
 			p.busy, p.opCancel = false, nil
@@ -132,27 +167,44 @@ func (a *App) runDockBrowserQueue(tab *conversationDockTab) {
 			}
 			if err != nil && !errors.Is(err, context.Canceled) {
 				p.err = err.Error()
+			} else if err == nil && req.action == "navigate" && p.draftRevision == req.draftRevision {
+				p.draftEdited = false
+				state := p.refresh(tab)
+				p.draft = browserDisplayAddress(state.Tab.URL)
 			}
 			a.runDockBrowserQueue(tab)
 			a.invalidate()
 		}
 	})
 }
-func (a *App) dockBrowserAction(tab *conversationDockTab, action, url string) {
-	p := tab.browser
-	id := p.id
-	a.enqueueDockBrowser(tab, func(ctx context.Context) error {
-		if err := p.host.SetUserControl(id, true); err != nil {
-			return err
-		}
-		_, err := p.host.UserOperation(ctx, id, action, protocol.BrowserOperation{URL: url})
-		return err
-	})
+
+func browserDisplayAddress(raw string) string {
+	if raw == "about:blank" {
+		return ""
+	}
+	return raw
 }
-func browserAddress(raw string) string {
-	raw = strings.TrimSpace(raw)
-	if raw != "" && raw != "about:blank" && !strings.Contains(raw, "://") {
-		raw = "https://" + raw
+
+func (a *App) submitDockBrowserAddress(tab *conversationDockTab) {
+	p := tab.browser
+	raw := strings.TrimSpace(p.draft)
+	if raw == "" || p.closed {
+		return
+	}
+	p.draftRevision++
+	p.draftEdited = true
+	if p.id == "" {
+		p.pendingAddress = raw
+		return
+	}
+	// The browser service owns URL normalization, search and its fallback.
+	a.dockBrowserAction(tab, "navigate", raw)
+}
+
+func externalBrowserAddress(state browser.PageState) string {
+	raw := browserDisplayAddress(state.Tab.URL)
+	if state.Tab.Closed || state.Loading || state.Error != "" || state.LocalPreviewPath != "" || raw == "" || browser.ValidateNavigationURL(raw) != nil {
+		return ""
 	}
 	return raw
 }
@@ -165,7 +217,7 @@ func (a *App) conversationBrowserView(c *ui.Context, tab *conversationDockTab) {
 }
 
 func (a *App) conversationBrowserViewWithNew(c *ui.Context, tab *conversationDockTab, newTab func()) {
-	root := ui.Column(c.Key("browser-content")).Fill().MinHeight(0).Focusable().Label("浏览器操作区")
+	root := ui.Column(c.Key("browser-content").Key(tab.id)).Fill().MinHeight(0).Focusable().Label("浏览器操作区")
 	root.Children(func() { a.conversationBrowserContent(c, tab, newTab, root) })
 }
 
@@ -180,6 +232,8 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 			status = "正在启动浏览器…"
 		} else if p.id == "" {
 			status = "浏览器启动失败"
+		} else if state.Loading {
+			status = "正在加载网页…"
 		} else if p.busy {
 			status = "正在处理浏览器操作…"
 		} else if control.UserControl {
@@ -197,7 +251,7 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 				p.err = err.Error()
 			}
 		})
-		a.namedGhostButton(c, "停止浏览器操作", "停止", p.id == "", func() {
+		a.namedGhostButton(c, "停止浏览器操作", "停止", p.id == "" || !(p.busy || state.Loading || control.AgentRunning), func() {
 			p.queue = nil
 			if p.opCancel != nil {
 				p.opCancel()
@@ -207,6 +261,9 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 			}
 			a.dockBrowserAction(tab, "stop", "")
 		})
+		if a.iconButton(c.Key("new-tab"), icons.Plus, theme.IconSmall, a.pal.Text, "新建浏览器标签").Clicked() {
+			newTab()
+		}
 	})
 	ui.Row(c).FillWidth().Shrink(0).Padding(theme.Space2, theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 		for _, item := range []struct {
@@ -220,14 +277,17 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 				a.dockBrowserAction(tab, item.action, "")
 			}
 		}
-		ui.Spacer(c)
-		if a.iconButton(c, icons.Plus, theme.IconSmall, a.pal.Text, "新建浏览器标签").Clicked() {
-			newTab()
-		}
-	})
-	ui.Row(c).FillWidth().Shrink(0).Padding(theme.Space1, theme.Space3, theme.Space2, theme.Space3).Children(func() {
 		wasComposing := p.addressComposing
-		input := ui.TextInput(c, &p.draft).FillWidth().MinWidth(0).Radius(theme.RadiusInput).Placeholder("输入网址").Label("面板浏览器地址").Disabled(p.id == "" || p.closed)
+		input := ui.TextInput(c.Key("address"), &p.draft).Grow(1).Basis(0).MinWidth(0).Radius(theme.RadiusInput).
+			Placeholder("搜索或输入网址").Label("面板浏览器地址").Disabled(p.id == "" || p.closed)
+		input.Bind(&p.addressField)
+		if input.Changed() || input.Composing() {
+			p.draftRevision++
+			p.draftEdited = true
+		}
+		if p.id != "" && !wasComposing && !input.Composing() && root.FocusWithin() && (root.OverlayShortcut(ui.Cmd, ui.KeyL) || root.OverlayShortcut(ui.Ctrl, ui.KeyL)) {
+			p.addressField.SelectAll(c)
+		}
 		if p.id != "" {
 			p.restoreRetryFocus(root, input, windowActive)
 		}
@@ -236,7 +296,15 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 		// The Enter that finishes a composition must not also navigate. Keep
 		// the prior frame's state because TextInput processes the commit first.
 		if input.Submitted() && !wasComposing && !p.addressComposing && strings.TrimSpace(p.draft) != "" {
-			a.dockBrowserAction(tab, "navigate", browserAddress(p.draft))
+			a.submitDockBrowserAddress(tab)
+		}
+		handoff := externalBrowserAddress(state)
+		if a.iconButton(c.Key("open-external"), icons.External, theme.IconSmall, a.pal.Muted, "用默认浏览器打开当前网页").Disabled(p.id == "" || p.busy || handoff == "").Clicked() {
+			c.OpenURLThen(handoff, func(err error) {
+				if err != nil && !p.closed {
+					p.err = "无法打开默认浏览器：" + err.Error()
+				}
+			})
 		}
 	})
 	errorText := p.err
@@ -250,9 +318,8 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 	}
 	if p.id == "" && !p.busy {
 		retry := a.ghostButton(c, "重试浏览器", "重试", false, func() {
-			p.close()
-			a.startDockBrowser(tab, p.scope)
-			tab.browser.retryFocus = true
+			p.retryFocus = true
+			a.createDockBrowser(tab)
 			// Keep keyboard navigation in the current browser while the
 			// disappearing retry button is replaced by loading content.
 			root.Focus()
@@ -260,9 +327,17 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 		p.restoreRetryFocus(root, retry, windowActive)
 		return
 	}
-	if view := p.host.NativeView(p.id); view != nil {
+	// Keep the native target alive on a blank tab. The address bar is the
+	// entry point; an empty WKWebView has nothing to display or interact with.
+	if p.id != "" && !state.OpenedByAgent && !state.OpenedByPopup && !state.Tab.Closed && !state.Loading && state.LocalPreviewPath == "" && state.Tab.URL == "about:blank" {
+		ui.Column(c.Key("new-tab-page")).FillWidth().Grow(1).MinHeight(0).Gap(theme.Space2).Center().Children(func() {
+			ui.Icon(c, icons.Globe).Size(theme.IconNav, theme.IconNav).TextColor(a.pal.Muted)
+			ui.Text(c, "搜索或输入网址").FontSize(theme.FontBody).TextColor(a.pal.Muted)
+			a.ghostButton(c, "focus-address", "输入地址", false, func() { p.addressField.SelectAll(c) })
+		})
+	} else if view := p.host.NativeView(p.id); view != nil {
 		ui.Box(c.Key("page-container")).FillWidth().Grow(1).MinHeight(0).Clip().Children(func() {
-			ui.WebView(c.Key("page"), view).Fill().Disabled(!control.UserControl).Label("浏览器网页")
+			ui.WebView(c.Key("page"), view).Fill().Disabled(!control.UserControl).DimDisabled(false).Label("浏览器网页")
 			if !control.UserControl {
 				// A sibling cover blocks pointer input; disabling the native element also
 				// removes it from keyboard traversal until the user takes control.
@@ -278,6 +353,8 @@ func (a *App) conversationBrowserContent(c *ui.Context, tab *conversationDockTab
 			text := "正在创建内置网页…"
 			if state.Tab.Closed {
 				text = "网页已关闭，请新建标签"
+			} else if p.id != "" {
+				text = "当前环境无法显示内置网页"
 			}
 			ui.Text(c, text).FontSize(theme.FontBody).TextColor(a.pal.Muted)
 		})
@@ -299,18 +376,18 @@ func (p *dockBrowserPage) restoreRetryFocus(root, target ui.Element, windowActiv
 
 // Present the exact same container used by the Agent, retaining its owner.
 func (a *App) presentNativeBrowser(id string) {
-	a.setActiveTab(id)
-	host := a.browserHost()
+	host := a.dockBrowserHost()
 	ownerID := host.TabOwner(id)
+	chats := []*chat.Chat{a.chat, a.chats[1]}
+	if a.sessionManager != nil {
+		chats = a.sessionManager.All()
+	}
 	var owner *chat.Chat
-	for ch := range a.conversationDocks {
-		if a.browserScopeForChat(ch).SessionID == ownerID {
+	for _, ch := range chats {
+		if ch != nil && a.browserScopeForChat(ch).SessionID == ownerID {
 			owner = ch
 			break
 		}
-	}
-	if owner == nil && a.chat != nil && a.browserScopeForChat(a.chat).SessionID == ownerID {
-		owner = a.chat
 	}
 	if owner == nil {
 		return
@@ -323,13 +400,15 @@ func (a *App) presentNativeBrowser(id string) {
 		d = &conversationDock{width: workspaceWidthPreference(a.workspaceWidth), shells: workspaceShells()}
 		a.conversationDocks[owner] = d
 	}
-	a.dockOwner = owner
 	inDetails := owner.DetailBrowserVisible()
 	d.open = !inDetails
-	a.settingsOpen = false
-	a.nav = "chat"
-	if !inDetails {
-		owner.ClosePanel()
+	// A delayed popup can arrive after the user switched conversations or
+	// opened a form. Retain it with its owner without taking over that UI.
+	if !a.settingsOpen && a.nav == "chat" && (owner == a.chat || a.split && owner == a.chats[1]) {
+		a.dockOwner = owner
+		if !inDetails {
+			owner.ClosePanel()
+		}
 	}
 	for i, tab := range d.tabs {
 		if tab.browser != nil && tab.browser.id == id {
@@ -345,7 +424,6 @@ func (a *App) presentNativeBrowser(id string) {
 	d.next++
 	tab := &conversationDockTab{id: d.next, kind: "browser", title: "浏览器", root: owner.ProjectRoot(), browser: &dockBrowserPage{host: host, id: id, ctx: ctx, cancel: cancel, scope: a.browserScopeForChat(owner)}}
 	tab.browser.refresh(tab)
-	tab.browser.draft = tab.browser.source
 	d.tabs = append(d.tabs, tab)
 	d.active = len(d.tabs) - 1
 	if inDetails {

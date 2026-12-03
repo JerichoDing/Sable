@@ -190,14 +190,13 @@ type App struct {
 	vaultUnsub      func()
 	vaultUI         vaultPageState
 
-	computerMu     sync.Mutex
-	desktop        *computer.Service
-	computerUI     computerPageState
-	computerHUD    *mygo.Window
-	browserMu      sync.Mutex
-	managedBrowser *browser.Service
-	// activeBrowserTab 是右侧浏览器面板激活 tab id。
-	activeBrowserTab string
+	computerMu          sync.Mutex
+	desktop             *computer.Service
+	computerUI          computerPageState
+	computerHUD         *mygo.Window
+	browserMu           sync.Mutex
+	managedBrowser      *browser.Service
+	initialBrowserViews map[*mygo.WebView]chan struct{}
 
 	// sidecarState 是侧栏底部状态行的数据源。
 	muStatus     sync.RWMutex
@@ -434,6 +433,7 @@ func (a *App) view(c *ui.Context) {
 		}
 	}
 	frame.Children(func() {
+		a.layoutInitialBrowserViews(c)
 		// side 必须在 Row 的 Children 回调内创建：在回调外创建会挂到
 		// 根节点（根是纵向 Box），导致侧栏被堆在主区上方（R-M0 实测
 		/// 会话页整体被挤到窗口下半部）。

@@ -41,6 +41,10 @@ func TestChatViewPolishSmoke(t *testing.T) {
 	tt.Frame()
 	tt.Advance(300 * time.Millisecond)
 	tt.Frame()
+	if err := tt.Click("1 次工具调用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	for _, want := range []string{"gpt-test", "bash", "粗体", "notes.txt"} {
 		if !tt.HasText(want) {
 			t.Fatalf("missing %q", want)
@@ -50,7 +54,7 @@ func TestChatViewPolishSmoke(t *testing.T) {
 	// 完成 + 展开工具详情；流式结束后重发可见。
 	m.done = true
 	m.tools[0].state = toolDone
-	m.tools[0].open = true
+	m.expandedToolID = m.tools[0].id
 	m.tools[0].result = `{"ok":true}`
 	tt.Frame()
 	if !tt.HasText("ls -la") {

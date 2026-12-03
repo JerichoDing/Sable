@@ -232,95 +232,104 @@ func View(c *ui.Context, props Props) ui.Element {
 			return
 		}
 
-		// Expanded tool rows.
-		ui.Column(c.Key("tc-list")).FillWidth().Padding(theme.Space1, 0, theme.Space1, theme.Space2).
-			Gap(theme.Space1).BorderWidth(0, 0, 0, 2).BorderColor(p.Hairline).Children(func() {
-			for i, item := range m.Items {
-				item := item
-				key := item.ID
-				if key == "" {
-					key = fmt.Sprintf("tool-%d", i)
-				}
-				detailOpen := props.ExpandedItemID != nil && *props.ExpandedItemID == key && strings.TrimSpace(item.Detail) != ""
-				actionLabel := strings.TrimSpace(item.DisplayName)
-				if actionLabel == "" {
-					actionLabel = HumanActionLabel(item.Name)
-				}
-				showRawTag := item.Name != "" && !strings.EqualFold(actionLabel, item.Name)
-				row := ui.ButtonBase(c.Key(key)).FillWidth().MinHeight(theme.ControlHeightRow).
-					Padding(theme.Space1, theme.Space2).Gap(theme.Space2).Radius(theme.RadiusChip).
-					AlignItems(ui.Center).Label(item.Name + " " + item.Summary).Tooltip(item.Name)
-				rowBg := p.Inset
-				rowBorder := p.LineSoft
-				if item.Status == StatusFailed {
-					rowBg = p.DangerTint
-					rowBorder = p.DangerBorder
-				} else if row.Pressed() {
-					rowBg = p.Press.Over(p.Inset)
-				} else if row.Hovered() {
-					rowBg = p.Hover.Over(p.Inset)
-				}
-				row.Background(components.ColorFade(c, row, "tc-row-bg", rowBg)).Border(theme.BorderHairline, rowBorder)
-				row.Children(func() {
-					renderToolStatus(c, item.Status, p)
-					ui.Text(c, actionLabel).FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).
-						TextColor(p.Text).SingleLine().Shrink(0)
-					if showRawTag {
-						ui.Text(c, item.Name).FontSize(theme.FontCaption).Font("monospace").
-							TextColor(p.Muted).SingleLine().Shrink(0)
-					}
-					if item.Summary != "" {
-						ui.Text(c, item.Summary).FontSize(theme.FontCaption).TextColor(p.Muted).
-							Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(item.Summary)
-					} else {
-						ui.Spacer(c)
-					}
-					if item.Duration > 0 {
-						ui.Text(c, formatToolDuration(item.Duration)).
-							FontSize(theme.FontCaption).Font("monospace").TextColor(p.Muted).SingleLine().Shrink(0)
-					}
-					if strings.TrimSpace(item.Detail) != "" {
-						chev := ui.Icon(c, icons.ChevronRight).Size(theme.IconXS, theme.IconXS).Shrink(0).TextColor(p.Muted)
-						angle := float32(0)
-						if detailOpen {
-							angle = 90
-						}
-						chev.Rotate(angle)
-					}
-				})
-				if item.Status == StatusRunning && strings.TrimSpace(item.SlowHint) != "" {
-					ui.Row(c.Key(key+"-slow")).FillWidth().Padding(theme.Space1, theme.Space2).
-						Radius(theme.RadiusChip).Background(p.WarningTint).Border(theme.BorderHairline, p.WarningBorder).
-						AlignItems(ui.Center).Gap(theme.Space1).Label("长耗时提示").Children(func() {
-						ui.Icon(c, icons.AlertCircle).Size(theme.IconXS, theme.IconXS).Shrink(0).TextColor(p.Warning)
-						ui.Text(c, item.SlowHint).FontSize(theme.FontCaption).TextColor(p.Warning).Wrap()
-					})
-				}
-				if row.Clicked() {
-					components.EmitAudio(props.Sound, components.EventPress)
-					if props.ExpandedItemID != nil && strings.TrimSpace(item.Detail) != "" {
-						if *props.ExpandedItemID == key {
-							*props.ExpandedItemID = ""
-						} else {
-							*props.ExpandedItemID = key
-						}
-					}
-					if props.OnSelectItem != nil {
-						props.OnSelectItem(item)
-					}
-				}
-				if detailOpen {
-					ui.Scroll(c.Key(key+"-detail")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Padding(theme.Space2).
-						Radius(theme.RadiusChip).Background(p.CodeBg).Border(theme.BorderHairline, p.CodeBorder).
-						Children(func() {
-							ui.Text(c, item.Detail).FontSize(theme.FontCaption).Font("monospace").
-								TextColor(p.Text).Wrap().Selectable()
-						})
-				}
-			}
-		})
+		Rows(c, props)
 	})
 	return wrap
+}
+
+// Rows renders the individual calls inside an already-disclosed execution trace.
+func Rows(c *ui.Context, props Props) ui.Element {
+	p := theme.PaletteFor(c.Theme())
+	// Expanded tool rows.
+	return ui.Column(c.Key("tc-list")).FillWidth().Padding(theme.Space1, 0, theme.Space1, theme.Space2).
+		Gap(theme.Space1).BorderWidth(0, 0, 0, 2).BorderColor(p.Hairline).Children(func() {
+		for i, item := range props.Model.Items {
+			item := item
+			key := item.ID
+			if key == "" {
+				key = fmt.Sprintf("tool-%d", i)
+			}
+			detailOpen := props.ExpandedItemID != nil && *props.ExpandedItemID == key && strings.TrimSpace(item.Detail) != ""
+			actionLabel := strings.TrimSpace(item.DisplayName)
+			if actionLabel == "" {
+				actionLabel = HumanActionLabel(item.Name)
+			}
+			showRawTag := item.Name != "" && !strings.EqualFold(actionLabel, item.Name)
+			row := ui.ButtonBase(c.Key(key)).FillWidth().MinHeight(theme.ControlHeightRow).
+				Padding(theme.Space1, theme.Space2).Gap(theme.Space2).Radius(theme.RadiusChip).
+				AlignItems(ui.Center).Label(item.Name + " " + item.Summary).Tooltip(item.Name)
+			if strings.TrimSpace(item.Detail) != "" {
+				row.Role(ui.RoleDisclosure).Expanded(detailOpen)
+			}
+			rowBg := p.Inset
+			rowBorder := p.LineSoft
+			if item.Status == StatusFailed {
+				rowBg = p.DangerTint
+				rowBorder = p.DangerBorder
+			} else if row.Pressed() {
+				rowBg = p.Press.Over(p.Inset)
+			} else if row.Hovered() {
+				rowBg = p.Hover.Over(p.Inset)
+			}
+			row.Background(components.ColorFade(c, row, "tc-row-bg", rowBg)).Border(theme.BorderHairline, rowBorder)
+			row.Children(func() {
+				renderToolStatus(c, item.Status, p)
+				ui.Text(c, actionLabel).FontSize(theme.FontCaption).FontWeight(theme.WeightMedium).
+					TextColor(p.Text).SingleLine().Shrink(0)
+				if showRawTag {
+					ui.Text(c, item.Name).FontSize(theme.FontCaption).Font("monospace").
+						TextColor(p.Muted).SingleLine().Shrink(0)
+				}
+				if item.Summary != "" {
+					ui.Text(c, item.Summary).FontSize(theme.FontCaption).TextColor(p.Muted).
+						Grow(1).MinWidth(0).SingleLine().Ellipsis("…").Tooltip(item.Summary)
+				} else {
+					ui.Spacer(c)
+				}
+				if item.Duration > 0 {
+					ui.Text(c, formatToolDuration(item.Duration)).
+						FontSize(theme.FontCaption).Font("monospace").TextColor(p.Muted).SingleLine().Shrink(0)
+				}
+				if strings.TrimSpace(item.Detail) != "" {
+					chev := ui.Icon(c, icons.ChevronRight).Size(theme.IconXS, theme.IconXS).Shrink(0).TextColor(p.Muted)
+					angle := float32(0)
+					if detailOpen {
+						angle = 90
+					}
+					chev.Rotate(angle)
+				}
+			})
+			if item.Status == StatusRunning && strings.TrimSpace(item.SlowHint) != "" {
+				ui.Row(c.Key(key+"-slow")).FillWidth().Padding(theme.Space1, theme.Space2).
+					Radius(theme.RadiusChip).Background(p.WarningTint).Border(theme.BorderHairline, p.WarningBorder).
+					AlignItems(ui.Center).Gap(theme.Space1).Label("长耗时提示").Children(func() {
+					ui.Icon(c, icons.AlertCircle).Size(theme.IconXS, theme.IconXS).Shrink(0).TextColor(p.Warning)
+					ui.Text(c, item.SlowHint).FontSize(theme.FontCaption).TextColor(p.Warning).Wrap()
+				})
+			}
+			if row.Clicked() {
+				components.EmitAudio(props.Sound, components.EventPress)
+				if props.ExpandedItemID != nil && strings.TrimSpace(item.Detail) != "" {
+					if *props.ExpandedItemID == key {
+						*props.ExpandedItemID = ""
+					} else {
+						*props.ExpandedItemID = key
+					}
+				}
+				if props.OnSelectItem != nil {
+					props.OnSelectItem(item)
+				}
+			}
+			if detailOpen {
+				ui.Scroll(c.Key(key+"-detail")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Padding(theme.Space2).
+					Radius(theme.RadiusChip).Background(p.CodeBg).Border(theme.BorderHairline, p.CodeBorder).
+					Children(func() {
+						ui.Text(c, item.Detail).FontSize(theme.FontCaption).Font("monospace").
+							TextColor(p.Text).Wrap().Selectable()
+					})
+			}
+		}
+	})
 }
 
 func renderToolStatus(c *ui.Context, st Status, p theme.Palette) {

@@ -26,6 +26,7 @@ go vet ./internal/...
 
 # Each entry: package | test pattern | flow it covers.
 flows=(
+  "./internal/app|TestBrowserAddressSearchRedirectDraftAndExternalHandoff|Browser UI: search, draft retention and explicit handoff (test host)"
   "./internal/app|TestCindyProjectRunRecoveryRealSDK|Multi-directory project, active-run model change, authentication failure and draft-preserving retry"
   "./internal/pi|TestConnectHandshake|Sidecar handshake and auth"
   "./internal/pi|TestSessionEventStream|Session streaming"

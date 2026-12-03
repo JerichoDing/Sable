@@ -50,7 +50,12 @@ func TestDSChromeHeaderTogglesShellSidebarInsteadOfOpeningDirectory(t *testing.T
 	ch := New("")
 	collapsed, toggles := false, 0
 	ch.OnToggleSidebar = func() { collapsed = !collapsed; toggles++ }
-	ch.SidebarCollapsed = func() bool { return collapsed }
+	ch.SidebarToggleLabel = func() string {
+		if collapsed {
+			return ""
+		}
+		return "收起侧栏"
+	}
 	tt := ui.NewTester(ch.ViewCompact, 420, 580)
 	tt.Frame()
 	if _, ok := tt.Find("打开会话目录"); ok {
@@ -63,8 +68,8 @@ func TestDSChromeHeaderTogglesShellSidebarInsteadOfOpeningDirectory(t *testing.T
 		t.Fatalf("header collapse: toggles=%d collapsed=%v drawer=%v", toggles, collapsed, ch.sessionDrawer)
 	}
 	tt.Frame()
-	if _, ok := tt.Find("展开侧栏"); !ok {
-		t.Fatal("collapsed sidebar did not expose the restore action")
+	if _, ok := tt.Find("展开侧栏"); ok {
+		t.Fatal("chat header duplicated the visible rail’s restore action")
 	}
 }
 

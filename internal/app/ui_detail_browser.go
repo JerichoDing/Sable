@@ -20,6 +20,9 @@ func (a *App) openDetailBrowser(ch *chat.Chat) {
 		d = &conversationDock{width: workspaceWidthPreference(a.workspaceWidth)}
 		a.conversationDocks[ch] = d
 	}
+	if len(d.tabs) > 0 && d.tabs[d.active].browser != nil {
+		d.detailBrowserTab = d.tabs[d.active]
+	}
 	if d.detailBrowserTab == nil || d.detailBrowserTab.closed {
 		for _, tab := range d.tabs {
 			if tab.browser != nil && !tab.closed {
@@ -42,6 +45,7 @@ func (a *App) newDetailBrowserTab(ch *chat.Chat, d *conversationDock) {
 	tab := &conversationDockTab{id: d.next, kind: "browser", title: "浏览器", root: ch.ProjectRoot()}
 	d.tabs = append(d.tabs, tab)
 	d.detailBrowserTab = tab
+	d.active = len(d.tabs) - 1
 	a.startDockBrowser(tab, a.browserScopeForChat(ch))
 }
 
@@ -51,17 +55,22 @@ func (a *App) newDetailBrowserTab(ch *chat.Chat, d *conversationDock) {
 func (a *App) detailBrowserView(c *ui.Context, ch *chat.Chat, d *conversationDock) {
 	ui.Column(c.Key("detail-browser")).Fill().MinHeight(0).Label("Bot 详情浏览器").Children(func() {
 		closeIndex := -1
-		ui.ScrollHorizontal(c.Key("browser-tabs")).Scrollbars(false).Role(ui.RoleTabList).Label("详情浏览器标签列表").FillWidth().Height(theme.ControlHeightPill).Shrink(0).Children(func() {
+		strip := ui.ScrollHorizontal(c.Key("browser-tabs")).Scrollbars(false).Role(ui.RoleTabList).Label("详情浏览器标签列表").FillWidth().Height(theme.ControlHeightPill).Shrink(0)
+		strip.Children(func() {
 			for i, tab := range d.tabs {
 				if tab.browser == nil || tab.closed {
 					continue
 				}
 				tab.browser.refresh(tab)
 				key := strconv.Itoa(tab.id)
-				ui.Row(c.Key(key)).Shrink(0).AlignItems(ui.Center).Children(func() {
-					selected := d.detailBrowserTab == tab
+				group := ui.Row(c.Key(key)).Shrink(0).AlignItems(ui.Center)
+				selected := d.detailBrowserTab == tab
+				if selected {
+					revealWorkspaceTab(strip, group, tab)
+				}
+				group.Children(func() {
 					b := ui.ButtonBase(c.Key("select")).Role(ui.RoleTab).Label("详情浏览器标签 " + key).Tooltip(tab.title).Checked(selected).
-						Height(theme.ControlHeightPill).MaxWidth(theme.ComposerMenuWidth).PaddingX(theme.Space2).Radius(theme.RadiusInput)
+						Height(theme.ControlHeightPill).MaxWidth(workspaceTabLabelWidth(strip)).MinWidth(0).PaddingX(theme.Space2).Radius(theme.RadiusInput)
 					listRowFeedback(c, b, a.pal, selected)
 					if selected && d.detailBrowserRefocus {
 						b.Focus().ScrollIntoView()
@@ -71,6 +80,7 @@ func (a *App) detailBrowserView(c *ui.Context, ch *chat.Chat, d *conversationDoc
 						ui.Text(c, tab.title).FontSize(theme.FontSecondary).TextColor(a.pal.Text).SingleLine().Ellipsis("…").MinWidth(0)
 					})
 					if b.Clicked() {
+						d.active = i
 						d.detailBrowserTab = tab
 					}
 					if a.iconButton(c.Key("close"), icons.Close, theme.IconSmall, a.pal.Muted, "关闭详情浏览器标签 "+key).Clicked() {
@@ -83,9 +93,13 @@ func (a *App) detailBrowserView(c *ui.Context, ch *chat.Chat, d *conversationDoc
 			d.closeTab(closeIndex)
 			d.detailBrowserRefocus = true
 			if d.detailBrowserTab == nil {
-				for _, tab := range d.tabs {
-					if tab.browser != nil {
-						d.detailBrowserTab = tab
+				// Prefer the next browser in strip order, then the previous one.
+				for i, tab := range d.tabs {
+					if tab.browser == nil {
+						continue
+					}
+					d.active, d.detailBrowserTab = i, tab
+					if i >= closeIndex {
 						break
 					}
 				}

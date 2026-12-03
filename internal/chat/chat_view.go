@@ -98,11 +98,17 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 		ch.messageLink = messageLinkState{}
 	}
 	rows, msgFirstRow := ch.buildTranscriptRows(msgs)
-	if ch.messageLink.scroll {
-		for i, row := range rows {
-			if row.msg.entryID == ch.messageLink.entryID && row.chunkIdx == 0 {
-				ch.list.ScrollTo(i, ui.Start)
-				ch.messageLink.scroll = false
+	linkedRow := -1
+	if ch.messageLink.selected != "" {
+		for i, msg := range msgs {
+			if msg.entryID == ch.messageLink.selected {
+				linkedRow = msgFirstRow[i]
+				if ch.messageLink.scroll {
+					if linkedRow >= 0 {
+						ch.list.ScrollTo(linkedRow, ui.Start)
+					}
+					ch.messageLink.scroll = false
+				}
 				break
 			}
 		}
@@ -150,7 +156,7 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 			} else if len(msgs) == 0 {
 				ch.welcomeView(c)
 			} else {
-				ch.transcriptView(c, main.Bounds().W, msgs, rows, msgFirstRow)
+				ch.transcriptView(c, main.Bounds().W, msgs, rows, msgFirstRow, linkedRow)
 			}
 			if ch.history.only {
 				ch.historyFooter(c)

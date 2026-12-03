@@ -48,7 +48,6 @@ type toolCall struct {
 	result    string
 	truncated bool
 	state     toolState
-	open      bool // 详情展开
 	startedAt time.Time
 	duration  time.Duration
 }
@@ -78,19 +77,16 @@ type message struct {
 	text                             string
 	quote                            string
 	thinking                         string
-	// thinkingOpen 保留用户对思考过程折叠面板的选择，避免每帧按 done 重置。
-	thinkingOpen     bool
-	thinkingOpenSet  bool
-	tools            []*toolCall
-	toolsExpanded    bool
-	toolsExpandedSet bool
-	expandedToolID   string
-	done             bool
-	files            []attachment
-	copyFeedback     components.CopyFeedback
-	linkFeedback     components.CopyFeedback
-	exportBusy       bool
-	actionError      string
+	// The first assistant message owns the disclosure across all SDK steps of the turn.
+	traceOpen      bool
+	tools          []*toolCall
+	expandedToolID string
+	done           bool
+	files          []attachment
+	copyFeedback   components.CopyFeedback
+	linkFeedback   components.CopyFeedback
+	exportBusy     bool
+	actionError    string
 	// model/at 是 assistant 消息头的模型短名与到达时刻（pilot 对齐：
 	// 头像旁的模型名 + 时间行）。user 消息不用。
 	model            string
@@ -420,10 +416,9 @@ type Chat struct {
 	// header's leading sidebar icon controls the shell rather than opening a
 	// second session directory.
 	OnToggleSidebar func()
-	// SidebarCollapsed reports the current shell presentation for the header's
-	// accessible label. It is nil outside the application shell.
-	SidebarCollapsed func() bool
-	OnRetryModels    func()
+	// SidebarToggleLabel is empty when the visible navigation rail owns the toggle.
+	SidebarToggleLabel func() string
+	OnRetryModels      func()
 	// files 是 @ 引用的项目文件索引（首次 @ 时构建）。
 	files *fileIndex
 	// perm 是挂起中的权限请求（同时至多一条：SDK 顺序执行工具）。

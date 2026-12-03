@@ -177,3 +177,46 @@ func TestDetailBrowserPendingCloseRetryAndOwnerIsolation(t *testing.T) {
 		t.Fatal("closing secondary affected primary details or split")
 	}
 }
+
+func TestDetailBrowserActiveTabRevealedAndAdjacentAfterClose(t *testing.T) {
+	a, ch := folderTestApp(t)
+	f := &fakeDockBrowser{closed: make(chan string, 16), url: "about:blank"}
+	a.dockBrowserOverride = f
+	t.Cleanup(a.closeConversationDocks)
+	tt := folderTester(a, ch, 700, 580, false)
+	scheduleClick(t, tt, "会话详情")
+	scheduleClick(t, tt, "打开会话浏览器")
+	for i := 0; i < 9; i++ {
+		scheduleClick(t, tt, "新建浏览器标签")
+	}
+	d := a.conversationDocks[ch]
+	check := func() {
+		t.Helper()
+		tt.Frame()
+		tt.Frame()
+		selected := d.detailBrowserTab
+		strip := foundationRect(t, tt, "详情浏览器标签列表")
+		primary := foundationRect(t, tt, fmt.Sprintf("详情浏览器标签 %d", selected.id))
+		close := foundationRect(t, tt, fmt.Sprintf("关闭详情浏览器标签 %d", selected.id))
+		if primary.X < strip.X-1 || close.X+close.W > strip.X+strip.W+1 || d.tabs[d.active] != selected {
+			t.Fatalf("selected tab outside strip: tab %d select=%+v close=%+v strip=%+v", selected.id, primary, close, strip)
+		}
+	}
+	check()
+	tt.SetSize(375, 560)
+	check()
+	last := d.detailBrowserTab
+	ch.BackFromDetailBrowser()
+	tt.Frame()
+	scheduleClick(t, tt, "打开会话浏览器")
+	check()
+	if d.detailBrowserTab != last || f.next != 10 {
+		t.Fatal("reopening did not restore the selected native target")
+	}
+	previous := d.tabs[d.active-1]
+	scheduleClick(t, tt, fmt.Sprintf("关闭详情浏览器标签 %d", last.id))
+	check()
+	if d.detailBrowserTab != previous || !tt.Focused(fmt.Sprintf("详情浏览器标签 %d", previous.id)) {
+		t.Fatal("closing the last selected tab did not focus the adjacent page")
+	}
+}

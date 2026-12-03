@@ -1,6 +1,9 @@
 package chat
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 const (
 	// markdownChunkThreshold keeps short and medium messages as a single
@@ -243,6 +246,7 @@ type transcriptChunkKey struct {
 }
 
 type transcriptRow struct {
+	trace     []*message // Only the first row of an assistant turn carries its execution history.
 	msgIdx    int
 	msg       *message
 	chunkIdx  int
@@ -257,28 +261,57 @@ func (ch *Chat) buildTranscriptRows(msgs []*message) ([]transcriptRow, []int) {
 	} else {
 		ch.msgFirstRow = ch.msgFirstRow[:len(msgs)]
 	}
-	for i, m := range msgs {
-		ch.msgFirstRow[i] = len(ch.transcriptRows)
-		if m.mine || m.text == "" {
-			ch.transcriptRows = append(ch.transcriptRows, transcriptRow{
-				msgIdx:    i,
-				msg:       m,
-				chunkIdx:  0,
-				chunkCnt:  1,
-				chunkText: m.text,
-			})
-			continue
+	for start := 0; start < len(msgs); {
+		end := start + 1
+		var trace []*message
+		if !msgs[start].mine {
+			for end < len(msgs) && !msgs[end].mine {
+				end++
+			}
+			if slices.ContainsFunc(msgs[start:end], ch.hasVisibleTrace) {
+				trace = msgs[start:end]
+			}
 		}
-		chunks := m.mdChunks.Chunks(m.text)
-		for k, part := range chunks {
-			ch.transcriptRows = append(ch.transcriptRows, transcriptRow{
-				msgIdx:    i,
-				msg:       m,
-				chunkIdx:  k,
-				chunkCnt:  len(chunks),
-				chunkText: part,
-			})
+		anchor := len(ch.transcriptRows)
+		for i := start; i < end; i++ {
+			m := msgs[i]
+			var header []*message
+			if i == start {
+				header = trace
+			}
+			// A bodyless step only needs a row if it hosts the disclosure,
+			// a recovery action or the current first-token waiting indicator.
+			waiting := i == end-1 && !m.done && !ch.hasVisibleTrace(m)
+			if !m.mine && m.text == "" && m.failure == nil && header == nil && !waiting {
+				ch.msgFirstRow[i] = anchor
+				continue
+			}
+			ch.msgFirstRow[i] = len(ch.transcriptRows)
+			ch.appendMessageRows(i, m, header)
 		}
+		if len(ch.transcriptRows) == anchor {
+			// With both detail preferences off a bodyless turn has no visible
+			// response. Its links can still lead back to the originating prompt.
+			for i := start; i < end; i++ {
+				ch.msgFirstRow[i] = anchor - 1
+			}
+		}
+		start = end
 	}
 	return ch.transcriptRows, ch.msgFirstRow
+}
+
+func (ch *Chat) appendMessageRows(i int, m *message, trace []*message) {
+	row := transcriptRow{msgIdx: i, msg: m, chunkCnt: 1, chunkText: m.text, trace: trace}
+	if m.mine || m.text == "" {
+		ch.transcriptRows = append(ch.transcriptRows, row)
+		return
+	}
+	chunks := m.mdChunks.Chunks(m.text)
+	row.chunkCnt = len(chunks)
+	for k, part := range chunks {
+		row.chunkIdx, row.chunkText = k, part
+		ch.transcriptRows = append(ch.transcriptRows, row)
+		row.trace = nil
+	}
 }

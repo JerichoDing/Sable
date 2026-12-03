@@ -187,7 +187,8 @@ func (ch *Chat) messageEditor(c *ui.Context, welcome bool, minHeight float32) ui
 			return ch.composerKey(key, mods)
 		},
 	}
-	area := richtext.EditorBase(c.Key("message-editor"), doc, opts)
+	// The surrounding composer card draws the neutral focus outline.
+	area := richtext.EditorBase(c.Key("message-editor"), doc, opts).FocusRing(false)
 	if !area.Focused() {
 		ch.composer.composing = false
 	}

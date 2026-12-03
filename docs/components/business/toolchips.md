@@ -48,21 +48,17 @@ type Props struct {
 }
 
 func View(c *ui.Context, props Props) ui.Element
+func Rows(c *ui.Context, props Props) ui.Element
 ```
 
 ## 3. 最小可运行示例
 
 ```go
-// 生产接线示例（internal/chat/chat_view.go toolsBlock）
-toolchips.View(c, toolchips.Props{
-    Model: toolchips.Model{
-        Key:   fmt.Sprintf("tools-%d", m.id),
-        Items: items,
-    },
-    Expanded:       &open,
+// 聊天在整轮执行记录展开后复用工具行。
+toolchips.Rows(c, toolchips.Props{
+    Model:          toolchips.Model{Items: items},
     ExpandedItemID: &m.expandedToolID,
     Sound:          ch.Sound,
-    OnToggle:       func(next bool) { m.toolsExpanded, m.toolsExpandedSet = next, true },
 })
 ```
 
@@ -78,7 +74,7 @@ toolchips.View(c, toolchips.Props{
 
 ## 6. 使用页面、数据映射、差异与来源许可
 
-- **生产使用点**：`internal/chat/chat_view.go`（`toolsBlock`，真实绑定 `m.tools`）。
+- **生产使用点**：`internal/chat/chat_view_messages.go`（`turnTrace` 按用户轮次汇总运行及失败数，`toolRows` 在用户展开后展示每步工具）。
 - **参考与许可**：[Beautiful UI `#tool-chips`](https://www.beautifului.dev/#tool-chips)（MIT License）；截图见 `docs/references/beautifului/screenshots/tool-chips-{light,dark}.png` 与 `tool-chips-expanded-{light,dark}.png`。
 
 ## 7. 测试与验证命令

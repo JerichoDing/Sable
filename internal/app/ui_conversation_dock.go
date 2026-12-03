@@ -279,6 +279,30 @@ func (a *App) closeConversationDocks() {
 	a.dockOwner = nil
 }
 
+// Reveal once per selection or viewport change. Leaving the tab strip alone
+// between those events lets the user scroll back to other tabs.
+func revealWorkspaceTab(strip, group ui.Element, tab *conversationDockTab) {
+	type selection struct {
+		tab   *conversationDockTab
+		width float32
+		title string
+	}
+	current := selection{tab, strip.Bounds().W, tab.title}
+	last := ui.Local(strip, "revealed-tab", func() selection { return selection{} })
+	if *last != current {
+		group.ScrollIntoView()
+		*last = current
+	}
+}
+
+func workspaceTabLabelWidth(strip ui.Element) float32 {
+	if w := strip.Bounds().W; w > 0 {
+		// Reserve the sibling close button even when the title is a long URL.
+		return max(0, min(theme.WorkspaceTabMaxWidth, w-theme.IconSmall-theme.IconButtonPad))
+	}
+	return theme.WorkspaceTabMaxWidth
+}
+
 // State matrix: tabs use shared list feedback for selected/hover/press and the
 // native focus ring; close is a sibling action. A hidden dock keeps all tabs.
 func (a *App) conversationDockView(c *ui.Context, d *conversationDock) {
@@ -298,14 +322,19 @@ func (a *App) conversationDockView(c *ui.Context, d *conversationDock) {
 		ui.Box(c).Height(topBar(c)).Shrink(0)
 		closeIndex := -1
 		ui.Row(c).FillWidth().Shrink(0).Height(theme.DetailToolbarHeight).PaddingX(theme.Space2).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
-			ui.ScrollHorizontal(c.Key("workspace-tabs")).Scrollbars(false).Role(ui.RoleTabList).Grow(1).MinWidth(0).Height(theme.ControlHeightPill).Children(func() {
+			strip := ui.ScrollHorizontal(c.Key("workspace-tabs")).Scrollbars(false).Role(ui.RoleTabList).Label("工作面板标签列表").Grow(1).MinWidth(0).Height(theme.ControlHeightPill)
+			strip.Children(func() {
 				for i, tab := range d.tabs {
 					group := ui.Row(c.Key("workspace-tab-" + strconv.Itoa(tab.id))).Shrink(0).AlignItems(ui.Center).Radius(theme.RadiusInput)
 					if d.active == i {
 						group.Background(a.pal.Press)
+						revealWorkspaceTab(strip, group, tab)
 					}
 					group.Children(func() {
 						b := ui.ButtonBase(c.Key("select")).Height(theme.ControlHeightRow).PaddingX(theme.Space2).Radius(theme.RadiusInput).Role(ui.RoleTab).Label("面板标签 " + tab.title).Checked(d.active == i)
+						if tab.browser != nil {
+							b.MaxWidth(workspaceTabLabelWidth(strip)).MinWidth(0).Tooltip(tab.title)
+						}
 						listRowFeedback(c, b, a.pal, false)
 						b.Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 							icon := icons.Folder
@@ -331,7 +360,7 @@ func (a *App) conversationDockView(c *ui.Context, d *conversationDock) {
 								icon = icons.BotFace
 							}
 							ui.Icon(c, icon).Size(theme.IconNav, theme.IconNav).TextColor(a.pal.Muted)
-							ui.Text(c, tab.title).FontSize(theme.FontBody).TextColor(a.pal.Text).SingleLine()
+							ui.Text(c, tab.title).FontSize(theme.FontBody).TextColor(a.pal.Text).SingleLine().MinWidth(0).Ellipsis("…")
 						})
 						if b.Clicked() {
 							d.active = i

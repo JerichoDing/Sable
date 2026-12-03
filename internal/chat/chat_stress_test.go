@@ -33,7 +33,8 @@ func TestLongSessionStress50KBStreamConcurrentFailedToolsAndConsecutiveApprovals
 	}
 	ch.nextID = nextID
 
-	// Start a live heavy assistant turn: long reasoning + 10 concurrent/failed tools + 50KB Markdown stream.
+	// Start a live heavy turn after a new prompt.
+	ch.appendQuotedUser("检查并发工具", nil, "")
 	ch.handleEvent(protocol.Event{Type: protocol.EventMessageStart, Role: "assistant"})
 	longThinking := strings.Repeat("先逐层核对 token 对比度、焦点归还、IME 组合态保护与窄窗换行。\n\n", 80)
 	ch.handleEvent(protocol.Event{Type: protocol.EventThinkingDelta, Text: longThinking})
@@ -90,8 +91,7 @@ func TestLongSessionStress50KBStreamConcurrentFailedToolsAndConsecutiveApprovals
 
 	// Scroll back to the start of the long reply, expand a failed tool with a huge
 	// stack dump, and verify its summary badge & height-bounded detail box render cleanly.
-	last.toolsExpanded = true
-	last.toolsExpandedSet = true
+	last.traceOpen = true
 	last.expandedToolID = "tc-3"
 	ch.list.ScrollTo(ch.msgFirstRow[len(ch.messages)-1], ui.Start)
 	tt.Frame()

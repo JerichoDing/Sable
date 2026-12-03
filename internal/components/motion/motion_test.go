@@ -169,3 +169,26 @@ func TestPressAndReleasePaintImmediately(t *testing.T) {
 		t.Fatal("release animated back from the pressed state")
 	}
 }
+
+func TestKeyboardActivationPaintsNewSelectionImmediately(t *testing.T) {
+	var selected bool
+	var shown, target ui.Color
+	tt := ui.NewTester(func(c *ui.Context) {
+		p := theme.PaletteFor(c.Theme())
+		b := ui.ButtonBase(c).Label("选择").Size(60, 32)
+		target = p.Card
+		if selected {
+			target = p.Accent
+		}
+		shown = ColorFade(c, b, "selection", target)
+		if b.Clicked() {
+			selected = !selected
+		}
+	}, 160, 100)
+	tt.Key(0, ui.KeyTab)
+	tt.Key(0, ui.KeyEnter)
+	tt.Frame()
+	if !selected || shown != target {
+		t.Fatal("keyboard selection waited for a pointer animation")
+	}
+}

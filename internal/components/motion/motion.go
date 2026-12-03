@@ -20,7 +20,7 @@ type fadeChannel struct {
 	epoch               uint64
 	from, target, shown ui.Color
 	start               time.Time
-	pressed             bool
+	activated           bool
 }
 
 // ColorFade animates within one theme and motion preference. Start a new
@@ -39,16 +39,18 @@ func ColorFade(c *ui.Context, el ui.Element, key string, target ui.Color) ui.Col
 		state.epoch++
 	}
 	channel := ui.Local(el, key, func() fadeChannel { return fadeChannel{epoch: state.epoch, shown: target, target: target} })
-	pressed := el.Pressed()
+	// Keyboard activation and a quick click can complete between two paints.
+	// Bypass the fade for the following paint too, when selection is rebuilt.
+	activated := el.Pressed() || el.Clicks() > 0
 	switch {
-	case reduced || channel.epoch != state.epoch || pressed || channel.pressed:
+	case reduced || channel.epoch != state.epoch || activated || channel.activated:
 		channel.start = time.Time{}
 		channel.shown, channel.target = target, target
 	case channel.target != target:
 		channel.start = c.Now()
 		channel.from, channel.target = channel.shown, target
 	}
-	channel.epoch, channel.pressed = state.epoch, pressed
+	channel.epoch, channel.activated = state.epoch, activated
 	if !channel.start.IsZero() {
 		fraction := min(float32(1), float32(c.Now().Sub(channel.start))/float32(theme.ColorFade))
 		channel.shown = channel.from.Mix(target, ui.EaseOut(fraction))

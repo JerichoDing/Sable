@@ -103,7 +103,14 @@ func (a *App) setupComputerStop() {
 	mygo.Screen.OnDisplaysChanged(func() {
 		a.onMain(func() {
 			if a.computerHUD != nil && a.computerHUD.IsVisible() {
-				a.positionComputerHUD()
+				r := a.computerHUD.Bounds()
+				area := mygo.Screen.DisplayMatching(r).WorkArea
+				// Keep the user's dragged position when the display still fits it.
+				x := max(area.X, min(r.X, area.X+area.Width-r.Width))
+				y := max(area.Y, min(r.Y, area.Y+area.Height-r.Height))
+				if x != r.X || y != r.Y {
+					a.computerHUD.SetPosition(x, y)
+				}
 			}
 		})
 	})
@@ -185,7 +192,7 @@ func (a *App) computerHUDView(c *ui.Context) {
 		title = st.Preview.Label
 	}
 
-	ui.Column(c).Fill().Padding(theme.Space3).Gap(theme.Space2).
+	ui.Column(c).Fill().Padding(theme.Space3).Gap(theme.Space2).DragWindow().Cursor(ui.CursorGrab).
 		Background(pal.PopoverFill).Border(theme.PopoverBorderWidth, pal.PopoverEdge).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
 			ui.Text(c, title).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).
@@ -262,8 +269,13 @@ func (a *App) stopComputer() {
 }
 
 func (a *App) positionComputerHUD() {
-	r := mygo.Screen.PrimaryDisplay().WorkArea
-	a.computerHUD.SetPosition(r.X+r.Width-theme.ComputerHUDWidth-int(theme.Space4), r.Y+r.Height-theme.ComputerHUDHeight-int(theme.Space4))
+	r := mygo.Screen.DisplayMatching(a.win.Bounds()).WorkArea
+	pos := computerHUDOrigin(r)
+	a.computerHUD.SetPosition(pos.X, pos.Y)
+}
+
+func computerHUDOrigin(area mygo.Rectangle) mygo.Point {
+	return mygo.Point{X: area.X + max(0, area.Width-theme.ComputerHUDWidth-int(theme.Space4)), Y: area.Y + int(theme.Space4)}
 }
 
 // openMacOSPrivacyPane opens macOS System Settings to the requested TCC pane

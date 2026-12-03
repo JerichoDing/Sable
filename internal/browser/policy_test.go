@@ -36,6 +36,10 @@ func TestNormalizeNavigationTarget(t *testing.T) {
 		{"chrome://settings", "", false, true},
 		{"about:config", "", false, true},
 		{"https://user:secret@example.com/", "", false, true},
+		{"user:secret@example.com/private", "", false, true},
+		{"/Users/test/Private Notes", "", false, true},
+		{`C:\Private Documents\notes.txt`, "", false, true},
+		{"example.com/team/@someone", "https://example.com/team/@someone", false, false},
 	}
 
 	for _, tc := range cases {

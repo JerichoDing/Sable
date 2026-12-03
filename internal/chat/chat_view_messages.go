@@ -20,7 +20,7 @@ import (
 
 // messageView 画一条完整消息（兼容单行调用点）。
 func (ch *Chat) messageView(c *ui.Context, m *message) {
-	ch.messageRowView(c, transcriptRow{msg: m, chunkIdx: 0, chunkCnt: 1, chunkText: m.text})
+	ch.messageRowView(c, transcriptRow{msg: m, chunkIdx: 0, chunkCnt: 1, chunkText: m.text, trace: []*message{m}})
 }
 
 // messageRowView 画消息或其增量虚拟化分块；短消息与长消息单块保持完全一致，
@@ -42,11 +42,10 @@ func (ch *Chat) messageRowView(c *ui.Context, row transcriptRow) {
 		}
 		col.Children(func() {
 			if isFirst {
+				ch.turnTrace(c, row.trace)
 				if m.text != "" {
 					ch.assistantMessageHeading(c, m)
 				}
-				ch.thinkingBlock(c, m)
-				ch.toolsBlock(c, m)
 			}
 			if isLast && m.failure != nil {
 				ch.replyFailureCard(c.Key(m.id), m.failure, false)
@@ -338,47 +337,73 @@ func (ch *Chat) isLastUser(m *message) bool {
 	return false
 }
 
-// thinkingBlock：思考文本折叠（有 thinking 才显示；完成后收起）。
-// 接入 Beautiful UI Thinking (ModeReasoning) 业务组件，保留受控展开状态与真实事件内容。
-func (ch *Chat) thinkingBlock(c *ui.Context, m *message) {
-	if !ch.displayPrefs.ShowThinking || m.thinking == "" {
+func (ch *Chat) hasVisibleTrace(m *message) bool {
+	return (ch.displayPrefs.ShowThinking && m.thinking != "") || (!ch.displayPrefs.HideToolCalls && len(m.tools) > 0)
+}
+
+// A Pi turn can emit several assistant messages before its final answer.
+// The outer disclosure owns every visible step, in the original message order.
+func (ch *Chat) turnTrace(c *ui.Context, steps []*message) {
+	var thoughts, calls, failed, running int
+	for _, step := range steps {
+		if ch.displayPrefs.ShowThinking && step.thinking != "" {
+			thoughts++
+		}
+		if !ch.displayPrefs.HideToolCalls {
+			calls += len(step.tools)
+			for _, tc := range step.tools {
+				switch tc.state {
+				case toolError:
+					failed++
+				case toolRunning:
+					running++
+				}
+			}
+		}
+	}
+	if thoughts+calls == 0 {
 		return
 	}
-	open := m.thinkingOpen
-	if !m.thinkingOpenSet {
-		open = !m.done && m.text == "" && len(m.tools) == 0
+	title := "思考过程"
+	if calls > 0 {
+		title = fmt.Sprintf("%d 次工具调用", calls)
+		if thoughts > 0 {
+			title = "思考过程 · " + title
+		}
 	}
-	st := bizcomponents.ThinkingStatusDone
-	if !m.done && m.text == "" {
-		st = bizcomponents.ThinkingStatusRunning
-	}
-	bizcomponents.Thinking(c, bizcomponents.ThinkingProps{
-		Model: bizcomponents.ThinkingModel{
-			Key:       fmt.Sprintf("thinking-%d", m.id),
-			Mode:      bizcomponents.ThinkingModeReasoning,
-			Status:    st,
-			Title:     "思考过程",
-			Reasoning: m.thinking,
+	owner := steps[0]
+	components.Disclosure(c, &owner.traceOpen, components.DisclosureOptions{
+		Key: fmt.Sprintf("turn-trace-%d", owner.id), Title: title, Sound: ch.Sound,
+		Trailing: func() {
+			if running > 0 {
+				components.Badge(c, components.BadgeOptions{Text: fmt.Sprintf("%d 运行中", running), Variant: components.BadgeAccent})
+			}
+			if failed > 0 {
+				components.Badge(c, components.BadgeOptions{Text: fmt.Sprintf("%d 失败", failed), Variant: components.BadgeDanger})
+			}
 		},
-		Expanded: &open,
-		Sound:    ch.Sound,
-		OnToggle: func(next bool) {
-			m.thinkingOpen, m.thinkingOpenSet = next, true
-		},
+	}, func() {
+		for _, step := range steps {
+			if !ch.hasVisibleTrace(step) {
+				continue
+			}
+			ui.Column(c.Key(step.id)).FillWidth().MinWidth(0).Gap(theme.Space1).Children(func() {
+				if ch.displayPrefs.ShowThinking && step.thinking != "" {
+					bizcomponents.ReasoningBody(c, step.thinking)
+				}
+				if !ch.displayPrefs.HideToolCalls && len(step.tools) > 0 {
+					ch.toolRows(c, step)
+				}
+			})
+		}
 	})
 }
 
 const slowToolThreshold = 45 * time.Second
 
-// toolsBlock：工具调用折叠汇总与详情（接入 Beautiful UI Tool Chips 业务组件，
-// 融入 EverMe 人话动作标签、耗时显示与长耗时温和提醒）。
-func (ch *Chat) toolsBlock(c *ui.Context, m *message) {
-	if ch.displayPrefs.HideToolCalls || len(m.tools) == 0 {
-		return
-	}
+func (ch *Chat) toolRows(c *ui.Context, m *message) {
 	now := ch.now()
 	items := make([]bizcomponents.ToolChipsToolItem, 0, len(m.tools))
-	hasActiveOrErr := false
 	for _, tc := range m.tools {
 		st := bizcomponents.ToolChipsStatusSuccess
 		slowHint := ""
@@ -386,7 +411,6 @@ func (ch *Chat) toolsBlock(c *ui.Context, m *message) {
 		switch tc.state {
 		case toolRunning:
 			st = bizcomponents.ToolChipsStatusRunning
-			hasActiveOrErr = true
 			if !tc.startedAt.IsZero() {
 				elapsed := now.Sub(tc.startedAt)
 				if elapsed >= slowToolThreshold {
@@ -395,7 +419,6 @@ func (ch *Chat) toolsBlock(c *ui.Context, m *message) {
 			}
 		case toolError:
 			st = bizcomponents.ToolChipsStatusFailed
-			hasActiveOrErr = true
 		}
 		detail := tc.input
 		if tc.result != "" {
@@ -418,21 +441,10 @@ func (ch *Chat) toolsBlock(c *ui.Context, m *message) {
 			Duration:    dur,
 		})
 	}
-	open := m.toolsExpanded
-	if !m.toolsExpandedSet {
-		open = hasActiveOrErr || len(m.tools) <= 3
-	}
-	bizcomponents.ToolChips(c, bizcomponents.ToolChipsProps{
-		Model: bizcomponents.ToolChipsModel{
-			Key:   fmt.Sprintf("tools-%d", m.id),
-			Items: items,
-		},
-		Expanded:       &open,
+	bizcomponents.ToolRows(c, bizcomponents.ToolChipsProps{
+		Model:          bizcomponents.ToolChipsModel{Items: items},
 		ExpandedItemID: &m.expandedToolID,
 		Sound:          ch.Sound,
-		OnToggle: func(next bool) {
-			m.toolsExpanded, m.toolsExpandedSet = next, true
-		},
 	})
 }
 
@@ -502,7 +514,7 @@ func activeTurnIndex(turns []bizcomponents.TurnRailTurn, firstVisible, lastVisib
 	return active
 }
 
-func (ch *Chat) transcriptView(c *ui.Context, paneWidth float32, msgs []*message, rows []transcriptRow, firstRows []int) {
+func (ch *Chat) transcriptView(c *ui.Context, paneWidth float32, msgs []*message, rows []transcriptRow, firstRows []int, linkedRow int) {
 	var turns []bizcomponents.TurnRailTurn
 	sidePadding := float32(chatPadX)
 	if paneWidth >= theme.TurnRailMinChatWidth {
@@ -526,7 +538,7 @@ func (ch *Chat) transcriptView(c *ui.Context, paneWidth float32, msgs []*message
 				if ch.find.open && ch.find.index >= 0 && ch.find.index < len(ch.find.hits) && ch.find.hits[ch.find.index] == i {
 					content.Background(ch.pal.AccentTint).Radius(theme.RadiusInput).Border(theme.BorderHairline, ch.pal.AccentBorder).Label("当前查找结果")
 				}
-				if !ch.find.open && ch.messageLink.selected != "" && row.msg.entryID == ch.messageLink.selected && row.chunkIdx == 0 {
+				if !ch.find.open && i == linkedRow {
 					content.Background(ch.pal.AccentTint).Radius(theme.RadiusInput).Border(theme.BorderHairline, ch.pal.AccentBorder).Label("链接消息")
 				}
 				content.Children(func() {

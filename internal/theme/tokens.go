@@ -247,6 +247,7 @@ const (
 	SidebarBotAvatar         float32 = 22
 	SidebarAccountRadius     float32 = RadiusUI
 	ChatMinWidth             float32 = 420
+	WorkspaceTabMaxWidth     float32 = 200
 	WorkspacePanelMinWidth   float32 = 360
 	WorkspacePanelWidth      float32 = 520
 	WorkspaceSplitPercent    float32 = 50 // equal initial shares for two workspace tabs
@@ -270,8 +271,8 @@ const (
 	ComposerPlusOpenAngle    float32 = 45 // 添加菜单展开时加号旋转角度
 	ComposerLineHeight       float32 = 24 // reference editor line box; 2-DIP vertical padding makes 28
 	ComposerMinHeight        float32 = 44 // single-row prompt bars
-	ChatComposerHeight       float32 = 96
-	WelcomeComposerHeight    float32 = 144
+	ChatComposerHeight       float32 = 104
+	WelcomeComposerHeight    float32 = 152
 	ComposerModelLabelMax    float32 = 200
 	ComposerMaxWidth         float32 = 880
 	ComposerDockHeight       float32 = 84 // mygo-music playerBarHeight bottom frost budget
@@ -514,6 +515,7 @@ const CapabilitySelectWidth float32 = 160
 
 // Managed browser output panels: use existing 320/280-DIP size tiers.
 const BrowserPreviewHeight float32 = 320
+const BrowserPreviewWidth float32 = 320 // Floating quiet-mode card, capped by its chat pane.
 const BrowserTextMaxHeight float32 = 280
 
 // Computer Use persistent stop surface and native preview; all use the 4-DIP grid.

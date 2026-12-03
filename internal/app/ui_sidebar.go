@@ -46,6 +46,9 @@ func (a *App) sidebar(c *ui.Context) {
 		top = topBar(c) + theme.Space1
 	}
 	if a.frameLayout.rail {
+		if bar := c.TitleBar(); bar.Left > 0 && bar.Bottom > 0 {
+			top = bar.Bottom + topEdgePad
+		}
 		ui.Column(c).Fill().Padding(top, theme.Space2, theme.Space3, theme.Space2).
 			AlignItems(ui.Center).Gap(theme.Space1).DragWindow().Children(func() {
 			a.sidebarRail(c)

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
 	"sable/internal/chat"
@@ -193,5 +194,17 @@ func TestUIComputerOnboardingAndHUDStops(t *testing.T) {
 				t.Fatal("HUD stop retained grant")
 			}
 		})
+	}
+}
+
+func TestComputerHUDStartsInsideDisplayTopRight(t *testing.T) {
+	for _, work := range []mygo.Rectangle{
+		{X: 0, Y: 38, Width: 1512, Height: 900},
+		{X: -1920, Y: -500, Width: 1920, Height: 1040},
+	} {
+		origin := computerHUDOrigin(work)
+		if origin.Y-work.Y != int(theme.Space4) || work.X+work.Width-origin.X-theme.ComputerHUDWidth != int(theme.Space4) {
+			t.Errorf("work area %+v placed floating preview at %+v", work, origin)
+		}
 	}
 }

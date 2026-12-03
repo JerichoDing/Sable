@@ -40,7 +40,7 @@ func (a *App) newChat() *chat.Chat {
 	ch.OnNavigationSearchIntent = func() { a.fileSearch.openGeneration++; a.frame.overlay = false }
 	ch.OnToggleSplit, ch.OnFork = a.toggleSplit, a.forkToSplit
 	ch.OnToggleSidebar = a.toggleSidebar
-	ch.SidebarCollapsed = func() bool { return a.frameLayout.rail }
+	ch.SidebarToggleLabel = a.chatSidebarToggleLabel
 	ch.SetMessageStyle(a.messageStyle)
 	ch.SetAvatarLook(a.avatarLook)
 	ch.SetCharacterMotion(a.botMotion)

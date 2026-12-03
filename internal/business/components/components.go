@@ -296,6 +296,8 @@ const (
 
 func Thinking(c *ui.Context, props ThinkingProps) ui.Element { return thinking.View(c, props) }
 
+func ReasoningBody(c *ui.Context, prose string) { thinking.ReasoningBody(c, prose) }
+
 // ToolChips
 type (
 	ToolChipsStatus   = toolchips.Status
@@ -314,6 +316,8 @@ const (
 func HumanActionLabel(name string) string { return toolchips.HumanActionLabel(name) }
 
 func ToolChips(c *ui.Context, props ToolChipsProps) ui.Element { return toolchips.View(c, props) }
+
+func ToolRows(c *ui.Context, props ToolChipsProps) ui.Element { return toolchips.Rows(c, props) }
 
 // TurnRail
 type (

@@ -16,7 +16,7 @@ func TestDisplayPreferencesChangeWidthsWithoutLosingContent(t *testing.T) {
 	ch.input = "draft"
 	ch.messages = []*message{
 		{id: 1, mine: true, text: strings.Repeat("用户内容 ", 35), done: true},
-		{id: 2, text: strings.Repeat("assistant text ", 20), done: true, thinking: "思考文本", thinkingOpen: true, thinkingOpenSet: true},
+		{id: 2, text: strings.Repeat("assistant text ", 20), done: true, thinking: "思考文本", traceOpen: true},
 	}
 	tt := ui.NewTester(ch.ViewCompact, 800, 700)
 	tt.Frame()
@@ -48,7 +48,7 @@ func TestDisplayPreferencesChangeWidthsWithoutLosingContent(t *testing.T) {
 	if flat.W <= narrow.W || user.W != unarrow.W {
 		t.Fatalf("flat must use independent width: %v %v %v", flat, user, unarrow)
 	}
-	if ch.sessionID != "existing" || ch.input != "draft" || ch.messages[1] != original || original.thinking != "思考文本" || !original.thinkingOpen {
+	if ch.sessionID != "existing" || ch.input != "draft" || ch.messages[1] != original || original.thinking != "思考文本" || !original.traceOpen {
 		t.Fatal("presentation reset state")
 	}
 	ch.SetDisplayPreferences(DisplayPreferences{BubbleWidth: -1, FlatWidth: 1000})

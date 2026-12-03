@@ -25,7 +25,7 @@ const focusProtectionWindow = 250 * time.Millisecond
 // uses WKWebsiteDataStore.defaultDataStore (no per-workspace cookie partition).
 type NativeEngine struct {
 	mu              sync.Mutex
-	create          func(mygo.WebViewOptions) (*mygo.WebView, error)
+	create          func(context.Context, mygo.WebViewOptions) (*mygo.WebView, error)
 	tabs            []*NativeTab
 	closed          bool
 	changed         func()
@@ -39,7 +39,7 @@ type NativeEngine struct {
 	now             func() time.Time
 }
 
-func NewNativeEngine(create func(mygo.WebViewOptions) (*mygo.WebView, error), present func(string)) *NativeEngine {
+func NewNativeEngine(create func(context.Context, mygo.WebViewOptions) (*mygo.WebView, error), present func(string)) *NativeEngine {
 	return &NativeEngine{
 		create:     create,
 		present:    present,
@@ -196,7 +196,7 @@ func (b *NativeEngine) NewTabContext(ctx context.Context) (Tab, error) {
 
 	// mygo adapter boundary: create WKWebView with Safari-compatible UserAgentSuffix.
 	// Never add TrustedOrigins or Go bindings to managed browsing pages.
-	view, err := b.create(mygo.WebViewOptions{
+	view, err := b.create(ctx, mygo.WebViewOptions{
 		Page: mygo.PageOptions{
 			UserAgentSuffix: fmt.Sprintf("Version/17.0 Safari/605.1.15 Sable/%s", ver),
 		},

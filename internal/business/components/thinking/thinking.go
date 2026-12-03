@@ -283,7 +283,7 @@ func renderExpandedBody(c *ui.Context, props Props, p theme.Palette) {
 		case ModeSteps:
 			renderSteps(c, m.Steps, p)
 		case ModeReasoning:
-			renderReasoning(c, m.Reasoning, p)
+			ReasoningBody(c, m.Reasoning)
 		case ModeSearch:
 			renderSearch(c, m.SearchQueries, m.SearchSources, props.Sound, props.OnOpenSource, p)
 		case ModeCoding:
@@ -323,7 +323,9 @@ func renderSteps(c *ui.Context, steps []StepItem, p theme.Palette) {
 	}
 }
 
-func renderReasoning(c *ui.Context, prose string, p theme.Palette) {
+// ReasoningBody renders selectable reasoning inside an open disclosure.
+func ReasoningBody(c *ui.Context, prose string) {
+	p := theme.PaletteFor(c.Theme())
 	paragraphs := strings.Split(strings.TrimSpace(prose), "\n\n")
 	ui.Scroll(c.Key("think-reasoning-scroll")).Scrollbars(false).FillWidth().MaxHeight(theme.SidebarSearchHeight).Children(func() {
 		ui.Column(c).FillWidth().Gap(theme.Space1 + theme.SpaceHalf).Children(func() {

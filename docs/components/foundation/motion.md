@@ -59,7 +59,7 @@ copied := copyFB.ActiveIn(c)
 
 | 原语 | 触发 / 运行 | 静止 / 边界 |
 |---|---|---|
-| `ColorFade` | 悬停按 `theme.ColorFade` 插值，按下与释放当帧切换到底色 | 深浅主题或 `ReduceMotion` 改变即换 epoch；不恢复旧的中间色 |
+| `ColorFade` | 悬停按 `theme.ColorFade` 插值。按下、释放、快速点击和键盘激活立即着色，下一帧绘制的新选中态也立即生效 | 深浅主题或 `ReduceMotion` 改变即换 epoch；不恢复旧的中间色 |
 | `EdgeShown` | 滚动边缘显示与隐藏 | 减少动态时跳到目标，不留下待恢复的渐变 |
 | `CopyFeedback` | `Mark` 记录截止、播报一次“已复制”并唤醒 UI；重复复制延长截止 | `ActiveIn` 只预约剩余时长，截止返回 false；不持续刷帧，减弱动效下仍可确认 |
 

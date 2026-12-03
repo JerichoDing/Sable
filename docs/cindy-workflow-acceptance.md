@@ -60,7 +60,7 @@
 
 ## 复现与证据
 
-2026-12-02 在 macOS 上验证通过：`go build ./...` 构建成功，`go test ./internal/...` 全部通过，`scripts/e2e.sh` 的 31 条流程全部通过。受影响的原生交互回归连续运行五次通过。Sidecar TypeScript 类型检查通过，Bun 测试 539 项通过、0 项失败。
+2026-12-02 在 macOS 上验证通过：`go build ./...` 构建成功，`go test ./internal/...` 全部通过，`scripts/e2e.sh` 的 32 条流程全部通过。受影响的原生交互回归连续运行五次通过。Sidecar TypeScript 类型检查通过，Bun 测试 539 项通过、0 项失败。
 
 在正式仓库根目录执行。SDK 场景由端到端脚本登记，缺失或跳过会使脚本失败。
 
@@ -73,8 +73,24 @@ SABLE_WORKFLOW_SCREENSHOTS="$PWD/docs/references/cindy-workflow" go test -count=
 
 原生窗口渲染样本：[新会话输入框](references/cindy-workflow/light-new-composer.png)、[双目录表单](references/cindy-workflow/light-project-form.png)、[首页与草稿](references/cindy-workflow/light-project.png)、[正常完成](references/cindy-workflow/light-completed.png)、[深色鉴权失败](references/cindy-workflow/dark-recovery.png)、[375px 失败详情](references/cindy-workflow/narrow-recovery.png)、[375×360 设置](references/cindy-workflow/narrow-settings.png)、[深色模型抽屉](references/cindy-workflow/dark-model-drawer.png)。
 
+### 输入框与会话浏览器复核
+
+- `TestComposerWelcomeAndConversationToolbars` 在 280、375、900 DIP 宽度和明暗主题下核对编辑区、底部操作和会话用量栏。新会话最低 152 DIP，对话中最低 104 DIP。输入区切换及添加附件后草稿与焦点均保留。
+- `TestPressAndReleasePaintImmediately`、`TestKeyboardActivationPaintsNewSelectionImmediately` 验证按压和键盘激活的反馈在当帧绘制。编辑器焦点使用整张输入卡的中性灰外框。
+- 在独立 macOS 测试窗口，从「设置 → 浏览器」输入本机服务地址，观察到 WKWebView 加载首页，点击页内链接进入第二页，使用后退返回首页。窗口缩至 600×620 后仍显示同一网页。[桌面实机截图](references/cindy-workflow/browser-workspace-macos.png) · [窄窗实机截图](references/cindy-workflow/browser-narrow-macos.png)
+- 在 macOS 通过受管浏览器的 `new_tab` 打开百度首页。修复前，后台视口为 0×0，自动聚焦后横向偏移 43、纵向偏移 209。修复后初始视口为 520×568，展开面板后为 519×574，两次滚动偏移均为零。未接管时首页标识和搜索框完整可见。窗口隐藏时，本机测试页也在脚本执行之初读到了非零视口。[百度首页与侧栏展开按钮实机截图](references/cindy-workflow/browser-agent-viewport-macos.png)
+- `TestSidebarRestoreClearsTrafficLightsInRailAndNarrowHeader` 核对展开入口与窗口按钮的间距和窄窗抽屉。 `TestBrowserInitialLayoutWaitsForEachPageBeforeNavigation` 验证每个新标签先完成布局再导航。 `TestBrowserReadOnlyPageKeepsContrastAndTakesOverOnClick` 对比接管前后的原生页面区域并验证首次点击接管。
+- `TestSettingsBrowserDelayedCreationKeepsFirstNavigation` 覆盖启动失败后的原地址重试和关闭后迟到的创建结果。`TestBrowserAddressSearchRedirectDraftAndExternalHandoff` 使用测试宿主核对搜索、地址全选、新草稿保护、默认浏览器收到的 URL 和打开失败的反馈。
+- `TestDetailBrowserActiveTabRevealedAndAdjacentAfterClose` 覆盖多标签、缩窄、收起重开及关闭后的焦点。`TestBrowserPresentationKeepsSettingsAndOtherConversation` 验证后台网页呈现时保留当前设置和会话。
+
 ## 外部能力与验证边界
 
 - 麦克风尚无转写后端，界面提供明确原因。飞书 IM 尚无接收消息及绑定 Bot 的网关，设置页展示状态，并可检测已有 CLI 工具。
 - 测试使用真实 Pi SDK、Git 和 SQLite。线上模型计费、真实供应商凭据、私有仓库 SSH 身份、第三方 OAuth 浏览器登录均需实际账号。正式产品从服务读取模型及授权状态。
 - 截图来自 macOS 上 MyGo 的原生视图测试渲染器。系统目录选择器由适配器返回隔离目录；实体触屏、系统 TCC 授权弹窗、Windows 和 Linux 桌面外壳未做真机验收。
+
+## 浮动预览与每轮执行记录
+
+- macOS 电脑控制浮窗从主窗口所在显示器的工作区右上角出现。实机拖动标题后，窗口左上角从 (1136, 54) 移至 (1041, 117)。紧急停止按钮由 `TestUIComputerOnboardingAndHUDStops` 验证。
+- 安静模式浏览器预览从聊天区右上角出现。实机用本地网页验证了标题拖动。`TestFloatingPreviewDragBoundsAndControls` 验证拖动后刷新、点击缩略图、展开面板、隐藏以及缩窄窗口时的可见边界。
+- 每个用户轮次只有一个思考与工具记录入口。macOS 隔离实例回放两个工具步骤，初始只见汇总、失败数和助手正文，点击后两段思考及对应工具均可查看。见[收起截图](references/cindy-workflow/turn-trace-collapsed-macos.png)和[展开截图](references/cindy-workflow/turn-trace-expanded-macos.png)。`TestTurnTraceGroupsReplayAndStreamingSteps` 同时覆盖后续流式步骤、第二轮独立折叠、单工具详情、消息链接和显示偏好。

@@ -297,8 +297,15 @@ func TestChatViewRenders(t *testing.T) {
 	if !tt.HasText("写一个函数") || !tt.HasText("func f()") {
 		t.Fatal("streaming markdown not rendered")
 	}
+	if tt.HasText("read") {
+		t.Fatal("tool card opened before the user disclosed it")
+	}
+	if err := tt.Click("1 次工具调用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if !tt.HasText("read") {
-		t.Fatal("tool card not rendered")
+		t.Fatal("tool card not rendered after disclosure")
 	}
 
 	m.done = true

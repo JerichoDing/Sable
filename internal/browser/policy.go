@@ -154,13 +154,24 @@ func NormalizeNavigationTarget(raw string) (NormalizedTarget, error) {
 		return NormalizedTarget{PrimaryURL: trimmed}, nil
 	}
 
+	// A pasted local path may contain spaces. Never submit it to a search provider.
+	if strings.HasPrefix(trimmed, "/") || strings.HasPrefix(trimmed, "~/") || strings.HasPrefix(trimmed, "./") || strings.HasPrefix(trimmed, "../") || strings.HasPrefix(trimmed, `\\`) ||
+		(len(trimmed) >= 3 && trimmed[1] == ':' && (trimmed[2] == '\\' || trimmed[2] == '/')) {
+		return NormalizedTarget{}, fmt.Errorf("本地文件请使用文件预览")
+	}
 	// If there is no whitespace, check if it looks like a host/IP/domain/localhost.
 	if !strings.ContainsAny(trimmed, " \t\r\n") {
-		if target, ok := tryNormalizeBareHost(trimmed); ok {
-			if err := ValidateNavigationURL(target); err != nil {
-				return NormalizedTarget{}, err
+		candidate, err := url.Parse("http://" + trimmed)
+		if err == nil && candidate.User != nil {
+			return NormalizedTarget{}, fmt.Errorf("请移除网址中的登录信息")
+		}
+		if err == nil && candidate.Host != "" {
+			if target, ok := tryNormalizeBareHost(trimmed, candidate); ok {
+				if err := ValidateNavigationURL(target); err != nil {
+					return NormalizedTarget{}, err
+				}
+				return NormalizedTarget{PrimaryURL: target}, nil
 			}
-			return NormalizedTarget{PrimaryURL: target}, nil
 		}
 	}
 
@@ -207,16 +218,7 @@ func hasExplicitScheme(s string) bool {
 	return false
 }
 
-func tryNormalizeBareHost(raw string) (string, bool) {
-	// Reject embedded credentials in bare hosts (user:pass@host).
-	if strings.ContainsRune(raw, '@') {
-		return "", false
-	}
-	candidate := "http://" + raw
-	u, err := url.Parse(candidate)
-	if err != nil || u.Host == "" {
-		return "", false
-	}
+func tryNormalizeBareHost(raw string, u *url.URL) (string, bool) {
 	host := u.Hostname()
 	if host == "" {
 		return "", false

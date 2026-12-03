@@ -92,7 +92,7 @@ func TestUIAuditSendKeyboardAndThinkingPersistence(t *testing.T) {
 
 	ch.SetDisplayPreferences(DisplayPreferences{ShowThinking: true})
 	m := &message{done: true, thinking: "保留展开状态"}
-	tt = ui.NewTester(func(c *ui.Context) { ch.pal = theme.PaletteFor(c.Theme()); ch.thinkingBlock(c, m) }, 480, 320)
+	tt = ui.NewTester(func(c *ui.Context) { ch.pal = theme.PaletteFor(c.Theme()); ch.messageView(c, m) }, 480, 320)
 	if err := tt.Click("思考过程"); err != nil {
 		t.Fatal(err)
 	}

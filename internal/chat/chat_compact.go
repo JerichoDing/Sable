@@ -24,16 +24,19 @@ func (ch *Chat) compactHeader(c *ui.Context, width float32) {
 	header := ui.Row(c).Height(theme.ChatHeaderHeight).Shrink(0).FillWidth().
 		Padding(theme.ChatHeaderInset, theme.Space3, theme.ChatHeaderInset, theme.Space3).
 		Gap(theme.Space2).AlignItems(ui.Center).Label("chat-header").DragWindow()
+	toggleLabel := "收起侧栏"
+	if ch.SidebarToggleLabel != nil {
+		toggleLabel = ch.SidebarToggleLabel()
+	}
+	if toggleLabel == "展开侧栏" && c.TitleBar().Left > 0 {
+		left := max(theme.Space3, c.TitleBar().Left-header.Bounds().X+theme.Space1)
+		header.Padding(theme.ChatHeaderInset, theme.Space3, theme.ChatHeaderInset, left)
+	}
 	header.Children(func() {
 		leading := ui.Row(c).Width(headerActionWidth).Shrink(0).Gap(theme.Space1)
 		leading.Children(func() {
 			if ch.OnToggleSidebar != nil {
-				collapsed := ch.SidebarCollapsed != nil && ch.SidebarCollapsed()
-				label := "收起侧栏"
-				if collapsed {
-					label = "展开侧栏"
-				}
-				if ch.iconAction(c, "toggle-sidebar", label, iconChatDirectory, collapsed, false).Clicked() {
+				if toggleLabel != "" && ch.iconAction(c, "toggle-sidebar", toggleLabel, iconChatDirectory, false, false).Clicked() {
 					ch.OnToggleSidebar()
 				}
 			} else if ch.iconAction(c, "directory", "打开会话目录", iconChatDirectory, ch.sessionDrawer, false).Clicked() {

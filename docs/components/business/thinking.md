@@ -91,8 +91,7 @@ func View(c *ui.Context, props Props) ui.Element
 ## 3. 最小可运行示例与模式切换
 
 ```go
-// 生产接线示例（internal/chat/chat_view.go thinkingBlock — ModeReasoning）
-open := m.thinkingOpen
+// 独立思考折叠组件示例（ModeReasoning）
 thinking.View(c, thinking.Props{
     Model: thinking.Model{
         Key:       fmt.Sprintf("thinking-%d", m.id),
@@ -101,9 +100,8 @@ thinking.View(c, thinking.Props{
         Title:     "思考过程",
         Reasoning: m.thinking,
     },
-    Expanded: &open,
+    Expanded: &state.Expanded,
     Sound:    ch.Sound,
-    OnToggle: func(next bool) { m.thinkingOpen, m.thinkingOpenSet = next, true },
 })
 
 // 四模式切换（Fixture / Gallery 示例）：通过切换 Model.Mode 为
@@ -122,8 +120,8 @@ thinking.View(c, thinking.Props{
 
 ## 6. 使用页面、数据映射、缺口与来源许可
 
-- **生产使用点**：`internal/chat/chat_view.go`（`ModeReasoning` 真实绑定 `m.thinking`，展开状态归消息字段 `m.thinkingOpen` 所有）。
-- **真实数据缺口说明**：当前 Pi sidecar 协议将模型思维链以 `thinking` 文本流上报，其余工具事件由 `toolchips` 展示；尚无独立结构化 `Search`/`Coding`/`Steps` 专用思维流事件，因此在生产中仅在 `m.thinking != ""` 时挂载 `ModeReasoning`，其余三种模式（`Steps`/`Search`/`Coding`）完整实现并通过业务 Gallery 与自动化测试验收，待后续协议提供对应结构化轨迹后直接映射字段即可接入。
+- **生产使用点**：聊天页在 `internal/chat/chat_view_messages.go` 的 `turnTrace` 中合并每轮可见的思考与工具步骤。用户展开后通过 `thinking.ReasoningBody` 读取对应消息的 `thinking` 文本。
+- **真实数据**：Pi sidecar 提供思考文本与工具事件。Steps、Search 和 Coding 模式另有 Gallery 示例。
 - **参考与许可**：[Beautiful UI `#thinking-state`](https://www.beautifului.dev/#thinking-state)（MIT License）；截图见 `docs/references/beautifului/screenshots/thinking-state-{steps,reasoning,search,coding}-{light,dark}.png`。
 
 ## 7. 测试与验证命令

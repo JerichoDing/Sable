@@ -199,37 +199,58 @@ func (a *App) workspaceRoutes(c *ui.Context) {
 	section("扩展工具台", extendedWorkspaceRoutes())
 }
 
+// The rail owns the restore action whenever it is visible. At narrow widths
+// only the chat header is available to open the navigation drawer.
+func (a *App) chatSidebarToggleLabel() string {
+	if a.frame.narrow {
+		return "展开侧栏"
+	}
+	if a.frameLayout.rail {
+		return ""
+	}
+	return "收起侧栏"
+}
+
 // sidebarRail is the collapsed sidebar: a single 56-DIP column whose groups
 // mirror the expanded sidebar top to bottom — workspace tools, search/new,
 // the six primary routes (same icons, same selected tint as NavRow), Bot
 // identities, sessions, then status/tasks/archive/settings. Every control is a
 // 36-DIP square with RadiusControl so the column reads as one system.
 func (a *App) sidebarRail(c *ui.Context) {
-	a.workspaceTools(c)
-	if a.chat != nil {
-		a.chat.NavigationRailActions(c)
-	}
-	a.railDivider(c)
-	for _, r := range coreWorkspaceRoutes() {
-		r := r
-		anchor := components.IconButton(c, components.IconButtonOptions{
-			Key: "rail-nav-" + r.id, Icon: r.icon, Label: r.label,
-			Size: theme.SidebarRailRow, IconSize: theme.IconNav,
-			Selected: a.navSelected(r.id), Sound: a.clickAudioService(), SoundEvent: components.EventPage,
-			OnClick: func() { a.navigate(r.id) },
+	components.IconButton(c, components.IconButtonOptions{
+		Key: "rail-expand", Icon: iconSidebar, Label: "展开侧栏",
+		Size: theme.SidebarRailRow, IconSize: theme.IconNav, Sound: a.clickAudioService(), OnClick: a.toggleSidebar,
+	})
+	// Short windows keep the restore button and account actions in reach.
+	ui.Scroll(c.Key("rail-tools")).Scrollbars(false).FillWidth().MinHeight(0).Shrink(1).Children(func() {
+		ui.Column(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+			a.workspaceTools(c)
+			if a.chat != nil {
+				a.chat.NavigationRailActions(c)
+			}
+			a.railDivider(c)
+			for _, r := range coreWorkspaceRoutes() {
+				r := r
+				anchor := components.IconButton(c, components.IconButtonOptions{
+					Key: "rail-nav-" + r.id, Icon: r.icon, Label: r.label,
+					Size: theme.SidebarRailRow, IconSize: theme.IconNav,
+					Selected: a.navSelected(r.id), Sound: a.clickAudioService(), SoundEvent: components.EventPage,
+					OnClick: func() { a.navigate(r.id) },
+				})
+				if r.id == "planning" {
+					a.planningQuickCapturePopover(c, anchor, "sidebar")
+					a.planningQuickErrorAction(c, true)
+				}
+			}
 		})
-		if r.id == "planning" {
-			a.planningQuickCapturePopover(c, anchor, "sidebar")
-			a.planningQuickErrorAction(c, true)
-		}
-	}
+	})
 	if len(a.teamUI.bots) > 0 {
 		a.railDivider(c)
 		a.teamIdentityRail(c)
 	}
 	a.railDivider(c)
 	if a.chat != nil {
-		ui.Box(c).FillWidth().Grow(1).MinHeight(0).Children(func() { a.chat.NavigationRail(c.Key("rail-sessions")) })
+		ui.Box(c).FillWidth().Grow(1).MinHeight(theme.SidebarRailRow).Children(func() { a.chat.NavigationRail(c.Key("rail-sessions")) })
 	} else {
 		ui.Box(c).Grow(1)
 	}

@@ -17,7 +17,7 @@ func newDialogTestApp() *App {
 	a.memoryEditorState = &memoryEditorState{}
 	a.chat = chat.New("")
 	a.chat.OnToggleSidebar = a.toggleSidebar
-	a.chat.SidebarCollapsed = func() bool { return a.frameLayout.rail }
+	a.chat.SidebarToggleLabel = a.chatSidebarToggleLabel
 	return a
 }
 

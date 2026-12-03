@@ -74,8 +74,9 @@ func TestUIFrameSidebarResizeAndPersistence(t *testing.T) {
 		t.Fatalf("rail = %+v", rail)
 	}
 	expand := foundationRect(t, tt, "展开侧栏")
-	if expand.X < rail.X+rail.W {
-		t.Fatalf("expand button is inside collapsed sidebar: rail=%+v button=%+v", rail, expand)
+	home := foundationRect(t, tt, "工作区工具")
+	if expand.X+expand.W/2 != rail.X+rail.W/2 || expand.Y+expand.H > home.Y {
+		t.Fatalf("expand button must be centered above the rail tools: rail=%+v expand=%+v home=%+v", rail, expand, home)
 	}
 	count := 0
 	for _, text := range tt.Texts() {
@@ -180,8 +181,8 @@ func TestCollapsedSidebarReturnToChatRestoresExpandControl(t *testing.T) {
 	if a.nav != "files" || !a.frameLayout.rail {
 		t.Fatal("route or collapsed sidebar was lost")
 	}
-	if _, ok := tt.Find("展开侧栏"); ok {
-		t.Fatal("collapsed sidebar retained an expand button")
+	if _, ok := tt.Find("展开侧栏"); !ok {
+		t.Fatal("navigation away from chat lost the rail restore action")
 	}
 	if err := tt.Click("会话"); err != nil {
 		t.Fatal(err)
@@ -206,5 +207,38 @@ func TestSavedSidebarWidthResetsOlderLayout(t *testing.T) {
 	}
 	if got := savedSidebarWidth(400, sidebarLayoutVersion); got != theme.SidebarMaxWidth {
 		t.Fatalf("width not clamped: %v", got)
+	}
+}
+
+func TestSidebarRestoreClearsTrafficLightsInRailAndNarrowHeader(t *testing.T) {
+	a := newDialogTestApp()
+	a.frame.rail = true
+	tt := ui.NewTester(a.view, 1180, 780)
+	bar := ui.TitleBar{Height: 56, Bottom: 34, Left: 74}
+	tt.SetTitleBar(bar)
+	tt.Frame()
+	rail := foundationRect(t, tt, "workspace-sidebar")
+	expand := foundationRect(t, tt, "展开侧栏")
+	if expand.Y != bar.Bottom+topEdgePad || expand.X+expand.W/2 != rail.X+rail.W/2 {
+		t.Fatalf("restore misplaced beneath window controls: %+v", expand)
+	}
+	if err := tt.Click("展开侧栏"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if a.frameLayout.rail {
+		t.Fatal("rail restore did not expand the sidebar")
+	}
+
+	tt.SetSize(600, 580)
+	tt.Frame()
+	tt.Frame()
+	expand = foundationRect(t, tt, "展开侧栏")
+	if expand.X < bar.Left {
+		t.Fatalf("narrow header overlaps traffic lights: %+v", expand)
+	}
+	scheduleClick(t, tt, "展开侧栏")
+	if !a.frame.overlay {
+		t.Fatal("narrow header failed to open navigation")
 	}
 }

@@ -97,6 +97,10 @@ func TestToolHumanLabelsDurationAndSlowHint(t *testing.T) {
 	tt := ui.NewTester(func(c *ui.Context) { ch.ViewInShell(c, false) }, 900, 620)
 	tt.Frame()
 
+	if err := tt.Click("2 次工具调用"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	for _, want := range []string{"读取文件", "2.0s", "运行命令", "已运行超过 45 秒"} {
 		if !tt.HasText(want) {
 			t.Fatalf("expected %q in rendered chat tool block", want)
