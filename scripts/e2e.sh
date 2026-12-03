@@ -15,6 +15,11 @@ full=0
 
 step() { printf '\n==> %s\n' "$*"; }
 
+if [[ "$(uname -s)" == Darwin ]]; then
+  step "Close previous Sable test windows"
+  scripts/close-test-windows.sh
+fi
+
 step "Build sidecar"
 (cd sidecar && bun install --frozen-lockfile >/dev/null && bun run typecheck && bun run build)
 

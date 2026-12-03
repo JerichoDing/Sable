@@ -16,6 +16,7 @@
 - 开发：`scripts/dev.sh`（Sable Dev，数据 `~/.sable-dev`）；打包：`scripts/build.sh`（生产 `~/.sable`）/ `scripts/build.sh --env test`（Sable Test、`.test` Bundle ID、`~/.sable-test`）；`go test` 恒用 `~/.sable-test`；环境判定只在 `internal/appenv`；编译检查：`go build ./...`
 - 测试：`go test ./internal/...`（提交前必跑；新 UI 测试加 `-count=5`）
 - 端到端：`scripts/e2e.sh`（编译 sidecar + 真实 Pi SDK + 本地假模型跑主流程，跳过即失败；`--full` 追加全部单测）；新增主流程须登记到脚本 flows 表
+- macOS 每轮 E2E 先退出上一轮的 Sable 测试实例，确认窗口关闭后再启动本轮需要的测试窗口。`scripts/e2e.sh` 已内置清理；单独进行原生窗口验收时，启动前也运行 `scripts/close-test-windows.sh`。隔离 QA 包使用 `tech.bestfulfill.sable.qa.*` 标识。
 - Sidecar：`cd sidecar && bun install && bun run build`
 
 ## 架构边界

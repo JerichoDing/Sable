@@ -16,8 +16,9 @@ var quitting bool
 // setupShell 装配壳行为（WhenReady 内调用，窗口已存在）。
 func (a *App) setupShell() {
 	a.setupComputerStop()
-	// 应用菜单（R-M2.8）：Cmd+Q 经 quit() 统一清理（sidecar/终端），
-	// 不走框架默认 Quit（会遗留子进程——R-M1.2 遗留缺口）。
+	// System, menu and tray quit requests must release the sidecar and allow
+	// windows to close before MyGo walks their close-to-tray handlers.
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.prepareQuit() })
 	mygo.App.SetMenu(mygo.NewMenu([]*mygo.MenuItem{
 		{
 			Role: mygo.RoleAppMenu,
@@ -26,7 +27,7 @@ func (a *App) setupShell() {
 				mygo.Separator(),
 				{
 					Label: "退出 Sable",
-					Click: func(*mygo.MenuItem, *mygo.Window) { quit(a) },
+					Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() },
 				},
 			},
 		},
@@ -63,7 +64,7 @@ func (a *App) setupShell() {
 		a.win.OnClose(func(e *mygo.CloseEvent) {
 			if !quitting {
 				e.PreventDefault()
-				quit(a)
+				mygo.App.Quit()
 			}
 		})
 	}
@@ -100,7 +101,7 @@ func (a *App) setupShell() {
 		{Label: "停止电脑控制", Click: func(*mygo.MenuItem, *mygo.Window) { a.computerHost().Stop() }},
 		mygo.Separator(),
 		{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) {
-			quit(a)
+			mygo.App.Quit()
 		}},
 	})
 	initFrame, initTemplate := assets.TrayFrame(0, false, assets.TrayBadgeNone)
@@ -136,8 +137,10 @@ func (a *App) setupShell() {
 	}
 }
 
-// quit 真退出：标记放行关闭 → 清理 → 退出应用。
-func quit(a *App) {
+func (a *App) prepareQuit() {
+	if quitting {
+		return
+	}
 	quitting = true
 	a.closeTrayStatus()
 	mygo.GlobalShortcut.Unregister(computerStopShortcut())
@@ -155,5 +158,4 @@ func quit(a *App) {
 	a.chat.Close()
 	a.term.Close()
 	a.browserHost().Close()
-	mygo.App.Quit()
 }
