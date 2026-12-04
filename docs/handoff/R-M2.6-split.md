@@ -11,11 +11,6 @@
 | 并排分栏 | ✅ split 时左右两栏 Chat（等宽 + hairline 分隔）；「⧉ 并排会话」开关（主栏会话栏，经 `OnToggleSplit` 回调上抛 App） |
 | 双会话并行路由 | ✅ e2e：单连接两会话并行 prompt，delta/终态按 sessionId 精确路由、零串扰（`e2e-split.ts`） |
 
-## 实现内容
-
-- `chat.Chat`：`AttachClient(win, root, client)`（注入模式）；`owner` 连接所有权（`Close` 仅 owner 杀连接）；`SharedClient()` 暴露注入面；`OnToggleSplit` 回调。
-- `app.App`：`chats [2]*chat.Chat` + `split`；`chatView` 分栏；`toggleSplit`（开：注入共享连接；收：释放第二栏不关连接）。
-
 ## 给 R-M2.7 的指引（子会话/分叉）
 
 1. **语义（v1 简化）**：子会话 = 分叉——新 Chat 注入共享连接 + 首条 prompt 携带父会话最近上下文（最后一条 user + assistant 消息文本，各截 2KB）。

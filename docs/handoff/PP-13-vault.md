@@ -9,37 +9,6 @@
 - ✅ 笔记超过 1MB、非 Markdown、不存在或 Vault 未配置时返回工具错误，不产生写操作。
 - ✅ sidecar 全量回归：205 pass / 0 fail；Go 全量、vet、build、sidecar bundle/typecheck 均通过。
 
-## 设计边界
-
-Vault 根目录保存在应用设置：
-
-```text
-~/.mygo-pilot/mygopilot/settings.json
-```
-
-字段：
-
-```json
-{
-  "vaultRoot": "/Users/example/Notes"
-}
-```
-
-新会话收到：
-
-```json
-{
-  "vaultRoot": "/Users/example/Notes"
-}
-```
-
-sidecar 只在该根目录上挂载两个 custom tool：
-
-- `vault_list(query?)`：递归列出最多 100 个 Markdown 路径，最大深度 5。
-- `vault_read(path)`：读取相对 Vault 根目录的 `.md/.markdown` 文件，最大 1MB。
-
-读取前先解析 Vault root 和目标文件的真实路径，再确认目标真实路径仍位于 Vault root 内；符号链接跳出根目录会被拒绝。
-
 ## 调用与生命周期
 
 - Vault 配置变更对**新建/恢复会话**生效。

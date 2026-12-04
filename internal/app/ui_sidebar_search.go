@@ -64,13 +64,11 @@ func (a *App) searchField(c *ui.Context) {
 	}
 	a.fileSearch.sidebarFocused = focused
 	field := ui.Row(c.Key("sidebar-search-field")).Height(theme.ControlHeightSearch).Radius(theme.SidebarSearchFieldRadius).
-		PaddingX(theme.SidebarNavPadX).Gap(theme.SidebarSwitcherInset).AlignItems(ui.Center).Margin(0, 0, theme.SidebarNavPadX, 0)
+		PaddingX(theme.Space3).Gap(theme.Space2).AlignItems(ui.Center)
 	if focused {
 		field.Background(p.Card).Shadow(0, 0, 0, 2, p.FocusRing.Alpha(0.2)).Border(theme.BorderHairline, p.FocusRing)
 	} else if field.Hovered() {
-		field.Background(p.Field).Border(theme.BorderHairline, p.LineStrong)
-	} else {
-		field.Background(p.Field).Border(theme.BorderHairline, p.Hairline)
+		field.Background(p.Hover)
 	}
 	sideW := a.frameLayout.sidebar
 	if sideW <= 0 {
@@ -78,10 +76,14 @@ func (a *App) searchField(c *ui.Context) {
 	}
 	field.Children(func() {
 		clearable := a.sidebarQuery != ""
-		ui.Icon(c, iconSearch).Size(theme.IconSmall, theme.IconSmall).TextColor(p.Muted).Shrink(0)
+		ui.Icon(c, iconSearch).Size(theme.IconNav, theme.IconNav).TextColor(p.Muted).Shrink(0)
 		cb := ui.ComboboxBase(c.Key("sidebar-search"), &a.sidebarQuery)
+		placeholder := "搜索"
+		if focused {
+			placeholder = "搜索会话、Bot、文件…"
+		}
 		in := cb.Input.Bind(&a.sidebarSearchBox).Grow(1).MinWidth(0).
-			Placeholder("搜索会话、Bot、文件…").FontSize(theme.FontSecondary).Label("搜索会话").AutoComplete(ui.AutoCompleteList)
+			Placeholder(placeholder).FontSize(theme.FontSecondary).Label("搜索会话").AutoComplete(ui.AutoCompleteList)
 		protectIMEEscape(in)
 		if clearable {
 			x := ui.ButtonBase(c.Key("clear-sidebar-search")).Size(theme.IdentityBadgeHeight, theme.IdentityBadgeHeight).Center().Shrink(0).

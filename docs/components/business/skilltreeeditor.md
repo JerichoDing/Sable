@@ -4,9 +4,7 @@
 
 双栏多文件 Skill 编辑器：左侧文件树（`SKILL.md` 置顶 + 新增/删除保护）+ 右侧文本编辑与乐观锁修订保存。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/skilltreeeditor`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/skilltreeeditor/skilltreeeditor.go`
-- **入口**：`skilltreeeditor.View(c, skilltreeeditor.Props{...})`
 
 ## 2. 状态矩阵
 

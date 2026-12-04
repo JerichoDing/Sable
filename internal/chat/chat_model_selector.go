@@ -231,6 +231,9 @@ func (ch *Chat) modelPickerView(c *ui.Context, wide bool) {
 			}
 		}
 	}
+	if modelID == "unknown/unknown" && ch.modelProblem() != "" {
+		name = "选择模型"
+	}
 	disabled := ch.history.only || ch.deleting || ch.compacting || ch.modelChanging || ch.preparing || ch.attachmentReadPending() || ch.hasQueuedModelWork() || ch.isQueuedConversation()
 	if ch.deleting {
 		s.open = false

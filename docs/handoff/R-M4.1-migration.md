@@ -13,12 +13,6 @@
 | UI | ✅ 设置页「迁移 Pilot 旧会话」：说明 + 执行 + 结果汇总（导入/跳过/失败计数） |
 | 端到端 | ✅ `e2e-migrate.ts`：临时 HOME 旧数据 → 导入 → **listSessions 可见（首消息预览）→ createSession 恢复 → 历史回放完整** |
 
-## 实现内容
-
-- 协议（向后兼容扩展）：`importSession` RPC + `ImportMessage{role,text,thinking,ts}`，双侧同步。
-- `internal/migration`：`MigrateAll` + `Importer` 接口（pi.Client 满足）；单测覆盖（含空会话/消息字段断言）。
-- `chat.PIImporter()` 面（与渠道/Skills 同模式）；原数据不动（导入副本语义）。
-
 ## 给 R-M4.2 的指引（自动更新）
 
 1. **keygen**：`go tool mygo keygen`（框架自带）产出签名密钥对——先跑通。

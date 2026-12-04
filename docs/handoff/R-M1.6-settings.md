@@ -13,12 +13,6 @@
 | 开机自启 | ✅ `mygo.App.SetOpenAtLogin/OpenAtLogin`（框架原生 LoginItem API，打包后生效） |
 | 默认模型 | ✅ 只读展示 + 跳渠道页（单一编辑点，避免两处写） |
 
-## 实现内容
-
-- `internal/app/ui_settings.go`：设置页五区（默认模型/外观/数据目录/sidecar 路径/开机自启）；`settingsRow` 行组件复用。
-- `internal/app/app.go`：`sidecarPathOverride` 字段；启动时恢复 sidecar 路径 env；nav "settings" 挂 `settingsView`。
-- settings 结构的 `Appearance`/`SidecarPath` 字段此前已预留，本次接通 `SidecarPath` 全链路（UI → 持久化 → env → pi 连接）。
-
 ## 给 R-M1.2 的接入指引
 
 目标：托盘、关窗隐藏（macOS）、单实例、深浅色跟随、窗口状态记忆。

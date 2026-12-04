@@ -1,35 +1,12 @@
 # 动态鲸鱼公共组件
 
-2026-11-11 用户明确要求按 DS-Bot 动态鲸鱼 1:1 还原。此授权针对鲸鱼组件；应用名称仍是 MyGo Pilot。实现保持原生 MyGo，不引入 DSH、浏览器或 Agent 逻辑。
+2026-11-11 用户批准鲸鱼组件按 DS-Bot BotMark 还原。品牌身份与应用其他部分分别设计。
 
 固定参考：[`8e0013e077eaeccc137327956e18425e73a5bb8c`](https://github.com/Fei2411/DS-Bot/tree/8e0013e077eaeccc137327956e18425e73a5bb8c) 的 `characters.js`、`styles.js:24–103`、`mark.js`、`inks.js`。授权与修改声明见 [third_party/ds-bot](../third_party/ds-bot/NOTICE)。这里对齐的是应用内 BotMark；启动窗口的水池、喷水和跨窗口交接不是这个组件的组成部分。
 
 ![原生动效预览](previews/whale-motion.gif)
 
-## 使用
-
-唯一组件入口为 `internal/whale.View`，app/chat 均可复用：
-
-```go
-whale.View(c.Key("assistant-avatar"), whale.Options{
-    Size: theme.DetailAvatarSize,
-    State: whale.Thinking,
-    Live: true,
-    Gaze: true,
-    Label: "角色形象",
-})
-```
-
-静态历史消息使用 `whale.Options{Size: theme.AvatarSize}`。布局尺寸来自 theme；轮廓坐标是原始美术数据的例外，不按间距阶梯取整。`c.Key` 决定实例生命周期；`ID` 决定 Lively 下的眨眼相位与四种小动作分配。
-
-- `Normal`：状态动效、可选抚摸和视线反馈；静止时没有额外眨眼，与源默认值相同。
-- `Quiet`：只保留状态动效。
-- `Lively`：增加 idle/alert 眨眼、idle 小动作和无限提醒跳动。
-- 系统 `ReduceMotion` 或 `Disabled`：所有层保持静态；不创建自驱动刷新。
-
-通用设置中的“角色动效”持久化这三档，默认 `Normal`；保存成功后同步现有和新建 Chat、侧栏、搜索、Bot 管理与形象预览。历史消息和静态形状选项仍不启用持续动效。`Lively` 的空闲角色在关键帧静止区间等待下一次动作，运动区间按 `WhaleFrameInterval` 绘制；多个角色或其他动画同时可见时仍可能频繁绘制。系统减少动态效果优先。
-
-所有时长、关键帧、缓动类型、抚摸与视线幅度位于 `internal/theme/whale.go`；颜色经 `PaletteFor`。鲸鱼墨色为亮色 `#4d6bfe`、暗色 `#6a84ff`，暗色值与 UI accent 有意不同，来自参考 `inks.js`。
+轮廓坐标属于原始美术数据，保留原值。调用参数与实例行为见[原生组件](../internal/whale/whale.go)。
 
 ## 状态矩阵
 
@@ -47,14 +24,6 @@ whale.View(c.Key("assistant-avatar"), whale.Options{
 | focus | 原生按钮焦点环；Enter/Space 同样可触发 |
 | selected | 由外层选择控件承担；透明眼睛透出选中背景 |
 | disabled / ReduceMotion | 静态且不接受点击动效 |
-
-## 接入
-
-- 聊天标题：随真实 Pi 状态改变；标题按钮行为保留。
-- 会话详情、欢迎页：大尺寸视线跟随。
-- 等首个内容：思考鲸鱼；历史消息头像静态。
-- 公共 Bot identity 头像：映射 running/waiting/failed/offline，外层禁用时停止。
-- `chat_whale.go` 只投影已有消息/工具/提问/压缩状态。read/search 等为 searching，写工具为 working，消息工具为 sending；用户确认优先显示 alert。
 
 ## 渲染与验证
 

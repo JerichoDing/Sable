@@ -59,7 +59,7 @@ func (a *App) attachDraftProjectSelector(ch *chat.Chat) {
 		}
 		trigger := ui.ButtonBase(c.Key("draft-project")).Label("对话或选择项目").Tooltip(label).Role(ui.RolePopUpButton).Expanded(open).
 			Height(theme.ComposerActionSize).MaxWidth(theme.ComposerModelLabelMax).MinWidth(0).PaddingX(theme.Space3).Gap(theme.Space1).AlignItems(ui.Center).
-			Radius(theme.RadiusControl).Border(theme.BorderHairline, a.pal.Hairline)
+			Radius(theme.RadiusPill).Border(theme.BorderHairline, a.pal.LineSoft)
 		bg := a.pal.Card
 		if trigger.Hovered() {
 			bg = a.pal.Hover
@@ -84,11 +84,31 @@ func (a *App) attachDraftProjectSelector(ch *chat.Chat) {
 		}
 		wasOpen := open
 		ui.PopoverBase(c.Key("draft-project-options"), trigger, &open, func(panel ui.Element) {
-			components.StylePopoverPanel(c, panel).Width(min(theme.SidebarWidth, cWidth(c)-theme.Space6)).Padding(theme.Space2)
+			components.StylePopoverPanel(c, panel).AttachTo(trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd).Width(min(theme.SidebarMaxWidth, cWidth(c)-theme.Space6)).Padding(theme.Space2)
 			ui.Text(c, "对话或选择项目").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 			var choices []ui.Element
 			choose := func(root, display string) {
-				b := a.settingsAction(c, "project-option-"+root, display, settingsQuiet, false).FillWidth().Checked(root == group)
+				b := ui.ButtonBase(c.Key("project-option-" + root)).Label(display).FillWidth().Checked(root == group).
+					Padding(theme.Space2).Gap(theme.Space3).Radius(theme.MenuItemRadius).AlignItems(ui.Center).Justify(ui.Start)
+				glyph := icons.Side
+				if root != "" {
+					glyph = icons.Folder
+				}
+				if b.Hovered() || b.FocusVisible() {
+					b.Background(a.pal.Hover)
+				}
+				b.Children(func() {
+					ui.Icon(c, glyph).Size(theme.IconBody, theme.IconBody).TextColor(a.pal.Muted)
+					ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+						ui.Text(c, display).FontSize(theme.FontSecondary).TextColor(a.pal.Text).SingleLine().Ellipsis("…")
+						if root != "" {
+							ui.Text(c, root).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…")
+						}
+					})
+					if root == group {
+						ui.Icon(c, icons.Check).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted)
+					}
+				})
 				choices = append(choices, b)
 				if root != "" {
 					b.Label("选择项目 " + a.projectName(root)).Tooltip(root)
@@ -111,11 +131,12 @@ func (a *App) attachDraftProjectSelector(ch *chat.Chat) {
 					ui.Text(c, "暂无项目").TextColor(a.pal.Muted)
 				} else {
 					for _, root := range a.projectRoots {
-						choose(root, a.projectName(root)+" · "+root)
+						choose(root, a.projectName(root))
 					}
 				}
 			})
-			create := a.settingsAction(c, "create-workspace-project", "新建项目", settingsPrimary, false)
+			components.MenuDivider(c)
+			create := a.settingsAction(c, "create-workspace-project", "新建项目", settingsQuiet, false).FillWidth()
 			choices = append(choices, create)
 			if create.Clicked() {
 				open = false

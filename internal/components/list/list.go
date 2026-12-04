@@ -15,24 +15,20 @@ import (
 // Only the controls handle input; the surrounding row must not capture clicks.
 func StyleActionRow(c *ui.Context, surface ui.Element, active bool, primary ui.Element, trailing ...ui.Element) {
 	p := theme.PaletteFor(c.Theme())
-	bg := ui.Transparent
-	observe := func(button ui.Element) {
-		if button.IsDisabled() {
-			return
-		}
-		if button.Pressed() {
-			active = true
-		}
-		if button.Hovered() || button.FocusVisible() {
-			bg = p.Hover
-		}
-	}
-	observe(primary)
+	hover := surface.Hovered() || primary.FocusVisible()
+	pressed := primary.Pressed()
 	for _, button := range trailing {
-		observe(button)
+		hover = hover || button.FocusVisible()
+		pressed = pressed || button.Pressed()
 	}
-	if active {
+	bg := ui.Transparent
+	switch {
+	case active && hover:
+		bg = p.HoverStrong
+	case active || pressed:
 		bg = p.Press
+	case hover:
+		bg = p.Hover
 	}
 	surface.Radius(theme.RadiusInput).Background(motion.ColorFade(c, primary, "row-bg", bg))
 }

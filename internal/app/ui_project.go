@@ -1074,6 +1074,9 @@ func (a *App) sidebarProjectBotRows(c *ui.Context, root string, state *projectSi
 				origin = "pinned"
 			}
 			action, open := a.projectArchiveButton(c, binding, state.actor, root, title, archived, pinned, known, origin)
+			if !surface.Hovered() && !row.FocusVisible() && !action.FocusVisible() && !open {
+				action.Opacity(0)
+			}
 			components.StyleActionRow(c, surface, selected || open, row, action)
 		})
 	}

@@ -31,16 +31,6 @@ Pi SDK 0.85.1 已经把 Agent 命令结果回注下一轮模型上下文，并�
 
 `Client.Events()` 是单向通道。Chat 仍是唯一消费者，并将 shell 输出写入 `AgentOutputStore`；终端页只读 store，避免另一个 goroutine 抢走事件并造成 Chat 状态丢失。
 
-## 变更范围
-
-- `internal/term/agent.go`：线程安全 Agent 输出投影、隔离键、状态和截断。
-- `internal/term/term.go`：双轨切换与 Agent 只读列表。
-- `internal/chat/tool_output.go`：Pi 工具结果文本解包。
-- `internal/chat/chat.go` / `chat_view.go`：shell 工具输出投影、Chat 展示与 sink 回调。
-- `internal/app/app.go`：主 Chat 与并排 Chat 注入同一个 Agent 输出 store；同时修复启动时先创建后覆盖 Chat 导致装配回调丢失的问题。
-- `sidecar/src/runtime/replay.ts`：历史 toolCall/toolResult 按 ID 配对。
-- 对应 Go/Bun 测试与计划文档。
-
 ## 验证
 
 - `go test ./internal/... -count=1`：通过。

@@ -54,15 +54,10 @@ func (ch *Chat) togglePanel(panel chatPanel) {
 // State matrix: default=Card (--shadow-btn); hover=Hover; press/selected=Press;
 // focus=native ring; no disabled state (even an empty session has details).
 func (ch *Chat) titleCapsule(c *ui.Context) {
-	borderCol := ch.pal.LineStrong
-	if ch.pal.Dark {
-		borderCol = ch.pal.Hairline
-	}
 	b := ui.ButtonBase(c.Key("chat-title")).Height(theme.ChatTitleHeight).MaxWidthPercent(100).Shrink(1).MinWidth(0).
 		Radius(theme.RadiusControl).Padding(0, theme.ChatTitlePaddingRight, 0, theme.ChatGlassPadding).Gap(theme.Space2).AlignItems(ui.Center).
-		Label("会话详情").Tooltip(ch.currentTitle()).Checked(ch.rightPanel == panelDetails).Expanded(ch.rightPanel == panelDetails).
-		Border(theme.ChatGlassBorder, borderCol).Shadow(0, 1, 2, 0, ch.pal.ShadowFar)
-	bg := ch.pal.Card
+		Label("会话详情").Tooltip(ch.currentTitle()).Checked(ch.rightPanel == panelDetails).Expanded(ch.rightPanel == panelDetails)
+	bg := ui.Transparent
 	if b.Hovered() {
 		bg = ch.pal.Hover
 	}

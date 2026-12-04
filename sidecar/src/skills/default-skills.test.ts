@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import {
+  type DefaultSkillManifest,
   compareSemver,
   distributeDefaultSkills,
   readSkillVersion,
@@ -47,9 +48,7 @@ describe("default-skills distributor & real bundled manifest", () => {
   test("bundled resources/default-skills contains exact 13 clean-room skills with valid manifest", async () => {
     const bundledDir = resolveDefaultSkillsDir();
     const manifestRaw = await readFile(join(bundledDir, "manifest.json"), "utf8");
-    const manifest = JSON.parse(manifestRaw) as {
-      skills: Array<{ slug: string; version: string; group: string; isCore: boolean; sha256: string; files: Record<string, string> }>;
-    };
+    const manifest = JSON.parse(manifestRaw) as DefaultSkillManifest;
     const slugs = manifest.skills.map((s) => s.slug).sort();
     expect(slugs).toEqual([
       "agent-collaboration",
@@ -71,6 +70,7 @@ describe("default-skills distributor & real bundled manifest", () => {
       const directory = join(bundledDir, s.slug);
       const meta = parseSkillFrontmatter(await readFile(join(directory, "SKILL.md"), "utf8"));
       expect(meta.version, s.slug).toBe(s.version);
+      expect(meta.group, s.slug).toBe(s.group);
       const files: Record<string, string> = {};
       for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
         if (!entry.isFile()) continue;
@@ -78,11 +78,33 @@ describe("default-skills distributor & real bundled manifest", () => {
         const key = relative(directory, path).split(sep).join("/");
         files[key] = createHash("sha256").update(await readFile(path)).digest("hex");
       }
-      expect(files, s.slug).toEqual(s.files);
+      expect(s.files, s.slug).toEqual(files);
       const digest = createHash("sha256");
       for (const key of Object.keys(files).sort()) digest.update(key + "\0" + files[key] + "\n");
-      expect(digest.digest("hex"), s.slug).toBe(s.sha256);
+      expect(s.sha256, s.slug).toBe(digest.digest("hex"));
     }
+  });
+
+  test("bundled skill benchmark scores the documented single run from its evidence", async () => {
+    const root = await makeTempDir("sable-skill-benchmark-");
+    const script = join(resolveDefaultSkillsDir(), "skill-creator", "scripts", "aggregate_benchmark.py");
+    const run = join(root, "eval-0", "with_skill");
+    await mkdir(join(run, "outputs"), { recursive: true });
+    const grade = join(run, "grading.json");
+    await writeFile(grade, JSON.stringify({ expectations: [{ text: "opens", passed: true }] }));
+    const aggregate = () => Bun.spawnSync(["python3", script, root]);
+    expect(aggregate().exitCode).not.toBe(0);
+    await writeFile(grade, JSON.stringify({
+      expectations: [
+        { text: "opens", passed: true, evidence: "Rendered page 1" },
+        { text: "fits", passed: false, evidence: "Footer clipped" },
+      ],
+    }));
+    const result = aggregate();
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    const benchmark = JSON.parse(await readFile(join(root, "benchmark.json"), "utf8"));
+    expect(benchmark.runs).toHaveLength(1);
+    expect(benchmark.runs[0].result).toMatchObject({ total: 2, passed: 1, failed: 1, pass_rate: 0.5 });
   });
 
   test("two-tier distribution preserves skills-inactive placement on semver upgrade and forces sable-coach active", async () => {

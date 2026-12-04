@@ -64,23 +64,7 @@ flowchart LR
 
 插件模式是受信任的 sidecar 代码注册机制；不执行用户下载的任意脚本，不包含市场或动态安装器。实现 `TransportPlugin`，在 `plugins/runtime.ts` 初始化时注册；其 manifest 自动出现在原生插件页，开关持久化。
 
-```ts
-transportPlugins.register({
-  id: "example",
-  name: "示例传输插件",
-  description: "描述插件能力",
-  defaultEnabled: false,
-  order: 20,
-  start(info, config, session, host) {
-    return {
-      request(value) { return value; },
-      event(value) { return value; },
-      observe(stage, value) { /* 可选诊断观察；不得自行输出原文 */ },
-      finish(status) { /* 释放本次调用资源 */ },
-    };
-  },
-});
-```
+类型与可运行示例见[插件注册实现](../sidecar/src/plugins/runtime.ts)和[插件测试](../sidecar/src/plugins/plugins.test.ts)。
 
 `start` 每次模型调用执行一次；请求钩子依次执行，回复钩子逆序执行。脱敏始终为最后一个请求变换／第一个回复变换，不受第三方 order 覆盖。钩子为同步变换，回复钩子可返回事件数组以释放暂存的尾部。配置按调用快照隔离；不要跨会话保存原文。观察到的是 provider 边界数据；需要持久化时应自行应用与内置日志相同的清理策略。
 

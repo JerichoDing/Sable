@@ -14,17 +14,6 @@
 | 会话恢复 | ✅ 同 `sessionId` 重建会话后模型记得上文（"紫色河马 42" 暗号测试 PASS） |
 | Go 侧回归 | ✅ `go test ./internal/...` 全绿 |
 
-## 实现内容（均在 sidecar/，Go 侧零改动）
-
-- `sidecar/src/session.ts`：`piSessionFactory`（默认）——`createAgentSession({cwd, sessionManager, modelRuntime, model?})` 封装：
-  - **会话目录**：`SessionManager.create(cwd, sessionDir)`，sessionDir = `~/.pilot/agent/sessions/--<encoded-cwd>--`（编码规则与 SDK 一致：去头斜杠、`/ \ :` → `-`）；
-  - **恢复**：`sessionId` 非空 → `SessionManager.list(cwd, dir)` 按 id 匹配 → `SessionManager.open(path)`；找不到则按该 id 新建（同 pi CLI 行为）；
-  - **模型**：`ModelRuntime.create({modelsPath?})` + `resolveCliModel({cliModel})`，支持 `"glm-5.3"`、`"provider/model"` 模糊匹配；不传用 settings.json 默认；
-  - **事件映射**：`message_update(text_delta)` → `message-delta`；`tool_execution_start` → `tool-call`；`agent_end(!willRetry)` → `session-end`。
-- `sidecar/src/channel.ts`：**渠道桥接**（R-M1.3 渠道管理页的雏形）。Pilot 注入的 `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN/API_KEY` → 幂等生成 `~/.pilot/agent/models.json` 自定义 provider `pilot-anthropic`（api=`anthropic-messages`，`apiKey: "${ANTHROPIC_AUTH_TOKEN}"` 运行时 env 解析，**凭据不落盘**）。
-- `sidecar/src/main.ts`：会话工厂选择——默认 `piSessionFactory`；`PI_SIDECAR_SESSION_MODE=echo` 用 mock（Go 测试与 R-M0.3 基准复用）。
-- `sidecar/scripts/e2e-poc.ts`：端到端验收脚本（启动→RPC→真实任务→文件副作用断言）。
-
 ## 关键踩坑与决策（0.3/后续必读）
 
 1. **默认模型可能是坏的**：本机 settings.json 的 `defaultModel: deepseek-v4-flash` 不在运行时模型目录里，API 调用返回**空 assistant 消息且无错误事件**（usage 全 0、content=[]，agent 正常 end）。诊断方式：看 `~/.pilot/agent/sessions/*.jsonl` 里 message entry 的 provider/model/usage。**建议 Go 侧永远显式传 model**（R-M1.3 渠道页职责）。

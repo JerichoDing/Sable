@@ -14,37 +14,6 @@
 | 行为等价 | ✅ 逐职责对照见下表；唯一已知顺序差异（unknown model 抛错 vs bridge.ensure 先后）RPC 面无可观察差异 |
 | 文件边界 | ✅ 只改 `sidecar/src/session.ts` + 新建 `sidecar/src/runtime/*` + 本文档；未 commit |
 
-## 模块图（依赖方向）
-
-```text
-main.ts (SC-3)
-  └─> session.ts（编排层：类型 + PiSession 薄封装 + 工厂）
-        ├─> runtime/store.ts      ──> SDK SessionManager
-        ├─> runtime/model.ts      ──> SDK ModelRuntime/resolveCliModel + channel.ts(ensurePilotModelsJson)
-        ├─> runtime/toolchain.ts  ──> permissions.ts + mcp.ts(bridge) + SDK DefaultResourceLoader
-        ├─> runtime/events.ts     ──> （纯逻辑，只依赖 protocol 类型）
-        ├─> runtime/replay.ts     ──> （纯逻辑，只依赖 protocol 类型）
-        └─> runtime/echo.ts       ──> （mock，只依赖 protocol/session 类型）
-rpc/*（SC-3）不 import runtime/（并行边界），收敛时统一迁入 store.ts 权威实现
-```
-
-- runtime/ 模块之间**互不 import**，只被 session.ts 编排层调用；runtime 不 import main.ts。
-- events/replay 是纯逻辑（无 SDK 运行时依赖，仅类型），测试零 mock 即可逐字段断言。
-- 对 SDK 的依赖收敛在各模块内：store 知道 SessionManager，model 知道 ModelRuntime，toolchain 知道 loader/bridge/权限——互不扩散。
-
-## 各模块职责与导出面
-
-| 模块 | 导出 | 说明 |
-|---|---|---|
-| `runtime/store.ts` | `PILOT_AGENT_ROOT`、`encodeCwd(cwd)`、`sessionDirFor(cwd, root?)`、`openSessionManager(req, root?) → [SessionManager, boolean]` | 唯一知道 ~/.pilot 布局与 cwd 编码。root 参数仅供测试注入临时目录，生产缺省 `PILOT_AGENT_ROOT`，main.ts 调用只传 cwd |
-| `runtime/model.ts` | `resolveSessionModel(req) → { options, modelRuntime, resolvedModel? }`、`invalidateModelRuntimeCache()`、`__modelTestHooks`（仅测试） | 唯一知道 models.json/ModelRuntime/resolveCliModel。options 是 `Pick<CreateAgentSessionOptions, "model" \| "thinkingLevel">`，只在命中时带键 |
-| `runtime/toolchain.ts` | `assembleToolchain(req, emit, deps?) → { options, permissions }`、`BridgeLike` | 唯一知道 readOnly 白名单、MCP 桥接、权限扩展、DefaultResourceLoader。deps.bridge 仅供测试注入 fake |
-| `runtime/events.ts` | `createEventMapper(sessionId, emit) → (ev) => void` | mapEvent 整体迁入（switch 逐分支等价）；msgSeq 兜底计数器闭包在 mapper 内，每会话一份 |
-| `runtime/replay.ts` | `buildReplay(sid, manager, emit) → () => void` | 原样迁入；参数收窄为 `Pick<SessionManager, "getEntries">` 使 mock 测试合法 |
-| `runtime/echo.ts` | `EchoSession`、`echoSessionFactory` | EchoSession 原样迁出（一行未改语义）；session.ts 以 `export { echoSessionFactory } from "./runtime/echo"` 保持原导出路径，main.ts 不需要改 import |
-
-**session.ts 公共导出面（与拆分前逐字一致）**：`LocalSession`（仍不含 permissions，main.ts 的模块 augmentation 继续成立）、`SessionFactoryResult`、`SessionFactory`、`piSessionFactory`、`echoSessionFactory`。`PiSession.create` 缩为约 15 行编排：store → model → toolchain → 合并 options → createAgentSession → bind/订阅/replay。
-
 ## 行为等价性对照（旧 PiSession.create 六职责）
 
 | 旧实现片段 | 新去处 | 等价性验证方式 |

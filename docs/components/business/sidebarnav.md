@@ -1,52 +1,36 @@
 # Sidebar Nav（业务组件 #11）
 
-## 1. 目的、适用场景与边界
+## 目的、适用场景与边界
 
 实现 Beautiful UI 的 **Sidebar Nav**：支持工作区切换器、折叠/展开侧栏、搜索触发器、可折叠分组导航、平滑悬停背景过渡（尊重 `ReduceMotion`）、非颜色强调选中条，以及常规宽栏（`224 DIP`）与窄窗图标轨（`56 DIP`）双布局；同时导出单行原语 `NavRow` 供具备复杂业务分区的宿主侧栏直接复用。
 
 - **适用**：应用主侧栏导航、窄窗图标轨、独立多分组侧栏。
 - **不适用**：页内次级标签页切换（请用 `selection.Tabs` / `selection.Segmented`）。
-- **基础组件依赖与边界**：仅依赖 `internal/components/{button,motion,typography,audio}`、`internal/icons` 与 `internal/theme`；路由历史栈与工作区切换逻辑留在 `internal/app`。
+- 路由历史栈与工作区切换逻辑留在 `internal/app`。
 
 宿主的展开侧栏将置顶与 Bot 放在同一滚动区，其内容高度上限为主导航与底栏之间空间的 `theme.SidebarBotsMaxPercent`（40%）。最近对话、群聊与工作台在下方独立滚动。选中搜索结果时，宿主展开目标分区并将对应行滚入视口，之后用户可继续手动滚动。
 
-## Go API
-
 [查看包定义](../../../internal/business/components/sidebarnav/)。
 
+## 调用示例
 
-## 3. 最小可运行示例
+[Gallery 中的实际调用](../../../internal/business/components/gallery/gallery.go)。
 
-```go
-// 生产接线示例（internal/app/ui_sidebar_sections.go navItem）
-sidebarnav.NavRow(c, sidebarnav.RowOptions{
-    Key:           "nav-" + id,
-    Icon:          icon,
-    Label:         label,
-    Selected:      selected,
-    SelectedLabel: "nav-selected-" + id,
-    Sound:         a.clickAudioService(),
-    OnClick:       func() { a.navigate(id) },
-})
-
-// 完整双模式（Full / Rail）示例见 internal/business/components/gallery/gallery.go。
-```
-
-## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
+## 状态矩阵、明暗 Token、动效、无障碍与音效
 
 - **状态矩阵**：`default` / `hover`（`motion.ColorFade` 120ms 过渡至 `Hover`）/ `press`（`Press`）/ `focus`（`FocusRing(false)` 配合清晰的 `FocusVisible` `FocusRing` 边框替代）/ `selected`（即时 `AccentTint.Over(Sidebar)` + `AccentInk` 文字图标 + `NavRow` 左缘 `Accent` 胶囊条 + `Checked(true)`）/ `disabled`（0.45 不透明度，禁点击与音效）/ `collapsed-rail`（56-DIP 图标轨，所有按钮保留 `Label` 与 `Tooltip`）。
 - **音效**：点击导航项 `EventPage`，切换工作区/折叠/搜索/底栏 `EventPress` / `EventRelease`。
 
-## 5. 异步、生命周期、安全与性能边界
+## 异步、生命周期、安全与性能边界
 
 - 不持有会话或团队存储；`CollapsedSections` 与 `Scroll` 由调用方持有，切换窗口宽窄或深浅主题不丢失滚动位置与分组展开态。
 
-## 6. 使用页面、数据映射、差异与来源许可
+## 使用页面、数据映射、差异与来源许可
 
 - **生产使用点**：`internal/app/ui_sidebar.go`（核心路由行直接调用 `sidebarnav.NavRow`，保留 macOS 红绿灯旁工作区切换器、侧栏搜索、Bot/群聊运行态与私密锁标及底部账号弹层）。
 - **参考与许可**：[Beautiful UI `#sidebar-nav`](https://www.beautifului.dev/#sidebar-nav)（MIT License）；截图见 `docs/references/beautifului/screenshots/sidebar-nav-{light,dark}.png`。
 
-## 7. 主侧栏的导航反馈
+## 主侧栏的导航反馈
 
 主窗口由 `internal/app/ui_sidebar.go` 组合侧栏。展开时可从会话标题栏收起侧栏。收起后的展开按钮位于图标轨顶部，在 macOS 窗口按钮下沿留出 6 DIP。窄窗隐藏图标轨时由会话标题栏打开导航抽屉。各页面也可用 `⌘B` 切换。布局切换保留已选会话与各分区的折叠状态。侧栏输入框给出当前目录的建议，`⌘K` 打开全局搜索。
 
@@ -61,7 +45,7 @@ sidebarnav.NavRow(c, sidebarnav.RowOptions{
 
 **本机对照依据。** Orca 1.4.277 的渲染资源 `out/renderer/assets/App-CuNND8Me.js` 包含 `sidebar-toggle` 按钮、带快捷键的提示和 `sidebar.revealCurrent.label` 动作。`out/shared/sidebar-list/sidebar-reveal-target.js` 的 `resolveSidebarRevealTarget` 按当前视图、所属 Bot 和前台会话定位目标，对隐藏或归档目标返回原因。`out/shared/bots/bot-sidebar-tree.js` 的 `buildBotSidebarTree` 在分页时仍保留当前活动条目。`out/shared/sidebar-bots-height.js` 给上方 Bot 区和下方项目列表分别留出最小高度。Sable 采用单一滚动列表，将对话和身份入口排在工作区工具之前。以上路径均位于安装包的 `Contents/Resources/app.asar.unpacked/`。Sable 将定位反馈用于侧栏搜索和新建会话。
 
-## 8. 测试与验证命令
+## 测试与验证命令
 
 ```bash
 go test ./internal/app -run 'TestSidebarConversationTargetsReachableAtWindowMinimum|TestSidebarSearchReveals|TestMusicSidebarGeometryAndRoutes|TestUIFrameSidebarResizeAndPersistence|TestCollapsedSidebarReturnToChatRestoresExpandControl|TestBotDirectoryOpensContextAwaitingPermission' -count=5

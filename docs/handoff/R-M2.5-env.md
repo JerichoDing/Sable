@@ -15,11 +15,6 @@ Agent 页「环境」区六项状态行（✓/✗ + 明细）：
 | Skills | agentSkills 数量 |
 | 数据目录可写 | `~/.pilot/agent` 写探测（probe 文件） |
 
-## 实现内容
-
-- `pi.Client.HelloInfo()`（握手缓存）→ `chat.PI()` 面 → App `piClientRef` 统一面扩 `HelloInfo`（chat.Client 接口与测试替身同步）。
-- `internal/app/ui_agent.go`：`envSection`/`envRow`（状态色：Success/Accent）+ `dirWritable` 探测。
-
 ## R-M2 批次状态（本会话交付）
 
 | # | 任务 | 状态 |

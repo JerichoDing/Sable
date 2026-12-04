@@ -24,6 +24,7 @@ import (
 	"sable/internal/pi"
 	"sable/internal/protocol"
 	"sable/internal/services/settings"
+	"sable/internal/theme"
 )
 
 func TestProjectDirectoryRulesAndRecovery(t *testing.T) {
@@ -218,6 +219,21 @@ func TestCindyProjectRunRecoveryRealSDK(t *testing.T) {
 	frame()
 	click("新建会话")
 	wait("initial session", ready)
+	tt.Move(800, 160)
+	frame()
+	freshRow := foundationRect(t, tt, "会话 新会话")
+	tt.Move(freshRow.X+theme.Space3, freshRow.Y+freshRow.H/2)
+	frame()
+	if !exists("归档会话 新会话") {
+		t.Fatal("hover did not reveal the new conversation's archive action")
+	}
+	snapshot("welcome-sidebar-hover")
+	tt.Move(800, 160)
+	frame()
+	if exists("归档会话 新会话") {
+		t.Fatal("archive action stayed visible after leaving the conversation")
+	}
+	snapshot("welcome-sidebar-idle")
 	sid := a.chat.SessionID()
 	click("消息输入")
 	tt.Type("核对本次目录")

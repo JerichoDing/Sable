@@ -11,11 +11,6 @@
 | 上下文接续（真实链路） | ✅ 父会话暗号「蓝色海豚 77」→ 分叉 → 子会话直接问 → 答对（`e2e-fork.ts`） |
 | UI | ✅ 会话栏「⑂ 分叉到并排栏」（经 `OnFork` 回调上抛 App；已开并排时在第二栏重建会话注入） |
 
-## 实现内容
-
-- `chat.Chat.ForkFrom(parent)`：上下文拼装（【分叉会话】标头 + 用户/助手消息 + 继续指令）+ `promptCurrent` 注入。
-- `NewSession` 导出（App 层分叉重建）；`OnFork` 回调；App `forkToSplit`。
-
 ## R-M2 完结状态（本里程碑 8 项全交付）
 
 | # | 任务 | 验收 |

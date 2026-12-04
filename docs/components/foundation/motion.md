@@ -1,19 +1,15 @@
 # Motion（ColorFade / EdgeShown / CopyFeedback / GlideTrack）
 
-## 1. 目的、适用场景与边界
+## 目的、适用场景与边界
 
 集中封装 Beautiful UI 动效原语：主题感知颜色微过渡、复制成功短暂确认状态，以及导航列表平滑悬停高亮轨（`GlideTrack`）。全部能力统一遵守系统 `ReduceMotion` 偏好与 `internal/theme` 时长档位。
 
 - **适用**：按钮/列表行 hover 过渡、复制按钮短时勾号反馈（`theme.CopyFeedbackHold`）、侧栏/搜索滑动高亮。
 - **不适用**：选中态背景（选中态须在点击当帧即时绘制，不得经 `ColorFade` 延迟）。
-- **依赖与边界**：仅依赖 `internal/theme`、Go 标准库 `time` 与 MyGo `ui`。
-
-## Go API
 
 [查看包定义](../../../internal/components/motion/)。
 
-
-## 3. 最小可运行示例
+## 最小可运行示例
 
 ```go
 // 组件内部常用模式
@@ -30,7 +26,7 @@ if copyBtn.Clicked() {
 copied := copyFB.ActiveIn(c)
 ```
 
-## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
+## 状态矩阵、明暗 Token、动效、无障碍与音效
 
 | 原语 | 触发 / 运行 | 静止 / 边界 |
 |---|---|---|
@@ -43,18 +39,18 @@ copied := copyFB.ActiveIn(c)
 - **ReduceMotion**：视觉过渡立即直达目标（零过渡帧、零位移动画），但不会缩短可读的复制确认时长。
 - **音效**：动效原语本身不触发任何音效。
 
-## 5. 异步、生命周期、安全与性能边界
+## 异步、生命周期、安全与性能边界
 
 - `Trigger(time.Time)` / `Active(time.Time)` 是纯时钟 API；视图使用 `Mark` / `ActiveIn` 才会主动重绘并按时退回。
 - `CopyFeedback` 与 `GlideTrack` 完全由帧时钟 `c.Now()` 驱动，不启动 goroutine 或 `time.Timer`，单测可通过 `tt.Advance(...)` 确定性推进。
 - `GlideTrack.Step` 在到达阈值后返回 `false`，停止申请动画帧。
 
-## 6. 使用页面、差异与来源许可
+## 使用页面、差异与来源许可
 
 - **生产使用点**：全部 `internal/components/*` 与 `internal/business/components/*`（如 `button`、`list`、`overlay`、`code`、`sidebarnav`、`streaming`、`contextcards`、`taskrows`、`toolchips`）。
 - **参考与许可**：Beautiful UI（MIT License）；MyGo 原生实现。
 
-## 7. 测试与验证命令
+## 测试与验证命令
 
 ```bash
 go test ./internal/components/motion ./internal/components/gallery -count=5

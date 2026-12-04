@@ -14,9 +14,8 @@
 
 ---
 
-## Go API
-
 [查看包定义](../../../internal/business/components/turnrail/)。
+
 ---
 
 ## 状态矩阵
@@ -31,12 +30,3 @@
 | **press**（按下跳转） | 触发 `audio.EventPress` 并回调 `OnJump` | 调用方执行 `ListState.ScrollTo(turn.MessageIndex, ui.Start)` |
 | **empty / single-turn** | `< 2` 轮时返回空容器，不渲染占位轨 | 自动重置 `PreviewIndex = -1` |
 | **disabled** | 不适用（每轮均为只读跳转锚点，无需禁用态） | — |
-
----
-
-## 设计令牌引用
-
-- `theme.TurnRailWidth` (`28`)、`theme.TurnRailRowHeight` (`16`)
-- `theme.TurnRailMarkIdleWidth` (`12`)、`theme.TurnRailMarkHoverWidth` (`18`)、`theme.TurnRailMarkWidth` (`20`)、`theme.TurnRailMarkHeight` (`2`)
-- `theme.TurnRailPreviewWidth` (`264`)、`theme.TurnRailMinChatWidth` (`560`)
-- `theme.TurnRailBusyPeriod` (`1000ms`)、`theme.ColorFade` (`120ms`)

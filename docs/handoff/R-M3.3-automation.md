@@ -13,11 +13,6 @@
 | UI | ✅ Agent 页「自动化」区：任务卡（状态点/调度详情/下次/上次/Prompt 预览）+ 启停/删除 + 新建表单（名称/调度 Segmented/Prompt/参数） |
 | 测试 | ✅ nextDue 三调度/tick 生命周期（含停用任务不推进、once 停用）/错误路径 |
 
-## 实现内容
-
-- `internal/services/automation`：`Task`/`Store`/`Scheduler`（tick 可测）；`Chat.RunPrompt`（onMain 主线程安全 + 超时保护）。
-- App 装配：`startAutomation`（启动即恢复调度）+ `reloadAutoTasks`。
-
 ## 设计说明
 
 - **触发=新会话**（Pilot 的 fresh 模式语义）；「复用会话/指定会话」后置（Runner 参数化即可）。

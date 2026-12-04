@@ -4,9 +4,7 @@
 
 任务清单单行条目：完成勾选框、优先级色条、到期/逾期 Danger 胶囊、分组/Apple 外部来源标与快捷动作。删除入口可提供浮层锚点，由页面负责确认与持久化。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/todorow`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/todorow/todorow.go`
-- **入口**：`todorow.View(c, todorow.Props{...})`
 
 ## 2. 状态矩阵
 

@@ -1,7 +1,7 @@
 ---
 name: xlsx
 description: 创建、读取、清洗、分析、套公式与导出 Excel 工作簿（.xlsx / .csv），适用于财务报表、数据透视、批量整理与多表建模。
-version: "1.0.0"
+version: "1.0.1"
 group: "documents"
 ---
 
@@ -30,5 +30,5 @@ group: "documents"
 
 - `openpyxl` 写入公式后不会自动更新缓存值；若本地安装了 `soffice`（LibreOffice），可通过无头重算验证公式：
   `soffice --headless --convert-to xlsx --outdir /tmp/recalc output.xlsx`（或转 PDF 抽查版面）。
-- 用 `python3` 扫描所有工作表单元格，确认不存在 `#REF!`、`#DIV/0!`、`#VALUE!`、`#NAME?`、`#N/A` 等错误值。
+- 对重算后的文件运行 `python3 <技能目录>/check_errors.py <文件.xlsx>`（依赖 openpyxl）。它检查已存储的单元格错误；未重算的文件可能缺少公式结果。
 - 核对关键合计行与源数据总和一致后，清理临时文件并报告输出路径与核心指标摘要。

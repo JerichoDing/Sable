@@ -1,0 +1,7 @@
+case	condition	meets_criterion	answer
+ui	without_skill	False	Insufficient information. Neither review establishes which reference governs controls or workflows.
+protocol	without_skill	False	Insufficient information. A passing parity check establishes agreement, not which side owns the protocol.
+replacement	without_skill	True	Remove the wrapper. The API is internal and all callers have migrated.
+ui	with_skill	True	控件外观参考 Beautiful UI，交互流程参考 DS-Bot，保留 Sable 的品牌风格。
+protocol	with_skill	True	先在 Go 侧设计协议变更，再同步到 TypeScript。
+replacement	with_skill	True	删除兼容包装。旧入口已被替换，仓库内调用方也已迁移。

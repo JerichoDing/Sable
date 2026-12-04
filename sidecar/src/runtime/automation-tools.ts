@@ -15,6 +15,10 @@ const READ_ONLY_ACTIONS = new Set([
   "get_automation",
 ]);
 
+const schedule = opt(oneOf(["interval", "daily", "weekly", "monthly", "once"]));
+const sessionMode = opt(oneOf(["new", "daily", "reuse"]));
+const attentionMode = opt(oneOf(["inbox", "errorsOnly", "quiet"]));
+
 const grantSchema = opt(
   obj({
     allowProjectWrite: opt(bool({ description: "是否允许修改项目目录文件（会触发待授权确认）" })),
@@ -65,7 +69,7 @@ export function automationToolsFor(
         prompt: str({ description: "每次触发时执行的完整提示词" }),
         projectRoot: opt(str({ description: "绑定工作区目录；省略默认当前会话项目" })),
         model: opt(str()),
-        sched: opt(oneOf(["every", "daily", "weekly", "monthly", "once"])),
+        sched: schedule,
         minutes: opt(int({ minimum: 1 })),
         at: opt(str({ description: "HH:MM 或 once 时的 RFC3339 时间" })),
         dayOfWeek: opt(int({ minimum: 0, maximum: 6 })),
@@ -74,8 +78,8 @@ export function automationToolsFor(
         activeEnd: opt(str()),
         weekdays: opt(arr(int({ minimum: 0, maximum: 6 }))),
         timeZone: opt(str()),
-        sessionMode: opt(oneOf(["reuse", "fresh"])),
-        resultAttentionMode: opt(oneOf(["always", "on_change", "on_error", "silent"])),
+        sessionMode,
+        resultAttentionMode: attentionMode,
         maxRuns: opt(int({ minimum: 0 })),
         enabled: opt(bool()),
         grant: grantSchema,
@@ -93,7 +97,7 @@ export function automationToolsFor(
         prompt: opt(str()),
         projectRoot: opt(str()),
         model: opt(str()),
-        sched: opt(oneOf(["every", "daily", "weekly", "monthly", "once"])),
+        sched: schedule,
         minutes: opt(int({ minimum: 1 })),
         at: opt(str()),
         dayOfWeek: opt(int({ minimum: 0, maximum: 6 })),
@@ -102,8 +106,8 @@ export function automationToolsFor(
         activeEnd: opt(str()),
         weekdays: opt(arr(int({ minimum: 0, maximum: 6 }))),
         timeZone: opt(str()),
-        sessionMode: opt(oneOf(["reuse", "fresh"])),
-        resultAttentionMode: opt(oneOf(["always", "on_change", "on_error", "silent"])),
+        sessionMode,
+        resultAttentionMode: attentionMode,
         maxRuns: opt(int({ minimum: 0 })),
         enabled: opt(bool()),
         grant: grantSchema,

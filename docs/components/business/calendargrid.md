@@ -4,9 +4,7 @@
 
 周/月双视图日程网格：支持重叠多泳道排布（`ComputeLanes`）、Todo/Automation 叠加与按日槽位新建。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/calendargrid`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/calendargrid/calendargrid.go`
-- **入口**：`calendargrid.View(c, calendargrid.Props{...})`
 
 ## 2. 状态矩阵
 

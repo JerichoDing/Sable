@@ -165,6 +165,8 @@ func (ch *Chat) sidebarSessions(c *ui.Context, revealID string, sessions []sessi
 							Motion: ch.characterMotion, Live: true, Pet: !disabled, ID: ch.navigationAvatarID(s),
 						})
 					})
+				} else {
+					ui.Icon(c, icons.Side).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted).Shrink(0)
 				}
 				weight := theme.WeightRegular
 				if s.current {
@@ -242,7 +244,21 @@ func (ch *Chat) sidebarSessions(c *ui.Context, revealID string, sessions []sessi
 				}
 			}
 			if !s.teamSession {
-				action, open := ch.sidebarSessionActions(c, s, origin, disabled)
+				reveal := surface.Hovered() || row.FocusVisible()
+				if ch.manager != nil && !s.archived && (reveal || surface.FocusWithin()) {
+					archive := ui.ButtonBase(c.Key("quick-archive-" + s.id)).Width(theme.ControlHeightSegmented).AlignSelf(ui.Stretch).
+						Center().Label("归档会话 " + title).Tooltip("归档会话").Disabled(disabled || ch.manager.archiving[s.id])
+					reveal = reveal || archive.FocusVisible() || archive.Hovered()
+					if reveal {
+						archive.Children(func() {
+							ui.Icon(c, icons.Archive).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
+						})
+					}
+					if archive.Clicked() {
+						ch.beginSessionAction(s, origin, "archive")
+					}
+				}
+				action, open := ch.sidebarSessionActions(c, s, origin, disabled, reveal)
 				components.StyleActionRow(c, surface, s.current || open, row, action)
 			} else {
 				components.StyleActionRow(c, surface, s.current, row)

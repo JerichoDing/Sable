@@ -12,12 +12,6 @@
 | 真实调用 | ✅ echo server → 真实 GLM 调用 `mcp_echo_echo` → `ECHO:桥接成功` 结果复述（`e2e-mcp.ts`，含临时 HOME 环境注入） |
 | Agent 页 MCP 区 | ✅ 真数据（server 卡：状态点/工具数/错误/工具清单）；无配置给说明文案 |
 
-## 实现内容
-
-- `sidecar/src/mcp.ts`：`MCPBridge`（懒加载幂等、进程单例、连接失败降级 error 态不阻塞会话）；`asCustomTools`；`list` 快照。
-- 协议（向后兼容扩展）：`listMCPServers` RPC + `McpServerInfo`，双侧同步；Go `pi.Client.ListMCPServers` → `chat.PI()` 面 → Agent 页。
-- 依赖：`@modelcontextprotocol/sdk`（+devDep `zod` 供 e2e 的 server 脚本用）。
-
 ## 关键结论（R-M2.3 口径修正）
 
 **pi SDK 无内建 MCP 不再是阻塞**——sidecar 桥接方案验证可行，MCP 正式回归 R-M3 能力清单（R-M2.3 的「挪 R-M3 评估」已闭环）。后续增强：

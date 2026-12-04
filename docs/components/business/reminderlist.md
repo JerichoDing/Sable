@@ -4,9 +4,7 @@
 
 规划条目提醒列表：6 档相对预设（准时/5m/15m/30m/1h/1d）与单条 Snooze / 确认 / 删除。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/reminderlist`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/reminderlist/reminderlist.go`
-- **入口**：`reminderlist.View(c, reminderlist.Props{...})`
 
 ## 2. 状态矩阵
 

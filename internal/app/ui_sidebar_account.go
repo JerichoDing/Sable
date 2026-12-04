@@ -47,13 +47,7 @@ func (a *App) accountRow(c *ui.Context) {
 	}
 
 	ui.Row(c.Key("account-footer")).FillWidth().Shrink(0).Gap(theme.Space1).AlignItems(ui.Center).
-		Padding(theme.Space1, 0, 0, 0).Draw(func(pt *ui.Painter, r ui.Rect) {
-		const dash, gap = float32(4), float32(4)
-		for x := r.X; x < r.X+r.W; x += dash + gap {
-			w := min(dash, r.X+r.W-x)
-			pt.Fill(ui.Rect{X: x, Y: r.Y, W: w, H: theme.BorderHairline}, p.Hairline, 0)
-		}
-	}).Children(func() {
+		PaddingX(theme.Space1).Radius(theme.RadiusPill).Border(theme.BorderHairline, p.Hairline).Children(func() {
 		b := ui.ButtonBase(c.Key("account")).Grow(1).MinWidth(0).Height(theme.ControlHeightAccount).
 			PaddingX(theme.Space2).Gap(theme.SidebarNavPadX).Radius(theme.RadiusComposerCompact).AlignItems(ui.Center).Justify(ui.Start).
 			FocusRing(false).Role(ui.RolePopUpButton).Label("Agent 状态").Tooltip(statusText).Description(statusText).Expanded(a.accountOpen)
@@ -78,12 +72,13 @@ func (a *App) accountRow(c *ui.Context) {
 				ui.Box(c).Absolute().Right(0).Bottom(0).Size(theme.Space2, theme.Space2).Radius(theme.RadiusPill).
 					Background(dotColor).Border(1.5, p.Sidebar)
 			})
-			title := statusText
+			detail := statusText
 			if state == statusOnline {
-				title = "Sable · 已就绪"
+				detail = "已就绪"
 			}
-			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Gap(theme.StackDividerGap).Children(func() {
-				ui.Text(c, title).FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(p.Text).SingleLine().Ellipsis("…")
+			ui.Column(c).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+				ui.Text(c, "Sable").FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(p.Text).SingleLine().Ellipsis("…")
+				ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Ellipsis("…")
 			})
 			if taskCount > 0 {
 				badge := fmt.Sprint(taskCount)

@@ -11,11 +11,6 @@
 | 工作目录 | ✅ 跟 `projectRoot`（App cwd） |
 | 回归 | ✅ 原三条终端测试（bun/中文/IME）经 `NewPage` 适配全绿 |
 
-## 实现内容
-
-- `internal/term/term.go` 重写：`Tab`（terminal + err 降级）+ `Page`（NewTab/CloseTab/Terminal/View/Close）。
-- App：`term *term.Page`；View 挂 Tab 条 + 激活终端。
-
 ## 给 R-M3.2 的指引（MCP spike——本批次核心）
 
 1. **依赖**：`cd sidecar && bun add @modelcontextprotocol/sdk`（MCP TypeScript SDK）。

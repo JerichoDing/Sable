@@ -147,7 +147,8 @@ func (ch *Chat) inputRow(c *ui.Context) {
 			ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
 		}
 		if reason := ch.modelProblem(); reason != "" {
-			ui.Text(c, reason).FontSize(theme.FontCaption).TextColor(ch.pal.Danger).Wrap()
+			ui.Text(c, reason).FillWidth().MaxWidth(theme.ChatContentMaxWidth).PaddingX(theme.Space3).
+				FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Wrap()
 		}
 		if ch.modelChanging {
 			ui.Text(c, "正在切换模型…").FontSize(theme.FontCaption).TextColor(ch.pal.Muted)
@@ -388,6 +389,9 @@ func (ch *Chat) modelProblem() string {
 			}
 			return ""
 		}
+	}
+	if id == "unknown/unknown" {
+		return "请选择可用模型"
 	}
 	return "所选模型不可用：" + id + "。请重新选择或配置模型。"
 }

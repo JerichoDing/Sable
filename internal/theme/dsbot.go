@@ -22,8 +22,8 @@ func buildBeautifulPalette(dark bool) Palette {
 	p := Palette{
 		AccentSpectrum:       [8]ui.Color{primarySrc, secondarySrc, ui.Hex("#ff9f38"), ui.Hex("#1f9d55"), ui.Hex("#0ea5a4"), ui.Hex("#3b82f6"), ui.Hex("#8b5cf6"), primarySrc},
 		Dark:                 dark,
-		Bg:                   ui.Hex("#fafafa"),
-		Sidebar:              ui.Hex("#f5f6f8"),
+		Bg:                   ui.Hex("#f4f3ef"),
+		Sidebar:              ui.Hex("#eeede9"),
 		Canvas:               ui.Hex("#f2f3f5"),
 		Inset:                ui.Hex("#f7f8fa"),
 		Field:                ui.Hex("#f2f3f5"),

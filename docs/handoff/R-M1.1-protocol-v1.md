@@ -12,25 +12,6 @@
 | 完整事件面 | ✅ echo 会话序列断言 + 真实 GLM 多轮工具调用回归（287 事件）双通过 |
 | abort/listSessions/closeSession | ✅ `TestAbortStopsStream`（3 delta 后中断）/ `TestListSessions` |
 
-## v1 协议面（速查）
-
-**事件**（扁平 + Type 判别，未识别必须忽略——向前兼容）：
-
-| 组 | 事件 | 配对键 | 载荷 |
-|---|---|---|---|
-| 消息 | `message-start` / `message-delta` / `message-end` | `messageId` | `role`（user/assistant）、`text`（delta 增量；end 带全文兜底） |
-| 思考 | `thinking-delta` | — | `text` 推理增量（UI 可折叠显示） |
-| 工具 | `tool-start` / `tool-update` / `tool-end` | `toolCallId` | `toolName`、`toolInput`（args JSON）、`toolResult`（update=partial / end=完整）、`toolIsError` |
-| 回合 | `agent-start` / `agent-end` | — | `willRetry`（true=自动重试中，非终态） |
-| 队列 | `queue-update` | — | `steering`/`followUp` 计数（AskUser 场景） |
-| 终态 | `session-end` | — | `error`；此后该会话无事件 |
-
-**RPC**：`hello` · `createSession`（回 `resolvedModel`/`modelFallback`）· `listSessions`（回 `SessionInfo[]`：id/path/name/modifiedMs/messageCount/firstMessage）· `closeSession` · `prompt` · `abort`。权限组（`permission-request` 事件 + `resolvePermission`）**预留未实现**（R-M2）。
-
-**v1 相对 R-M0 的破坏性变更**（已随版本号落地）：事件 `tool-call` → `tool-start`（生命周期三件套之一）。
-
-**终态语义**：`session-end` 由 main.ts 统一收尾（prompt resolve/error 后），会话层事件映射不再自发——避免双发。
-
 ## 实现要点
 
 - sidecar `session.ts`：SDK `AgentSessionEvent` → v1 事件全映射（含 `thinking_delta`、`tool_execution_update/end`、`queue_update`、`willRetry`）；`PiSession.abort()` 调 `session.abort()`；`SessionFactory` 返回 `{session, resolvedModel, modelFallback}`。

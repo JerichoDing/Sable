@@ -4,9 +4,7 @@
 
 Obsidian 文档阅读与编辑双态组件：支持 `[[WikiLink#heading|alias]]` / `![[image]]` 预处理、保存态徽标、冲突横幅与引用到对话。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/doceditor`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/doceditor/doceditor.go`
-- **入口**：`doceditor.View(c, doceditor.Props{...})`
 
 ## 2. 状态矩阵
 

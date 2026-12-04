@@ -39,13 +39,21 @@ func (ch *Chat) beginSessionAction(s sessionMeta, origin, action string) {
 	}
 }
 
-func (ch *Chat) sidebarSessionActions(c *ui.Context, s sessionMeta, origin string, disabled bool) (ui.Element, bool) {
+func (ch *Chat) sidebarSessionActions(c *ui.Context, s sessionMeta, origin string, disabled, reveal bool) (ui.Element, bool) {
 	state := &ch.sessionActions
 	selected := state.open && state.origin == origin && state.id == s.id && state.root == sessionActionRoot(ch, s)
 	button := ui.ButtonBase(c.Key("session-actions-" + s.id)).Width(theme.ControlHeightPill).AlignSelf(ui.Stretch).
 		Shrink(0).Radius(theme.RadiusInput).Center().Label("会话操作 " + sessionTitle(s)).Tooltip("会话操作").
 		Role(ui.RolePopUpButton).Expanded(selected).Disabled(disabled)
-	button.Children(func() { ui.Icon(c, icons.Dots).Size(theme.IconBody, theme.IconBody).TextColor(ch.pal.Muted) })
+	if reveal || selected || button.FocusVisible() || button.Hovered() {
+		button.Children(func() { ui.Icon(c, icons.Dots).Size(theme.IconBody, theme.IconBody).TextColor(ch.pal.Muted) })
+	} else if s.modified.UnixMilli() > 0 {
+		stamp := s.modified.Local().Format("01-02")
+		if s.modified.Local().Format("2006-01-02") == ch.now().Local().Format("2006-01-02") {
+			stamp = s.modified.Local().Format("15:04")
+		}
+		button.Children(func() { ui.Text(c, stamp).FontSize(theme.FontCaption).TextColor(ch.pal.Muted).SingleLine() })
+	}
 	if button.Clicked() {
 		if selected {
 			state.open = false

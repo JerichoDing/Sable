@@ -4,9 +4,7 @@
 
 macOS EventKit 双向同步面板：日历/提醒事项权限状态、托管同步开关、外部日历连接列表与行内冲突解决卡片。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/nativesyncpanel`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/nativesyncpanel/nativesyncpanel.go`
-- **入口**：`nativesyncpanel.View(c, nativesyncpanel.Props{...})`
 
 ## 2. 状态矩阵
 

@@ -18,15 +18,7 @@ Kimi Coding Plan、智谱 Coding Plan/团队版、MiniMax 编程包、火山 Cod
 
 ChatGPT 设备码登录需要个人账号安全设置或工作区权限允许。依据：[OpenAI 官方认证文档](https://learn.chatgpt.com/docs/auth?surface=cli)。实际可调用的模型与额度由账号订阅及厂商权限决定；页面显示 SDK 目录，不代表已经逐个验证账号权限。
 
-## 实现边界
-
-- Go 仅持有公开登录状态、一次性设备码和短暂的回填输入；access/refresh token 不通过协议返回。
-- Pi SDK 负责 OAuth、凭据落盘、令牌刷新以及订阅请求鉴权。凭据独立保存在 `~/.mygo-pilot/agent/auth.json`，使用 SDK 的文件权限与锁。
-- `models.json` 顶层 `subscriptionModels` 保存订阅模型选择；没有该项时使用完整 SDK 目录，空数组表示全部停用。API 厂商配置继续使用 `providers`。
-- `openai-codex`、`github-copilot`、`xai` 为订阅保留 ID；已有同名自定义厂商不会被静默覆盖，需先处理冲突。
-- `subscriptionAuth` RPC 支持 start/status/answer/cancel/logout，流程和连接绑定，回填携带 prompt ID 防止陈旧输入。
-- Bun 单文件构建使用 SDK `registerBunOAuthFlows()` 静态注册，覆盖登录和后续刷新；不另写 OAuth/Agent 逻辑。
-- UI 状态覆盖：未登录、准备中、授权中、选择方式、设备码、手动回填、成功、取消/超时、失败、退出确认、离线/禁用。
+授权的公开字段、取消和回填边界见[协议](../internal/protocol/protocol.go)与[真实 SDK 回归](../internal/pi/subscriptions_test.go)。
 
 ## 验证
 

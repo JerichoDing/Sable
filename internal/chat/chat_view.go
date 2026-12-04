@@ -149,7 +149,7 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 			// a virtual row must never put its first line underneath the toolbar.
 			ordinaryWelcome := ch.welcomeComposer()
 			if ordinaryWelcome {
-				ui.Spacer(c)
+				ui.Spacer(c).Grow(1.6)
 				ui.Scroll(c.Key("welcome-scroll")).Scrollbars(false).FillWidth().MinHeight(0).Shrink(1).Children(func() {
 					ch.welcomeView(c)
 				})
@@ -174,23 +174,7 @@ func (ch *Chat) view(c *ui.Context, compact bool) {
 					ch.queueStatusBanner(c)
 					ch.inputRow(c)
 					if ordinaryWelcome && len(ch.pending) == 0 {
-						ui.Row(c.Key("welcome-suggestions")).FillWidth().Justify(ui.Center).PaddingX(theme.Space3).Wrap().Gap(theme.Space1).Children(func() {
-							for _, prompt := range []string{"概览项目结构", "解释一段代码", "整理待办事项", "检查最近改动"} {
-								if ch.compactAction(c, prompt, prompt, prompt, false).Clicked() {
-									doc := ch.draftDocument()
-									value := doc.Text()
-									line := prompt
-									if value.Len() > 0 {
-										line = "\n" + line
-									}
-									value = value.Append(line, richtext.Attributes{})
-									doc.SetText(value)
-									doc.SetSelection(value.Len(), value.Len())
-									ch.draftDocument()
-									ch.FocusComposer()
-								}
-							}
-						})
+						ch.welcomeSuggestions(c)
 					}
 					if ordinaryWelcome {
 						ui.Spacer(c)
@@ -517,10 +501,49 @@ func (ch *Chat) welcomeView(c *ui.Context) {
 			}
 			if branch.name != "" {
 				ui.Row(c).Height(theme.ComposerActionSize).MinWidth(0).MaxWidth(theme.ComposerModelLabelMax).PaddingX(theme.Space3).Gap(theme.Space1).
-					Radius(theme.RadiusControl).Border(theme.BorderHairline, ch.pal.Hairline).Background(ch.pal.Card).AlignItems(ui.Center).Children(func() {
+					Radius(theme.RadiusPill).Border(theme.BorderHairline, ch.pal.LineSoft).Background(ch.pal.Card).AlignItems(ui.Center).Children(func() {
 					ui.Icon(c, icons.Branch).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
 					ui.Text(c, branch.name).Label("当前分支 " + branch.name).Tooltip(branch.name).SingleLine().Ellipsis("…").MinWidth(0).FontSize(theme.FontSecondary).TextColor(ch.pal.Text)
 				})
+			}
+		})
+	})
+}
+
+func (ch *Chat) welcomeSuggestions(c *ui.Context) {
+	ui.Column(c.Key("welcome-suggestions")).FillWidth().PaddingX(chatPadX).AlignItems(ui.Center).MinHeight(0).Shrink(1).Children(func() {
+		ui.Scroll(c).Scrollbars(false).FillWidth().MaxWidth(theme.ChatContentMaxWidth).MinHeight(0).AlignItems(ui.Start).Children(func() {
+			for _, item := range []struct {
+				title string
+				icon  *ui.SVG
+			}{
+				{"概览项目结构", icons.Folder}, {"解释一段代码", icons.Code},
+				{"整理待办事项", icons.TaskList}, {"检查最近改动", icons.Branch},
+			} {
+				row := ui.ButtonBase(c.Key(item.title)).Label(item.title).Height(theme.ControlHeightSearch).Shrink(0).
+					PaddingX(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusInput).AlignItems(ui.Center)
+				ink := ch.pal.Muted
+				if row.Hovered() || row.FocusVisible() {
+					row.Background(ch.pal.Hover)
+					ink = ch.pal.Text
+				}
+				row.Children(func() {
+					ui.Icon(c, item.icon).Size(theme.IconSmall, theme.IconSmall).TextColor(ink)
+					ui.Text(c, item.title).FontSize(theme.FontSecondary).TextColor(ink).SingleLine()
+				})
+				if row.Clicked() {
+					doc := ch.draftDocument()
+					value := doc.Text()
+					line := item.title
+					if value.Len() > 0 {
+						line = "\n" + line
+					}
+					value = value.Append(line, richtext.Attributes{})
+					doc.SetText(value)
+					doc.SetSelection(value.Len(), value.Len())
+					ch.draftDocument()
+					ch.FocusComposer()
+				}
 			}
 		})
 	})

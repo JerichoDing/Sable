@@ -2,19 +2,6 @@
 
 2026-11-11 从本机 `pilot` 项目平移 72 个原始图片文件（其中模型/厂商素材 62 个），来源版本、逐文件路径和 SHA-256 见 `third_party/pilot/assets-manifest.json`；原仓库许可证见同目录 `LICENSE`。图片保持原始字节。
 
-| 素材 | 本项目位置 | 接入位置 |
-| --- | --- | --- |
-| 模型/厂商图标及深色版本 | `internal/assets/models` | 聊天模型入口与候选项、默认模型列表、厂商下拉框（选中项与每个候选项）、已配置厂商/模型 |
-| Pilot 品牌标志 | `internal/assets/models/pilot.png` | 侧栏品牌入口、设置「关于」；Windows/Linux 托盘 |
-| 品牌源图 | `internal/assets/brand` | 原图保留供后续品牌设计使用 |
-| macOS 托盘模板 1×/2×/3× | `internal/assets/tray` | 原生托盘使用 2× 模板，替换旧透明占位 |
-| 飞书、微信、钉钉图标 | `internal/assets/bots` | `assets.Platform` 统一入口；目前没有相应平台设置页，供后续集成使用 |
-| 应用 PNG / ICNS / ICO | `resources` | `mygo.config.ts` 显式指定 PNG，MyGo 按平台生成打包图标；保留原生格式 |
-
-界面统一通过 `internal/assets` 使用内嵌图片，按需解码并缓存，无需读取旧项目路径或联网。图标保持品牌原色，尺寸使用 `internal/theme` 现有档位。组件为装饰图，点击、键盘焦点、选中、禁用状态由所在控件承担；未知身份使用默认图标。
-
-模型按具体型号、模型家族、厂商、默认图标顺序解析。模型完整 ID 先移除本地渠道前缀，防止渠道名误盖实际模型品牌。通用兼容渠道只按 URL 主机名识别厂商，不匹配路径或查询串中的品牌字样。深色素材存在时自动切换，否则使用原图。
+素材目录、来源及 SHA-256见[移植清单](../third_party/pilot/assets-manifest.json)。解析优先级和图像可见性由[资源测试](../internal/assets/assets_test.go)验证。图标保留来源品牌色，交互状态由外层控件承担。
 
 已有鲸鱼助手头像及动效继续承担助手身份；本次补齐品牌与模型图标。原项目主题预览、壁纸、宠物、音效及说明文档截图不属于本次品牌素材迁移范围。
-
-验证：`go build ./...`、`go test ./internal/...`；素材测试覆盖解码、非透明占位、型号优先级、明暗切换、未知模型回退和 URL 品牌误匹配。

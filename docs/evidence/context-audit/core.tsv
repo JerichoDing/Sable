@@ -1,0 +1,444 @@
+path	baseline_lines	class	rationale	disposition	related_source
+AGENTS.md	4	J	替换时是否保留兼容层	根指令保留项目取舍	ablation.tsv
+AGENTS.md	5-7,10	J	最小端到端、模块化与长期取舍	合并；去掉不能区分实现的泛化表述	docs/architecture-governance.md
+AGENTS.md	8-9,11	J	先复用既有依赖与成熟实践	合并为一句	AGENTS.md
+AGENTS.md	16,20	R	开发、构建与数据目录清单	从根指令删除	scripts/dev.sh, scripts/build.sh, internal/appenv/appenv.go
+AGENTS.md	16	E	go test 数据隔离、集中判定	已测隔离，新增 Go 宿主环境变量直接读取检查	internal/appenv/appenv_test.go, internal/appenv/boundary_test.go
+AGENTS.md	17-18	E	编译、运行注册流程、全量单测和新增 UI 测试五轮	CI 运行；五轮仅选择 PR 修改中新增声明的 UI 测试	.github/workflows/verify.yml, scripts/e2e.sh, scripts/check-new-ui-tests.py
+AGENTS.md	18	J	判断什么算新主流程	根指令保留	scripts/e2e.sh
+AGENTS.md	19	E	退出前次测试实例并等待退出	E2E 自带清理；独立手验按发布说明	scripts/close-test-windows.sh
+AGENTS.md	19	R	测试包标识	由清理脚本、包配置定义	scripts/close-test-windows.sh, mygo.config.ts
+AGENTS.md	24	R	Go 主进程职责	删除实现说明	main.go, internal/app
+AGENTS.md	24	J	Agent 能力归属	保留架构取舍	AGENTS.md
+AGENTS.md	25	E	双侧同一 wire 契约	现有测试比对名称和缺省；值域限专项测试	sidecar/src/protocol.test.ts
+AGENTS.md	25	J	先改 Go 还是 TS	根指令保留	ablation.tsv
+AGENTS.md	26-27	J	视觉、业务参照、品牌身份与交互质感	根中保留产品边界，细节按需	docs/design-tokens.md, ablation.tsv
+AGENTS.md	26	R	色值和尺寸档	删除副本	internal/theme/tokens.go
+AGENTS.md	26	E	直接构造颜色及双主题对比度	Go AST 和 Palette 测试	internal/theme/boundary_test.go, internal/theme/dsbot_test.go
+AGENTS.md	26	J	语义色、特例理由与替代焦点是否可辨	按需设计规范；焦点和正文是否清楚需实际观察	docs/design-tokens.md
+AGENTS.md	27	E	禁止反向导入、新组件包有单独文档	已有两侧 Gallery 测试；增加 theme 及目录检查	internal/components/documentation_test.go, internal/theme/boundary_test.go
+AGENTS.md	27	J	逐组件选择适用状态	按需保留状态矩阵，未用词频充当可访问性测试	docs/components/README.md
+AGENTS.md	28	R	mygo 精确版本	通过模块解析	go.mod
+AGENTS.md	28	J	升级需评审焦点、输入和原生行为	保留	docs/mygo-v0.11.1-research.md
+AGENTS.md	32	J	选择行为回归、以真实输入验收、处理不稳定用例	压缩后保留	internal/components/gallery/gallery_test.go
+AGENTS.md	36	J	选择当前路线图而非历史规划	保留单一入口	docs/ds-bot-alignment.md
+docs/architecture-governance.md	3-3	J	治理工作的历史起点	保留来源	docs/architecture-governance.md
+docs/architecture-governance.md	5-24	R	版本、依赖与运行入口清单	删；保留静态图不能说明的连接	sidecar/scripts/architecture-deps.ts
+docs/architecture-governance.md	18-20	J	图可达性边界	保留核对方法	sidecar/scripts/architecture-deps.ts
+docs/architecture-governance.md	26-40	R	状态、写入者和消费者目录	删；实现与测试中可定位	internal/app, internal/team, sidecar/src/runtime
+docs/architecture-governance.md	42-54	J	有提交及回归依据的历史决策	按需保留	docs/architecture-governance.md
+docs/architecture-governance.md	56-64	J	产品待决事项和合并语义的代价	按需保留	docs/architecture-governance.md
+docs/architecture-governance.md	66-70	R	复验命令与注册清单	删除运行说明副本	scripts/e2e.sh
+docs/architecture-governance.md	68-70	J	一次运行的计数与失败记录	留在 Git 基线	docs/evidence/context-audit/inventory.tsv
+docs/components/README.md	3-9	J	产品页面组合、参考来源、许可	保留	docs/components/README.md
+docs/components/README.md	10-13	E	分层与配色约束	门面与主题检查	internal/theme/boundary_test.go
+docs/components/README.md	14-14	J	示范数据与生产接线	保留	docs/components/README.md
+docs/components/README.md	18-59	R	包名、生产使用点及完成数清单	删表，改用目录	internal/components, internal/business/components
+docs/components/README.md	18-59	J	选择组件的依据和参考许可	移交各组件指南	docs/components
+docs/components/README.md	61-75	E	预览与复验入口	保留离屏截图入口；全量 CI 执行	scripts/e2e.sh
+docs/components/facades.md	3-9	R	门面 API 和转发实现	精简入口；门面由包直接声明	internal/business/components/components.go
+docs/components/facades.md	11-17	E	作用域、成功与失败、草稿与历史回退	按需调用方契约；具名回归见原文后段	internal/business/state
+docs/components/facades.md	19-32	R	示例调用	删除副本	internal/business/components
+docs/components/facades.md	34-46	E	具名行为验收	保留测试索引	internal/app, internal/chat
+docs/components/facades.md	47-53	R	编译测试命令清单	删除	scripts/e2e.sh
+docs/components/vortex-icon.md	3-22	E	界面状态到托盘徽标和动效的映射	按需状态矩阵	internal/app/shell.go, internal/assets
+docs/components/vortex-icon.md	15-22	R	托盘枚举、RGBA 与模板模式	移除表中的实现值	internal/assets
+docs/design-tokens.md	3-5	J	视觉方向、品牌和来源	保留来源	docs/design-tokens.md
+docs/design-tokens.md	5-5	E	依赖方向	由包导入测试代替	internal/theme/boundary_test.go
+docs/design-tokens.md	7-9	R	窗口与断点规格	删除常数副本	internal/theme/tokens.go
+docs/design-tokens.md	11-17	E	原始颜色及对比度	测试颜色构造与明暗 Palette；状态适用性须审查	internal/theme/boundary_test.go, internal/theme/dsbot_test.go
+docs/design-tokens.md	11-17	J	使用颜色的意图、偏离阶梯的理由、焦点可辨	保留	docs/design-tokens.md
+docs/design-tokens.md	19-133	R	调色板、字号、间距和尺寸档	删除数值表	internal/theme
+docs/design-tokens.md	134-187	E	交互状态与验收入口	部分有行为测试；页面矩阵看各指南，旧验收存 Git	internal/components/gallery/gallery_test.go, internal/business/components/gallery/gallery_test.go
+docs/design-tokens.md	188-216	E	可读对比和动态偏好	颜色对比、动画帧有对应测试	internal/theme/dsbot_test.go, internal/components/gallery/gallery_test.go
+docs/design-tokens.md	217-233	R	窗口尺寸和图标数据	删除代码副本	internal/theme/tokens.go, internal/icons
+docs/design-tokens.md	221-246	J	图标来源、内留白、改变视觉的评审条件	保留来源及设计取舍	docs/design-tokens.md, third_party/ds-bot/NOTICE
+docs/design-tokens.md	248-255	R	DS 设置中心中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	248-255	E	DS 设置中心中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	248-255	J	DS 设置中心中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	256-272	R	模型设置控件中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	256-272	E	模型设置控件中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	256-272	J	模型设置控件中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	273-280	R	通用显示与输入偏好中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	273-280	E	通用显示与输入偏好中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	273-280	J	通用显示与输入偏好中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	281-289	R	输入框添加与引用（2026-11-11）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	281-289	E	输入框添加与引用（2026-11-11）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	281-289	J	输入框添加与引用（2026-11-11）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	290-293	R	动态鲸鱼（2026-11-11）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	290-293	E	动态鲸鱼（2026-11-11）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	290-293	J	动态鲸鱼（2026-11-11）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	294-300	R	主会话输入框（2026-12-02）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	294-300	E	主会话输入框（2026-12-02）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	294-300	J	主会话输入框（2026-12-02）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	301-326	R	DS 左侧边栏（2026-11-11）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	301-326	E	DS 左侧边栏（2026-11-11）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	301-326	J	DS 左侧边栏（2026-11-11）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	327-333	R	通用强调色中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	327-333	E	通用强调色中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	327-333	J	通用强调色中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	334-341	R	添加弹层（DS-Bot `.bt-menu` / `.bt-plus-menu`）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	334-341	E	添加弹层（DS-Bot `.bt-menu` / `.bt-plus-menu`）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	334-341	J	添加弹层（DS-Bot `.bt-menu` / `.bt-plus-menu`）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	342-357	R	单聊主界面（2026-11-27 更新）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	342-357	E	单聊主界面（2026-11-27 更新）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	342-357	J	单聊主界面（2026-11-27 更新）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	358-361	R	角色配色与截图形状库中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	358-361	E	角色配色与截图形状库中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	358-361	J	角色配色与截图形状库中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	362-371	R	会话与设置细致回归（2026-11-11）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	362-371	E	会话与设置细致回归（2026-11-11）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	362-371	J	会话与设置细致回归（2026-11-11）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	372-380	R	实机设置面板校准（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	372-380	E	实机设置面板校准（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	372-380	J	实机设置面板校准（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	381-389	R	通用配色与字体（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	381-389	E	通用配色与字体（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	381-389	J	通用配色与字体（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	390-397	R	传输插件设置与会话日志中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	390-397	E	传输插件设置与会话日志中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	390-397	J	传输插件设置与会话日志中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	398-401	R	自动化任务列表与表单（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	398-401	E	自动化任务列表与表单（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	398-401	J	自动化任务列表与表单（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	402-414	R	连接器目录与自定义表单（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	402-414	E	连接器目录与自定义表单（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	402-414	J	连接器目录与自定义表单（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	415-418	R	能力技能表单（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	415-418	E	能力技能表单（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	415-418	J	能力技能表单（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	419-423	R	托管浏览器结果（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	419-423	E	托管浏览器结果（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	419-423	J	托管浏览器结果（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	424-428	R	会话消息操作（2026-11-27）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	424-428	E	会话消息操作（2026-11-27）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	424-428	J	会话消息操作（2026-11-27）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	429-439	R	会话详情概览与编辑（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	429-439	E	会话详情概览与编辑（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	429-439	J	会话详情概览与编辑（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	440-445	R	详情调宽（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	440-445	E	详情调宽（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	440-445	J	详情调宽（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	446-453	R	会话工作面板首批（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	446-453	E	会话工作面板首批（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	446-453	J	会话工作面板首批（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	454-461	R	W1 工作面板调宽、分栏与图片（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	454-461	E	W1 工作面板调宽、分栏与图片（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	454-461	J	W1 工作面板调宽、分栏与图片（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	462-469	R	W3 Bot 聊天与记忆（2026-11-12）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	462-469	E	W3 Bot 聊天与记忆（2026-11-12）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	462-469	J	W3 Bot 聊天与记忆（2026-11-12）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	470-475	R	W3 身份轨和 Bot 配置（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	470-475	E	W3 身份轨和 Bot 配置（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	470-475	J	W3 身份轨和 Bot 配置（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	476-481	R	W4 群配置（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	476-481	E	W4 群配置（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	476-481	J	W4 群配置（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	482-487	R	W4 群消息与投递（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	482-487	E	W4 群消息与投递（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	482-487	J	W4 群消息与投递（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	488-494	R	W4 群目标（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	488-494	E	W4 群目标（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	488-494	J	W4 群目标（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	495-501	R	W4 群内协作交接（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	495-501	E	W4 群内协作交接（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	495-501	J	W4 群内协作交接（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	502-508	R	W4 Bot 定时任务（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	502-508	E	W4 Bot 定时任务（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	502-508	J	W4 Bot 定时任务（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	509-515	R	W5 侧边问答（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	509-515	E	W5 侧边问答（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	509-515	J	W5 侧边问答（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	516-522	R	W5 用量与能力记录（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	516-522	E	W5 用量与能力记录（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	516-522	J	W5 用量与能力记录（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	523-530	R	W5 能力库与 Bot 分配（2026-11-13）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	523-530	E	W5 能力库与 Bot 分配（2026-11-13）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	523-530	J	W5 能力库与 Bot 分配（2026-11-13）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	531-538	R	管理表单、详情子页与设置返回（2026-11-19）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	531-538	E	管理表单、详情子页与设置返回（2026-11-19）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	531-538	J	管理表单、详情子页与设置返回（2026-11-19）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	539-552	R	工作目录菜单与详情浏览器（2026-11-19）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	539-552	E	工作目录菜单与详情浏览器（2026-11-19）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	539-552	J	工作目录菜单与详情浏览器（2026-11-19）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	553-562	R	长名称与异步状态（2026-11-19）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	553-562	E	长名称与异步状态（2026-11-19）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	553-562	J	长名称与异步状态（2026-11-19）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	563-569	R	定时任务与能力管理异步状态（2026-11-20）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	563-569	E	定时任务与能力管理异步状态（2026-11-20）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	563-569	J	定时任务与能力管理异步状态（2026-11-20）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/design-tokens.md	570-575	R	窄窗响应断点与老设置控件清尾（2026-11-25）中的实现值和接线	删除实现副本	internal/theme
+docs/design-tokens.md	570-575	E	窄窗响应断点与老设置控件清尾（2026-11-25）中的可重复操作的界面条件	现行专题矩阵及行为测试；历史记录保存在 Git	internal/app, internal/chat
+docs/design-tokens.md	570-575	J	窄窗响应断点与老设置控件清尾（2026-11-25）中的参考观察与平台限制	按需查基线；保留原生验收原则	docs/design-tokens.md
+docs/components/business/agentscreen.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/agentscreen
+docs/components/business/agentscreen.md	7-8,82,94	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/agentscreen.md
+docs/components/business/agentscreen.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/agentscreen.md	13-14,17-20,22,24-29,32-40,43-48,51,57-72	R	API、用法或实现位置	使用代码入口	internal/business/components/agentscreen
+docs/components/business/agentscreen.md	21,30,41,49,93	R	API、用法或实现位置	按需入口	internal/business/components/agentscreen
+docs/components/business/agentscreen.md	77,79-81,83,85,89	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/agentscreen; internal/business/components/gallery/gallery_test.go
+docs/components/business/agentscreen.md	99	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/approval.md	5-7,9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/approval
+docs/components/business/approval.md	11	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/approval.md	15-16,19-22,25-29,32-35,38-61,64-73,76,82-100,102-103	R	API、用法或实现位置	使用代码入口	internal/business/components/approval
+docs/components/business/approval.md	23,30,36,62,74,120	R	API、用法或实现位置	按需入口	internal/business/components/approval
+docs/components/business/approval.md	108-110,114-116	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/approval; internal/business/components/gallery/gallery_test.go
+docs/components/business/approval.md	121	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/approval.md
+docs/components/business/approval.md	126	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/browserpreview.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/browserpreview
+docs/components/business/browserpreview.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/browserpreview.md	13,15-20	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/browserpreview; internal/business/components/gallery/gallery_test.go
+docs/components/business/browserpreview.md	25	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/calendargrid.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/calendargrid
+docs/components/business/calendargrid.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/calendargrid.md	13,15-19	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/calendargrid; internal/business/components/gallery/gallery_test.go
+docs/components/business/calendargrid.md	24	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/capabilitycard.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/capabilitycard
+docs/components/business/capabilitycard.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/capabilitycard.md	13,15-19	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/capabilitycard; internal/business/components/gallery/gallery_test.go
+docs/components/business/capabilitycard.md	24	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/codeblock.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/codeblock
+docs/components/business/codeblock.md	7-8,92	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/codeblock.md
+docs/components/business/codeblock.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/codeblock.md	13-14,17-20,22,24-34,37-41,44,50-60,62-74,76	R	API、用法或实现位置	使用代码入口	internal/business/components/codeblock
+docs/components/business/codeblock.md	21,35,42,91	R	API、用法或实现位置	按需入口	internal/business/components/codeblock
+docs/components/business/codeblock.md	81-83,87	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/codeblock; internal/business/components/gallery/gallery_test.go
+docs/components/business/codeblock.md	97	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/contextcards.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/contextcards
+docs/components/business/contextcards.md	7-8,79	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/contextcards.md
+docs/components/business/contextcards.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/contextcards.md	13-14,17-25,28-34,37-43,46,52-64	R	API、用法或实现位置	使用代码入口	internal/business/components/contextcards
+docs/components/business/contextcards.md	26,35,44,78	R	API、用法或实现位置	按需入口	internal/business/components/contextcards
+docs/components/business/contextcards.md	69-70,74	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/contextcards; internal/business/components/gallery/gallery_test.go
+docs/components/business/contextcards.md	84	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/conversation-transcript.md	3,19	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/chat
+docs/components/business/conversation-transcript.md	5,7-10,12-17	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/chat; internal/business/components/gallery/gallery_test.go
+docs/components/business/conversation-transcript.md	11	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/conversation-transcript.md
+docs/components/business/datetimepicker.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/datetimepicker
+docs/components/business/datetimepicker.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/datetimepicker.md	13,15-20	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/datetimepicker; internal/business/components/gallery/gallery_test.go
+docs/components/business/datetimepicker.md	25	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/doceditor.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/doceditor
+docs/components/business/doceditor.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/doceditor.md	13,15-20	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/doceditor; internal/business/components/gallery/gallery_test.go
+docs/components/business/doceditor.md	25	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/finetune.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/finetune
+docs/components/business/finetune.md	7-8,90-91	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/finetune.md
+docs/components/business/finetune.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/finetune.md	13-14,17-21,24-30,33-43,46-52,55,61-74	R	API、用法或实现位置	使用代码入口	internal/business/components/finetune
+docs/components/business/finetune.md	22,31,44,53	R	API、用法或实现位置	按需入口	internal/business/components/finetune
+docs/components/business/finetune.md	79-81,85,89	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/finetune; internal/business/components/gallery/gallery_test.go
+docs/components/business/finetune.md	96	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/insight.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/insight
+docs/components/business/insight.md	7-8,93-94	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/insight.md
+docs/components/business/insight.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/insight.md	13-14,17-20,23-31,34-40,43-50,53,59-64,66-75,77	R	API、用法或实现位置	使用代码入口	internal/business/components/insight
+docs/components/business/insight.md	21,32,41,51,65,92	R	API、用法或实现位置	按需入口	internal/business/components/insight
+docs/components/business/insight.md	82-84,88	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/insight; internal/business/components/gallery/gallery_test.go
+docs/components/business/insight.md	99	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/loading.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/loading
+docs/components/business/loading.md	7-8,94	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/loading.md
+docs/components/business/loading.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/loading.md	13-14,17-21,24-26,32-41,44-48,51-52,58-69,71-72	R	API、用法或实现位置	使用代码入口	internal/business/components/loading
+docs/components/business/loading.md	22,27-30,42,49,93	R	API、用法或实现位置	按需入口	internal/business/components/loading
+docs/components/business/loading.md	77,79-82,84,88-89	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/loading; internal/business/components/gallery/gallery_test.go
+docs/components/business/loading.md	95	J	集成选择、外部参考或待办	按需保留	internal/business/components/loading
+docs/components/business/loading.md	100	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/messagequeue.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/messagequeue
+docs/components/business/messagequeue.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/messagequeue.md	13,15-20	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/messagequeue; internal/business/components/gallery/gallery_test.go
+docs/components/business/messagequeue.md	25	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/model-selector.md	3,5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	sidecar/src/runtime/model-controls.ts
+docs/components/business/model-selector.md	7,9-16,20,22,24-26,28	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	sidecar/src/runtime/model-controls.ts; internal/business/components/gallery/gallery_test.go
+docs/components/business/model-selector.md	32,34	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/nativesyncpanel.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/nativesyncpanel
+docs/components/business/nativesyncpanel.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/nativesyncpanel.md	13,15-19	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/nativesyncpanel; internal/business/components/gallery/gallery_test.go
+docs/components/business/nativesyncpanel.md	24	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/planningnav.md	5,8-10	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/planningnav
+docs/components/business/planningnav.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/planningnav.md	14,16-23	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/planningnav; internal/business/components/gallery/gallery_test.go
+docs/components/business/planningnav.md	28	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/project-creation.md	3	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/app
+docs/components/business/project-creation.md	5,7-13	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/app; internal/business/components/gallery/gallery_test.go
+docs/components/business/project-creation.md	15	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/promptbar.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/promptbar
+docs/components/business/promptbar.md	7-8,121,132-133,138	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/promptbar.md
+docs/components/business/promptbar.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/promptbar.md	13-14,17-20,23-26,29-42,45-61,64-74,77-78,84-92,94-103	R	API、用法或实现位置	使用代码入口	internal/business/components/promptbar
+docs/components/business/promptbar.md	21,27,43,62,75,119	R	API、用法或实现位置	按需入口	internal/business/components/promptbar
+docs/components/business/promptbar.md	108-110,114-115,125,127,129-131,134-136,142,144-148,152,154-158,160,164,166-173	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/promptbar; internal/business/components/gallery/gallery_test.go
+docs/components/business/promptbar.md	120	J	集成选择、外部参考或待办	按需保留	internal/business/components/promptbar
+docs/components/business/promptbar.md	178-179,182	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/recommendation.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/recommendation
+docs/components/business/recommendation.md	7-8,102-103	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/recommendation.md
+docs/components/business/recommendation.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/recommendation.md	13-14,17-19,26-34,37-47,50-57,60,66-86	R	API、用法或实现位置	使用代码入口	internal/business/components/recommendation
+docs/components/business/recommendation.md	20-24,35,48,58	R	API、用法或实现位置	按需入口	internal/business/components/recommendation
+docs/components/business/recommendation.md	91-93,97,101	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/recommendation; internal/business/components/gallery/gallery_test.go
+docs/components/business/recommendation.md	108	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/reminderlist.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/reminderlist
+docs/components/business/reminderlist.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/reminderlist.md	13,15-20	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/reminderlist; internal/business/components/gallery/gallery_test.go
+docs/components/business/reminderlist.md	25	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/reply-failure.md	3	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/chat
+docs/components/business/reply-failure.md	5,7-14	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/chat; internal/business/components/gallery/gallery_test.go
+docs/components/business/reply-failure.md	16	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/search.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/search
+docs/components/business/search.md	7-8,100	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/search.md
+docs/components/business/search.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/search.md	13-14,17-20,22-29,32-42,45-52,55-56,62-68,70-72,74-83	R	API、用法或实现位置	使用代码入口	internal/business/components/search
+docs/components/business/search.md	30,43,53,69,99	R	API、用法或实现位置	按需入口	internal/business/components/search
+docs/components/business/search.md	88-90,94-95	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/search; internal/business/components/gallery/gallery_test.go
+docs/components/business/search.md	105	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/selection.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/selection
+docs/components/business/selection.md	7-8,83-84	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/selection.md
+docs/components/business/selection.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/selection.md	13-14,17-21,23,25-32,35-43,46	R	API、用法或实现位置	使用代码入口	internal/business/components/selection
+docs/components/business/selection.md	22,33,44,52-67	R	API、用法或实现位置	按需入口	internal/business/components/selection
+docs/components/business/selection.md	72-74,78,82	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/selection; internal/business/components/gallery/gallery_test.go
+docs/components/business/selection.md	89	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/sidebarnav.md	5,11,114,116,125	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/sidebarnav
+docs/components/business/sidebarnav.md	7-8,110	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/sidebarnav.md
+docs/components/business/sidebarnav.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/sidebarnav.md	15-16,19-27,30-35,38-49,52-63,66-74,77-78,84-93,95	R	API、用法或实现位置	使用代码入口	internal/business/components/sidebarnav
+docs/components/business/sidebarnav.md	28,36,50,64,75,109	R	API、用法或实现位置	按需入口	internal/business/components/sidebarnav
+docs/components/business/sidebarnav.md	100-101,105,118,120-123	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/sidebarnav; internal/business/components/gallery/gallery_test.go
+docs/components/business/sidebarnav.md	130	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/skilltreeeditor.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/skilltreeeditor
+docs/components/business/skilltreeeditor.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/skilltreeeditor.md	13,15-20	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/skilltreeeditor; internal/business/components/gallery/gallery_test.go
+docs/components/business/skilltreeeditor.md	25	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/streaming.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/streaming
+docs/components/business/streaming.md	7-8,102	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/streaming.md
+docs/components/business/streaming.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/streaming.md	13-14,17-19,25-29,32-37,40-47,50-59,62,68-80,82-84	R	API、用法或实现位置	使用代码入口	internal/business/components/streaming
+docs/components/business/streaming.md	20-23,30,38,48,60,81,100	R	API、用法或实现位置	按需入口	internal/business/components/streaming
+docs/components/business/streaming.md	89-91,95-96	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/streaming; internal/business/components/gallery/gallery_test.go
+docs/components/business/streaming.md	101	J	集成选择、外部参考或待办	按需保留	internal/business/components/streaming
+docs/components/business/streaming.md	107	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/taskrows.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/taskrows
+docs/components/business/taskrows.md	7-8,99	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/taskrows.md
+docs/components/business/taskrows.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/taskrows.md	13-14,17-19,26-30,33-45,48-53,56-64,67,73-80,82	R	API、用法或实现位置	使用代码入口	internal/business/components/taskrows
+docs/components/business/taskrows.md	20-24,31,46,54,65,98	R	API、用法或实现位置	按需入口	internal/business/components/taskrows
+docs/components/business/taskrows.md	87-89,93-94	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/taskrows; internal/business/components/gallery/gallery_test.go
+docs/components/business/taskrows.md	104,107	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/thinking.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/thinking
+docs/components/business/thinking.md	7-8,125	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/thinking.md
+docs/components/business/thinking.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/thinking.md	13-14,17-19,24,26-30,33-37,40-44,47-51,54-61,64-76,78,80-85,88,94-105,107-108	R	API、用法或实现位置	使用代码入口	internal/business/components/thinking
+docs/components/business/thinking.md	20-23,31,38,45,52,62,77,86,123	R	API、用法或实现位置	按需入口	internal/business/components/thinking
+docs/components/business/thinking.md	113-115,119	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/thinking; internal/business/components/gallery/gallery_test.go
+docs/components/business/thinking.md	124	J	集成选择、外部参考或待办	按需保留	internal/business/components/thinking
+docs/components/business/thinking.md	130	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/todorow.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/todorow
+docs/components/business/todorow.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/todorow.md	13,15-22	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/todorow; internal/business/components/gallery/gallery_test.go
+docs/components/business/todorow.md	27	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/toolchips.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/toolchips
+docs/components/business/toolchips.md	7-8,78	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/toolchips.md
+docs/components/business/toolchips.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/toolchips.md	13-14,17-19,25-31,34-38,41-47,50-51,57-62	R	API、用法或实现位置	使用代码入口	internal/business/components/toolchips
+docs/components/business/toolchips.md	20-23,32,39,48,77	R	API、用法或实现位置	按需入口	internal/business/components/toolchips
+docs/components/business/toolchips.md	67-69,73	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/toolchips; internal/business/components/gallery/gallery_test.go
+docs/components/business/toolchips.md	83	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/business/turnrail.md	3,27,33,39,48	R	API、用法或实现位置	按需入口	internal/business/components/turnrail
+docs/components/business/turnrail.md	4,66	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/business/turnrail.md
+docs/components/business/turnrail.md	5	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/turnrail.md	11-13	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/turnrail
+docs/components/business/turnrail.md	20-26,29-32,35-38,41,43-47,50,72-75	R	API、用法或实现位置	使用代码入口	internal/business/components/turnrail
+docs/components/business/turnrail.md	57,59-65	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/turnrail; internal/business/components/gallery/gallery_test.go
+docs/components/business/vaulttree.md	5,8-9	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/business/components/vaulttree
+docs/components/business/vaulttree.md	7	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/business/components/gallery/gallery_test.go
+docs/components/business/vaulttree.md	13,15-20	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/business/components/vaulttree; internal/business/components/gallery/gallery_test.go
+docs/components/business/vaulttree.md	25	E	验证命令或验收条件	全量入口与专题测试	internal/business/components/gallery/gallery_test.go
+docs/components/foundation/action-row.md	3,5,16,18	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/list
+docs/components/foundation/action-row.md	7,9-14	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/list; internal/components/gallery/gallery_test.go
+docs/components/foundation/audio.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/audio
+docs/components/foundation/audio.md	7-8	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/audio.md
+docs/components/foundation/audio.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/audio.md	13-14,17-23,25,27-30,32-36,38-45,47-50,52-53,59-64,66-68,70-71	R	API、用法或实现位置	使用代码入口	internal/components/audio
+docs/components/foundation/audio.md	24,88	R	API、用法或实现位置	按需入口	internal/components/audio
+docs/components/foundation/audio.md	76-78,82-84	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/audio; internal/components/gallery/gallery_test.go
+docs/components/foundation/audio.md	89	J	集成选择、外部参考或待办	按需保留	internal/components/audio
+docs/components/foundation/audio.md	94-95,98	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/button.md	5,100	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/button
+docs/components/foundation/button.md	7-8,125	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/button.md
+docs/components/foundation/button.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/button.md	13-14,17-24,27-31,34-50,53-66,69-70,76-88,90-97	R	API、用法或实现位置	使用代码入口	internal/components/button
+docs/components/foundation/button.md	25,32,51,67	R	API、用法或实现位置	按需入口	internal/components/button
+docs/components/foundation/button.md	104,106-112,114,118-120	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/button; internal/components/gallery/gallery_test.go
+docs/components/foundation/button.md	124	J	集成选择、外部参考或待办	按需保留	internal/components/button
+docs/components/foundation/button.md	130,133	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/code.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/code
+docs/components/foundation/code.md	7-8,90	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/code.md
+docs/components/foundation/code.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/code.md	13-14,17,19-29,31-33,36,39-44,46-56,58-60,66-73	R	API、用法或实现位置	使用代码入口	internal/components/code
+docs/components/foundation/code.md	34-35,37,89	R	API、用法或实现位置	按需入口	internal/components/code
+docs/components/foundation/code.md	78-80,84-85	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/code; internal/components/gallery/gallery_test.go
+docs/components/foundation/code.md	95	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/feedback.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/feedback
+docs/components/foundation/feedback.md	7-8,99	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/feedback.md
+docs/components/foundation/feedback.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/feedback.md	13-14,17-21,24-30,32-41,43-50,52-60,66-71,73-76	R	API、用法或实现位置	使用代码入口	internal/components/feedback
+docs/components/foundation/feedback.md	22,98	R	API、用法或实现位置	按需入口	internal/components/feedback
+docs/components/foundation/feedback.md	81-83,85-86,88,92-93	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/feedback; internal/components/gallery/gallery_test.go
+docs/components/foundation/feedback.md	97	J	集成选择、外部参考或待办	按需保留	internal/components/feedback
+docs/components/foundation/feedback.md	104	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/form.md	5-10,90	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/form
+docs/components/foundation/form.md	14-15,18-36,38-45,47-53,55-69,71-75	R	API、用法或实现位置	使用代码入口	internal/components/form
+docs/components/foundation/form.md	80,82-86	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/form; internal/components/gallery/gallery_test.go
+docs/components/foundation/form.md	91	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/form.md
+docs/components/foundation/form.md	96	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/input.md	5,118	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/input
+docs/components/foundation/input.md	7-8,140	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/input.md
+docs/components/foundation/input.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/input.md	13-14,17-31,33-49,51-62,64-70,72-87,89-96,102-110,112-115	R	API、用法或实现位置	使用代码入口	internal/components/input
+docs/components/foundation/input.md	122,124-128,130,134-135	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/input; internal/components/gallery/gallery_test.go
+docs/components/foundation/input.md	139	R	API、用法或实现位置	按需入口	internal/components/input
+docs/components/foundation/input.md	145	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/list.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/list
+docs/components/foundation/list.md	7-8,95	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/list.md
+docs/components/foundation/list.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/list.md	13-14,17-32,34-44,46-54,56-58,64-76	R	API、用法或实现位置	使用代码入口	internal/components/list
+docs/components/foundation/list.md	81-85,89-90	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/list; internal/components/gallery/gallery_test.go
+docs/components/foundation/list.md	94	J	集成选择、外部参考或待办	按需保留	internal/components/list
+docs/components/foundation/list.md	100	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/motion.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/motion
+docs/components/foundation/motion.md	7-8,80	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/motion.md
+docs/components/foundation/motion.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/motion.md	13-14,17-18,20-24,26-32,34-38	R	API、用法或实现位置	使用代码入口	internal/components/motion
+docs/components/foundation/motion.md	33,44-49,51-55,79	R	API、用法或实现位置	按需入口	internal/components/motion
+docs/components/foundation/motion.md	60,62-64,66,68-69,73-75	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/motion; internal/components/gallery/gallery_test.go
+docs/components/foundation/motion.md	85	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/overlay.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/overlay
+docs/components/foundation/overlay.md	7-8,70	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/overlay.md
+docs/components/foundation/overlay.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/overlay.md	13-14,17-28,34-44,46	R	API、用法或实现位置	使用代码入口	internal/components/overlay
+docs/components/foundation/overlay.md	51-58,62-63	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/overlay; internal/components/gallery/gallery_test.go
+docs/components/foundation/overlay.md	67-69	J	集成选择、外部参考或待办	按需保留	internal/components/overlay
+docs/components/foundation/overlay.md	75	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/selection.md	5,120	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/selection
+docs/components/foundation/selection.md	7-8,137	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/selection.md
+docs/components/foundation/selection.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/selection.md	13-14,17-29,32-43,45-51,53-61,63-66,69-91,93-98,104-111,113-117	R	API、用法或实现位置	使用代码入口	internal/components/selection
+docs/components/foundation/selection.md	67,136	R	API、用法或实现位置	按需入口	internal/components/selection
+docs/components/foundation/selection.md	124-128,132	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/selection; internal/components/gallery/gallery_test.go
+docs/components/foundation/selection.md	142	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/surface.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/surface
+docs/components/foundation/surface.md	7-8,97,103	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/surface.md
+docs/components/foundation/surface.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/surface.md	13-14,17-26,29-36,39-48,50-56,58-68,74-86	R	API、用法或实现位置	使用代码入口	internal/components/surface
+docs/components/foundation/surface.md	27,37,102	R	API、用法或实现位置	按需入口	internal/components/surface
+docs/components/foundation/surface.md	91-93,98	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/surface; internal/components/gallery/gallery_test.go
+docs/components/foundation/surface.md	108	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+docs/components/foundation/typography.md	5	R	实现描述或调用约定	代码可查；说明中含适用边界的部分保留	internal/components/typography
+docs/components/foundation/typography.md	7-8,138,144	J	适用条件、外部观察、数据缺口或许可	保留按需判断与归属	docs/components/foundation/typography.md
+docs/components/foundation/typography.md	9	E	分层要求；同一行内的状态所有权属调用方契约	去除依赖图，保留调用方判断	internal/components/gallery/gallery_test.go
+docs/components/foundation/typography.md	13-14,17-26,29-39,42-49,52-59,61-67,69-72,74-80,82-94,96-106,112-117,119-126	R	API、用法或实现位置	使用代码入口	internal/components/typography
+docs/components/foundation/typography.md	27,40,50,143	R	API、用法或实现位置	按需入口	internal/components/typography
+docs/components/foundation/typography.md	131-134,139	E	可检验的状态或输入输出；视觉可辨性另需人工验收	保留组件状态矩阵；对应包及 Gallery 为核验入口，逐态覆盖未证实	internal/components/typography; internal/components/gallery/gallery_test.go
+docs/components/foundation/typography.md	149	E	验证命令或验收条件	全量入口与专题测试	internal/components/gallery/gallery_test.go
+internal/chat/testdata/llm.md	1-1410	—	聊天渲染与吞吐基准输入	原样保留	internal/chat/bench_test.go
+docs/evidence/pi-sdk-1.6.0/cross-formats.txt	1-4	—	跨平台构建输出	原样保留	docs/evidence/pi-sdk-1.6.0
+docs/evidence/pi-sdk-1.6.0/sealed-synthetic-0.85.1/project-data/memory/fixture.md	1-1	—	历史格式样本	原样保留	sidecar/scripts/history-cross-version.ts

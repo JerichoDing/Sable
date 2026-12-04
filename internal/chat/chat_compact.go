@@ -32,14 +32,18 @@ func (ch *Chat) compactHeader(c *ui.Context, width float32) {
 		left := max(theme.Space3, c.TitleBar().Left-header.Bounds().X+theme.Space1)
 		header.Padding(theme.ChatHeaderInset, theme.Space3, theme.ChatHeaderInset, left)
 	}
+	header.BorderWidth(0, 0, theme.BorderHairline, 0).BorderColor(ch.pal.LineSoft)
+	headerButton := func(key, label string, glyph *ui.SVG, selected, disabled bool) ui.Element {
+		return ch.iconActionOn(c, key, label, glyph, selected, disabled, ch.pal.Bg).Border(0, ui.Transparent)
+	}
 	header.Children(func() {
 		leading := ui.Row(c).Width(headerActionWidth).Shrink(0).Gap(theme.Space1)
 		leading.Children(func() {
 			if ch.OnToggleSidebar != nil {
-				if toggleLabel != "" && ch.iconAction(c, "toggle-sidebar", toggleLabel, iconChatDirectory, false, false).Clicked() {
+				if toggleLabel != "" && headerButton("toggle-sidebar", toggleLabel, iconChatDirectory, false, false).Clicked() {
 					ch.OnToggleSidebar()
 				}
-			} else if ch.iconAction(c, "directory", "打开会话目录", iconChatDirectory, ch.sessionDrawer, false).Clicked() {
+			} else if headerButton("directory", "打开会话目录", iconChatDirectory, ch.sessionDrawer, false).Clicked() {
 				ch.ClosePanel()
 				ch.sessionDrawer = true
 			}
@@ -72,15 +76,15 @@ func (ch *Chat) compactHeader(c *ui.Context, width float32) {
 		trailing := ui.Row(c).Width(headerActionWidth).Shrink(0).Gap(theme.Space1)
 		trailing.Children(func() {
 			if width >= theme.ChatTopicHeaderMinWidth {
-				topics := ch.iconAction(c, "chat-topics", "会话话题", icons.FileText, ch.topicUI.open, ch.currentSessionID() == "" || ch.topicUI.busy)
+				topics := headerButton("chat-topics", "会话话题", icons.FileText, ch.topicUI.open, ch.currentSessionID() == "" || ch.topicUI.busy)
 				if topics.Clicked() {
 					ch.openTopics(false)
 				}
 			}
-			if ch.iconAction(c, "changes-toggle", "changes-toggle", iconChatChanges, ch.rightPanel == panelChanges, false).Tooltip("查看文件改动").Clicked() {
+			if headerButton("changes-toggle", "changes-toggle", iconChatChanges, ch.rightPanel == panelChanges, false).Tooltip("查看文件改动").Clicked() {
 				ch.toggleChanges()
 			}
-			tools := ch.iconAction(c, "session-tools-button", "会话工具", iconChatMore, ch.toolsOpen, false)
+			tools := headerButton("session-tools-button", "会话工具", iconChatMore, ch.toolsOpen, false)
 			if ch.find.returnToTools || ch.topicUI.toolsRefocus {
 				tools.Focus()
 				ch.find.returnToTools = false

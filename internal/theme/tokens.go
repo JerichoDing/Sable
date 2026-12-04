@@ -225,18 +225,18 @@ const (
 	IdentityBadgeHeight  float32 = 20
 )
 
-// Frame layout budgets. Expanded sidebar: 224 default within a tight 200–288
+// Frame layout budgets. Expanded sidebar: 232 default within a tight 200–288
 // drag range so navigation never dominates the chat column. Collapsed rail: one
 // 56-DIP icon column (36 control + 2×Space2 + hairline headroom) that mirrors
 // the expanded navigation 1:1. Sidebar width is a user preference; automatic
 // rail/overlay transitions never overwrite it.
 const (
-	SidebarWidth                     = 264
+	SidebarWidth                     = 232
 	SidebarMinWidth          float32 = 200
 	SidebarMaxWidth          float32 = 288
 	SidebarRailWidth         float32 = 56
 	SidebarPad               float32 = 14
-	SidebarNavHeight         float32 = 34
+	SidebarNavHeight         float32 = 30
 	SidebarNavPadX           float32 = 10
 	SidebarSwitcherHeight    float32 = 24
 	SidebarSearchFieldHeight float32 = 32
@@ -272,7 +272,7 @@ const (
 	ComposerLineHeight       float32 = 24 // reference editor line box; 2-DIP vertical padding makes 28
 	ComposerMinHeight        float32 = 44 // single-row prompt bars
 	ChatComposerHeight       float32 = 104
-	WelcomeComposerHeight    float32 = 152
+	WelcomeComposerHeight    float32 = 126
 	ComposerModelLabelMax    float32 = 200
 	ComposerMaxWidth         float32 = 880
 	ComposerDockHeight       float32 = 84 // mygo-music playerBarHeight bottom frost budget
@@ -340,7 +340,7 @@ const (
 )
 
 // WindowBackground 是 WindowOptions 使用的背景表达式（与 Beautiful UI Palette.Bg 严格一致）。
-const WindowBackground = "light-dark(#fafafa, #16171a)"
+const WindowBackground = "light-dark(#f4f3ef, #16171a)"
 
 // Settings metrics aligned with mygo-music ui_settings.go (200-DIP sidebar,
 // 30-DIP search field, 12/16-DIP bordered card rows with 48-DIP min height).

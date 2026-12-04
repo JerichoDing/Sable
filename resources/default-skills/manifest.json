@@ -23,32 +23,32 @@
     },
     {
       "slug": "cua-driver-cli",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "core",
       "isCore": false,
-      "sha256": "55bcf216b2e584e65f22e87c6389171f0c75f0393edc4b88b9d0766d59604931",
+      "sha256": "3f7241416bcad44f9ae79ecca99bca7d5eaada82e827feed5f54f73d0ee30929",
       "files": {
-        "SKILL.md": "bb6fe09e08d53d3896b6e260e908a0898faeb0184af00a77c3f1ede4bda4738e"
+        "SKILL.md": "fdb48b1e0d2a80f533568aa3321e55b64734506d2cde579ca09d383d5dd0d483"
       }
     },
     {
       "slug": "docx",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "documents",
       "isCore": false,
-      "sha256": "d7fb005a817261d77d7a821d8441925721b0ce8a7ae5c5f636130af9f4da2b7d",
+      "sha256": "fcab1e4bef1043300c497bbafc92ad319ac9faac1907912465ec97cb79efd92a",
       "files": {
-        "SKILL.md": "a6b0baab532868e19f6948e486e65cbadb89ea58c02d66728cf327c3289105a1"
+        "SKILL.md": "f1f73377632a6addb52ea2367f4a83efd0ec36fc882b1e66213d789917e02602"
       }
     },
     {
       "slug": "executing-plans",
-      "version": "1.0.1",
+      "version": "1.0.2",
       "group": "core",
       "isCore": false,
-      "sha256": "ad81124dcfad6062e5f6d592284e8420cfeff9d72e5b676a8a5dba82fc2de70c",
+      "sha256": "0757ceff7790ecab31fc6d9c70ba6677ea8d0c0940c0ba8f96025dbede2323ea",
       "files": {
-        "SKILL.md": "3ef033cc3715efc0c3c0946cdd5704655604f8b728536a0b64c683bbe051860e"
+        "SKILL.md": "a51d675fa07c98aa143fd883e17f594c99392827b8f854708c311005c4337c12"
       }
     },
     {
@@ -63,32 +63,32 @@
     },
     {
       "slug": "pdf",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "documents",
       "isCore": false,
-      "sha256": "85fddccb141c923bad7f8f2806662831ad69742ccb21b8ca002ba529389c0b51",
+      "sha256": "c2cbf22a34f3d48ea1c8d6ef3f3ffc4f928aa70060410076c5f18beb926d77e8",
       "files": {
-        "SKILL.md": "ae6e6f0effacfdc8df930eb482acd7bff34e8ce675ceabd28872fe1ed6b30edd"
+        "SKILL.md": "fa619a08ab0ad1ae897dacabbf83bf45cf6f0c6d2c23c49ab46d8afda7e0a632"
       }
     },
     {
       "slug": "pptx",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "documents",
       "isCore": false,
-      "sha256": "4376cc690ccba6fd02e6baa26f7a69e3afef7bfa295d5c6abba85ce698a4099e",
+      "sha256": "76273053961b8378fce17ca695a7b365e6eb13fa3bb24c30ac4311601d90565d",
       "files": {
-        "SKILL.md": "b87644e0695e874c9c6c8ee78e3a6ed22b15bf1605ee8f6cb7c73b6ef998569e"
+        "SKILL.md": "25abac1d87d05433919ba5904d27e0bfc6c702d2276911e37a429c57eb868926"
       }
     },
     {
       "slug": "prompt-clarifier",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "core",
       "isCore": false,
-      "sha256": "d43a1b7c06d35462d914d8f4fa825ec363ab21c7688e4aaee871edb4ee5d0b00",
+      "sha256": "98c9e0ef194d93d5b617b4904cd4bb3e3962704b0188562ad0edbd2fea7188e3",
       "files": {
-        "SKILL.md": "7c4c2505df69f21fc0bbcb6791f14ef62dc26305ee803c9ab587d138715ec0e9",
+        "SKILL.md": "d6f98085a3942f9ff31a63bbc91f64536c1c8378a04ff4148bbfcad4838c1f29",
         "evals/evals.json": "09174c20827ed20b57a56736274f810a8319f551c5bfa9ed7d935567c5754d3b"
       }
     },
@@ -104,22 +104,22 @@
     },
     {
       "slug": "skill-creator",
-      "version": "1.1.1",
+      "version": "1.1.2",
       "group": "core",
       "isCore": false,
-      "sha256": "2ce47216bb0bc53374939142d518b33ffcaec771a17476d8a84c88604001e40d",
+      "sha256": "38284b0a72aae2d1c56d850f151aeb235a3e013aa42c2611f91048de7374df1b",
       "files": {
         "LICENSE.txt": "bc6b3af2f331cbc7fb0da1344efb2cbe5877a31498b4d70dbc7000f3405a1362",
-        "SKILL.md": "bdadb46424a5ee248e5595a705186868e04d83b9f38da34532a98ac6ef936cdb",
-        "agents/analyzer.md": "bf68f4cac5a56c673a928c2e6d619586c5b93ea364026ab37547772cb45a663a",
-        "agents/comparator.md": "fe1fc9787c495d864c5d6eada47396478572325fde1b33a96d78bf4b849b7a3e",
-        "agents/grader.md": "57134da0c1a4eea33fbd74a1c9c44aa814f07d6bc64de303edb586f941e5d21a",
+        "SKILL.md": "76c634fd51a8051c6350f064d95978270742290df3d2c8d46e3cc26bcd51c3a9",
+        "agents/analyzer.md": "82f19d02ddf1d1c463e597e029e22c3881bf5c621f51f02df99ae5f2c55c729d",
+        "agents/comparator.md": "8135f3f9c961c93d7107501e9cfe225dd9116fc136895654136bb2ed5b23b80a",
+        "agents/grader.md": "afdc3b3c914334d8e0949841a6d5b22dfd02d87c5ac971647f902fd0cba0e920",
         "assets/eval_review.html": "ce477dcc74dc1c0d1d3352646a79167b5a63634e936b1019160025065974e452",
         "eval-viewer/generate_review.py": "fc9d1b9243fe5ab6012ebd579bd76d0035de1b79fd3b969de114defab26478fb",
-        "eval-viewer/viewer.html": "a53213426ee1100441d701a3a0d49cda7a842f992d2c36463f4d3cc0258575fa",
-        "references/schemas.md": "8e8876180a8989b406a4d3edddf875b04cdfd5805cc8616686d552b11ce4455f",
+        "eval-viewer/viewer.html": "f69f2c48722002e904eb684b60e06775c2330a8584d4503beb0fea58430df3e6",
+        "references/schemas.md": "e434127ef54843e4c45941f08003e981af8438ccad403d83d97a6493fb8d8a13",
         "scripts/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-        "scripts/aggregate_benchmark.py": "123ef128ea5ccc01a4b1ac212ef5567f21e9c13d3d240609780beeb3200c49aa",
+        "scripts/aggregate_benchmark.py": "091bf77fd867737e4923660352d912e0dc4f5717816e2ccf8a88ae1efeb396ae",
         "scripts/generate_report.py": "13df7118a3c50c83c4c3250a606d5f2b20b25a3d44cbc392b3d669ec75281453",
         "scripts/package_skill.py": "1a33059b0db1ef73375d46d513e5ea81369d2e8838c970597b0d52ddef8d1c0f",
         "scripts/quick_validate.py": "67cf5703402013936c8fb75ad6a1afecd8841d45cc5e606b634eb05825fde365",
@@ -128,22 +128,23 @@
     },
     {
       "slug": "writing-plans",
-      "version": "1.0.2",
+      "version": "1.0.3",
       "group": "core",
       "isCore": false,
-      "sha256": "aeaee2ab98359c968032a938361d0168ab6357aa2a110af544a2efcd11e02235",
+      "sha256": "2df1643a3359d0f70f4adafb67e8a612a3d421dec7e9b2a4b89b9722a7781780",
       "files": {
-        "SKILL.md": "00650f47e5b6759004e475ffdbd9e23afb935273ecaccbd638f0ab9e97a046be"
+        "SKILL.md": "1e4560ecafbf9fe53822578011e33dfc195b13656b94424fbfbb9410b6bce562"
       }
     },
     {
       "slug": "xlsx",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "documents",
       "isCore": false,
-      "sha256": "86f287f356bb6cde1c95863aa7380efd596539b60513cc09185cd96654323893",
+      "sha256": "ae02fd15d39776f7e5aff6d30c26d8569393aa0751124fdd0c9c957e3082cc32",
       "files": {
-        "SKILL.md": "8aa3ab5d68b023cfff2cb7ff731836197bbfdf0afb04e351b9136855dc36331c"
+        "SKILL.md": "eeedef762dcf41854c689f2cd17928fe26aca921cf4f463d02fc89a43a89e370",
+        "check_errors.py": "641975e592d3331f2333f600badac6a0a7588d0c6394fb80a6e9d38ddad0fc0c"
       }
     }
   ]

@@ -15,13 +15,6 @@
 | 附件文本 | ✅ 拖文本文件到输入行（≤256KB）→ 附件 chip → 发送时拼「文件名标头 + 围栏正文」进 prompt |
 | 60fps 基线 | ✅ 50KB 流式 p99=3.6ms（视图复杂度增加后仍优于 R-M0 的 8ms） |
 
-## 实现内容
-
-- `internal/chat/chat.go`（重构）：v1 事件面完整状态机——`message-start/end`（user echo 去重、全文兜底）、`thinking-delta`、`tool-start/update/end`（工具卡片状态机 running/done/error）、会话管理（newSession/openSession/refreshSessions/markCurrent）。
-- `internal/chat/chat_view.go`（新）：三栏视图——左侧会话栏（220px：新会话按钮 + 列表项「标题/首消息预览/相对时间/条数」）+ 消息区（assistant = thinking 折叠 Collapsible + 工具卡片组 + markdown）+ 输入区（状态点 + TextInput + 停止/发送 + 附件拖放 `DroppedFiles` + 待发附件 chips）。
-- `internal/chat/dial.go`：dialPi 包装（测试替身经 `dial` 变量注入）。
-- 测试（chat_test.go 重写）：v1 事件状态机、工具错误态、重发（含流式禁用）、附件拼接、会话切换、渲染（工具卡片/thinking）、IME——8 个用例全绿。
-
 ## 设计说明（给 1.5 与后续）
 
 1. **user echo 去重**：sidecar 恢复历史回放（R-M1.5）时也会发 user 消息事件——`onMessageStart` 对 role=user 一律跳过，本地消息由 UI 自己加。历史回放只需发 assistant 侧。

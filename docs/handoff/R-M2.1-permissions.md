@@ -12,15 +12,6 @@
 | 允许生效 | ✅ 裁决 allow=true → 文件创建成功 |
 | Go UI | ✅ Chat 弹窗（工具名 + 输入预览 + 允许/阻止；backdrop 关闭=阻止）；单测覆盖挂起/裁决/渲染 |
 
-## 实现内容
-
-- **协议 v1 权限组落地**（双侧）：`Event{type:"permission-request", requestId, toolName, toolInput}` + RPC `resolvePermission{sessionId, requestId, allow, reason}`。
-- **sidecar**（`permissions.ts`）：
-  - `PermissionGate`：requestId → 挂起 Promise 表；`resolve` 裁决；`flush`（abort/closeSession 时放行全部，防死等）。
-  - `buildPermissionExtension`：InlineExtension `on("tool_call")` 拦截——**写操作/命令确认**（bash/edit/write/powershell + 自定义工具），只读（read/grep/ls/find）直接放行。
-  - `PiSession.create` 经 `DefaultResourceLoader({extensionFactories})` 注入（这是 SDK 运行时扩展的正规入口，**后续 AskUser/计划模式同路径**）。
-- **Go**：`pi.Client.ResolvePermission`；Chat `perm *permissionRequest` 状态（同时至多一条——SDK 顺序执行工具）+ Modal 弹窗 + 裁决下发。
-
 ## 设计要点（R-M2 后续必读）
 
 1. **挂起式确认**：SDK 的 `tool_call` handler 返回 Promise 即挂起（agent 等待），这是权限/AskUser 类交互的统一模式。超时策略：v1 无超时（UI 不裁决就一直等），abort 兜底 flush。

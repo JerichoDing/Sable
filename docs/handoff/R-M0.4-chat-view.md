@@ -11,18 +11,6 @@
 | 中文 IME 输入 | ✅ `Tester.Compose` 模拟输入法组合→上屏→发送全链路（`TestChatIMEInput`） |
 | 60fps / 50KB 不卡顿 | ✅ 50KB 混合 markdown 全程流式（3230 帧）：p99=8.0ms、worst=13.6ms（预算 16.7ms）；`TestChatStreamFrameBudget` |
 
-## 实现内容
-
-- `internal/chat/chat.go`：Chat 页完整实现——
-  - 事件驱动状态机：`message-delta` 追加流式文本、`tool-call` 记为 blockquote 行、`session-end` 收尾（含错误呈现）；事件循环 16ms 合帧（`win.Update` 批量投递）；
-  - 视图：`ui.List`（FollowEnd 即时跟随）+ `markdown.Stream`（流式）/`markdown.View`（完成态）+ `ui.TextInput`（IME）+ 连接状态点 + 停止按钮；
-  - `/stress` 命令：本地 50KB 混合 markdown 流式压测入口；
-  - sidecar 连接：异步 `pi.Connect` → `CreateSession`，失败降级显示（不阻塞 UI）。
-- `internal/chat/stress.go`：压测载荷（~50KB 标题/代码块/表格/列表循环单元，UTF-8 安全切块）。
-- `internal/app/app.go`：nav "chat" 挂 Chat.View；启动时 Attach 窗口并连接 sidecar（默认模型 `pilot-anthropic/glm-5.3`，即 0.2 的渠道桥接）。
-- `internal/theme/tokens.go`：新增 `Surface`（气泡/代码块实底）与 `Success`（在线状态）token（design-tokens.md 需同步，见遗留）。
-- 测试：状态机/载荷/渲染/IME 四组 + 两口径 bench + 官方基线对照（`official_bench_test.go`，含 50KB llm.md 基准拷贝至 `internal/chat/testdata/`）。
-
 ## 关键性能结论（R-M1 必读，两个 16 倍级的坑）
 
 本任务大部分时间花在性能定位上。50KB 长流式下有两个独立的大坑，均已用配置绕开：

@@ -55,10 +55,12 @@ func (a *App) sidebar(c *ui.Context) {
 		})
 		return
 	}
-	ui.Column(c).Fill().Padding(top, theme.SidebarPad, theme.SidebarPad, theme.SidebarPad).Gap(theme.Space1).DragWindow().Children(func() {
+	ui.Column(c).Fill().Padding(top, theme.SidebarPad, theme.SidebarPad, theme.SidebarPad).Gap(theme.SpaceHalf).DragWindow().Children(func() {
 		a.sidebarTopBar(c)
-		planning := a.navItem(c, iconPlan, "planning", "规划")
-		a.planningQuickCapturePopover(c, planning, "sidebar")
+		bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
+			Key: "sidebar-new-session", Icon: icons.Plus, Label: "新建会话", Disabled: a.chat == nil,
+			Sound: a.clickAudioService(), OnClick: a.newIndependentSession,
+		})
 		a.planningQuickErrorAction(c, false)
 		bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{Key: "sidebar-automations", Icon: icons.Clock, Label: "自动化", Selected: a.settingsOpen && a.settingsTab == "schedules", Sound: a.clickAudioService(), OnClick: func() { a.openSettingsTo("schedules") }})
 		bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
@@ -127,10 +129,17 @@ func (a *App) workspaceDisplayName() string {
 // sidebarTopBar places mygo-music's sourceSwitcher beside the window buttons and
 // a quick route-menu button ("工作区工具") on the trailing side.
 func (a *App) sidebarTopBar(c *ui.Context) {
+	planning := func() {
+		button := a.iconButton(c.Key("sidebar-planning"), iconPlan, theme.IconSmall, a.pal.Muted, "规划").
+			Size(theme.ControlHeightSegmented, theme.ControlHeightSegmented).Checked(a.navSelected("planning"))
+		if button.Clicked() {
+			a.navigate("planning")
+		}
+		a.planningQuickCapturePopover(c, button, "sidebar")
+	}
 	if left := c.TitleBar().Left; left > 0 {
 		a.sourceSwitcher(c)
-		ui.Box(c.Key("new-session-top")).Absolute().Top((topBar(c) - theme.ControlHeightSegmented) / 2).
-			Right(theme.Space2 + theme.ControlHeightSegmented).Children(func() { a.sidebarNewSession(c) })
+		ui.Box(c.Key("planning-top")).Absolute().Top((topBar(c) - theme.ControlHeightSegmented) / 2).Right(theme.Space2 + theme.ControlHeightSegmented).Children(planning)
 		tools := a.iconButton(c.Key("workspace-tools-top"), iconHome, theme.IconSmall, a.pal.Muted, "工作区工具").
 			Size(theme.ControlHeightSegmented, theme.ControlHeightSegmented).Absolute().Top((topBar(c) - theme.ControlHeightSegmented) / 2).Right(10)
 		if tools.Clicked() {
@@ -142,7 +151,7 @@ func (a *App) sidebarTopBar(c *ui.Context) {
 	ui.Row(c).FillWidth().Shrink(0).AlignItems(ui.Center).Margin(0, 0, theme.SpaceHalf, 0).Children(func() {
 		a.sourceSwitcher(c)
 		ui.Spacer(c)
-		a.sidebarNewSession(c)
+		planning()
 		tools := a.iconButton(c.Key("workspace-tools-top"), iconHome, theme.IconSmall, a.pal.Muted, "工作区工具").Size(theme.ControlHeightSegmented, theme.ControlHeightSegmented)
 		if tools.Clicked() {
 			a.workspaceMenu = !a.workspaceMenu
@@ -165,7 +174,7 @@ func (a *App) sourceSwitcher(c *ui.Context) {
 	b := sel.Trigger.Height(height).PaddingX(theme.SidebarSwitcherInset).Gap(theme.Space1).Radius(theme.MenuItemRadius).AlignItems(ui.Center).
 		FocusRing(false).Label("切换工作区")
 	if left := c.TitleBar().Left; left > 0 {
-		b.Absolute().Top((topBar(c) - height) / 2).Left(left + theme.Space3).MaxWidth(max(72, sideW-left-44-theme.ControlHeightSegmented))
+		b.Absolute().Top((topBar(c) - height) / 2).Left(left + theme.Space3).MaxWidth(max(theme.ControlHeightSegmented, sideW-left-theme.Space3-2*theme.ControlHeightSegmented-theme.Space4))
 	} else {
 		b.Margin(0, 0, 0, -7).MaxWidth(max(72, sideW-56-theme.ControlHeightSegmented))
 	}

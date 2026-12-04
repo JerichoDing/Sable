@@ -3,48 +3,6 @@
 > 交接对象：父会话（三子任务收敛）· 完成时间：2026-11-07
 > 验收状态：**通过**（rpc 测试 38 pass / 0 fail；`bun test` 全量 92 pass；`bunx tsc --noEmit` 全量零报错）
 
-## 改动总览
-
-原 main.ts（426 行，dispatch ~300 行巨型 switch）拆为进程壳 + 路由表 + 按域 handlers：
-
-| 文件 | 职责 | 行数 |
-|---|---|---|
-| `src/main.ts`（重写） | 进程壳：ws 启动/READY/shutdown/消息循环 | 120 |
-| `src/rpc/index.ts` | `RpcContext`/`RpcHandler` 类型、模块 augmentation、`buildRouteTable()` 路由表 | 54 |
-| `src/rpc/sessions.ts` | 会话域：hello/createSession/listSessions/deleteSession/closeSession/prompt/abort | 126 |
-| `src/rpc/models.ts` | 模型域：listModels | 51 |
-| `src/rpc/resources.ts` | 资源域：listSkills（含 parseFrontmatter）/listMCPServers/setMCPConfig/reloadMCP | 89 |
-| `src/rpc/import.ts` | 迁移域：importSession | 35 |
-| `src/rpc/permissions.ts` | 权限域：resolvePermission | 23 |
-| `src/rpc/version.ts` | SIDECAR_VERSION + sdkVersion（hello 与 READY 行共用） | 10 |
-| `src/rpc/paths.ts` | sessionDirFor 私有副本（见「待统一」） | 14 |
-| `src/rpc/testing.ts` | 测试构造器（fake ctx/fake session，不进 bundle） | — |
-| `src/rpc/child-runner.ts` | 隔离 HOME 子进程 runner（测试专用，不进 bundle） | — |
-| `src/rpc/*.test.ts` ×6 | 38 个用例（routes/models/permissions/import/resources/sessions） | — |
-
-**注**：任务描述中的「15 个 RPC 方法」为笔误——`protocol.ts` 的 `Request.method` 联合类型与原 dispatch 的 case 均为 **14 个**，以协议定义为准。
-
-## 路由表全貌（方法 → 域 → 文件）
-
-```
-hello             → sessions    → rpc/sessions.ts
-createSession     → sessions    → rpc/sessions.ts
-listSessions      → sessions    → rpc/sessions.ts
-deleteSession     → sessions    → rpc/sessions.ts
-closeSession      → sessions    → rpc/sessions.ts
-prompt            → sessions    → rpc/sessions.ts
-abort             → sessions    → rpc/sessions.ts
-listModels        → models      → rpc/models.ts
-listSkills        → resources   → rpc/resources.ts
-listMCPServers    → resources   → rpc/resources.ts
-setMCPConfig      → resources   → rpc/resources.ts
-reloadMCP         → resources   → rpc/resources.ts
-importSession     → import      → rpc/import.ts
-resolvePermission → permissions → rpc/permissions.ts
-```
-
-注册点唯一：`buildRouteTable()`（rpc/index.ts）。**加一个 RPC 方法 = 域文件加 handler + 路由对象加一行**，不再碰 main.ts。依赖规则：rpc/ 不 import main.ts；域文件间不互相 import（共享类型走 rpc/index.ts，共享小工具走 version.ts/paths.ts）；对 session.ts 只依赖公共导出面（LocalSession/SessionFactory）。
-
 ## 行为等价性对照（逐方法）
 
 所有 handler 从原 dispatch case 逐行迁移，参数校验消息、返回结构、副作用顺序不变；`req.params` 变为 handler 首参（`(params ?? {}) as X` 的空对象兜底语义原样保留）：

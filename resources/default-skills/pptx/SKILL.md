@@ -1,35 +1,15 @@
 ---
 name: pptx
 description: 创建、读取、修改、审校和导出 PowerPoint 演示文稿（.pptx），适用于汇报、方案宣讲、产品演示与批量更新页内容。
-version: "1.0.0"
+version: "1.0.1"
 group: "documents"
 ---
 
-# 演示文稿处理（PPTX）
+局部改稿保留母版、动画、备注和页面顺序。新稿先确定每页要传达的结论，再选图表、对比或时间线；保持图片纵横比和整套字体层级。
 
-在 Sable 中处理 `.pptx` 文件时，使用 `bash`（Python / Node / LibreOffice）与 `read` / `write` / `edit` 完成结构化制作与版面校验。
+在独立目录渲染，检查实际字形、重叠、裁切和表格。缺少渲染器时检查所有幻灯片的形状边界与文字完整性，交付时说明视觉核验条件。
 
-## 1. 读取与盘点现有文稿
-
-处理已有 `.pptx` 前，先用 `python3`（`python-pptx` 或标准库 `zipfile` + XML）提取每页标题、文本框、表格、演讲者备注和版式名称：
-
-- 明确总页数、宽高比（16:9 或 4:3）以及母版主题色与字体。
-- 仅在需要更新指定页面时修改对应幻灯片，保留原有母版、Logo 与动画配置。
-
-## 2. 规划与生成演示文稿
-
-- **先定叙事与大纲**：每页只承载一个核心论点，结论前置为标题；正文字数克制，优先用要点、对比表、流程图或数据图表表达。
-- **编程生成与编辑**：
-  - Python 场景优先使用 `python-pptx`；Node/Bun 场景可使用 `pptxgenjs` 脚本生成。
-  - 统一视觉层级：明确主色、辅色与中性背景色，留足页边距与留白，正文不小于 14pt，标题与正文有明显字号与字重区分。
-  - 避免连续多页机械重复同一排版，交替使用目录页、双栏对比、指标卡片、时间线与图表页。
-  - 插入本地图片时按原始宽高比缩放，防止拉伸变形。
-
-## 3. 渲染核验与交付
-
-- 若本机有 `soffice` 与 `pdftoppm`，执行：
-  1. `soffice --headless --convert-to pdf deck.pptx`
-  2. `pdftoppm -png -r 150 deck.pdf /tmp/slide`
-  通过 `read` 抽查渲染图，确认无文字重叠、文本溢出文本框、表格截断或字体缺失。
-- 若无 LibreOffice，至少用脚本遍历每页形状边界框检查是否超出幻灯片画布并核对文本完整性。
-- 清理中间产物后向用户返回最终 `.pptx` 路径、页数与主要结构说明。
+```sh
+soffice --headless --convert-to pdf --outdir "$preview_dir" "$deck"
+pdftoppm -png -r 150 "$preview_pdf" "$preview_dir/slide"
+```

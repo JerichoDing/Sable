@@ -1,55 +1,31 @@
 # Prompt Bar — Pill（业务组件 #07）
 
-## 1. 目的、适用场景与边界
+## 目的、适用场景与边界
 
 实现 Beautiful UI 的 **Prompt Bar（规定默认 `ModePill` 外形）**：单行紧凑胶囊随多行文本与附件自然延展，支持附件/上下文芯片、`/` 与 `@` 快捷触发插槽、模型选择器插槽、中文 IME 组合保护、Enter/Shift+Enter 发送策略以及发送/停止按钮。**语音按钮仅在调用方提供真实 `OnVoice` 回调时渲染，绝不暴露无后端假语音入口**。
 
 - **适用**：主会话底部消息输入区、独立 AI 问答输入框。
 - **不适用**：简单设置项文本表单（请用 `input.TextField` / `input.TextArea`）。
-- **基础组件依赖与边界**：仅依赖 `internal/components/{button,input,typography,audio}`、`internal/icons` 与 `internal/theme`；草稿所有权、附件读取校验与模型列表均留在宿主会话层。
-
-## Go API
+- 草稿所有权、附件读取校验与模型列表均留在宿主会话层。
 
 [查看包定义](../../../internal/business/components/promptbar/)。
 
+## 调用示例
 
-## 3. 最小可运行示例与受控约定
+[Gallery 中的实际调用](../../../internal/business/components/gallery/gallery.go)。
 
-```go
-// 生产接线示例（internal/chat/chat_view_input.go inputRow 复用 Pill Shell）
-card := promptbar.Shell(c, promptbar.ShellOptions{
-    Label:     "composer-card",
-    Mode:      promptbar.ModePill,
-    Multiline: len(ch.pending) > 0 || strings.Contains(ch.input, "\n"),
-    MaxWidth:  theme.ComposerMaxWidth,
-    MinHeight: theme.ComposerMinHeight,
-    Focused:   ch.composer.editorFocused,
-}, func() { /* 宿主附件芯片 + 编辑器 + @ 补全弹层 + 发送/停止按钮 */ })
-
-// 独立完整组件调用示例（Fixture / Gallery）
-promptbar.View(c, promptbar.Props{
-    Model: promptbar.Model{
-        Key: "demo-pb", Mode: promptbar.ModePill, SendWithEnter: true,
-        ModelLabel: "Claude", ShowMentionBtn: true, ShowCommandBtn: true,
-    },
-    Text:   &draft,
-    Sound:  soundSvc,
-    OnSend: func(text string) { /* 发送成功后由调用方清空 draft；失败则保留 draft */ },
-})
-```
-
-## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
+## 状态矩阵、明暗 Token、动效、无障碍与音效
 
 - **状态矩阵**：`default`（`Card` + `Hairline` 描边 + 轻阴影）/ `hover`（`LineStrong`）/ `focus`（`FocusRing` 描边）/ `multiline & attachments`（保持 8 DIP 圆角并随内容自然长高）/ `streaming`（主按钮切换为停止按钮）/ `disabled`（半透明并屏蔽发送）。
 - **IME 保护**：调用 `input.ProtectIMEEscape(editor)`，中文拼音组合期间按 Enter 确认候选不误发送、按 Escape 退出候选不误关弹层。
 - **音效**：发送 `EventPulse`，停止 `EventRelease`，附件/@/命令/模型触发 `EventPress`，移除附件 `EventRelease`；空输入禁用态不发声。
 
-## 5. 异步、生命周期、安全与性能边界
+## 异步、生命周期、安全与性能边界
 
 - 独立 `View` 的 `*Text` 由调用方控制。生产 composer 的未提交草稿（含附件）归所属 Chat；入队成功才清稿，入队失败则显示原因并保留原样。直接发送时转入本地消息；Bot Host 在持久接受前拒绝会恢复草稿，这不是通用的网络失败自动重试。
 - 不引入参考站 WebGL `glimm` 彩虹光晕，以原生主题焦点描边代替，确保低功耗与零 GPU 泄漏。
 
-## 6. 使用页面、数据映射、差异与来源许可
+## 使用页面、数据映射、差异与来源许可
 
 - **生产使用点**：`internal/chat/chat_view_input.go`（主会话使用 `promptbar.Shell` 的圆角容器，同时完整保留 `@` 文件/成员补全、拖放/粘贴附件与快捷键行为）。
 - **缺口说明**：当前无语音输入后端，`OnVoice` 保持 `nil`（不显示假麦克风按钮）。
@@ -107,7 +83,7 @@ promptbar.View(c, promptbar.Props{
 | 纯文本模型 | 草稿含图时提示当前模型不支持图片，并禁用发送与排队。移除图片即可继续发送其余内容。 |
 | 加载 / 移除 | 选择或读取期间，涉及搬移草稿的模型与计划模式切换会提示等待。移除按钮支持键盘操作，读屏名称包含文件名，移除后焦点回到编辑器。 |
 
-## 7. 测试与验证命令
+## 测试与验证命令
 
 ```bash
 go test ./internal/chat -run 'TestComposer|TestUIAuditComposer|TestEnterPreference|TestTeamManagerUncertainRun' -count=5

@@ -444,10 +444,11 @@ func (a *App) view(c *ui.Context) {
 		/// 会话页整体被挤到窗口下半部）。
 		if !a.frame.narrow {
 			side := ui.Column(c).Width(a.frameLayout.sidebar).Shrink(0).FillHeight().Label("workspace-sidebar")
-			if !c.Vibrancy() {
-				// 无系统材质平台（Windows/Linux）落回侧栏底色。
-				side.Background(p.Sidebar)
+			sidebarFill := p.Sidebar
+			if c.Vibrancy() {
+				sidebarFill = sidebarFill.Alpha(0.85)
 			}
+			side.Background(sidebarFill)
 			side.Children(func() { a.sidebar(c) })
 			if !a.frameLayout.rail {
 				a.sidebarResize(c)

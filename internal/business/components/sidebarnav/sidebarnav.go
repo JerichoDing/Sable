@@ -86,7 +86,7 @@ func NavRow(c *ui.Context, opts RowOptions) ui.Element {
 	if opts.Key != "" {
 		ctx = c.Key(opts.Key)
 	}
-	b := ui.ButtonBase(ctx).FillWidth().Height(theme.ControlHeightNav).
+	b := ui.ButtonBase(ctx).FillWidth().Height(theme.SidebarNavHeight).
 		PaddingX(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusInput).
 		AlignItems(ui.Center).Justify(ui.Start).FocusRing(false).
 		Label(opts.Label).Checked(opts.Selected).Disabled(opts.Disabled).Shrink(0)
@@ -116,11 +116,11 @@ func NavRow(c *ui.Context, opts RowOptions) ui.Element {
 		if opts.Icon != nil {
 			ui.Icon(c, opts.Icon).Size(theme.IconNav, theme.IconNav).Shrink(0).TextColor(iconColor)
 		}
-		ui.Text(c, opts.Label).FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).TextColor(labelColor).
+		ui.Text(c, opts.Label).FontSize(theme.FontSecondary).FontWeight(theme.WeightRegular).TextColor(labelColor).
 			Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		if opts.Selected {
 			// 非颜色的选中指示：贴在行内左缘、垂直居中（不占内容流，避免右侧悬空竖条）。
-			mark := ui.Box(c).Absolute().Left(theme.SpaceHalf).Top((theme.ControlHeightNav - theme.IconSmall) / 2).
+			mark := ui.Box(c).Absolute().Left(theme.SpaceHalf).Top((theme.SidebarNavHeight - theme.IconSmall) / 2).
 				Width(3).Height(theme.IconSmall).Radius(theme.RadiusPill).Background(p.Accent)
 			if opts.SelectedLabel != "" {
 				mark.Label(opts.SelectedLabel)

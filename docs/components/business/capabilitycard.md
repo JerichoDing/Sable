@@ -4,9 +4,7 @@
 
 统一能力中心卡片（MCP / Skill / CLI）：脉冲健康点、作用域/更新/核心徽标、工具与用量计数、启停 Switch 与试连/编辑/更新/晋升动作。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/capabilitycard`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/capabilitycard/capabilitycard.go`
-- **入口**：`capabilitycard.View(c, capabilitycard.Props{...})`
 
 ## 2. 状态矩阵
 

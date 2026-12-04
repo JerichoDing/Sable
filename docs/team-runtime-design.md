@@ -1,6 +1,6 @@
 # W2 团队持久层与运行边界（2026-11-12）
 
-状态：W2 运行与持久层已实现，包括 Store/repository、Host、App 生命周期、进程独占、scope 隔离、持久结果/SDK 引用补账、人工处置与新 Run 恢复、升级备份和可续做的恢复安装。W3 已通过阶段验收；当前 Store 为 v8，W4 已接入群配置、显式 @/默认 Admin 路由、持久消息与投递、Goal 阶段闭环、群内 Handoff 及 Bot 自动化。下一入口为 W5 零工具侧边问答与能力/usage 账本。此文承接 [W1–W5 实施计划](ds-bot-alignment.md#五阶段开发计划)，不是全部团队协作功能完成报告。验证只使用临时数据库与本机 HTTP fixture，未迁移用户数据。
+本文记录团队运行的设计决策与隔离验收。当前产品优先级见 [W1–W5 实施计划](ds-bot-alignment.md#五阶段开发计划)。
 
 ## 现有能力与实际缺口
 
@@ -19,34 +19,9 @@
 
 当前 scope 是存储/会话归属边界，不代表 Private 已实现。list/search/read/archive/delete 的可选 scope 保留旧请求兼容；live 操作校验 scope/项目/连接，scoped 删除拒绝忙态，且保留独立 Run receipts。元数据的不同 Store 实例共用逐文件写队列，防止归档与实时发送互相覆盖。Go 客户端要求 `scoped-session-history` 能力，旧 sidecar 不得忽略 scope 后回退旧目录。Host 的历史/归档命令仅接受产品 context，由 repository 解析项目、Bot 和 SDK session；UI 入口在 W3/W5 接入。
 
-## Schema 候选与验证入口
+## 数据所有权
 
-可执行候选：[team-schema.sql](../scripts/sqlite-poc/team-schema.sql)，行为验证：[team_schema_test.go](../scripts/sqlite-poc/team_schema_test.go)。继续使用 PoC 已锁定的 `modernc.org/sqlite v1.62.0`，未升级 MyGo。
-
-正式版本由不可变 v1 [schema.sql](../internal/team/schema.sql)、v2 [migration_v2.sql](../internal/team/migration_v2.sql) 和 v3 [migration_v3.sql](../internal/team/migration_v3.sql) 组成，PoC 保留历史候选。`request_payload` 保留接受的载荷，按 JSON 对象规范化并保留数字精度；摘要识别冲突，正文不写进 audit。v2 增加 abandoned 及 run_resolutions；v3 增加 `bots.avatar_shape/avatar_color`，旧记录为空并回退到鲸鱼/主题强调色，升级前备份。形象属于有界展示配置，随 Bot 配置进行权限/版本校验和复制，Context 投影携带它，但不传入 Pi Agent 配置或改变 scope。敏感载荷保留/清理策略仍归 W5。
-
-v4 [migration_v4.sql](../internal/team/migration_v4.sql) 增加群配置与成员表。Admin 为单一成员外键，延迟到提交时检查，允许一次事务转交 Admin 并移除旧成员。群必须对应 group 类型 conversation，身份不可更新；旧 direct 数据不自动变为群聊。
-
-v5 [migration_v5.sql](../internal/team/migration_v5.sql) 增加不可变 `group_posts` 和 `group_deliveries`。用户消息、当时群 revision、目标名称/Context 与稳定请求键在同一事务提交；`pending → accepted + run_id` 与新 Run 的接受也在同一事务提交。accepted 永不退回 pending，实际执行结果从 Run 和 SDK 引用投影；队列状态不声称外部副作用已经完成。配置或发起者权限变化使未执行投递取消，保留原因，用户确认后以新消息发送。
-
-`Open` 显式接收绝对路径，设置单连接、foreign_keys、busy timeout、FULL 和 immediate 事务。新库 0→1→2→3→4→5→6→7→8 同事务提交；既有旧版本在 `.backups` 下生成 0600 一致性快照之后才升级，失败保留升级前版本。表重建只在 Open 私有连接暂时关闭外键，提交前校验全部外键及必要结构/触发器，恢复外键后才返回 Store。拒绝较新版本、非应用库、结构缺损、损坏文件及未完成恢复标记，校验后启用 WAL。
-
-`Backup` 先以 0600 独占创建空目标，再由 VACUUM INTO 输出完整快照并同步文件。`RestoreBackup` 是显式维护 API，必须先取得目标库独占锁；只接受无非空 WAL 的独立备份，以 immutable 只读检查源，避免 SQLite 读取时改写源 SHM。升级只发生在临时副本，随后重新物化独立安装快照。目标原数据库/WAL/SHM 字节先保存到 `.recovery/<id>/previous`，发布持久恢复标记后才替换。中断时 Open 拒绝目标，`ResumeRestore` 校验同一快照摘要并继续安装；完成才删除标记。正常启动不会自动恢复或覆盖数据库。恢复操作 UI 在后续数据管理中接入；Windows 目录同步及整机断电未验收。
-
-Host 专用接口包括 `Bootstrap`、`RecordEvent`、`RecoverInterrupted`；这些不是 Agent 可调用工具。`AddBot`、`CreateContext` 和 `AcceptRun` 在事务内检查真实 Bot 归属/角色，Actor 必须由可信调用上下文提供，不能直接使用模型输入。单纯 Open 不改变任务；App 的 Service 先取得进程独占锁，再把前一进程的未确认任务标为 interrupted。它不声称旧外部副作用已停止，不自动重放。
-
-| 表 | 权威与约束 |
-|---|---|
-| teams / workspaces | 团队及工作目录；团队内复合键禁止跨团队引用工作区 |
-| bots | 团队内身份、Main/member、模型、说明和修订号；最后一个 Main 不可删除或降级。实际操作者权限仍须在 repository 命令内校验 |
-| conversations / contexts | 对话与 `(team, conversation, bot)` 上下文；每个 context 独占 Pi session ID。群投递复用每群/每 Bot 的稳定 Context，独立于同 Bot 单聊 |
-| group_posts / group_deliveries | 用户消息和目标清单为产品权威；稳定请求键对应每个目标的独立 Run。pending 可安全重启消费，accepted 只对账，不自动重放 |
-| groups / group_members | 群名称、唯一 Admin、修订号与本团队成员；事务提交时 Admin 必须在册。成员变更不删除历史 Context |
-| runs | 稳定请求键、载荷摘要、绑定代次、状态、恢复来源；身份字段不可修改；每个 context 最多一个未解决 Run |
-| run_events | `(team, run, sequence)` 去重；代次通过复合外键对应 Run；事件写入前还须验证当前连接绑定 |
-| message_ledger | 引用 SDK entry，不复制成第二份可编辑的会话正文；复合外键阻止把另一 Bot/context 的 Run 记入此消息 |
-| audit | 事务内记录操作者、动作、对象和请求。生产层须裁剪敏感正文；候选 schema 本身不自动生成审计记录 |
-| run_resolutions | Main 对未知结果的人工处置，保留请求键和理由；同请求重试无副作用，不同理由或操作者不能覆盖原处置 |
+团队库拥有成员、运行、投递与恢复记录；会话正文归 SDK。字段、键及约束以 [SQLite schema](../internal/team/schema.sql) 和后续版本修订为准。
 
 新建团队将 workspace、首个 Main 及审计一起提交；不暴露空团队作为已创建成功。W3 首批已实现 Bot repository 命令：校验 Main、乐观修订号、绝对工作目录及名称唯一性；每个 Bot 独立 workspace 行。复制只生成新成员身份与配置，不复制 context/记忆/历史，后续首次聊天再显式创建 context。删除只允许没有 context 的身份；有 context 后禁止改工作目录，有未解决 Run 后禁止改配置/删除。历史归属迁移必须显式确认映射，原 JSONL 保持可访问。
 

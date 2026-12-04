@@ -30,13 +30,6 @@ func (a *App) navItem(c *ui.Context, icon *ui.SVG, id, label string) ui.Element 
 	})
 }
 
-func (a *App) sidebarNewSession(c *ui.Context) {
-	if a.iconButton(c.Key("sidebar-new-session"), icons.Plus, theme.IconSmall, a.pal.Muted, "新建会话").
-		Size(theme.ControlHeightSegmented, theme.ControlHeightSegmented).Disabled(a.chat == nil).Clicked() {
-		a.newIndependentSession()
-	}
-}
-
 // navSelected is shared by the expanded NavRow and the rail icon buttons so both
 // layouts always highlight the same route.
 func (a *App) navSelected(id string) bool {
@@ -86,6 +79,13 @@ func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *boo
 			actions = append(actions, plus)
 			if plus.Clicked() {
 				onAdd()
+			}
+		}
+		if !surface.Hovered() && !b.FocusVisible() && !a.sidebarDisplayOpen {
+			for _, action := range actions {
+				if !action.FocusVisible() {
+					action.Opacity(0)
+				}
 			}
 		}
 		components.StyleActionRow(c, surface, false, b, actions...)
@@ -177,10 +177,15 @@ func (a *App) sidebarBotsSection(c *ui.Context) {
 	if len(visible) == 0 && addFn == nil {
 		return
 	}
-	ui.Row(c.Key("sec-bots")).FillWidth().AlignItems(ui.Center).Margin(theme.SidebarPad, theme.SpaceHalf, theme.Space1, theme.Space1).Children(func() {
+	header := ui.Row(c.Key("sec-bots")).FillWidth().AlignItems(ui.Center).Margin(theme.SidebarPad, theme.SpaceHalf, theme.Space1, theme.Space1)
+	header.Children(func() {
 		ui.Text(c, "团队 Bot").FontSize(theme.SidebarSectionFont).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted).Grow(1)
 		if addFn != nil {
-			if a.iconButton(c.Key("add"), icons.Plus, theme.CompactGlyph, a.pal.Muted, addLabel).Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall).Clicked() {
+			add := a.iconButton(c.Key("add"), icons.Plus, theme.CompactGlyph, a.pal.Muted, addLabel).Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall)
+			if !header.Hovered() && !add.FocusVisible() {
+				add.Opacity(0)
+			}
+			if add.Clicked() {
 				addFn()
 			}
 		}
@@ -441,10 +446,14 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 			a.projectCollapsed[group] = false
 		}
 	}
-	ui.Row(c).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space1, theme.Space1, theme.Space1).Children(func() {
+	header := ui.Row(c.Key("sec-projects")).FillWidth().AlignItems(ui.Center).Padding(theme.Space2, theme.Space1, theme.Space1, theme.Space1)
+	header.Children(func() {
 		ui.Text(c, "项目").FontSize(theme.SidebarSectionFont).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted).Grow(1)
 		add := a.iconButton(c.Key("project-add"), icons.Plus, theme.IconSmall, a.pal.Muted, "添加项目文件夹").
 			Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Disabled(a.workspacePicking)
+		if !header.Hovered() && !add.FocusVisible() {
+			add.Opacity(0)
+		}
 		if add.Clicked() {
 			a.beginProjectCreate(nil)
 		}
@@ -485,6 +494,9 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 			toggle := ui.ButtonBase(c.Key("project-toggle")).Size(theme.ControlHeightPill, theme.ControlHeightPill).
 				Shrink(0).Center().Role(ui.RoleDisclosure).Expanded(!collapsed).Label(toggleLabel)
 			toggle.Children(func() { ui.Icon(c, chevron).Size(theme.IconXS, theme.IconXS).TextColor(a.pal.Muted) })
+			if !surface.Hovered() && !row.FocusVisible() && !toggle.FocusVisible() {
+				toggle.Opacity(0)
+			}
 			components.StyleActionRow(c, surface, selected, row, toggle)
 			if toggle.Clicked() {
 				a.projectCollapsed[root] = !collapsed

@@ -12,14 +12,6 @@
 | MCP | ✅ 信息区（pi SDK 0.85.1 无内建 MCP，R-M3 评估）——如实呈现而非假实现 |
 | 集成测试 | ✅ `TestListSkills`（结构断言） |
 
-## 实现内容
-
-- 协议（向后兼容扩展）：`listSkills` RPC + `SkillInfo{name, description, source, path}`，双侧同步。
-- sidecar `main.ts`：目录扫描 + 轻量 frontmatter 解析（name/description）。
-- Go：`pi.Client.ListSkills`；`chat.PI()` 统一为 App 各页共用面（ListModels + ListSkills）。
-- `internal/app/ui_agent.go`：「Agent」导航页——Skills 卡列表（名称/描述/路径/来源点）+ MCP 信息区 + 刷新；启动时与渠道列表一起后台拉取。
-- `iconAgent`（机器人脸，24pt 网格）。
-
 ## 重要口径决策（R-M2/R-M3 必读）
 
 1. **Skills 的权威来源是 pi SDK 侧**（`~/.pi/agent`），不是 Pilot Electron 的 `agent-workspaces` 布局——两套并存但 mygo-pilot 的 sidecar 只认前者。Pilot 工作区 Skills 的迁移/同步是 R-M4（数据迁移）议题。

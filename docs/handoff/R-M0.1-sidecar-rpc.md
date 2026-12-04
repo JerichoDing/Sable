@@ -11,31 +11,6 @@
 | Go 客户端可握手 | ✅ `TestConnectHandshake`：`sidecar=0.1.0 pi-sdk=0.85.1` |
 | 事件推送管道 | ✅ `TestSessionEventStream`：prompt → message-delta×N → session-end |
 
-## 实现内容
-
-### sidecar 侧（TypeScript / bun）
-
-- `sidecar/src/main.ts`：WebSocket 服务（`ws` 包，监听 `127.0.0.1` 随机端口）+ JSON-RPC 分发（`hello` / `createSession` / `prompt`）+ 事件通知（`method="event"`）。
-- `sidecar/src/session.ts`：会话封装。定义了 `LocalSession` 接口与 `SessionFactory` 工厂类型；当前实现是 **EchoSession**（mock：把用户消息切块流式回发，8ms/块）。**R-M0.2 只需在此文件新增真实工厂，main.ts 不用改。**
-- `sidecar/src/protocol.ts`：与 Go 侧逐字段对齐的 RPC 信封 + 业务类型。
-- `sidecar/build.ts`：构建脚本（详见下方踩坑）。
-
-### Go 侧（`internal/`）
-
-- `internal/protocol/protocol.go`：**新增** RPC 信封 `Request` / `Response` / `Error` / `Notification`（JSON-RPC 2.0，事件以 `method="event"` 通知推送）。
-- `internal/pi/client.go`：`Client` 接口（保持原冻结签名）+ `Connect(ctx)` 实现（启动子进程 → 等 READY → 拨号 → 自动握手一次）。
-- `internal/pi/process.go`：sidecar 二进制定位（`MYGO_PI_SIDECAR` 环境变量 → 可执行文件旁 → 向上查找 `sidecar/dist/pi-sidecar`）+ READY 行解析。
-- `internal/pi/transport.go`：WebSocket 连接复用（RPC 与事件同连接）、读循环 goroutine、pending 表、事件通道（容量 256，满时丢最旧）。
-- `internal/pi/client_test.go`：集成测试（二进制未构建时自动 skip）。
-- 新依赖：`github.com/gorilla/websocket v1.5.3`。
-
-### 启动协议（sidecar 生命周期约定）
-
-1. Go 启动 sidecar 二进制，stderr 直通主进程日志；
-2. sidecar 监听随机端口后，向 **stdout** 打印一行 JSON：`{"event":"ready","port":50549,"pid":…,"sidecarVersion":"0.1.0","piSdkVersion":"0.85.1"}`，此后 stdout 保持干净；
-3. Go 解析端口 → `ws://127.0.0.1:<port>/` 连接 → `hello` 握手；
-4. 关闭：`Close()` 断开 WebSocket 并 Kill 进程（sidecar 对 SIGTERM 优雅退出）。
-
 ## 踩坑记录（重要，0.2/0.3 会用到）
 
 1. **`Bun.build()` API 在 `compile:true` 下忽略 `outfile` 的文件名**（产物名取 entrypoint 的 basename），且行为与版本相关。已改为在 `build.ts` 里 spawn `bun build` CLI 子进程，`--define` 注入 SDK 版本，实测可靠。

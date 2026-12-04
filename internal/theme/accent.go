@@ -99,7 +99,7 @@ func applyAccent(p *Palette, color ui.Color) {
 }
 
 func readableAccentInk(color ui.Color, p *Palette) ui.Color {
-	surfaces := []ui.Color{p.Bg, p.Card, p.Press.Over(p.Canvas), p.Press.Over(p.Surface)}
+	surfaces := []ui.Color{p.Bg, p.Card, p.Press.Over(p.Sidebar), p.Press.Over(p.Canvas), p.Press.Over(p.Surface)}
 	target := ui.Hex("#000000")
 	if p.Dark {
 		target = ui.Hex("#ffffff")

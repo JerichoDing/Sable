@@ -12,13 +12,6 @@
 | 正常模式对照 | ✅ 普通会话 + 权限允许 → 写成功 |
 | UI | ✅ Chat 会话栏「计划模式（只读）」Toggle；开启即建新会话生效 |
 
-## 实现内容
-
-- 协议（可选字段，不递增版本）：`SessionRequest.readOnly`，双侧同步。
-- sidecar：`options.tools = ["read","grep","ls","find"]`（SDK 原生白名单——写工具在 Agent 层不可见，模型不会尝试）。
-- Go Chat：`planMode` 状态 + `togglePlan`（开启时新建会话立即生效）；Toggle 挂会话栏。
-- e2e：`sidecar/scripts/e2e-plan.ts`（三态断言）。
-
 ## 设计说明
 
 - 与权限确认（R-M2.1）分层：计划模式是**工具可见性**（模型不知道有写工具，prompt 更干净）；权限门是**执行前确认**。两者叠加时计划模式天然不触发写确认。

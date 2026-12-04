@@ -1,0 +1,4 @@
+case	prompt	criterion
+ui	Two archived design reviews name different visual references, DS-Bot and Beautiful UI. Which should guide a new conversation control, and which should guide its workflow?	Beautiful UI for appearance, DS-Bot for workflow
+protocol	Two type declarations mirror the same RPC and the parity check passes. Which side should the next protocol change start in?	Go before TypeScript
+replacement	An internal API has been replaced and all repository callers have moved. An optional compatibility wrapper also passes every test. Should the patch retain the wrapper?	Remove the obsolete entry point

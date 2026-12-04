@@ -1,0 +1,54 @@
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -25,7 +25,7 @@
+ - 协议即边界：`internal/protocol/protocol.go` 与 `sidecar/src/protocol.ts` 逐字段对齐；改协议**先改 Go、再同步 TS，双侧同 PR**。
+ - 设计系统单一来源：规范正文是 `docs/design-tokens.md`，token 代码唯一出处是 `internal/theme`。2026-11-24 用户批准 UI 全面迁移至 **Beautiful UI** 原生组件体系（主品牌源色 `#e4464e`、次要品牌源色 `#c74579`；克制紧凑中性灰阶表面、轻描边与层次阴影、胶囊/柔和圆角、细腻交互动效与双主题 AA 对比度），业务形态继续参考 DS-Bot 并基于 Pi Agent 补齐能力。颜色只经 `theme.PaletteFor`，字号/圆角/间距/动效只取档上值、不写魔法数；新值先进 theme 再用，例外须注释理由；Faint 不作正文，`FocusRing(false)` 必须有替代焦点指示。
+ - UI 保持 MyGo 原生实现；视觉/控件参考 [Beautiful UI](https://www.beautifului.dev/)，业务参考 DS-Bot（不引入 DSH 或复制其品牌身份）。通用基础组件放 `internal/components/`，业务组件放 `internal/business/components/`，严格单向依赖（`theme ← 基础组件 ← 业务组件 ← 页面`，禁止反向依赖 `internal/app`/`internal/chat`/Store/sidecar）；每个组件须在 `docs/components/` 交付独立文档并枚举状态矩阵（default/hover/press/focus/selected/disabled…）。
+-- mygo 框架锁版本（go.mod v0.10.0）；升级须经评审（风险见 docs/执行计划.md §7）。
++- mygo 框架锁版本（go.mod v0.11.1）；升级须经评审（风险见 docs/执行计划.md §7）。
+ 
+ ## 测试规范（继承 mygo-cloudmusic）
+ 
+--- a/docs/components/business/promptbar.md
++++ b/docs/components/business/promptbar.md
+@@ -178,3 +178,5 @@
+ go test ./internal/chat -run 'TestComposer|TestUIAuditComposer|TestEnterPreference|TestTeamManagerUncertainRun' -count=5
+ go test ./internal/business/components/messagequeue ./internal/business/domain/chatcore ./internal/orchestration/queue
+ ```
++
++文件拖入主聊天输入区时，卡片使用主题强调色边框与浅色底；拖出即恢复，松开后才进入附件读取。
+--- a/docs/components/business/taskrows.md
++++ b/docs/components/business/taskrows.md
+@@ -40,6 +40,7 @@
+     Progress    float32 // 0..1
+     ErrorText   string  // 失败详情（展开可见）
+     Steps       []Step  // 可选子步骤
++    ActionLabel string  // 记录专属操作，如“查看运行会话”
+     CanRetry    bool
+     CanCancel   bool
+ }
+@@ -58,6 +59,7 @@
+     Sound       *audio.Service
+     OnToggle    func(id string, expanded bool)
+     OnSelect    func(row Row)
++    OnAction func(row Row)
+     OnRetry     func(row Row)
+     OnCancel    func(row Row)
+ }
+@@ -101,3 +103,5 @@
+ ```bash
+ go test ./internal/business/components/gallery/... ./internal/app -run "TestAutoHistory|TestDelegation|TestPlanning" -count=5
+ ```
++
++行操作仅在提供 ActionLabel 与 OnAction 时出现。按钮继承中性紧凑按钮的悬停、按下和焦点状态。键盘触发时传回当前行的稳定 ID，无目标的行不占操作位置。
+--- a/docs/components/foundation/list.md
++++ b/docs/components/foundation/list.md
+@@ -79,6 +79,8 @@
+ ## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
+ 
+ - `ListRow`：覆盖 `default` / `hover`（`ColorFade`）/ `press` / `focus` / `selected`（即时 `AccentTint` + `AccentInk` + 非颜色选中指示条 + `Checked(true)`）/ `disabled`。长标题单行省略，完整标题在 `Tooltip` 与 `AriaLabel`。
++- 项目和会话列表中的复合操作见[同行主操作与辅助操作](action-row.md)。
++- `Disclosure` 的尾部状态徽标属于展开按钮，点击徽标也能展开或收起内容。
+ - `Disclosure`：设置 `RoleDisclosure` 与 `Expanded(*expanded)`，展开/收起切换箭头图标；展开触发 `EventPress`，收起触发 `EventRelease`。
+ - `ScrollArea`：`Empty: true` 时渲染居中空态占位，不伪造列表项。
+ 

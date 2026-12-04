@@ -870,19 +870,19 @@
       content.classList.remove("open");
       document.getElementById("grades-arrow").classList.remove("open");
 
-      const summary = grading.summary || {};
       const expectations = grading.expectations || [];
+      const total = expectations.length;
+      const passed = expectations.filter(exp => exp.passed === true).length;
+      const rate = total ? passed / total : 0;
 
       let html = '<div style="padding: 1rem;">';
 
       // Summary line
-      const passRate = summary.pass_rate != null
-        ? Math.round(summary.pass_rate * 100) + "%"
-        : "?";
-      const badgeClass = summary.pass_rate >= 0.8 ? "grade-pass" : summary.pass_rate >= 0.5 ? "" : "grade-fail";
+      const passRate = total ? Math.round(rate * 100) + "%" : "?";
+      const badgeClass = rate >= 0.8 ? "grade-pass" : rate >= 0.5 ? "" : "grade-fail";
       html += '<div class="grades-summary">';
       html += '<span class="grade-badge ' + badgeClass + '">' + passRate + '</span>';
-      html += '<span>' + (summary.passed || 0) + ' passed, ' + (summary.failed || 0) + ' failed of ' + (summary.total || 0) + '</span>';
+      html += '<span>' + passed + ' passed, ' + (total - passed) + ' failed of ' + total + '</span>';
       html += '</div>';
 
       // Assertions list

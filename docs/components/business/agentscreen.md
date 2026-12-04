@@ -1,40 +1,20 @@
 # Agent Screen — Working / Loading（业务组件 #16）
 
-## 1. 目的、适用场景与边界
+## 目的、适用场景与边界
 
 实现 Beautiful UI 的 **Agent Screen** 全部两种必交模式：`ModeWorking`（展示调用方传入的真实授权桌面或托管浏览器画面）与 `ModeLoading`（画面捕获/导航期间的骨架与像素加载占位），并显式区分 `Available` / `Unauthorized` / `Empty` / `Failed` 状态。
 
 - **适用**：电脑操控（Computer Use）实时截屏预览、内置托管浏览器当前标签页截图预览。
 - **严禁事项**：**绝不伪造实时视频流、录屏红点（REC）或教学演示画面**；未授权或尚未捕获时必须诚实展示对应状态。
-- **基础组件依赖与边界**：仅依赖 `internal/components/{button,feedback,typography,audio}`、`internal/icons` 与 `internal/theme`；屏幕捕获权限检测与 CDP 截图完全留在宿主层。
-
-## Go API
+- 屏幕捕获权限检测与 CDP 截图完全留在宿主层。
 
 [查看包定义](../../../internal/business/components/agentscreen/)。
 
+## 调用示例
 
-## 3. 最小可运行示例
+[Gallery 中的实际调用](../../../internal/business/components/gallery/gallery.go)。
 
-```go
-// 生产接线示例（internal/app/ui_computer.go & ui_browser.go）
-agentscreen.View(c, agentscreen.Props{
-    Model: agentscreen.Model{
-        Key:          "computer-agent-screen",
-        Mode:         screenMode,   // ModeLoading when busy, else ModeWorking
-        Availability: screenAvail,  // Unauthorized / Empty / Available
-        Title:        "桌面实时预览",
-        StatusText:   screenStatus,
-        Height:       theme.ComputerPreviewHeight,
-    },
-    ScreenSlot: func() {
-        ui.Image(c, bmp).Fill().Fit(ui.Contain).Label("computer-preview-image")
-    },
-    Sound:     a.clickAudioService(),
-    OnRefresh: onRefresh,
-})
-```
-
-## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
+## 状态矩阵、明暗 Token、动效、无障碍与音效
 
 | 模式 / 可用性 | 视觉表现 | 动效 |
 |---|---|---|
@@ -46,16 +26,16 @@ agentscreen.View(c, agentscreen.Props{
 
 - **音效**：点击打开或刷新按钮触发 `EventPress`；模式切换或加载动画不发声。
 
-## 5. 异步、生命周期、安全与性能边界
+## 异步、生命周期、安全与性能边界
 
 - 不持有屏幕捕获句柄或 WebView 实例；图像解码与旧帧释放由 `ui_computer.go` / `ui_browser.go` 管理，且仅在当前激活目标匹配时写回预览图。
 
-## 6. 使用页面、数据映射、差异与来源许可
+## 使用页面、数据映射、差异与来源许可
 
 - **生产使用点**：`internal/app/ui_computer.go`（真实桌面目标权限检测与画面捕获）、`internal/app/ui_browser.go`（托管浏览器截图画面与忙碌加载态）。
 - **参考与许可**：[Beautiful UI `#agent-screen`](https://www.beautifului.dev/#agent-screen)（MIT License）；截图见 `docs/references/beautifului/screenshots/agent-screen-{working,loading}-{light,dark}.png`。
 
-## 7. 测试与验证命令
+## 测试与验证命令
 
 ```bash
 go test ./internal/business/components/gallery/... ./internal/app -run "TestComputer|TestBrowser" -count=5

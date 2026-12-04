@@ -28,27 +28,6 @@ SDK 默认 system prompt 的身份头是 `You are an expert coding assistant ope
 5. **空行归一**：拼接处统一一个空行分隔（`joinWithBlankLine`），不产生三连空行也不粘连；被收敛串的原文（含 project_context/skills）一律逐字保留，绝不重排。
 6. **规范段内容**（中文、4 条通用 + readOnly 时 2 条只读，共 ≤20 行）：默认中文回复保留术语；直接行动少确认（低风险可逆操作不反复请求确认）；最终回答列出本轮生成/修改文件路径；如实汇报工具结果不夸大。计划模式：不得写入/修改/删除文件、不得执行有副作用的命令，以调研分析与计划产出为主。
 
-## 导出接口（sidecar/src/prompt.ts）
-
-```ts
-/** 每会话的提示词选项。 */
-export interface PromptOptions {
-  /** 只读模式（计划模式）——规范段给更保守的工具约束提醒。 */
-  readOnly?: boolean;
-}
-
-/** 收敛 SDK 默认 system prompt（纯函数、幂等）。 */
-export function convergeSystemPrompt(systemPrompt: string, opts?: PromptOptions): string;
-
-/** InlineExtension：before_agent_start 时做收敛。name = "mygo-pilot-prompt"。 */
-export function buildPromptExtension(opts?: PromptOptions): {
-  name: string;
-  factory: (api: import("@earendil-works/pi-coding-agent").ExtensionAPI) => void;
-};
-```
-
-零外部依赖：不 import 任何本地模块（protocol.ts 也不需要），只 type-import SDK 的 `BeforeAgentStartEvent` / `ExtensionAPI`。
-
 ## 测试结论
 
 - `cd sidecar && bun test src/prompt.test.ts`：**14 pass / 0 fail**（44 断言）。

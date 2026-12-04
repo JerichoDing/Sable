@@ -4,9 +4,7 @@
 
 Obsidian Vault 目录树：文件/文件夹展开与新建删除、底部 Vault 切换器、Agent 写入开关（默认关闭）与不可访问错误横幅。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/vaulttree`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - **源码**：`internal/business/components/vaulttree/vaulttree.go`
-- **入口**：`vaulttree.View(c, vaulttree.Props{...})`
 
 ## 2. 状态矩阵
 

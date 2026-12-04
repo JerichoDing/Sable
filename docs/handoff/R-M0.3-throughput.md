@@ -20,13 +20,6 @@
 - 负载：echo 会话 bench 模式（`prompt "bench:1000:64"` → sidecar 立即回发 1000 个 64B 事件，无间隔），两轮取第二轮（第一轮暖机）。
 - 该口径度量**管道开销**（sidecar JSON 序列化 → WebSocket → Go 解析 → channel 投递），不含模型生成时间（真实流 GLM-5.3 每秒约数十事件，远低于管道容量）。
 
-## 实现内容
-
-- 协议 `Event` 增加可选 `ts`（Unix 毫秒）：**Go 侧 `internal/protocol/protocol.go` 与 TS 侧 `sidecar/src/protocol.ts` 已同步**。sidecar 在 `main.ts` 的 `emit` 统一打戳（所有事件类型都带）。
-- `sidecar/src/session.ts` EchoSession 支持 bench 协议：text 匹配 `bench:<n>:<size>` 时立即回发 n 个事件。
-- `internal/pi/bench_test.go`：验收测试（暖机 + 分位数 + 吞吐 + 完整性/丢弃断言 + 30ms 阈值）。
-- `internal/pi/transport.go`：事件通道容量 **256 → 4096**，并新增 `dropped` 计数（背压丢弃时累加）。`client.DroppedEvents()` 暴露给诊断/基准。
-
 ## 关键发现（0.4 必读）
 
 1. **事件通道容量 256 不够 bench 突发**：首轮实测 1000 事件只收到 255（读循环丢最旧策略触发，且被丢的恰是"最旧"事件——延迟样本有偏）。已修为 4096 + 丢弃计数断言。**0.4 的 UI 消费循环若每事件做重活（如全量 markdown 重渲染），会再次触发背压丢弃**——务必增量渲染 + 定频 Invalidate（见下方指引）。

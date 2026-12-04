@@ -67,18 +67,6 @@ checkpoint 格式为 Markdown：
 
 SDK 给 LLM 的恢复上下文已被压缩；当前 Go UI 的历史回放仍沿用 `runtime/replay.ts` 的 `getEntries()` 浏览口径，因此用户可能继续看到压缩前的完整历史。PP-11 第一版不同时改造历史浏览 UI，只在测试和交接中明确这一差异。
 
-## 变更范围
-
-- `internal/protocol/protocol.go` / `sidecar/src/protocol.ts`：compact 请求、结果、事件字段。
-- `internal/pi/client.go`：`CompactSession` RPC 客户端。
-- `sidecar/src/session.ts` / `runtime/echo.ts`：LocalSession compaction 面。
-- `sidecar/src/runtime/events.ts`：compaction 生命周期事件映射。
-- `sidecar/src/rpc/sessions.ts`：`compactSession` 路由；响应只返回协议字段，不泄露 SDK usage。
-- `internal/chat/chat.go` / `chat_view.go`：Chat 状态机、去重、按钮与 checkpoint 回调。
-- `internal/app/app.go`：App/Workbench checkpoint 装配。
-- `internal/workspace/workspace.go`：checkpoint 目录、稳定格式、原子写入、幂等。
-- 对应 Go/Bun 测试及 SDK `SessionManager` 压缩恢复 fixture。
-
 ## 验证
 
 - `go test ./internal/... -count=1`：通过。

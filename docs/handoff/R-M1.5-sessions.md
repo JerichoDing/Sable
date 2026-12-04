@@ -12,13 +12,6 @@
 | 旧会话打开浏览 | ✅ 会话栏「Pilot 旧会话（只读）」分区 → 点击只读浏览（markdown/thinking/工具卡片渲染）→ 输入区禁用 + 「新建会话」出口 |
 | Go 单测 | ✅ user echo/历史去重、只读标记清理等 10 用例 |
 
-## 实现内容
-
-- **sidecar 历史回放**（`sidecar/src/session.ts`）：`LocalSession.replay?()` 钩子；`buildReplay` 遍历 `SessionManager.getEntries()`，message entry → v1 事件（assistant：thinking 一次到位 + toolCall 块→tool-start/tool-end 配对 + message-end 全文；user：message-end）。`main.ts` 在 createSession 响应后 `queueMicrotask` 触发（时序：RPC 响应先于回放事件）。
-- **user echo/历史去重规则**（Go `chat.onMessageEnd`）：role=user 的 message-end，若本地最后一条用户消息文本不同则补历史（完成态），相同则跳过（实时 echo）。该规则同时覆盖实时流与回放两个场景。
-- **Pilot 旧格式**（`internal/sessions/store.go`）：`List()`（索引 + 文件存在过滤 + 按更新时间倒序）、`Read(id)`（JSONL 宽松解析：user/assistant 行，text/thinking/tool_use 块，其余行忽略）。只读，不做双向写（计划 2.3 的迁移工具 R-M4）。
-- **Chat 集成**：`openPilotSession`（旧会话 → 只读消息流）；`loadPilotSessions`（最近 20 条）；`newSession`/`openSession` 清只读标记回正常对话。
-
 ## 数据位置速查（给 R-M1.3 与后续）
 
 | 数据 | 位置 | 格式 | 读/写 |

@@ -17,13 +17,7 @@
 
 ## 模型能力
 
-思考档来自 Pi SDK 1.6.0 的 `getSupportedThinkingLevels` 与模型的 `thinkingLevelMap`。例如官方 Responses 的 `gpt-5-pro` 固定为 `high`，隐藏选择控件；Codex `gpt-6.2-astra` 支持低、中、高、极高和最高，SDK 的 `minimal` 映射为 `low`。有明确布尔思考格式的兼容渠道可显示关闭、开启。自定义 Completions 渠道需声明兼容能力或受支持的思考格式。纯文本或视觉输入能力单独判定。
-
-| 端点与协议 | 服务速度 |
-|---|---|
-| OpenAI 官方 `/v1`，`openai-responses` | 对照逐模型官方清单提供标准 `default`、优先 `priority`、弹性 `flex`。例如 GPT-5.4 有三档，GPT-6.2 Astra 有标准与优先，GPT-5.4 Nano 有标准与弹性。优先通常用量较高，弹性可能变慢或因容量不足而失败。 |
-| ChatGPT 官方 `/backend-api`，`openai-codex-responses` | GPT-5.6 Sol、Terra、Luna，GPT-6 Astra、Sol、Luna，GPT-6.1 Sol、Terra，GPT-6.2 Astra、Sol 提供标准和优先。 |
-| 自定义代理、其他协议、未核实的模型 | 隐藏速度选择。SDK 端点、协议、模型 ID 三者共同决定能力。Ultrafast 需要另外确认资格及计费，本版本没有提供。 |
+按 SDK 返回的模型能力决定可选项。渠道、协议或模型身份变化时重新求值。当前映射和端点限制见[回合配置](../../../sidecar/src/runtime/model-controls.ts)。
 
 速度使用实际提供方请求的 `service_tier`，供应商容量和账户资格会影响实际处理。官方模型目录和产品说明见 [OpenAI 优先处理表](https://openai.com/api-priority-processing/)、[OpenAI API 定价](https://developers.openai.com/api/docs/pricing) 和 [Codex 速度](https://developers.openai.com/codex/speed)。
 

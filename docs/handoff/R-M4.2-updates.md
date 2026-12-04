@@ -13,12 +13,6 @@
 | 客户端流程 | ✅ 设置页「检查更新」：`Updater.Check → Install → Relaunch`；未启用构建/网络错误的降级文案 |
 | 回归 | ✅ 8 测试包全绿 |
 
-## 实现内容
-
-- `internal/app/ui_settings.go`：`updateRow`/`checkUpdate`（后台 Check + 主线程状态更新 + 安装重启）。
-- `docs/release.md`：更新流完整章节（密钥保管警告、发布新版步骤、feed 托管三选项——静态 URL/GitHub Releases/S3+upload、灰度口径）。
-- 执行计划 §9：R-M4 核心完成。
-
 ## 本会话总账（R-M0 → R-M4）
 
 | 里程碑 | 任务数 | 关键验收 |

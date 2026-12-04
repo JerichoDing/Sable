@@ -4,10 +4,8 @@
 
 任务清单左侧导航栏：智能筛选（全部/进行中/今天/未来7天/已完成）+ 计数徽标 + 彩色分组入口与删除 + 标签筛选。
 
-- **依赖方向**：严格单向依赖 `internal/theme ← internal/components ← internal/business/components/planningnav`，禁止反向依赖 `internal/app`、`internal/chat` 或 Sidecar。
 - 新建入口提供锚点插槽，由页面管理表单和保存状态；组件不持有业务草稿。
 - **源码**：`internal/business/components/planningnav/planningnav.go`
-- **入口**：`planningnav.View(c, planningnav.Props{...})`
 
 ## 2. 状态矩阵
 

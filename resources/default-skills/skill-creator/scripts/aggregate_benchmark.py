@@ -102,35 +102,32 @@ def load_run_results(benchmark_dir: Path) -> dict:
             if not config_dir.is_dir():
                 continue
             # Skip non-config directories (inputs, outputs, etc.)
-            if not list(config_dir.glob("run-*")):
+            numbered = sorted(d for d in config_dir.glob("run-*") if d.is_dir())
+            if (config_dir / "grading.json").is_file():
+                if numbered:
+                    raise ValueError(f"{config_dir}: mixed single-run and numbered grades")
+                run_dirs = [config_dir]
+            elif numbered:
+                run_dirs = numbered
+            elif (config_dir / "outputs").is_dir():
+                raise ValueError(f"{config_dir}: missing grading.json")
+            else:
                 continue
             config = config_dir.name
             if config not in results:
                 results[config] = []
 
-            for run_dir in sorted(config_dir.glob("run-*")):
-                run_number = int(run_dir.name.split("-")[1])
+            for run_dir in run_dirs:
+                run_number = 1 if run_dir == config_dir else int(run_dir.name.removeprefix("run-"))
                 grading_file = run_dir / "grading.json"
 
-                if not grading_file.exists():
-                    print(f"Warning: grading.json not found in {run_dir}")
-                    continue
-
-                try:
-                    with open(grading_file) as f:
-                        grading = json.load(f)
-                except json.JSONDecodeError as e:
-                    print(f"Warning: Invalid JSON in {grading_file}: {e}")
-                    continue
+                with grading_file.open() as f:
+                    grading = json.load(f)
 
                 # Extract metrics
                 result = {
                     "eval_id": eval_id,
                     "run_number": run_number,
-                    "pass_rate": grading.get("summary", {}).get("pass_rate", 0.0),
-                    "passed": grading.get("summary", {}).get("passed", 0),
-                    "failed": grading.get("summary", {}).get("failed", 0),
-                    "total": grading.get("summary", {}).get("total", 0),
                 }
 
                 # Extract timing — check grading.json first, then sibling timing.json
@@ -154,11 +151,20 @@ def load_run_results(benchmark_dir: Path) -> dict:
                 result["errors"] = metrics.get("errors_encountered", 0)
 
                 # Extract expectations — viewer requires fields: text, passed, evidence
-                raw_expectations = grading.get("expectations", [])
+                raw_expectations = grading.get("expectations")
+                if not isinstance(raw_expectations, list):
+                    raise ValueError(f"{grading_file}: expected an expectations array")
                 for exp in raw_expectations:
-                    if "text" not in exp or "passed" not in exp:
-                        print(f"Warning: expectation in {grading_file} missing required fields (text, passed, evidence): {exp}")
+                    if (not isinstance(exp, dict)
+                            or not isinstance(exp.get("passed"), bool)
+                            or not all(isinstance(exp.get(key), str) and exp[key].strip()
+                                       for key in ("text", "evidence"))):
+                        raise ValueError(f"{grading_file}: each expectation needs text, a boolean passed, and evidence")
                 result["expectations"] = raw_expectations
+                total = len(raw_expectations)
+                passed = sum(exp["passed"] for exp in raw_expectations)
+                result.update(total=total, passed=passed, failed=total - passed,
+                              pass_rate=passed / total if total else 0.0)
 
                 # Extract notes from user_notes_summary
                 notes_summary = grading.get("user_notes_summary", {})
@@ -229,6 +235,8 @@ def generate_benchmark(benchmark_dir: Path, skill_name: str = "", skill_path: st
     Generate complete benchmark.json from run results.
     """
     results = load_run_results(benchmark_dir)
+    if not any(results.values()):
+        raise ValueError(f"{benchmark_dir}: no graded runs")
     run_summary = aggregate_results(results)
 
     # Build runs array for benchmark.json

@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/protocol"
@@ -240,5 +241,45 @@ func TestArchivedFilterShowsPinnedGroupIndicator(t *testing.T) {
 	tt.Frame()
 	if !tt.HasText("暂无会话") {
 		t.Fatal("empty group retained an obsolete pinned indicator")
+	}
+}
+
+func TestSidebarHoverTradesTimestampForSessionActions(t *testing.T) {
+	ch := New("")
+	ch.manager = managerFixture(t).manager
+	ch.clock = func() time.Time { return time.Date(2025, 9, 13, 12, 0, 0, 0, time.Local) }
+	item := sessionMeta{id: "row", name: "代码审查", modified: time.Date(2025, 9, 12, 11, 30, 0, 0, time.Local)}
+	tt := ui.NewTester(func(c *ui.Context) {
+		ui.Column(c).Fill().Children(func() {
+			ch.sidebarSessions(c, "", []sessionMeta{item}, "sidebar", false)
+		})
+	}, 240, 240)
+	tt.Move(100, 160)
+	tt.Frame()
+	if !tt.HasText("09-12") {
+		t.Fatal("idle row lost its date")
+	}
+	r, _ := tt.Find("会话 代码审查")
+	tt.Move(r.X+8, r.Y+r.H/2)
+	tt.Frame()
+	if tt.HasText("09-12") {
+		t.Fatal("hover left timestamp in action slot")
+	}
+	if _, ok := tt.Find("归档会话 代码审查"); !ok {
+		t.Fatal("hover did not reveal archive")
+	}
+	tt.Move(100, 160)
+	tt.Frame()
+	if !tt.HasText("09-12") {
+		t.Fatal("moving away did not restore date")
+	}
+	tt.Move(r.X+8, r.Y+r.H/2)
+	tt.Frame()
+	if err := tt.Click("归档会话 代码审查"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if _, ok := tt.Find("确认归档会话"); !ok {
+		t.Fatal("archive shortcut did not open confirmation")
 	}
 }

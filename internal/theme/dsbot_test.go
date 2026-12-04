@@ -15,7 +15,7 @@ func TestDSBotThemeDefaultPalette(t *testing.T) {
 		popover                    string
 		accent                     ui.Color
 	}{
-		{false, "#fafafa", "#f5f6f8", "#181a1f", "#f4f5f7", "#ffffff", ui.Hex("#cf313a")},
+		{false, "#f4f3ef", "#eeede9", "#181a1f", "#f4f5f7", "#ffffff", ui.Hex("#cf313a")},
 		{true, "#16171a", "#1b1c20", "#f3f4f7", "#24252b", "#25262c", ui.Hex("#cf313a")},
 	} {
 		t.Run(fmt.Sprint(tc.dark), func(t *testing.T) {
@@ -43,7 +43,7 @@ func TestDSBotThemeDefaultPalette(t *testing.T) {
 			}
 		})
 	}
-	if WindowBackground != "light-dark(#fafafa, #16171a)" {
+	if WindowBackground != "light-dark(#f4f3ef, #16171a)" {
 		t.Errorf("window background not synchronized: %s", WindowBackground)
 	}
 }

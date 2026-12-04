@@ -1,0 +1,207 @@
+path	baseline_lines	class	rationale	disposition	related_source
+resources/default-skills/agent-collaboration/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	压缩判断与等待语义	internal/orchestration/collab
+resources/default-skills/agent-collaboration/SKILL.md	7-9	J	任务独立性、交接目标、验收结果需要语境判断	压缩判断与等待语义	internal/orchestration/collab
+resources/default-skills/agent-collaboration/SKILL.md	10-10	E	委派与读取结果使用不同工具；避免把受理误报完成	压缩判断与等待语义	internal/orchestration/collab
+resources/default-skills/automation/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	缩短为用户决策	internal/orchestration/automation
+resources/default-skills/automation/SKILL.md	7-10	J	检查重复任务、选择复用、向用户解释运行结果	缩短为用户决策	internal/orchestration/automation
+resources/default-skills/cua-driver-cli/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	去除工具参数和重复流程，保留选择目标和人工确认条件	internal/computer/service_test.go
+resources/default-skills/cua-driver-cli/SKILL.md	7-20	J	优先结构化入口；依据交互目标选择 AX、OCR 或图像	去除工具参数和重复流程，保留选择目标和人工确认条件	internal/computer/service_test.go
+resources/default-skills/cua-driver-cli/SKILL.md	21-27	E	授权与可操作目标由控制服务验证；不可信内容或高风险动作的语义仍需判断	去除工具参数和重复流程，保留选择目标和人工确认条件	internal/computer/service_test.go
+resources/default-skills/cua-driver-cli/SKILL.md	28-33	J	观察和操作的顺序、焦点异常后何时停止	去除工具参数和重复流程，保留选择目标和人工确认条件	internal/computer/service_test.go
+resources/default-skills/in-app-browser/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	保留语义与授权判断，删除工具名枚举	internal/browser
+resources/default-skills/in-app-browser/SKILL.md	7-12	J	是否应呈现窗口取决于展示或用户接管	保留语义与授权判断，删除工具名枚举	internal/browser
+resources/default-skills/in-app-browser/SKILL.md	13-13	E	旧 ref、新观察、导航与脚本审批在工具端可检查	保留语义与授权判断，删除工具名枚举	internal/browser
+resources/default-skills/in-app-browser/SKILL.md	14-18	R	工具名、参数及输出格式在可用工具模式中可查	保留语义与授权判断，删除工具名枚举	internal/browser
+resources/default-skills/in-app-browser/SKILL.md	19-19	J	网页文字与用户授权来源不同	保留语义与授权判断，删除工具名枚举	internal/browser
+resources/default-skills/docx/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/docx/SKILL.md
+resources/default-skills/docx/SKILL.md	7-11	J	按原稿的复杂度选择编辑或渲染工具	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/docx/SKILL.md
+resources/default-skills/docx/SKILL.md	12-19	E	环境依赖和文件结构可在目标系统探测	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/docx/SKILL.md
+resources/default-skills/docx/SKILL.md	20-24	J	按用途选轻量提取或 Markdown	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/docx/SKILL.md
+resources/default-skills/docx/SKILL.md	25-33	J	保留样式和修订的编辑策略	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/docx/SKILL.md
+resources/default-skills/docx/SKILL.md	34-38	E	重开文档、页数和表格检查可脚本化；视觉缺陷仍须观察	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/docx/SKILL.md
+resources/default-skills/xlsx/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	按需保留；已存储的单元格错误由 check_errors.py 检查	resources/default-skills/xlsx/SKILL.md
+resources/default-skills/xlsx/SKILL.md	7-11	J	核对原数据结构和计算目的	按需保留；已存储的单元格错误由 check_errors.py 检查	resources/default-skills/xlsx/SKILL.md
+resources/default-skills/xlsx/SKILL.md	12-19	E	工作表、维度、公式、合并区域可从实际文件提取	按需保留；已存储的单元格错误由 check_errors.py 检查	resources/default-skills/xlsx/SKILL.md
+resources/default-skills/xlsx/SKILL.md	20-28	J	选择数据与展示格式和修改范围	按需保留；已存储的单元格错误由 check_errors.py 检查	resources/default-skills/xlsx/SKILL.md
+resources/default-skills/xlsx/SKILL.md	29-34	E	重算、错误值和输出复读取决于目标机器上的引擎	按需保留；已存储的单元格错误由 check_errors.py 检查	resources/default-skills/xlsx/SKILL.md
+resources/default-skills/pptx/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pptx/SKILL.md
+resources/default-skills/pptx/SKILL.md	7-11	J	保留原稿和指定修改范围	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pptx/SKILL.md
+resources/default-skills/pptx/SKILL.md	12-18	E	页数、版式、尺寸可探测	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pptx/SKILL.md
+resources/default-skills/pptx/SKILL.md	19-27	J	叙事结构、视觉层次及版式取决于受众	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pptx/SKILL.md
+resources/default-skills/pptx/SKILL.md	28-35	E	核对页数、渲染与文件打开；观感仍须人判断	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pptx/SKILL.md
+resources/default-skills/pdf/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pdf/SKILL.md
+resources/default-skills/pdf/SKILL.md	7-11	J	根据操作目的选择工具	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pdf/SKILL.md
+resources/default-skills/pdf/SKILL.md	12-18	E	检测本机工具链	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pdf/SKILL.md
+resources/default-skills/pdf/SKILL.md	19-25	J	按是否有文本层、表格结构选择提取或 OCR	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pdf/SKILL.md
+resources/default-skills/pdf/SKILL.md	26-33	J	按表单、排版或页面操作选择编辑方式	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pdf/SKILL.md
+resources/default-skills/pdf/SKILL.md	34-37	E	页数、大小和输出检查可自动化；遮挡需实看	精简为适用判断和目标机器上的成熟命令；视觉及本次内容验收需观察	resources/default-skills/pdf/SKILL.md
+resources/default-skills/writing-plans/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	压缩为可执行交接，移除未分发依赖	resources/default-skills/manifest.json
+resources/default-skills/writing-plans/SKILL.md	7-29	J	实施计划粒度、预期结果、小步验证和提交边界	压缩为可执行交接，移除未分发依赖	resources/default-skills/manifest.json
+resources/default-skills/writing-plans/SKILL.md	30-47	R	模板硬编码了未随包分发的 superpowers 名称	压缩为可执行交接，移除未分发依赖	resources/default-skills/manifest.json
+resources/default-skills/writing-plans/SKILL.md	48-90	J	设计具体行为与失败测试	压缩为可执行交接，移除未分发依赖	resources/default-skills/manifest.json
+resources/default-skills/writing-plans/SKILL.md	91-117	J	交接方式应对齐用户与可用运行时	压缩为可执行交接，移除未分发依赖	resources/default-skills/manifest.json
+resources/default-skills/executing-plans/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	删除失效绑定，保留验收与分支授权	resources/default-skills/manifest.json
+resources/default-skills/executing-plans/SKILL.md	7-45	J	批次大小、按计划执行、交付审阅时机	删除失效绑定，保留验收与分支授权	resources/default-skills/manifest.json
+resources/default-skills/executing-plans/SKILL.md	46-52	R	分支完结步骤强制依赖未分发技能	删除失效绑定，保留验收与分支授权	resources/default-skills/manifest.json
+resources/default-skills/executing-plans/SKILL.md	53-79	J	明确受阻时暂停、计划变化时复核	删除失效绑定，保留验收与分支授权	resources/default-skills/manifest.json
+resources/default-skills/executing-plans/SKILL.md	80-85	R	要求加载三个外部包身份	删除失效绑定，保留验收与分支授权	resources/default-skills/manifest.json
+resources/default-skills/prompt-clarifier/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	缩短流程，保留决策分歧与原有三个评估任务	resources/default-skills/prompt-clarifier/evals/evals.json
+resources/default-skills/prompt-clarifier/SKILL.md	7-32	J	目标、范围和权限的分歧是否改变方案	缩短流程，保留决策分歧与原有三个评估任务	resources/default-skills/prompt-clarifier/evals/evals.json
+resources/default-skills/prompt-clarifier/SKILL.md	33-66	J	任务种类决定缺失资料；按需交付简报	缩短流程，保留决策分歧与原有三个评估任务	resources/default-skills/prompt-clarifier/evals/evals.json
+resources/default-skills/prompt-clarifier/SKILL.md	67-84	J	可逆假设与需确认副作用判断	缩短流程，保留决策分歧与原有三个评估任务	resources/default-skills/prompt-clarifier/evals/evals.json
+resources/default-skills/prompt-clarifier/SKILL.md	85-94	R	下游清单复述当前能力和其他技能	缩短流程，保留决策分歧与原有三个评估任务	resources/default-skills/prompt-clarifier/evals/evals.json
+resources/default-skills/prompt-clarifier/SKILL.md	95-114	J	输出可复制提示词和验收证据	缩短流程，保留决策分歧与原有三个评估任务	resources/default-skills/prompt-clarifier/evals/evals.json
+resources/default-skills/sable-coach/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	7-13	J	用户摩擦与重复需求的触发尺度	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	14-30	R	功能目录复述入口；独立 Chat 模式与末尾适配说明矛盾	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	31-47	J	识别挫败、重复、能力发现及计划模糊	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	48-125	J	规则、记忆、流程与会话工作台的取舍	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	126-244	J	诊断和搜索已有沉淀；按权限提议	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	245-266	R	重复心智模型和路由速答	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	267-289	J	介入次数、用户要求退出和维护边界	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	290-364	J	重复示例话术；实例选择依据	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/sable-coach/SKILL.md	365-367	E	记忆的读写作用域有运行时保护；历史扫描和长期影响另需判断	收敛到触发表述、维护位置与授权判断	sidecar/src/memory/tools.security.test.ts
+resources/default-skills/skill-creator/SKILL.md	1-6	E	技能标识、分组和版本是分发元数据，描述用于触发	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	7-74	J	采集意图、识别受众、设计触发条件	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	75-87	R	SKILL.md 结构可由 quick_validate.py 核对	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	88-142	J	哪些参考资料按需读取、如何控制触发与意外效果	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	143-164	J	选现实案例，与用户确认评估任务	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	165-208	J	同输入比较技能版本、独立评分和验证	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	209-222	R	计时文件及字段来自运行结果	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	223-254	E	聚合时必须检查 text、passed、evidence	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	255-268	R	逐条复述静态查看器界面	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	269-334	J	采纳实际反馈，避免过拟合，盲评	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	335-394	J	评估应触发及近似负例，按结果修改描述	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	395-445	R	Claude.ai、Cowork 和 present_files 专用入口并非 Sable 分发依赖	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/SKILL.md	446-472	J	按评价任务选择专门角色；删去末尾重复激励	强化评分输入验证，删除跨宿主步骤和界面复述	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/automation/SKILL.md	10	E	调度值域、窗口边界和运行计数可由数据库和调度测试验证	删除字段与调度语义的复述	internal/orchestration/automation/automation_test.go
+resources/default-skills/skill-creator/agents/analyzer.md	1-4	J	Post-hoc Analyzer Agent	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	5-8	J	Role	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	9-20	J	Inputs	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	21-22	J	Process	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	23-28	J	Step 1: Read Comparison Result	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	29-38	J	Step 2: Read Both Skills	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	39-48	J	Step 3: Read Both Transcripts	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	49-58	J	Step 4: Analyze Instruction Following	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	59-68	J	Step 5: Identify Winner Strengths	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	69-76	J	Step 6: Identify Loser Weaknesses	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	77-86	J	Step 7: Generate Improvement Suggestions	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	87-90	J	Step 8: Write Analysis Results	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	91-155	R	Output Format	引用共同结构示例	resources/default-skills/skill-creator/references/schemas.md
+resources/default-skills/skill-creator/agents/analyzer.md	156-165	J	Guidelines	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	166-178	J	Categories for Suggestions	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	179-186	J	Priority Levels	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	187-190	J	Analyzing Benchmark Results	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	191-194	J	Role	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	195-202	J	Inputs	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	203-204	J	Process	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	205-210	J	Step 1: Read Benchmark Data	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	211-219	J	Step 2: Analyze Per-Assertion Patterns	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	220-226	J	Step 3: Analyze Cross-Eval Patterns	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	227-233	J	Step 4: Analyze Metrics Patterns	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	234-248	J	Step 5: Generate Notes	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	249-261	J	Step 6: Write Notes	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/analyzer.md	262-274	J	Guidelines	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	1-4	J	Grader Agent	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	5-10	J	Role	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	11-18	J	Inputs	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	19-20	J	Process	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	21-26	J	Step 1: Read the Transcript	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	27-32	J	Step 2: Examine Output Files	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	33-42	J	Step 3: Evaluate Each Assertion	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	43-60	J	Step 4: Extract and Verify Claims	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	61-67	J	Step 5: Read User Notes	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	68-80	J	Step 6: Critique the Evals	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	81-84	J	Step 7: Write Grading Results	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	85-100	J	Grading Criteria	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	101-105	J	Step 8: Read Executor Metrics and Timing	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/grader.md	106-185	R	Output Format	引用共同结构示例	resources/default-skills/skill-creator/references/schemas.md
+resources/default-skills/skill-creator/agents/grader.md	186-215	R	Field Descriptions	删除重复字段或聚合输出说明	resources/default-skills/skill-creator/references/schemas.md
+resources/default-skills/skill-creator/agents/grader.md	216-223	J	Guidelines	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	1-4	J	Blind Comparator Agent	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	5-10	J	Role	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	11-19	J	Inputs	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	20-21	J	Process	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	22-28	J	Step 1: Read Both Outputs	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	29-36	J	Step 2: Understand the Task	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	37-59	J	Step 3: Generate Evaluation Rubric	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	60-67	J	Step 4: Evaluate Each Output Against the Rubric	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	68-76	J	Step 5: Check Assertions (if provided)	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	77-86	J	Step 6: Determine the Winner	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	87-90	J	Step 7: Write Comparison Results	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/agents/comparator.md	91-173	R	Output Format	引用共同结构示例	resources/default-skills/skill-creator/references/schemas.md
+resources/default-skills/skill-creator/agents/comparator.md	174-193	R	Field Descriptions	删除重复字段或聚合输出说明	resources/default-skills/skill-creator/references/schemas.md
+resources/default-skills/skill-creator/agents/comparator.md	194-202	J	Guidelines	按需保留	resources/default-skills/skill-creator/SKILL.md
+resources/default-skills/skill-creator/references/schemas.md	1-6	R	8 种评估产物的索引	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	7-38	E	输入案例名称、提示词、预期、输入文件	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	39-85	E	迭代历史字段	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	86-162	E	评分结构及证据；聚合入口校验 expectation 字段	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	163-196	R	执行指标	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	197-218	R	时间与 token 计量	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	219-308	R	聚合器生成的基准输出结构	删除重复字段或聚合输出说明	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	309-383	E	盲评输出结构	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+resources/default-skills/skill-creator/references/schemas.md	384-430	E	分析输出结构	按需保留共用参考；只有评分 expectation 获得新增校验	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+README.md	1-34	J	产品定位和产品收益	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+README.md	35-51	J	面向初次安装的操作顺序	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+README.md	52-63	R	功能导航和公开界面映射	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+README.md	64-73	R	环境数据位置	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+README.md	74-77	J	备份、权限与隔离策略	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+README.md	78-101	R	架构和脚本入口	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+README.md	102-103	E	真实 E2E 必须运行	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+README.md	104-110	J	按用户目标导航	保留面向使用者的入口，开发代理无需常驻读取	scripts/e2e.sh
+website/README.md	1-12	R	静态入口文件和预览命令	保留本地预览、素材与发布；删除迁仓和链接副本	website/index.html
+website/README.md	13-16	J	同步应用品牌资源的维护意图	保留本地预览、素材与发布；删除迁仓和链接副本	website/index.html
+website/README.md	17-22	R	界面功能和迁仓指引	保留本地预览、素材与发布；删除迁仓和链接副本	website/index.html
+website/README.md	23-25	R	下载链接与公开地址	保留本地预览、素材与发布；删除迁仓和链接副本	website/index.html
+scripts/sqlite-poc/README.md	1-4	J	历史 PoC 验证范围	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+scripts/sqlite-poc/README.md	5-14	R	复验命令和临时数据库	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+scripts/sqlite-poc/README.md	15-18	J	特定日期的实测及平台限制	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+scripts/sqlite-poc/README.md	19-24	E	WAL、事务、幂等性、重开与并发生产者均有独立测试	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+scripts/sqlite-poc/README.md	25-28	J	测试证据范围、交叉编译不能证明运行	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+scripts/sqlite-poc/README.md	29-36	J	阶段接入建议、连接级 PRAGMA、许可核对	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+scripts/sqlite-poc/README.md	37-48	R	四平台复验命令	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+scripts/sqlite-poc/README.md	49-51	E	候选 schema 测试覆盖范围	删已落地阶段指令和测试清单，保留实测边界	scripts/sqlite-poc/team_schema_test.go
+resources/skill-provenance.md	1-3	J	保留许可和来源依据	保留来源；文件摘要完整性由分发清单测试校验	resources/default-skills/manifest.json
+resources/default-skills/skill-creator/LICENSE.txt	1-202	—	第三方许可原文，无代理指令	完整保留	resources/default-skills/skill-creator/LICENSE.txt
+resources/default-skills/manifest.json	1-150	—	5608 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/prompt-clarifier/evals/evals.json	1-26	—	1125 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/assets/eval_review.html	1-146	—	7058 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/eval-viewer/generate_review.py	1-471	—	16365 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/eval-viewer/viewer.html	1-1325	—	44998 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/scripts/__init__.py	1-0	—	0 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/scripts/aggregate_benchmark.py	1-401	—	14386 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/scripts/generate_report.py	1-326	—	12847 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/scripts/package_skill.py	1-136	—	4234 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/scripts/quick_validate.py	1-103	—	3972 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+resources/default-skills/skill-creator/scripts/utils.py	1-47	—	1661 B · 技能的可执行程序、评估数据、模板或分发清单	随包资源；复用程序或检验数据	sidecar/src/skills/default-skills.test.ts
+sidecar/src/prompt.ts	61-71	J	产品身份与自定义提示的上下文	仅在相关运行时入口注入	sidecar/src/prompt.ts
+sidecar/src/prompt.ts	74-85	J	语言、澄清与报告偏好	仅在相关运行时入口注入	sidecar/src/prompt.ts
+sidecar/src/prompt.ts	88-91	E	只读限制由工具集实施，提示仍传递模式目的	仅在相关运行时入口注入	sidecar/src/prompt.ts
+sidecar/src/prompt.ts	110-117	J	用户所选模式的语义提示	仅在相关运行时入口注入	sidecar/src/prompt.ts
+sidecar/src/prompt.ts	190-197	J	用户角色决定写作、研究与编码优先项	仅在相关运行时入口注入	sidecar/src/prompt.ts
+sidecar/src/prompt.ts	239-272	J	动态 Bot、群组、密钥、Vault 及其他上下文；权限由 host 实施	仅在相关运行时入口注入	sidecar/src/prompt.ts
+sidecar/src/memory/recall.ts	7-7	J	何时值得记录长期事实、纠错和跨项目意图	仅在相关运行时入口注入	sidecar/src/memory/recall.ts
+sidecar/src/memory/recall.ts	8-8	E	禁用自动更新时明确告知模型，写入权限可测试	仅在相关运行时入口注入	sidecar/src/memory/recall.ts
+sidecar/src/runtime/session-title.ts	5-6	J	标题应匹配语种和会话主题	仅在相关运行时入口注入	sidecar/src/runtime/session-title.ts
+sidecar/src/runtime/side-question.ts	18-21	J	引文是证据、只回答已有信息	仅在相关运行时入口注入	sidecar/src/runtime/side-question.ts
+sidecar/src/runtime/side-question.ts	195-196	E	tools: [] 在发给模型的请求上限制执行	仅在相关运行时入口注入	sidecar/src/runtime/side-question.ts
+sidecar/src/integrations/catalog.json	178	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我配置和使用「通达信」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	194	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我配置「企业微信 CLI」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	210	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我配置「钉钉 CLI」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	351	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我为当前 Sable 工作区配置「携程问道」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	366	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我为当前 Sable 工作区配置「百度网盘」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	382	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我为当前 Sable 工作区配置「企查查」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	398	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我为当前 Sable 工作区配置「东方财富妙想」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	412	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我配置「GitHub CLI」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+sidecar/src/integrations/catalog.json	427	J	按连接器调用场景提供配置、核验官方参数和授权交接；请帮我配置「飞书 CLI」。	按操作加载；常量网址与步骤有重复，未改动目录协议	sidecar/src/integrations/catalog.json
+resources/default-skills/skill-creator/references/schemas.md	86-162	E	示例有两条断言却写三项汇总	删除手填汇总；聚合器与阅读器从断言计算	resources/default-skills/skill-creator/scripts/aggregate_benchmark.py
+sidecar/src/runtime/automation-tools.ts	20,21,22,23,24,25,26,38,41,46,54,56,61,62,64,65,66,70,89,91,117,119,124,126,138	J	工具声明中的日程、会话与通知值域；创建和更新都应匹配宿主数据库	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/automation-tools.ts
+sidecar/src/runtime/automation-tools.ts	68,75-76,96,103-104	E	原工具提供 every/fresh/always 等宿主无法存储的值	改为共享枚举，并检查两种操作的所有选项	sidecar/src/runtime/automation-tools.test.ts; internal/orchestration/automation/schema.sql
+sidecar/src/runtime/team-tools.ts	27,28,62,63,86,95,104,122,140,152,153,167,168,184,200,209,222,234,243,244	J	团队操作及授权参数的描述	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/team-tools.ts
+sidecar/src/runtime/planning-tools.ts	63,67,74,92,93,97,99,115,149,158,165,182,187,206,227,234,239,248,259,269,274,282,291,298,303,317,330,335,343,357	J	规划操作语义和参数说明	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/planning-tools.ts
+sidecar/src/runtime/computer-tools.ts	21,28,34,40,46,47,48,50,51,52,58,59,60,63,64,65,66,72,73,74,76,77,78,86,88,95,107	J	计算机操作和用户接管语义	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/computer-tools.ts
+sidecar/src/runtime/browser-tools.ts	12,13,14,15,16,19,20,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49	J	受管浏览器命令及观察引用的生命周期	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/browser-tools.ts
+sidecar/src/runtime/delegation-tools.ts	26,27,29,30,31,32,57,93,99,105,107,108,114,116,118,119,126,128,134,136,137,143,145,146,152,153,158,159,164,166,167,168,174,176,177	J	委派、等待、结果与会话边界	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/delegation-tools.ts
+sidecar/src/runtime/vault-tools.ts	19,20,21,23,24,25	J	打开路径、跳转及显示意图	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/vault-tools.ts
+sidecar/src/runtime/questions.ts	102,103,104,105,109,110,111,114,115	J	问题、选项、多选和取消语义	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/questions.ts
+sidecar/src/runtime/codemode.ts	302,303,304,305,306,405,406,407,408,409	J	批处理工具的调用环境、发现与结果输出	工具选择和参数用途按能力加载；变量的类型与值域由 schema 提供	sidecar/src/runtime/codemode.ts

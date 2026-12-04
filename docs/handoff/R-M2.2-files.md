@@ -12,12 +12,6 @@
 | 导航 | ✅ 侧栏「文件」项（iconFiles，24pt stroke 1.75） |
 | 测试 | ✅ 树加载/幂等/排序/过滤 + 预览读取/类型判定/错误态（`internal/app` 测试从零到有） |
 
-## 实现内容
-
-- `internal/app/ui_files.go`：`fileNode`（loadChildren 懒加载）、`filesView`（左树 240px + 右预览）、`openPreview`（读取+类型判定+截断）、`filePreview`（三态渲染）。
-- `internal/app/app.go`：`projectRoot`/`fileRoot`/`preview*`/`fileMD` 字段；nav "files"。
-- 树用 `ui.ButtonBase` 行组件手写递归（`ui.Outline` 也适用，但行内缩进/图标控制更直接）。
-
 ## 给 R-M2.3 的接入指引（Skills/MCP 配置页）
 
 目标：读侧优先——Skills 列表 + SKILL.md 摘要、MCP servers 展示。

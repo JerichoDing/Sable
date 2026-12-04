@@ -1,0 +1,14 @@
+check	input	observed	command_or_test
+视图颜色	视图中使用 paint.Hex，paint 是 ui 的导入别名	exit 1: define colors in internal/theme	TestViewsUseThemeColors
+视图颜色	改用 theme.PaletteFor(nil).Text	exit 0	TestViewsUseThemeColors
+导入方向	在 reverse_windows.go 加入对 internal/business 的反向导入，在 Darwin 上执行	exit 1: reverse_windows.go imports forbidden package sable/internal/business	TestThemeIsIndependentOfComponentsAndPages
+组件文档	在 internal/components/demo 中新增 Go 包，缺少指南	exit 1: component demo needs a guide	TestComponentPackagesHaveGuides
+组件文档	为同一包提供非空指南	exit 0（只验证存在，不评价矩阵）	TestComponentPackagesHaveGuides
+技能分发	浏览器技能清单为 1.0.0，正文为 2.0.0	Expected 1.0.0; Received 2.0.0	sidecar/src/skills/default-skills.test.ts
+评分	单轮有两条断言，一条真、一条假，无手填汇总	total=2, passed=1, failed=1, pass_rate=0.5；缺 evidence 时 exit 1	sidecar/src/skills/default-skills.test.ts
+计划枚举	工具提供 every，宿主 CHECK 要求 interval	create_automation.sched 不一致；修复后 create/update 共六个选项集合一致	sidecar/src/runtime/automation-tools.test.ts
+电子表格	隐藏工作表 Hidden!C2 保存 #DIV/0!；然后将同一单元格改为 42	错误 exit 1；对照 exit 0	resources/default-skills/xlsx/check_errors.py
+双主题对比度	在本次并行调色时运行既有测试	原始失败 dark=false accentInk contrast 4.29 < 4.5；最终通过	TestDSBotThemeSemanticSurfaces
+新增 UI 五轮	相对 2ef407b 检出 19 个新增测试声明	全部五轮通过	python3 scripts/check-new-ui-tests.py 2ef407b
+本机全量	macOS，编译 sidecar、Go build/vet、TypeScript、Go 单测与主流程	E2E passed: 33 flows. Bun: 542 pass, 0 fail, 81 files	scripts/e2e.sh --full
+环境归属	在 appenv 外用 os 别名直接读取 SABLE_ENV，再改为 appenv.Current()	直接读取 exit 1，使用入口 exit 0	TestAppEnvOwnsHostEnvironmentSelection

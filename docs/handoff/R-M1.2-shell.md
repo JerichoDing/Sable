@@ -13,12 +13,6 @@
 | 深浅色跟随 | ✅ 默认跟随系统（`PaletteFor(c.Theme())` 全视图；强制切换待框架 API，见 R-M1.6 遗留） |
 | 窗口状态记忆 | ✅ `StateKey: "main"`（R-M0 起已内建） |
 
-## 实现内容
-
-- `internal/app/shell.go`：`setupShell()`（WhenReady 内装配）——关窗隐藏（darwin 分支）、OnSecondInstance 唤起、托盘（菜单 + OnClick 唤起）；`quit()`（标记真退出 → chat/term 清理 → App.Quit）。
-- `main.go`：单实例锁（二实例把命令行交给首实例后直接 return）。
-- `app.go`：`tray` 字段；窗口关闭清理逻辑移入 `quit()`（托盘退出与 Cmd+Q 都走它；注意 Cmd+Q 走框架 App 菜单——当前未自定义应用菜单，框架默认 Quit 不经 `quitting` 标记，macOS Cmd+Q 在隐藏态可能不清理 sidecar——见遗留）。
-
 ## 三平台手工冒烟清单（QA）
 
 | 项 | macOS（本机可验） | Windows | Linux |

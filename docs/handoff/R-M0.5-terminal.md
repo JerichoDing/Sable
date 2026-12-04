@@ -12,13 +12,6 @@
 | 中文 IME | ✅ VT 中文渲染+PTY 回显（`TestChineseEcho`）；headless `Compose` 组合事件→上屏→PTY（`TestTerminalIMECompose`）。系统输入法候选窗的肉眼体验属手工冒烟（见遗留） |
 | bun 可用 | ✅（同 tsc 验收） |
 
-## 实现内容
-
-- `internal/term/term.go`：Terminal 封装（懒加载、`OptionAsAlt`、创建失败降级为错误占位页不阻塞应用）+ `View`/`Close`。
-- `internal/app`：侧栏新增「终端」导航（`iconTerminal`，24pt 网格 stroke 1.75 与现有图标一致）；`App.term` 于启动时创建（cwd 为项目根）；窗口关闭时 `chat.Close()` + `term.Close()`（本次顺带给 `chat.Chat` 补了 `Close`）。
-- 原生库：`terminal.Load()` 首次调用自动从 GitHub Releases 下载 `libghostty-vt.dylib` 至 `~/Library/Caches/mygo/natives/<sha>/` 并以 purego 动态加载（**无 cgo**）。本机已完成缓存。
-- 测试（`internal/term/term_test.go`）：三条验收测试，bun/库缺失时 skip。
-
 ## 关键结论（R-M1 必读）
 
 1. **terminal 插件生产可用**：编程读屏（`Terminal.Text()`）、键盘注入（`Send`）、生命周期（`Done()/ExitCode()/Close()`）API 完整，headless 可测。R-M1/R-M3 的终端页增强（分页、字体缩放、主题跟随 `SetTheme`）都有现成 API。

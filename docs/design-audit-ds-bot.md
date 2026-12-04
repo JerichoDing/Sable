@@ -4,7 +4,7 @@
 
 ## 1. 目标和边界
 
-用户已明确选择“视觉也尽量接近 DS-Bot”，保持 MyGo 原生 UI + Pi sidecar。旧 mygo-cloudmusic 规范继续提供可访问性、token 单一来源和组件复用方法，但不再是默认颜色/界面结构的最终目标。
+2026-11-11 的对照以 DS-Bot 为视觉参考。后来批准的 Beautiful UI 方向见[对齐进度](ds-bot-alignment.md)。
 
 采用固定参考提交 [`8e0013e077eaeccc137327956e18425e73a5bb8c`](https://github.com/Fei2411/DS-Bot/tree/8e0013e077eaeccc137327956e18425e73a5bb8c)，不跟随 main 漂移。实际实现 token 以 `internal/theme` 为唯一来源，规范见 [design-tokens.md](design-tokens.md)。
 

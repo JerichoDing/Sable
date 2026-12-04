@@ -29,18 +29,6 @@
 - 子会话继承父会话的 projectRoot/readOnly/attachedDirs/VaultRoot 等请求字段，同时以委派指定 model 覆盖父 model。
 - 指定模型解析失败由子会话正常返回失败，不在工具层猜测或回退到假模型。
 
-## 新增协议
-
-- `SessionRequest.thinkingLevel`
-- `SessionRequest.efficiencyMode`
-- `SetThinkingLevelRequest/Response`
-- `setThinkingLevel` RPC
-- `thinking-level-changed` 事件
-- `DelegationInfo.model`
-- delegation tool item 的 `model` 参数
-
-全部为 additive，协议版本仍为 v1。
-
 ## 验证
 
 - `go test ./internal/... -count=1`：通过。
