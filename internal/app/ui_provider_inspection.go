@@ -14,12 +14,12 @@ import (
 )
 
 type providerInspectionState struct {
-	draft           protocol.InspectProviderRequest
-	epoch           uint64
-	busy, fetched   bool
-	message, search string
-	failed          bool
-	models          []protocol.ConfiguredModel
+	draft                      protocol.InspectProviderRequest
+	epoch                      uint64
+	busy, fetched              bool
+	message, search, operation string
+	failed                     bool
+	models                     []protocol.ConfiguredModel
 }
 
 func (a *App) currentProviderRequest() protocol.InspectProviderRequest {
@@ -71,23 +71,24 @@ func (a *App) providerDraftModels() []protocol.ConfiguredModel {
 func (a *App) providerInspectionControls(c *ui.Context) {
 	a.syncProviderInspection()
 	state := &a.providerInspection
-	hasKey := state.draft.APIKey != "" || state.draft.APIKeyEnv != ""
-	for _, p := range a.channelProviders {
-		if p.ID == state.draft.ProviderID && p.HasAPIKey {
-			hasKey = true
+	hasKey := a.providerHasKey(state.draft)
+	testLabel, fetchLabel := "测试连通性", "拉取可用模型"
+	if state.busy {
+		if state.operation == "test" {
+			testLabel = "正在测试连接…"
+		} else {
+			fetchLabel = "正在拉取模型…"
 		}
 	}
 	disabled := a.channelSaving || state.busy || state.draft.BaseURL == "" || !hasKey
 	ui.Row(c).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-		if a.settingsAction(c, "测试模型连通性", "测试连通性", settingsNeutral, disabled).Clicked() {
+		if a.settingsAction(c, "测试模型连通性", testLabel, settingsNeutral, disabled).Clicked() {
 			a.inspectProvider("test")
 		}
-		if a.settingsAction(c, "拉取可用模型", "拉取可用模型", settingsNeutral, disabled).Clicked() {
+		if a.settingsAction(c, "拉取可用模型", fetchLabel, settingsNeutral, disabled).Clicked() {
 			a.inspectProvider("fetch")
 		}
-		if state.busy {
-			a.settingsNote(c, "请求中…", a.pal.Muted).Grow(1).Basis(0)
-		}
+
 	})
 	if state.message != "" {
 		color := a.pal.Success
@@ -110,16 +111,32 @@ func (a *App) providerInspectionControls(c *ui.Context) {
 		return
 	}
 	a.settingsInput(c, &state.search, "搜索拉取模型", "搜索模型名称或 ID…", false)
+	filter := business.NewModelQuery(state.search)
+	var matches []int
+	for i, m := range state.models {
+		if filter.Matches(m.ID, m.Name) {
+			matches = append(matches, i)
+		}
+	}
+	if len(matches) > 0 {
+		ui.Row(c).Gap(theme.Space2).Wrap().Children(func() {
+			for _, op := range []struct {
+				label   string
+				enabled bool
+			}{{"全选", true}, {"取消选择", false}} {
+				if a.settingsAction(c, "bulk-"+op.label, fmt.Sprintf("%s当前结果（%d）", op.label, len(matches)), settingsNeutral, a.channelSaving || state.busy).Clicked() {
+					for _, i := range matches {
+						state.models[i].Enabled = op.enabled
+					}
+					a.providerDirty = true
+				}
+			}
+		})
+	}
 	ui.Scroll(c.Key("fetched-provider-models")).Scrollbars(false).FillWidth().MaxHeight(theme.ProviderMenuMaxHeight).Children(func() {
 		ui.Column(c).Gap(theme.Space1).Children(func() {
-			visible := 0
-			filter := business.NewModelQuery(state.search)
-			for i := range state.models {
+			for _, i := range matches {
 				m := &state.models[i]
-				if !filter.Matches(m.ID, m.Name) {
-					continue
-				}
-				visible++
 				ui.Row(c.Key(m.ID)).FillWidth().AlignItems(ui.Center).Gap(theme.Space3).PaddingY(theme.Space2).Children(func() {
 					a.modelIdentity(c, m.ID, state.draft.ProviderID, m.Name, m.ID)
 					if a.settingsSwitch(c, &m.Enabled, "选用拉取模型 "+m.ID, a.channelSaving || state.busy).Changed() {
@@ -127,7 +144,7 @@ func (a *App) providerInspectionControls(c *ui.Context) {
 					}
 				})
 			}
-			if visible == 0 {
+			if len(matches) == 0 {
 				a.settingsNote(c, "没有匹配的模型。", a.pal.Muted).Label("拉取模型无匹配")
 			}
 		})
@@ -158,6 +175,7 @@ func (a *App) inspectProvider(operation string) {
 		req.ModelID = a.modelDraft.modelID
 	}
 	epoch := a.providerInspection.epoch
+	a.providerInspection.operation = operation
 	a.providerInspection.busy, a.providerInspection.message = true, ""
 	a.invalidate()
 	go func() {
@@ -214,4 +232,28 @@ func (a *App) selectedProviderModels() *[]protocol.ConfiguredModel {
 	}
 	models := append([]protocol.ConfiguredModel{}, a.providerInspection.models...)
 	return &models
+}
+
+func (a *App) providerHasKey(req protocol.InspectProviderRequest) bool {
+	if req.APIKey != "" || req.APIKeyEnv != "" {
+		return true
+	}
+	for _, p := range a.channelProviders {
+		if p.ID == req.ProviderID {
+			return p.HasAPIKey
+		}
+	}
+	return false
+}
+
+func (a *App) providerURLHint(c *ui.Context) {
+	if a.currentProviderRequest().BaseURL == "" {
+		a.settingsNote(c, "填写服务地址以检查连接", a.pal.Muted)
+	}
+}
+
+func (a *App) providerKeyHint(c *ui.Context) {
+	if !a.providerHasKey(a.currentProviderRequest()) {
+		a.settingsNote(c, "填写 API Key 以检查连接", a.pal.Muted)
+	}
 }

@@ -8,43 +8,10 @@
 - **不适用**：带行号的代码全文预览或 Git Diff（请用 `codeblock`）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,motion,typography,audio}`、`internal/icons` 与 `internal/theme`；打开外部路径前必须由调用方校验授权（`CanOpen: true` + `OnOpen`）。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/contextcards/contextcards.go`
-- 包路径：`sable/internal/business/components/contextcards`
+[查看包定义](../../../internal/business/components/contextcards/)。
 
-```go
-type CardItem struct {
-    ID         string
-    Title      string
-    Excerpt    string
-    FullText   string // 可选展开全文；与 Excerpt 不同时显示「展开/收起」按钮
-    SourceType string // 如 "MEMORY" / "MD" / "GO" / "PDF"
-    Location   string // 文件路径或记忆层级；为空时诚实渲染 Warning 色 "来源未知"
-    Meta       string // 可选字数/字符数/时间戳
-    CanOpen    bool   // 仅当调用方确认有权限打开时置 true
-}
-
-type Model struct {
-    Key        string
-    Header     string     // 默认 "上下文片段"
-    TotalCount int        // <=0 时默认 len(Items)
-    Items      []CardItem
-    EmptyTitle string
-    EmptyHint  string
-}
-
-type Props struct {
-    Model       Model
-    ExpandedIDs map[string]bool // 受控展开集合（按 CardItem.ID 索引）
-    Sound       *audio.Service
-    OnToggle    func(id string, expanded bool)
-    OnCopy      func(item CardItem)
-    OnOpen      func(item CardItem)
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例
 

@@ -87,6 +87,8 @@ type planningPageState struct {
 	planCalendarAnchor         time.Time
 	planEdit                   *planningEditor
 	planInitial                planningEditor
+	planPickerOpen             bool
+	planPickerQuery            string
 	planDiscard, planEditFocus bool
 	planEditorSave             business.MutationGuard
 	planDeleteID               planningRow

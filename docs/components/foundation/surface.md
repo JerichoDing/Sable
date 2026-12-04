@@ -8,65 +8,10 @@
 - **不适用**：可点击交互按钮（请用 `button` 或 `list.ListRow`）。
 - **依赖与边界**：仅依赖 `internal/theme`、`internal/components/motion`、MyGo `ui` 与 `plugins/glass`；不注入任何业务字段。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/surface/surface.go`
-- 包路径：`sable/internal/components/surface`
+[查看包定义](../../../internal/components/surface/)。
 
-```go
-type Tone int
-const (
-    ToneCard Tone = iota
-    TonePage
-    ToneCanvas
-    ToneInset
-    ToneField
-    TonePopover
-    ToneAccentTint
-    ToneSecondaryTint
-)
-
-type Elevation int
-const (
-    ElevationFlat Elevation = iota
-    ElevationHairline
-    ElevationButton
-    ElevationCard
-    ElevationRaised
-    ElevationOverlay
-)
-
-type Options struct {
-    Key       string
-    Label     string
-    Tone      Tone      // 默认 ToneCard
-    Elevation Elevation // 默认 ElevationFlat
-    Radius    float32   // <=0 时使用 theme.RadiusCard (10)
-    Padding   float32   // >0 时应用统一内边距
-    Gap       float32
-    Clip      bool
-}
-
-type CardHeaderOptions struct {
-    Key      string
-    Title    string
-    Subtitle string
-    Leading  func()
-    Trailing func()
-}
-
-func Fill(p theme.Palette, tone Tone) ui.Color
-func ApplyElevation(el ui.Element, p theme.Palette, elev Elevation) ui.Element
-func Box(c *ui.Context, opts Options, children func()) ui.Element
-func Card(c *ui.Context, key string, children func()) ui.Element
-func CardHeader(c *ui.Context, opts CardHeaderOptions) ui.Element
-func CardFooter(c *ui.Context, key string, children func()) ui.Element
-func Stage(c *ui.Context, key string, children func()) ui.Element
-func Inset(c *ui.Context, key string, children func()) ui.Element
-func Divider(c *ui.Context, vertical bool) ui.Element
-func DashedDivider(c *ui.Context, vertical bool) ui.Element
-func ScrollEdge(c *ui.Context, key string, height float32, shown bool) ui.Element
-```
 
 ## 3. 最小可运行示例
 

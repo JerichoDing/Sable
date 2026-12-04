@@ -87,6 +87,9 @@ type App struct {
 	settingsUnderTop             bool
 	settingsOrigins              business.RouteHistory[*settingsRouteOrigin]
 	settingsScrolls              map[string]*ui.ScrollState
+	settingsSeenTab              string
+	settingsSeenRows             []string
+	settingsJump                 string
 	settingsRefocus              string
 	settingsRefocusReady         bool
 	frame                        frameState
@@ -105,6 +108,7 @@ type App struct {
 	agentPresets                 []settings.AgentPreset
 	presetForm                   presetFormState
 	secretForm                   secretFormState
+	activeSecretRequest          string
 	secretAnswers                map[string]*secretAnswerDraft
 	navigation                   business.RouteHistory[appRoute]
 	underTop                     bool
@@ -156,6 +160,7 @@ type App struct {
 	// orchestration：统一 SQLite 定时任务、协作子会话、Go 权威排队队列。
 	orchMu           sync.Mutex
 	autoDBPath       string
+	autoHistory      automationHistory
 	autoStore        *automation.Store
 	autoSched        *automation.Scheduler
 	autoNativeHost   *automation.NativeHost

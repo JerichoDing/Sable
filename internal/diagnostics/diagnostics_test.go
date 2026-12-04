@@ -61,12 +61,21 @@ func TestExportWritesRedactedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Export failed: %v", err)
 	}
+	firstBody := Format(snap)
+	snap.SidecarStatus = "connected"
+	second, err := Export(snap, dir)
+	if err != nil || second == path {
+		t.Fatalf("second export should have its own file: %q, %v", second, err)
+	}
 	if filepath.Dir(path) != dir {
 		t.Fatalf("unexpected export dir: %s", path)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read exported file: %v", err)
+	}
+	if string(raw) != firstBody {
+		t.Fatal("second export replaced the first report")
 	}
 	if strings.Contains(string(raw), "/Users/bob") {
 		t.Fatalf("exported file leaked home directory")
@@ -98,5 +107,19 @@ func TestFormatIncludesAndRedactsTelemetry(t *testing.T) {
 	}
 	if !strings.Contains(out, "~/work") || !strings.Contains(out, "[REDACTED]") {
 		t.Fatalf("expected path masking and secret redaction in telemetry:\n%s", out)
+	}
+}
+
+func TestCleanLineRedactsStructuredCredentials(t *testing.T) {
+	for _, input := range []string{
+		`{"access_token":"value with spaces", "status":"ok"}`,
+		`client_secret='value with spaces' status=ok`,
+		`password=x status=ok`,
+		`{"apiKey":"value\"with quotes","status":"ok"}`,
+	} {
+		got := CleanLine(input, "")
+		if strings.Contains(got, "value") || strings.Contains(got, "quotes") || strings.Contains(got, "=x") || !strings.Contains(got, "ok") || !strings.Contains(got, "[REDACTED]") {
+			t.Errorf("unexpected redaction: %q", got)
+		}
 	}
 }

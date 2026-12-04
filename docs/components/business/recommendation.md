@@ -8,57 +8,10 @@
 - **不适用**：无结构化建议来源的普通文本对话（不可用正则硬猜或伪造“94% 置信度”）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{surface,button,typography,audio}`、`internal/icons` 与 `internal/theme`。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/recommendation/recommendation.go`
-- 包路径：`sable/internal/business/components/recommendation`
+[查看包定义](../../../internal/business/components/recommendation/)。
 
-```go
-type Status int
-const (
-    StatusReady Status = iota
-    StatusBusy
-    StatusDone
-    StatusEmpty
-    StatusError
-)
-
-type Option struct {
-    ID         string
-    Title      string
-    Summary    string
-    Confidence string // 可选：仅展示调用方提供的真实文本；为空时隐藏徽标
-    Badge      string // 可选类别标签
-    Entity     string // 可选实体胶囊
-    ValuePill  string // 可选数值胶囊
-    Signal     int    // 可选 1..3 级信号格；仅在调用方显式传入 >0 时渲染，不根据文本编造
-}
-
-type Model struct {
-    Key          string
-    Header       string
-    Status       Status
-    Primary      Option
-    Alternatives []Option
-    AcceptLabel  string // 默认 "采用建议"
-    DismissLabel string // 默认 "忽略"
-    ErrorText    string
-    EmptyHint    string
-    DoneText     string
-}
-
-type Props struct {
-    Model       Model
-    ShowAlts    *bool
-    Sound       *audio.Service
-    OnSelectAlt func(opt Option) // 用户选择某备选项（调用方决定是否替换 Primary）
-    OnAccept    func(opt Option)
-    OnDismiss   func()
-    OnRetry     func()
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例（Fixture 契约）
 

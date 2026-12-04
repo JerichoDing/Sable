@@ -24,8 +24,13 @@ import (
 
 // settingsRow 是「标签 + 值 + 尾部操作」的行。
 func (a *App) settingsRow(c *ui.Context, label, value string, tail func()) {
+	a.indexSettingsRow(label)
 	content := func() {
-		ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
+		row := ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Center)
+		if a.settingsJump == label && label != enterPreference && label != volumePreference {
+			a.focusSetting(label, row.TabStop(true))
+		}
+		row.Children(func() {
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Gap(theme.SpaceHalf).Children(func() {
 				ui.Text(c, label).FontSize(theme.FontSecondary).FontWeight(theme.WeightRegular).FixedLineHeight(theme.MenuLineHeight).TextColor(a.pal.Text)
 				if value != "" {

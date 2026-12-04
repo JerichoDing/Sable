@@ -8,55 +8,10 @@
 - **不适用**：上万行需要虚拟化的会话流或历史搜索列表（此类场景使用 MyGo 原生 `ui.List`）。
 - **依赖与边界**：仅依赖 `internal/theme`、`internal/icons`、`internal/components/motion`、`internal/components/audio` 与 MyGo `ui`。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/list/list.go`
-- 包路径：`sable/internal/components/list`
+[查看包定义](../../../internal/components/list/)。
 
-```go
-type RowOptions struct {
-    Key       string
-    Title     string
-    Subtitle  string
-    AriaLabel string
-    Tooltip   string
-    Icon      *ui.SVG
-    Selected  bool
-    Disabled  bool
-    Compact   bool
-    Indent    float32
-    Leading   func()
-    Trailing  func()
-    Sound     *audio.Service
-    OnClick   func()
-}
-
-type DisclosureOptions struct {
-    Key       string
-    Title     string
-    Meta      string
-    AriaLabel string
-    Leading   func()
-    Trailing  func()
-    Disabled  bool
-    Sound     *audio.Service
-    OnToggle  func(expanded bool)
-}
-
-type ScrollOptions struct {
-    Key        string
-    Label      string
-    MaxHeight  float32
-    Empty      bool
-    EmptyTitle string
-    EmptyHint  string
-    EmptyIcon  *ui.SVG
-}
-
-func ListRow(c *ui.Context, opts RowOptions) ui.Element
-func Disclosure(c *ui.Context, expanded *bool, opts DisclosureOptions, body func()) ui.Element
-func ScrollArea(c *ui.Context, state *ui.ScrollState, opts ScrollOptions, content func()) ui.Element
-```
 
 ## 3. 最小可运行示例
 
@@ -79,6 +34,8 @@ list.Disclosure(c, &open, list.DisclosureOptions{
 ## 4. 状态矩阵、明暗 Token、动效、无障碍与音效
 
 - `ListRow`：覆盖 `default` / `hover`（`ColorFade`）/ `press` / `focus` / `selected`（即时 `AccentTint` + `AccentInk` + 非颜色选中指示条 + `Checked(true)`）/ `disabled`。长标题单行省略，完整标题在 `Tooltip` 与 `AriaLabel`。
+- 项目和会话列表中的复合操作见[同行主操作与辅助操作](action-row.md)。
+- `Disclosure` 的尾部状态徽标属于展开按钮，点击徽标也能展开或收起内容。
 - `Disclosure`：设置 `RoleDisclosure` 与 `Expanded(*expanded)`，展开/收起切换箭头图标；展开触发 `EventPress`，收起触发 `EventRelease`。
 - `ScrollArea`：`Empty: true` 时渲染居中空态占位，不伪造列表项。
 

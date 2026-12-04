@@ -117,7 +117,7 @@ func (a *App) teamBotForm(c *ui.Context) {
 	u := &a.teamUI
 	title := map[string]string{"provision": "创建团队与 Main", "create": "创建 Bot", "edit": "Bot 详情"}[u.mode]
 	// teamSubpage owns busy disabling; nested disabling compounds opacity.
-	ui.Column(c).FillWidth().Gap(theme.Space4).Children(func() {
+	ui.Column(c).Role(ui.RoleForm).Label(title + "表单").FillWidth().Gap(theme.Space4).Children(func() {
 		ui.Text(c, title).FontSize(theme.FontSection).FontWeight(theme.WeightLabel).TextColor(a.pal.Text)
 		if u.mode == "provision" {
 			a.settingsListSection(c, "团队", func() {

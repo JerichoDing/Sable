@@ -11,6 +11,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
+	"github.com/egoist/mygo/ui/markdown/parser"
 
 	"sable/internal/components"
 	"sable/internal/theme"
@@ -65,73 +66,68 @@ type Props struct {
 }
 
 var (
-	reEmbedImage = regexp.MustCompile(`!\[\[([^\[\]]+)\]\]`)
-	reWikiLink   = regexp.MustCompile(`\[\[([^\[\]]+)\]\]`)
+	reEmbedImage = regexp.MustCompile(`!\[\[([^\[\]\r\n]+)\]\]`)
+	reWikiLink   = regexp.MustCompile(`\[\[([^\[\]\r\n]+)\]\]`)
 )
 
-// PreprocessWikiLinks converts Obsidian `[[target#heading|alias]]` links to
-// `sable-vault://wikilink?target=...&heading=...` markdown links and `![[img]]`
-// embeds to standard markdown images while skipping YAML frontmatter and fenced
-// code blocks.
+// PreprocessWikiLinks expands Obsidian links only in the Markdown body.
+// The renderer's parser supplies the original byte ranges of metadata and code.
 func PreprocessWikiLinks(raw string) string {
-	lines := strings.Split(raw, "\n")
-	inFrontmatter := false
-	inFence := false
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if i == 0 && trimmed == "---" {
-			inFrontmatter = true
-			continue
-		}
-		if inFrontmatter {
-			if trimmed == "---" {
-				inFrontmatter = false
-			}
-			continue
-		}
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			inFence = !inFence
-			continue
-		}
-		if inFence {
-			continue
-		}
-		line = reEmbedImage.ReplaceAllStringFunc(line, func(m string) string {
-			inner := m[3 : len(m)-2]
-			target, alt := inner, inner
-			if pipe := strings.Index(inner, "|"); pipe >= 0 {
-				target = strings.TrimSpace(inner[:pipe])
-				alt = strings.TrimSpace(inner[pipe+1:])
-			}
-			return "![" + alt + "](" + target + ")"
-		})
-		line = reWikiLink.ReplaceAllStringFunc(line, func(m string) string {
-			inner := m[2 : len(m)-2]
-			targetPart := inner
-			alias := ""
-			if pipe := strings.Index(inner, "|"); pipe >= 0 {
-				targetPart = strings.TrimSpace(inner[:pipe])
-				alias = strings.TrimSpace(inner[pipe+1:])
-			}
-			target, heading := targetPart, ""
-			if hash := strings.Index(targetPart, "#"); hash >= 0 {
-				target = strings.TrimSpace(targetPart[:hash])
-				heading = strings.TrimSpace(targetPart[hash+1:])
-			}
-			label := alias
-			if label == "" {
-				label = targetPart
-			}
-			q := url.Values{}
-			q.Set("target", target)
-			if heading != "" {
-				q.Set("heading", heading)
-			}
-			return "[" + label + "](sable-vault://wikilink?" + q.Encode() + ")"
-		})
-		lines[i] = line
+	if !strings.Contains(raw, "[[") {
+		return raw
 	}
-	return strings.Join(lines, "\n")
+	doc := parser.New(parser.Default | parser.ExtFrontmatter)
+	doc.Set(raw)
+	var out strings.Builder
+	pos := 0
+	for i := 1; i < doc.Len(); i++ {
+		block := doc.Block(i)
+		if block.Kind != parser.Frontmatter && block.Kind != parser.CodeBlock {
+			continue
+		}
+		out.WriteString(expandWikiLinks(raw[pos:block.Start]))
+		out.WriteString(raw[block.Start:block.End])
+		pos = block.End
+	}
+	out.WriteString(expandWikiLinks(raw[pos:]))
+	return out.String()
+}
+
+func expandWikiLinks(line string) string {
+	line = reEmbedImage.ReplaceAllStringFunc(line, func(m string) string {
+		inner := m[3 : len(m)-2]
+		target, alt := inner, inner
+		if pipe := strings.Index(inner, "|"); pipe >= 0 {
+			target = strings.TrimSpace(inner[:pipe])
+			alt = strings.TrimSpace(inner[pipe+1:])
+		}
+		return "![" + alt + "](" + target + ")"
+	})
+	line = reWikiLink.ReplaceAllStringFunc(line, func(m string) string {
+		inner := m[2 : len(m)-2]
+		targetPart := inner
+		alias := ""
+		if pipe := strings.Index(inner, "|"); pipe >= 0 {
+			targetPart = strings.TrimSpace(inner[:pipe])
+			alias = strings.TrimSpace(inner[pipe+1:])
+		}
+		target, heading := targetPart, ""
+		if hash := strings.Index(targetPart, "#"); hash >= 0 {
+			target = strings.TrimSpace(targetPart[:hash])
+			heading = strings.TrimSpace(targetPart[hash+1:])
+		}
+		label := alias
+		if label == "" {
+			label = targetPart
+		}
+		q := url.Values{}
+		q.Set("target", target)
+		if heading != "" {
+			q.Set("heading", heading)
+		}
+		return "[" + label + "](sable-vault://wikilink?" + q.Encode() + ")"
+	})
+	return line
 }
 
 // ParseWikiLinkURL extracts target and heading from a sable-vault://wikilink URL.
@@ -157,8 +153,8 @@ func View(c *ui.Context, props Props) ui.Element {
 
 	root.Children(func() {
 		// Top toolbar: title + save state badge + Read/Edit segmented + external open.
-		ui.Row(c.Key(key+"-bar")).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
-			ui.Row(c.Key(key+"-title-wrap")).AlignItems(ui.Center).Gap(theme.Space2).Grow(1).Basis(0).MinWidth(0).Children(func() {
+		ui.Row(c.Key(key + "-bar")).FillWidth().AlignItems(ui.Center).Justify(ui.SpaceBetween).Gap(theme.Space2).Children(func() {
+			ui.Row(c.Key(key + "-title-wrap")).AlignItems(ui.Center).Gap(theme.Space2).Grow(1).Basis(0).MinWidth(0).Children(func() {
 				title := m.Title
 				if title == "" {
 					title = "未选择文档"
@@ -166,7 +162,7 @@ func View(c *ui.Context, props Props) ui.Element {
 				ui.Text(c, title).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(p.Text)
 				renderSaveBadge(c, m.SaveState)
 			})
-			ui.Row(c.Key(key+"-tools")).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+			ui.Row(c.Key(key + "-tools")).AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
 				modeIdx := int(m.Mode)
 				if components.Segmented(c, &modeIdx, components.SegmentedOptions{
 					Key:      key + "-mode",
@@ -190,13 +186,13 @@ func View(c *ui.Context, props Props) ui.Element {
 				}
 				if props.OnOpenExternal != nil && m.RelativePath != "" {
 					components.Button(c, components.ButtonOptions{
-						Key:       key + "-ext",
-						Label:     "外部打开",
-						Variant:   components.VariantGhost,
-						Size:      components.SizeCompact,
-						Disabled:  m.Disabled,
-						Sound:     props.Sound,
-						OnClick:   props.OnOpenExternal,
+						Key:      key + "-ext",
+						Label:    "外部打开",
+						Variant:  components.VariantGhost,
+						Size:     components.SizeCompact,
+						Disabled: m.Disabled,
+						Sound:    props.Sound,
+						OnClick:  props.OnOpenExternal,
 					})
 				}
 			})
@@ -215,7 +211,7 @@ func View(c *ui.Context, props Props) ui.Element {
 				Padding(theme.Space2, theme.Space3).Radius(theme.RadiusControl).
 				Background(p.WarningTint).Border(theme.BorderHairline, p.WarningBorder).Children(func() {
 				ui.Text(c, "检测到外部修改，与当前未保存草稿存在冲突").FontSize(theme.FontCaption).TextColor(p.Text).Grow(1).Basis(0).MinWidth(0)
-				ui.Row(c.Key(key+"-cf-acts")).Gap(theme.Space1).Children(func() {
+				ui.Row(c.Key(key + "-cf-acts")).Gap(theme.Space1).Children(func() {
 					if props.OnCopyDraft != nil {
 						components.Button(c, components.ButtonOptions{
 							Key:      key + "-copy-draft",
@@ -263,7 +259,11 @@ func View(c *ui.Context, props Props) ui.Element {
 
 		// Body: Read mode (Markdown with WikiLinks) vs Edit mode (TextArea).
 		if m.Mode == ModeRead {
-			processed := PreprocessWikiLinks(m.Content)
+			type readingSource struct{ raw, rendered string }
+			source := ui.Local(root, "wiki-source", func() readingSource { return readingSource{} })
+			if source.raw != m.Content {
+				source.raw, source.rendered = m.Content, PreprocessWikiLinks(m.Content)
+			}
 			opts := markdown.Options{
 				OnLink: func(href string) {
 					if target, heading, ok := ParseWikiLinkURL(href); ok && props.OnWikiLink != nil {
@@ -271,17 +271,21 @@ func View(c *ui.Context, props Props) ui.Element {
 					}
 				},
 				LoadImage: props.OnLoadImage,
+				LinkColor: func(dest string) (ui.Color, bool) {
+					return p.SecondaryInk, strings.HasPrefix(dest, "sable-vault://wikilink?")
+				},
 			}
+			opts.EnableFrontmatter()
 			ui.Column(c.Key(key+"-read")).FillWidth().Grow(1).Basis(0).MinWidth(0).Padding(theme.Space2, theme.Space2).
 				Radius(theme.RadiusControl).Background(p.Card).Border(theme.BorderHairline, p.LineSoft).Children(func() {
-				markdown.View(c, processed, &opts)
+				markdown.View(c.Key(m.RelativePath), source.rendered, &opts)
 			})
 		} else {
 			draft := m.Content
 			components.TextArea(c, &draft, components.TextFieldOptions{
 				Key:         key + "-editor",
 				Placeholder: "在此编辑 Markdown 文档…",
-				Label:   "文档内容编辑器",
+				Label:       "文档内容编辑器",
 				Disabled:    m.Disabled || m.ReadOnly,
 				OnChange: func(next string) {
 					if props.OnContentChange != nil {

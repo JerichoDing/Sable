@@ -52,6 +52,17 @@ func (a *App) iconButton(c *ui.Context, icon *ui.SVG, size float32, color ui.Col
 	return b
 }
 
+// rowIconButton leaves the fill to its containing action row.
+func (a *App) rowIconButton(c *ui.Context, icon *ui.SVG, size, width float32, label string) ui.Element {
+	b := ui.ButtonBase(c).Width(width).MinHeight(width).AlignSelf(ui.Stretch).Shrink(0).
+		Radius(theme.RadiusInput).Center().Label(label).Tooltip(label)
+	b.Children(func() { ui.Icon(c, icon).Size(size, size).TextColor(a.pal.Muted) })
+	if b.Clicked() {
+		components.EmitAudio(a.clickAudioService(), components.EventPress)
+	}
+	return b
+}
+
 // roundButton is the button of iconButton, without its icon.
 func (a *App) roundButton(c *ui.Context, size float32, color ui.Color, label string) ui.Element {
 	b := ui.ButtonBase(c).Size(size+theme.IconButtonPad, size+theme.IconButtonPad).Center().Radius(theme.RadiusControl).Label(label).Tooltip(label).TextColor(color)

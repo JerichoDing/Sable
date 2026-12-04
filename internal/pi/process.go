@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -35,27 +36,36 @@ func sidecarBinPath() (string, error) {
 	if p := os.Getenv("MYGO_PI_SIDECAR"); p != "" {
 		return p, nil
 	}
+	name := "pi-sidecar"
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
 	if dir, err := mygo.App.Path(mygo.PathResources); err == nil {
-		p := filepath.Join(dir, "pi-sidecar")
+		p := filepath.Join(dir, name)
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
 	}
 	if exe, err := os.Executable(); err == nil {
-		p := filepath.Join(filepath.Dir(exe), "pi-sidecar")
+		p := filepath.Join(filepath.Dir(exe), name)
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
 	}
 	// 开发态：仓库根下的 sidecar/dist/pi-sidecar。
 	// 兼容 cwd 在仓库根与仓库内任意子目录两种跑法。
-	for dir, err := os.Getwd(); err == nil && dir != "/"; dir = filepath.Dir(dir) {
-		p := filepath.Join(dir, "sidecar", "dist", "pi-sidecar")
+	for dir, err := os.Getwd(); err == nil; {
+		p := filepath.Join(dir, "sidecar", "dist", name)
 		if _, err := os.Stat(p); err == nil {
 			return p, nil
 		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			break
+		}
+		dir = parent
 	}
-	return "", fmt.Errorf("pi: sidecar binary not found (set MYGO_PI_SIDECAR or build sidecar/dist/pi-sidecar)")
+	return "", fmt.Errorf("pi: sidecar binary not found (set MYGO_PI_SIDECAR or build sidecar/dist/%s)", name)
 }
 
 // startSidecar 启动 sidecar 子进程并等待 READY 行，返回进程与端口。

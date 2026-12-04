@@ -2,6 +2,8 @@ package app
 
 import (
 	"bytes"
+	"image"
+	"image/draw"
 	"os"
 	"path/filepath"
 	"testing"
@@ -49,12 +51,23 @@ func TestBusyRosterDisablesAvatarHover(t *testing.T) {
 	tt.Move(310, 190)
 	tt.Frame()
 	tt.Advance(theme.MotionSlow * 2)
-	before := append([]byte(nil), tt.Image().Pix...)
 	r := foundationRect(t, tt, "Bot Test Bot")
-	tt.Move(r.X+theme.Space2+theme.BotAvatarSize/2, r.Y+theme.Space2+theme.BotAvatarSize/2)
+	x, y := int(r.X+theme.Space2), int(r.Y+(r.H-theme.SidebarBotAvatar)/2)
+	avatar := image.Rect(x, y, x+int(theme.SidebarBotAvatar), y+int(theme.SidebarBotAvatar)).Intersect(tt.Image().Bounds())
+	if avatar.Empty() {
+		t.Fatal("roster avatar outside window")
+	}
+	// A disabled row may show its tooltip outside the avatar.
+	pixels := func() []byte {
+		crop := image.NewRGBA(avatar)
+		draw.Draw(crop, avatar, tt.Image(), avatar.Min, draw.Src)
+		return crop.Pix
+	}
+	before := pixels()
+	tt.Move(float32(x)+theme.SidebarBotAvatar/2, float32(y)+theme.SidebarBotAvatar/2)
 	tt.Advance(theme.MotionSlow * 2)
 	tt.Frame()
-	if !bytes.Equal(before, tt.Image().Pix) {
+	if !bytes.Equal(before, pixels()) {
 		t.Fatal("disabled roster avatar reacted to hover")
 	}
 }

@@ -40,7 +40,7 @@
 
 ## 4. 决策
 
-1. **锁版本**：go.mod 当前锁 `v0.10.0`（2026-11-26 由 `v0.7.1-0.20261027023711-da3657e7f86a` 评审升级；P1 `ui/markdown/view.go` 全局 `!fading` 缓存条件与 P2 `ui/list.go` `glideToEnd` 均未变，继续保留现有 `Reveal{Unit: AtOnce}` 与不设 `FollowAnimation` 配置），升级须经评审（AGENTS.md 已有规则）。
+1. **锁版本**：go.mod 当前锁 `v0.11.1`。聊天继续使用 AtOnce 与即时跟随，性能依据见[版本评审](mygo-v0.11.1-research.md)和[实施计划](plans/2026-12-04-mygo-0.11.1.md)，升级须经评审（AGENTS.md 已有规则）。
 2. **建内部 fork 镜像**：`git.bestfulfill.tech` 镜像 egoist/mygo（只读同步 + 我们的 patch 分支），作为上游消失/长期不合并 P1 补丁时的兜底。**不主动分叉开发**——上游活跃且质量高，跟随成本低于分叉维护成本。
 3. **P1 补丁以最小 diff 维护在 fork 分支**：上游修复前，若需要逐词淡入体验（R-M1 产品决策），在 fork 上打 view.go:386 的段落级失效补丁；同步向上游提 PR（上游接受则回归官方版本）。
 4. **P2 不打补丁**：配置绕开已满足需求；向上游提 feature 建议（follow 策略开关）。

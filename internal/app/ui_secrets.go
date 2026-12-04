@@ -174,63 +174,98 @@ func (a *App) chatSecretPrompts(c *ui.Context, ch *chat.Chat) {
 	if len(pending) == 0 {
 		return
 	}
-	existingSecrets := make(map[string]bool, len(a.teamUI.secrets))
+	existingSecrets := make(map[string]team.SecretMeta, len(a.teamUI.secrets))
 	for _, s := range a.teamUI.secrets {
-		existingSecrets[s.Name] = true
+		existingSecrets[s.Name] = s
 	}
 	p := a.pal
-	for _, req := range pending {
-		req := req
-		hasStored := existingSecrets[req.Name]
-		d := a.secretDraftFor(req.ID)
-		ui.Column(c.Key("secret-req-"+req.ID)).FillWidth().MaxWidth(theme.ComposerMaxWidth).
-			Padding(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCard).
-			Background(p.Card).Border(theme.BorderHairline, p.AccentBorder).
-			Shadow(0, 4, 14, -4, p.ShadowFar).Label("密钥请求卡片 " + req.Name).Children(func() {
-			ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icons.Key).Size(theme.IconBody, theme.IconBody).TextColor(p.AccentInk).Shrink(0)
-				ui.Text(c, fmt.Sprintf("请求密钥 · $PILOT_SECRET_%s", req.Name)).
-					FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(p.Text).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
-				ui.Text(c, "系统凭据库 · 恢复后须重新录入").FontSize(theme.FontCaption).TextColor(p.Muted).Shrink(0)
-			})
-			if req.Purpose != "" {
-				ui.Text(c, req.Purpose).FontSize(theme.FontCaption).TextColor(p.Muted).Wrap()
-			}
-			placeholder := "输入密钥值（保存后自动注入环境变量并脱敏）"
-			if hasStored {
-				placeholder = "密钥库已存有同名密钥：留空可直接授权，或输入新值覆盖"
-			}
-			input := a.settingsInput(c, &d.value, "secret-value-"+req.ID, placeholder, a.teamUI.busy)
-			input.Password()
-			protectIMEEscape(input)
-			if a.teamUI.err != "" {
-				a.settingsNote(c, a.teamUI.err, p.Danger).Wrap()
-			}
-			if d.err != "" {
-				ui.Text(c, d.err).FontSize(theme.FontCaption).TextColor(p.Danger).Wrap()
-			}
-			ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
-				scopeIdx := 0
-				if d.allowAll {
-					scopeIdx = 1
-				}
-				if segmented(c.Key("secret-scope-"+req.ID), &scopeIdx, "仅授权当前 Bot", "全部团队 Bot") {
-					d.allowAll = scopeIdx == 1
-				}
-				ui.Box(c).Grow(1)
-				if a.settingsAction(c, "secret-reject-"+req.ID, "拒绝", settingsNeutral, a.teamUI.busy).Clicked() {
-					a.resolveSecretPrompt(req, "", false, false, false)
-				}
-				approveLabel := "保存并授权"
-				if hasStored && strings.TrimSpace(d.value) == "" {
-					approveLabel = "直接授权"
-				}
-				if a.settingsAction(c, "secret-approve-"+req.ID, approveLabel, settingsPrimary, a.teamUI.busy || (!hasStored && strings.TrimSpace(d.value) == "")).Clicked() {
-					a.resolveSecretPrompt(req, d.value, d.allowAll, true, hasStored)
-				}
-			})
-		})
+	req := pending[0]
+	for _, r := range pending {
+		if r.ID == a.activeSecretRequest {
+			req = r
+			break
+		}
 	}
+	if len(pending) > 1 {
+		names := make([]string, len(pending))
+		selected := ""
+		for i, r := range pending {
+			names[i] = fmt.Sprintf("%d · %s", i+1, r.Name)
+			if r.ID == req.ID {
+				selected = names[i]
+			}
+		}
+		ui.Textf(c, "待处理密钥请求 · %d", len(pending)).FontSize(theme.FontSecondary)
+		if ui.Select(c.Key("pending-secret"), &selected, names).Label("选择待处理密钥请求").Changed() {
+			for i, name := range names {
+				if name == selected {
+					req = pending[i]
+					break
+				}
+			}
+		}
+	}
+	a.activeSecretRequest = req.ID
+	existing, known := existingSecrets[req.Name]
+	hasStored := known && !existing.NeedsEntry
+	d := a.secretDraftFor(req.ID)
+	ui.Column(c.Key("secret-req-"+req.ID)).FillWidth().MaxWidth(theme.ComposerMaxWidth).
+		Padding(theme.Space3).Gap(theme.Space2).Radius(theme.RadiusCard).
+		Background(p.Card).Border(theme.BorderHairline, p.AccentBorder).
+		Shadow(0, 4, 14, -4, p.ShadowFar).Label("密钥请求卡片 " + req.Name).Children(func() {
+		ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
+			ui.Icon(c, icons.Key).Size(theme.IconBody, theme.IconBody).TextColor(p.AccentInk).Shrink(0)
+			ui.Text(c, fmt.Sprintf("请求密钥 · $PILOT_SECRET_%s", req.Name)).
+				FontSize(theme.FontSecondary).FontWeight(theme.WeightLabel).TextColor(p.Text).Grow(1).MinWidth(0).Wrap()
+
+		})
+		if req.Purpose != "" {
+			ui.Text(c, req.Purpose).FontSize(theme.FontCaption).TextColor(p.Muted).Wrap()
+		}
+		placeholder := "输入密钥值（保存后自动注入环境变量并脱敏）"
+		if hasStored {
+			placeholder = "密钥库已存有同名密钥：留空可直接授权，或输入新值覆盖"
+		}
+		input := a.settingsInput(c, &d.value, "secret-value-"+req.ID, placeholder, a.teamUI.busy)
+		input.Password()
+		protectIMEEscape(input)
+		if a.teamUI.err != "" {
+			a.settingsNote(c, a.teamUI.err, p.Danger).Wrap()
+		}
+		if d.err != "" {
+			ui.Text(c, d.err).FontSize(theme.FontCaption).TextColor(p.Danger).Wrap()
+		}
+		if existing.ScopeAll {
+			a.settingsNote(c, "现有权限覆盖全部团队 Bot", p.Muted)
+		} else if len(existing.BotIDs) > 0 {
+			a.settingsNote(c, fmt.Sprintf("保留已有 %d 位 Bot 的使用权限", len(existing.BotIDs)), p.Muted)
+		}
+		if hasStored && strings.TrimSpace(d.value) != "" {
+			ui.Text(c, "将替换团队密钥 "+req.Name+" 的现有值，后续使用该密钥的 Bot 将使用新值。").Wrap().TextColor(p.Warning)
+		}
+		ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
+			scopeIdx := 0
+			if d.allowAll || existing.ScopeAll {
+				scopeIdx = 1
+			}
+			if !existing.ScopeAll && segmented(c.Key("secret-scope-"+req.ID), &scopeIdx, "授权当前 Bot", "全部团队 Bot") {
+				d.allowAll = scopeIdx == 1
+			}
+			ui.Box(c).Grow(1)
+			if a.settingsAction(c, "secret-reject-"+req.ID, "拒绝", settingsNeutral, a.teamUI.busy).Clicked() {
+				a.resolveSecretPrompt(req, "", false, false, false)
+			}
+			approveLabel := "保存并授权"
+			if hasStored && strings.TrimSpace(d.value) == "" {
+				approveLabel = "授权使用现有密钥"
+			} else if hasStored {
+				approveLabel = "替换密钥并授权"
+			}
+			if a.settingsAction(c, "secret-approve-"+req.ID, approveLabel, settingsPrimary, a.teamUI.busy || (!hasStored && strings.TrimSpace(d.value) == "")).Clicked() {
+				a.resolveSecretPrompt(req, d.value, d.allowAll, true, hasStored)
+			}
+		})
+	})
 }
 
 func (a *App) resolveSecretPrompt(req team.SecretRequest, value string, allowAll, approve, hasStored bool) {
@@ -248,7 +283,11 @@ func (a *App) resolveSecretPrompt(req team.SecretRequest, value string, allowAll
 	}, func() {
 		delete(a.secretAnswers, req.ID)
 		if approve {
-			a.refreshBotSessionsAfterSecretChange(req.Team, req.BotID)
+			botID := req.BotID
+			if allowAll || hasStored && strings.TrimSpace(value) != "" {
+				botID = ""
+			}
+			a.refreshBotSessionsAfterSecretChange(req.Team, botID)
 		}
 	})
 }

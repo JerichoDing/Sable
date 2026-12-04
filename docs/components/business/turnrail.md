@@ -14,42 +14,9 @@
 
 ---
 
-## 核心 API
+## Go API
 
-```go
-type Turn struct {
-    ID           string
-    TurnNumber   int
-    MessageIndex int
-    Prompt       string
-    Detail       string
-    Busy         bool
-}
-
-type Model struct {
-    Key         string
-    Turns       []Turn
-    ActiveIndex int
-}
-
-type State struct {
-    PreviewIndex int
-    FocusIndex   int
-    Scroll       ui.ScrollState
-}
-
-func NewState() State
-
-type Props struct {
-    Model  Model
-    State  *State
-    Sound  *audio.Service
-    OnJump func(turn Turn)
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
-
+[查看包定义](../../../internal/business/components/turnrail/)。
 ---
 
 ## 状态矩阵

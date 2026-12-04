@@ -2,8 +2,8 @@
 // 环境隔离的本地数据目录名：开发 ~/.sable-dev、测试 ~/.sable-test、生产 ~/.sable。
 //
 // 判定优先级（高 → 低）：
-//  1. 环境变量 SABLE_ENV=dev|test|production（脚本/CI 显式指定）；
-//  2. `go test` 进程（testing.Testing）→ 测试；
+//  1. `go test` 进程（testing.Testing）→ 测试；
+//  2. 环境变量 SABLE_ENV=dev|test|production（脚本/CI 显式指定）；
 //  3. 构建期注入：MYGO_LDFLAGS="-X sable/internal/appenv.buildEnv=test"
 //     （scripts/build.sh --env test 会设置）；
 //  4. MyGo：`mygo build` 产物为生产，其余（`mygo dev`、go run）为开发。
@@ -59,11 +59,11 @@ func Current() Env {
 	if o != "" {
 		return o
 	}
-	if e := Parse(os.Getenv("SABLE_ENV")); e != "" {
-		return e
-	}
 	if testing.Testing() {
 		return Test
+	}
+	if e := Parse(os.Getenv("SABLE_ENV")); e != "" {
+		return e
 	}
 	if e := Parse(buildEnv); e != "" {
 		return e

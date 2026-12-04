@@ -174,11 +174,12 @@ type customModelDraft struct {
 func (a *App) customModelForm(c *ui.Context) {
 	ui.Column(c.Key("custom-model-fields")).FillWidth().Gap(theme.Space3).Children(func() {
 		pair := func(left, right func()) {
-			ui.Row(c).FillWidth().Gap(theme.Space3).Children(func() {
+			ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Start).Children(func() {
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(left)
 				ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(right)
 			})
 		}
+		ui.Text(c, "服务商连接").FontWeight(theme.WeightLabel)
 		pair(func() {
 			field := a.settingsField(c, &a.modelDraft.providerID, "provider-id", "厂商 ID", "例如 my-provider", false)
 			if a.providerFormOpen && a.providerEditorFocus {
@@ -188,23 +189,37 @@ func (a *App) customModelForm(c *ui.Context) {
 			func() {
 				a.settingsField(c, &a.modelDraft.providerName, "provider-name", "厂商名称", "显示名称（选填）", false)
 			})
+		a.settingsField(c, &a.modelDraft.baseURL, "base-url", "URL", "https://…", false)
+		a.providerURLHint(c)
+		pair(func() {
+			a.settingsField(c, &a.modelDraft.api, "model-api", "API 协议", "默认 anthropic-messages", false)
+		},
+			func() {
+				hint := "输入此服务的密钥"
+				for _, provider := range a.channelProviders {
+					if provider.ID == strings.TrimSpace(a.modelDraft.providerID) && provider.HasAPIKey {
+						hint = "留空保留现有密钥，输入新值替换"
+						break
+					}
+				}
+				a.settingsField(c, &a.customAPIKey, "自定义 API Key", "API Key", hint, true)
+				a.providerKeyHint(c)
+			})
+		section := "首个模型"
+		if a.hasCustomProvider() {
+			section = "模型"
+		}
+		ui.Text(c, section).FontWeight(theme.WeightLabel)
 		pair(func() {
 			a.settingsField(c, &a.modelDraft.modelID, "model-id", "模型 ID", "服务提供的模型 ID", false)
 		},
 			func() {
 				a.settingsField(c, &a.modelDraft.modelName, "model-name", "模型名称", "显示名称（选填）", false)
 			})
-		a.settingsField(c, &a.modelDraft.baseURL, "base-url", "URL", "https://…", false)
-		pair(func() {
-			a.settingsField(c, &a.modelDraft.api, "model-api", "API 协议", "默认 anthropic-messages", false)
-		},
-			func() {
-				a.settingsField(c, &a.customAPIKey, "自定义 API Key", "API Key", "留空保留已保存密钥", true)
-			})
 		a.providerInspectionControls(c)
 		ui.Row(c).FillWidth().Gap(theme.Space3).AlignItems(ui.Center).Children(func() {
 			a.settingsNote(c, "配置和密钥仅保存在本机。", a.pal.Muted).Grow(1).Basis(0)
-			if !a.providerFormOpen && a.settingsAction(c, "add-model", "添加模型", settingsPrimary, a.channelSaving || a.providerInspection.busy).Clicked() {
+			if !a.providerFormOpen && a.settingsAction(c, "add-model", a.customModelSubmitLabel(), settingsPrimary, a.channelSaving || a.providerInspection.busy).Clicked() {
 				a.addModel()
 			}
 		})
@@ -471,4 +486,20 @@ func (a *App) defaultModelRow(c *ui.Context) {
 			anchor.Focus()
 		}
 	})
+}
+
+func (a *App) hasCustomProvider() bool {
+	for _, provider := range a.channelProviders {
+		if provider.ID == strings.TrimSpace(a.modelDraft.providerID) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) customModelSubmitLabel() string {
+	if a.hasCustomProvider() {
+		return "保存服务商与模型"
+	}
+	return "创建服务商与模型"
 }

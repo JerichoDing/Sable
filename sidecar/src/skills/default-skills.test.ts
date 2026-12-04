@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative, sep } from "node:path";
 import {
   compareSemver,
   distributeDefaultSkills,
   readSkillVersion,
+  parseSkillFrontmatter,
   resolveDefaultSkillsDir,
 } from "./default-skills";
 
@@ -46,7 +48,7 @@ describe("default-skills distributor & real bundled manifest", () => {
     const bundledDir = resolveDefaultSkillsDir();
     const manifestRaw = await readFile(join(bundledDir, "manifest.json"), "utf8");
     const manifest = JSON.parse(manifestRaw) as {
-      skills: Array<{ slug: string; version: string; group: string; isCore: boolean; sha256: string }>;
+      skills: Array<{ slug: string; version: string; group: string; isCore: boolean; sha256: string; files: Record<string, string> }>;
     };
     const slugs = manifest.skills.map((s) => s.slug).sort();
     expect(slugs).toEqual([
@@ -66,8 +68,20 @@ describe("default-skills distributor & real bundled manifest", () => {
     ]);
     expect(manifest.skills.filter((s) => s.isCore).map((s) => s.slug)).toEqual(["sable-coach"]);
     for (const s of manifest.skills) {
-      expect(s.sha256).toMatch(/^[0-9a-f]{64}$/);
-      expect(existsSync(join(bundledDir, s.slug, "SKILL.md"))).toBe(true);
+      const directory = join(bundledDir, s.slug);
+      const meta = parseSkillFrontmatter(await readFile(join(directory, "SKILL.md"), "utf8"));
+      expect(meta.version, s.slug).toBe(s.version);
+      const files: Record<string, string> = {};
+      for (const entry of await readdir(directory, { recursive: true, withFileTypes: true })) {
+        if (!entry.isFile()) continue;
+        const path = join(entry.parentPath, entry.name);
+        const key = relative(directory, path).split(sep).join("/");
+        files[key] = createHash("sha256").update(await readFile(path)).digest("hex");
+      }
+      expect(files, s.slug).toEqual(s.files);
+      const digest = createHash("sha256");
+      for (const key of Object.keys(files).sort()) digest.update(key + "\0" + files[key] + "\n");
+      expect(digest.digest("hex"), s.slug).toBe(s.sha256);
     }
   });
 

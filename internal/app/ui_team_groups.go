@@ -198,7 +198,7 @@ func (a *App) teamGroupForm(c *ui.Context) {
 		title = "创建群聊"
 	}
 	a.settingsListSection(c, title, func() {
-		ui.Column(c).FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
+		ui.Column(c).Role(ui.RoleForm).Label(title + "表单").FillWidth().Padding(theme.Space3).Gap(theme.Space3).Children(func() {
 			a.teamField(c, "群名称", &u.groupDraft.Name, "")
 			a.settingsNote(c, "Admin 可管理本群并点名成员；团队 Main 可以管理全部群。私密 Bot 独占单聊，不参与群聊。", a.pal.Muted)
 			ui.Scroll(c.Key("group-member-choices")).Scrollbars(false).Label("群成员列表").FillWidth().MaxHeight(theme.SidebarSearchHeight).Children(func() {

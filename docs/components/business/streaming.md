@@ -8,59 +8,10 @@
 - **不适用**：纯代码或统一 diff 块（请用 `codeblock`）、不可信原始审计日志（应用纯只读文本）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,feedback,motion,typography,audio}`、`internal/icons` 与 `internal/theme`；不直接连接 sidecar，流控与取消由调用方 `OnCancel`/`OnRetry` 执行。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/streaming/streaming.go`
-- 包路径：`sable/internal/business/components/streaming`
+[查看包定义](../../../internal/business/components/streaming/)。
 
-```go
-type Status int
-const (
-    StatusStreaming Status = iota
-    StatusDone
-    StatusError
-    StatusCancelled
-)
-
-type Source struct {
-    ID     string
-    Title  string
-    Domain string
-    URL    string
-}
-
-type Action struct {
-    ID      string
-    Label   string
-    Icon    *ui.SVG
-    Active  bool
-    OnClick func()
-}
-
-type Model struct {
-    Key       string
-    Status    Status
-    Text      string   // BodySlot == nil 时直接渲染的纯文本/流式段落
-    ErrorText string   // StatusError 时展示错误横幅
-    Sources   []Source // 可选，为空时自动隐藏（不伪造引用）
-    FollowUps []string // 可选，仅 StatusDone 且非空时展示
-    ShowCopy  bool     // Status != StatusStreaming 且 Text 非空时显示复制按钮
-}
-
-type Props struct {
-    Model        Model
-    BodySlot     func() // 可选富 Markdown/代码块自定义插槽（非 nil 时保持气泡紧凑宽度）
-    ExtraActions []Action
-    Sound        *audio.Service
-    OnCopy       func(raw string)
-    OnRetry      func()
-    OnCancel     func()
-    OnOpenSource func(Source)
-    OnFollowUp   func(prompt string)
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例与受控约定
 

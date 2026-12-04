@@ -150,3 +150,58 @@ func TestTurnRailUsesChatColumnNotWindow(t *testing.T) {
 		t.Fatal("widening the pane did not restore turn navigation")
 	}
 }
+
+func TestDesktopReviewFindEachOccurrence(t *testing.T) {
+	ch := New("")
+	ch.messages = []*message{{id: 1, done: true, text: "猫 One 猫 ONE 猫 one"}}
+	tt := ui.NewTester(ch.ViewCompact, 420, 580)
+	ch.OpenTranscriptFind()
+	tt.Frame()
+	tt.Type("one")
+	tt.Frame()
+	for _, start := range []int{4, 12, 20} {
+		if len(ch.find.hits) != 3 || ch.find.selectedStart != start {
+			t.Fatalf("occurrence %+v", ch.find)
+		}
+		if _, ok := tt.Find("当前匹配文本"); !ok {
+			t.Fatal("missing in-message highlight")
+		}
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+	}
+}
+
+func TestDesktopReviewAttachmentIdentity(t *testing.T) {
+	for _, w := range []int{420, 900} {
+		ch := New("")
+		ch.messages = []*message{{id: 1, mine: true, done: true, files: []attachment{{name: "合同.pdf"}, {name: "附件.png"}}}}
+		tt := ui.NewTester(ch.ViewCompact, w, 720)
+		tt.Frame()
+		if ch.currentTitle() != "合同.pdf 等 2 个附件" || !tt.HasText(ch.currentTitle()) {
+			t.Fatal("unidentified attachment-only chat")
+		}
+	}
+}
+
+func TestDesktopReviewCopyFullSessionIdentity(t *testing.T) {
+	for _, suffix := range []string{"first", "second"} {
+		ch := New("")
+		id := "12345678-" + suffix
+		ch.sessionID = id
+		ch.sessions = []sessionMeta{{id: id, name: suffix, current: true}}
+		ch.messages = []*message{{id: 1, done: true, text: "ready"}}
+		tt := ui.NewTester(ch.ViewCompact, 900, 900)
+		tt.Frame()
+		if !tt.HasText(suffix) || tt.HasText("对话 12345678") {
+			t.Fatal("ambiguous footer identity")
+		}
+		ch.RestoreDetails()
+		tt.Frame()
+		if err := tt.Click("复制完整会话 ID"); err != nil {
+			t.Fatal(err)
+		}
+		if tt.Clipboard() != id {
+			t.Fatalf("copied %q instead of %q", tt.Clipboard(), id)
+		}
+	}
+}

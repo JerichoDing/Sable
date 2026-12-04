@@ -10,8 +10,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-full=0
-[[ "${1:-}" == "--full" ]] && full=1
+case "$#:${1:-}" in
+  0:) full=0 ;;
+  1:--full) full=1 ;;
+  *) echo "Usage: scripts/e2e.sh [--full]" >&2; exit 2 ;;
+esac
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -29,7 +32,7 @@ step "Compile Go"
 go build ./...
 go vet ./internal/...
 
-# Each entry: package | test pattern | flow it covers.
+# Each entry names one top-level test. A similarly named test cannot stand in for it.
 flows=(
   "./internal/app|TestBrowserAddressSearchRedirectDraftAndExternalHandoff|Browser UI: search, draft retention and explicit handoff (test host)"
   "./internal/app|TestCindyProjectRunRecoveryRealSDK|Multi-directory project, active-run model change, authentication failure and draft-preserving retry"
@@ -56,7 +59,8 @@ flows=(
   "./internal/app|TestProjectArchiveFilterRealSidecar|Project Bot scoped topics, rename, move, pin, archive, search, filter and restore"
   "./internal/team|TestHostRealSDKCancellationAndDisconnect|Cancel and disconnect"
   "./internal/team|TestHostRealSDKExplicitResumeCreatesNewLinkedRun|Resume an interrupted run"
-  "./internal/team|LostTerminalWithoutReplay|Reconcile lost results without replay"
+  "./internal/team|TestHostTransportReconcilesLostTerminalWithoutReplay|Reconcile lost results without replay (fixture transport)"
+  "./internal/team|TestHostRealSDKReconcilesLostTerminalWithoutReplay|Reconcile lost results without replay (real SDK)"
   "./internal/team|TestHostRealSDKQuiescesUnknownWithoutStoppingAnotherBot|Isolation between Bots"
   "./internal/team|TestHostRealSDKBotAutomationGrantEnforced|Bot automations and grants"
   "./internal/team|TestCapabilityRealSDKAssignmentIsolationAndRevocation|Capabilities assign and revoke"
@@ -67,14 +71,14 @@ flows=(
 
 failed=()
 for f in "${flows[@]}"; do
-  IFS='|' read -r pkg pattern title <<<"$f"
+  IFS='|' read -r pkg test_name title <<<"$f"
   step "$title"
   # A skipped or unmatched flow counts as a failure: e2e must actually run.
-  if ! out=$(go test -count=1 -timeout 5m -v -run "$pattern" "$pkg" 2>&1); then
+  if ! out=$(go test -count=1 -timeout 5m -v -run "^${test_name}$" "$pkg" 2>&1); then
     echo "$out" | tail -30
     failed+=("$title")
-  elif grep -q -- "--- SKIP" <<<"$out" || ! grep -q -- "--- PASS" <<<"$out"; then
-    echo "$out" | grep -E -- "--- (SKIP|PASS)|no tests" || echo "no test matched $pattern"
+  elif grep -q -- "--- SKIP" <<<"$out" || ! grep -q -- "^--- PASS: ${test_name} (" <<<"$out"; then
+    echo "$out" | grep -E -- "--- (SKIP|PASS)|no tests" || echo "no test matched $test_name"
     failed+=("$title (skipped)")
   else
     grep -E -- "^--- PASS" <<<"$out"

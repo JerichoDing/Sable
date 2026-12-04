@@ -8,67 +8,10 @@
 - **不适用**：多选/单选状态切换（请用 `selection.Checkbox` / `selection.RadioGroup` / `selection.Switch`）或长列表导航行（请用 `list.ListRow` / `sidebarnav.NavRow`）。
 - **依赖与边界**：仅依赖 `internal/theme`、`internal/components/motion`、`internal/components/audio` 与 MyGo `ui`；不持有业务状态、不直接发起异步请求。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/button/button.go`
-- 包路径：`sable/internal/components/button`
+[查看包定义](../../../internal/components/button/)。
 
-```go
-type Variant int
-const (
-    VariantNeutral   Variant = iota // 默认：Card 底 + LineStrong(浅)/Hairline(深) + --shadow-btn
-    VariantPrimary                  // 主品牌色 Accent 底 + OnAccent 文字 + 轻阴影
-    VariantSecondary                // 次品牌色 Secondary 底 + OnSecondary 文字 + 轻阴影
-    VariantGhost                    // 透明底，悬停垫 Hover
-    VariantDanger                   // Card 底 + Danger 文字与描边
-    VariantSoft                     // Field 底 + LineSoft 边框（.records-select-button）
-)
-
-type Size int
-const (
-    SizeDefault Size = iota // 32 DIP, RadiusControl (8)
-    SizeCompact             // 28 DIP, RadiusControl (8)
-    SizePill                // 36 DIP, RadiusPill (999)
-)
-
-type Options struct {
-    Key         string         // 可选，建议同级多按钮时显式传入稳定 key
-    Label       string         // 必填（或配 Icon）：可见标题
-    AriaLabel   string         // 可选：无障碍标签，默认回退为 Label
-    Description string         // 可选：无障碍补充描述
-    Tooltip     string         // 可选：悬停提示
-    Icon        *ui.SVG        // 可选：左侧图标
-    Variant     Variant        // 默认 VariantNeutral
-    Size        Size           // 默认 SizeDefault
-    Selected    bool           // 选中态（Checked 语义）
-    Disabled    bool           // 禁用态（阻止点击、不发声）
-    Busy        bool           // 忙态（显示加载状态、阻止重复触发、不发声）
-    FullWidth   bool           // 占满父容器宽度
-    Silent      bool           // 静默模式（如显式试听按钮，防止双重发声）
-    Sound       *audio.Service // 可选：nil 时走 audio.Emit 全局绑定
-    SoundEvent  audio.Event    // 可选：默认按 Variant 推断（Primary→pulse, Danger→release, 其余→press）
-    OnClick     func()         // 激活回调（Disabled/Busy 时不触发）
-}
-
-type IconButtonOptions struct {
-    Key        string         // 可选稳定 key
-    Icon       *ui.SVG        // 必填：24×24 SVG 图标
-    Label      string         // 必填：无障碍名称
-    Tooltip    string         // 可选
-    Size       float32        // 默认 28 DIP
-    IconSize   float32        // 默认 15 DIP
-    Bordered   bool           // 显示边框与 Card 底
-    Selected   bool           // 选中态（AccentInk + AccentTint）
-    Disabled   bool           // 禁用态
-    Tone       ui.Color       // 可选图标色，零值自动取 Muted / AccentInk
-    Sound      *audio.Service
-    SoundEvent audio.Event    // 默认 EventPress
-    OnClick    func()
-}
-
-func Button(c *ui.Context, opts Options) ui.Element
-func IconButton(c *ui.Context, opts IconButtonOptions) ui.Element
-```
 
 ## 3. 最小可运行示例与受控约定
 

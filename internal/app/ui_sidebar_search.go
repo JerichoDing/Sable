@@ -150,9 +150,18 @@ func (a *App) searchField(c *ui.Context) {
 				return
 			}
 			panel.Label("搜索建议")
-			option(cb.Item("deep:"+q), fmt.Sprintf("搜索全部消息 “%s”", q), "全文检索", theme.WeightMedium)
+			exactFile := len(matches) > 0 && strings.HasPrefix(matches[0].ID, "file:") && strings.EqualFold(matches[0].Title, q)
+			allResults := func() {
+				option(cb.Item("deep:"+q), fmt.Sprintf("查看全部结果 “%s”", q), "", theme.WeightMedium)
+			}
+			if !exactFile {
+				allResults()
+			}
+
 			if len(matches) > 0 {
-				ui.Box(c).Height(theme.BorderHairline).Margin(theme.Space1, theme.Space2).Background(p.PopoverEdge)
+				if !exactFile {
+					ui.Box(c).Height(theme.BorderHairline).Margin(theme.Space1, theme.Space2).Background(p.PopoverEdge)
+				}
 				section := ""
 				for _, item := range matches {
 					if item.Section != "" && item.Section != section {
@@ -168,6 +177,9 @@ func (a *App) searchField(c *ui.Context) {
 				}
 			} else {
 				ui.Text(c, "没有匹配的结果").FontSize(theme.FontSecondary).TextColor(p.Muted).Padding(theme.Space2, theme.Space2).Wrap()
+			}
+			if exactFile {
+				allResults()
 			}
 		})
 		if key, ok := cb.Chosen(); ok {

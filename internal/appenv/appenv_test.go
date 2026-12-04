@@ -16,8 +16,8 @@ func TestEnvSelectsIsolatedDataDir(t *testing.T) {
 		}
 	}
 	t.Setenv("SABLE_ENV", "production")
-	if Current() != Production {
-		t.Fatal("SABLE_ENV must override the test default")
+	if Current() != Test || filepath.Base(DataRoot(t.TempDir())) != ".sable-test" {
+		t.Fatal("go test must stay isolated even when the shell selects production")
 	}
 }
 
@@ -28,7 +28,7 @@ func TestDataRootUsesExplicitOrSystemHome(t *testing.T) {
 	names := DataDirNames()
 	for env, name := range map[Env]string{Dev: ".sable-dev", Test: ".sable-test", Production: ".sable"} {
 		t.Run(string(env), func(t *testing.T) {
-			t.Setenv("SABLE_ENV", string(env))
+			t.Cleanup(SetForTesting(env))
 			if got := DataRoot(explicitHome); got != filepath.Join(explicitHome, name) {
 				t.Fatalf("explicit home resolved to %q", got)
 			}

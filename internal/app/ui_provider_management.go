@@ -288,7 +288,7 @@ func (a *App) providerSubmitAction(c *ui.Context, p *protocol.ModelProviderInfo)
 	}
 	switch {
 	case a.providerDraft.selection == "自定义模型" || len(a.channelPresets) == 0 && len(a.subscriptions) == 0:
-		if a.settingsAction(c, "add-model", "添加模型", settingsPrimary, busy).Clicked() {
+		if a.settingsAction(c, "add-model", a.customModelSubmitLabel(), settingsPrimary, busy).Clicked() {
 			a.addModel()
 		}
 	case a.providerDraft.presetID != "":

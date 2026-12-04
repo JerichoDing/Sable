@@ -8,62 +8,10 @@
 - **不适用**：简单无状态单行导航（请用 `sidebarnav` / `list.ListRow`）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,feedback,motion,typography,audio}`、`internal/icons` 与 `internal/theme`；所有状态与进度严格来自上游真实数据，不伪造进度百分比。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/taskrows/taskrows.go`
-- 包路径：`sable/internal/business/components/taskrows`
+[查看包定义](../../../internal/business/components/taskrows/)。
 
-```go
-type Status int
-const (
-    StatusRunning Status = iota
-    StatusDone
-    StatusFailed
-    StatusWaiting
-    StatusCancelled
-)
-
-type Step struct {
-    ID     string
-    Title  string
-    Status Status
-    Meta   string
-}
-
-type Row struct {
-    ID          string  // 稳定唯一 ID（用于 ExpandedIDs 键，防重排错乱）
-    Title       string
-    Subtitle    string
-    Meta        string  // 等宽元信息（如耗时 "1.4s"）
-    Status      Status
-    HasProgress bool    // 仅当调用方拥有真实进度时置 true
-    Progress    float32 // 0..1
-    ErrorText   string  // 失败详情（展开可见）
-    Steps       []Step  // 可选子步骤
-    CanRetry    bool
-    CanCancel   bool
-}
-
-type Model struct {
-    Key        string
-    Title      string
-    Rows       []Row
-    EmptyTitle string
-    EmptyHint  string
-}
-
-type Props struct {
-    Model       Model
-    ExpandedIDs map[string]bool // 受控展开集合（按 Row.ID 索引）
-    Sound       *audio.Service
-    OnToggle    func(id string, expanded bool)
-    OnSelect    func(row Row)
-    OnRetry     func(row Row)
-    OnCancel    func(row Row)
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例
 
@@ -101,3 +49,5 @@ taskrows.View(c, taskrows.Props{
 ```bash
 go test ./internal/business/components/gallery/... ./internal/app -run "TestAutoHistory|TestDelegation|TestPlanning" -count=5
 ```
+
+行操作仅在提供 ActionLabel 与 OnAction 时出现。按钮继承中性紧凑按钮的悬停、按下和焦点状态。键盘触发时传回当前行的稳定 ID，无目标的行不占操作位置。

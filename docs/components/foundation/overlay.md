@@ -8,25 +8,10 @@
 - **不适用**：主页面全屏路由切换（应由应用路由状态控制）。
 - **依赖与边界**：仅依赖 `internal/theme`、`internal/components/{audio,button,motion,surface,typography}` 与 MyGo `ui`；关闭语义的具体业务后果由调用方 `OnClose` / `OnCancel` 处理。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/overlay/overlay.go`
-- 包路径：`sable/internal/components/overlay`
+[查看包定义](../../../internal/components/overlay/)。
 
-```go
-func StylePopoverPanel(c *ui.Context, panel ui.Element) ui.Element
-func Popover(c *ui.Context, anchor ui.Element, open *bool, opts PopoverOptions, body func(panel ui.Element))
-func DropdownButton(c *ui.Context, open *bool, opts DropdownButtonOptions, menuBody func(panel ui.Element)) ui.Element
-func MenuSection(c *ui.Context, title string) ui.Element
-func MenuDivider(c *ui.Context) ui.Element
-func MenuItem(c *ui.Context, opts MenuItemOptions) ui.Element
-func MenuChoiceItem(c *ui.Context, key, label string, selected, multi bool, dotColor ui.Color, sound *audio.Service, onClick func()) ui.Element
-func Dialog(c *ui.Context, open *bool, opts DialogOptions, body func())
-func Modal(c *ui.Context, open *bool, opts ModalOptions, body func())
-func ModalActions(c *ui.Context, opts ModalActionsOptions)
-func ConfirmDialog(c *ui.Context, open *bool, opts ConfirmDialogOptions)
-func TooltipBox(c *ui.Context, title, detail string) ui.Element
-```
 
 ## 3. 最小可运行示例
 

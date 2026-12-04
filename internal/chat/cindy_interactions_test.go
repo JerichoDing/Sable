@@ -166,9 +166,8 @@ func TestComposerVoiceAndUsageWithoutData(t *testing.T) {
 	ch.input = "原草稿"
 	tt := ui.NewTester(ch.ViewCompact, 600, 580)
 	tt.Frame()
-	el, ok := tt.Access("语音输入不可用")
-	if !ok || !el.Disabled || !strings.Contains(el.Description, "转写服务") {
-		t.Fatal("unavailable microphone lacks reason")
+	if _, ok := tt.Access("语音输入不可用"); ok {
+		t.Fatal("unavailable voice action visible")
 	}
 	clickModel(t, tt, "添加")
 	if !tt.HasText("上下文用量 · 暂无数据") || ch.input != "原草稿" || len(ch.messages) != 0 {

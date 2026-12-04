@@ -127,12 +127,14 @@ func (ch *Chat) inputRow(c *ui.Context) {
 				ch.composerMode(c, welcome && (width == 0 || width >= theme.SidebarWidth+2*theme.Space6))
 				ui.Spacer(c)
 				ch.modelChip(c)
-				ch.microphone(c)
+
 				ch.sendButton(c)
 			})
 		})
 		card.PaddingX(theme.Space3)
-		if focused {
+		if wrap.FileDragOver() {
+			card.Background(ch.pal.AccentTint).Border(theme.ChatGlassBorder, ch.pal.AccentInk).Description("文件拖放区域")
+		} else if focused {
 			card.Border(theme.ChatGlassBorder, ch.pal.FocusRing)
 		}
 		if !welcome {
@@ -180,25 +182,20 @@ func (ch *Chat) composerFooter(c *ui.Context) {
 	ui.Row(c.Key("composer-footer")).Label("会话用量栏").FillWidth().MaxWidth(theme.ChatContentMaxWidth).
 		Padding(theme.Space1, theme.Space1, 0, theme.Space1).Gap(theme.Space1).AlignItems(ui.Center).Children(func() {
 		ui.Icon(c, icons.Monitor).Size(theme.IconSmall, theme.IconSmall).TextColor(p.Muted).Shrink(0)
-		id := ch.currentSessionID()
-		label := "对话"
-		if id != "" {
-			chars := []rune(id)
-			label += " " + string(chars[:min(8, len(chars))])
-		}
+		label := ch.currentTitle()
 		ui.Text(c, label).Tooltip(ch.currentTitle()).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Ellipsis("…").MinWidth(0).Grow(1)
-		cost := "本任务 —"
+		cost := "会话费用 · 暂无估算"
 		if ch.sessionCostUSD != nil {
 			switch amount := *ch.sessionCostUSD; {
 			case amount > 0 && amount < 0.0001:
-				cost = "本任务 <$0.0001"
+				cost = "会话估算费用 <$0.0001"
 			case amount > 0 && amount < 0.01:
-				cost = fmt.Sprintf("本任务 $%.4f", amount)
+				cost = fmt.Sprintf("会话估算费用 $%.4f", amount)
 			default:
-				cost = fmt.Sprintf("本任务 $%.2f", amount)
+				cost = fmt.Sprintf("会话估算费用 $%.2f", amount)
 			}
 		}
-		ui.Text(c, cost).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Tooltip("当前会话的 SDK 估算费用，横线表示暂无可确认的费用数据")
+		ui.Text(c, cost).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Tooltip("当前会话的 SDK 估算费用")
 		usage := "—"
 		ratio := float32(0)
 		if ch.contextUsageRatio != nil {
@@ -215,13 +212,6 @@ func (ch *Chat) composerFooter(c *ui.Context) {
 			}
 		})
 		ui.Text(c, usage).FontSize(theme.FontCaption).TextColor(p.Muted).Tooltip("上下文用量").SingleLine()
-	})
-}
-
-func (ch *Chat) microphone(c *ui.Context) {
-	const reason = "语音输入未接入转写服务，可键入或粘贴正文"
-	ui.ButtonBase(c.Key("microphone")).Label("语音输入不可用").Description(reason).Tooltip(reason).Disabled(true).Size(theme.ComposerActionSize, theme.ComposerActionSize).Radius(theme.RadiusPill).Border(theme.BorderHairline, ch.pal.Hairline).Shrink(0).Center().Children(func() {
-		ui.Icon(c, icons.Microphone).Size(theme.IconSmall, theme.IconSmall).TextColor(ch.pal.Muted)
 	})
 }
 

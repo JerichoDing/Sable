@@ -594,3 +594,29 @@ func TestNativeHost7ActionsAndSecurityGuardrails(t *testing.T) {
 		t.Fatalf("expected plan mode forbidden error, got %v", err)
 	}
 }
+
+func TestPrepareManagedNotesPreservesExistingNotesAndRejectsDirectory(t *testing.T) {
+	base, task := t.TempDir(), Task{ID: "task-1", Name: "Daily"}
+	_, path, err := PrepareManagedNotes(base, task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("previous run"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := PrepareManagedNotes(base, task); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile(path); err != nil || string(body) != "previous run" {
+		t.Fatalf("notes after restart = %q, %v", body, err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := PrepareManagedNotes(base, task); err == nil {
+		t.Fatal("a directory cannot be used as a notes file")
+	}
+}

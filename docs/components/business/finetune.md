@@ -8,52 +8,10 @@
 - **不适用**：无对应后端可持久化属性的设置页或会话页（**不得挂载无效假调节器**）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,input,selection,surface,audio}`、`internal/icons` 与 `internal/theme`。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/finetune/finetune.go`
-- 包路径：`sable/internal/business/components/finetune`
+[查看包定义](../../../internal/business/components/finetune/)。
 
-```go
-type LayoutMode int
-const (
-    LayoutRow LayoutMode = iota
-    LayoutColumn
-    LayoutGrid
-)
-
-type Values struct {
-    Layout  LayoutMode
-    Width   float64
-    Height  float64
-    Radius  float64
-    Opacity float64 // 0..100
-    Kind    string
-}
-
-type Model struct {
-    Key         string
-    Title       string
-    KindOptions []input.SelectOption // 非空时渲染类型下拉框
-    MinSize     float64              // 默认 >0 边界约束
-    MaxSize     float64
-    MaxRadius   float64
-    Disabled    bool
-    Busy        bool                 // 应用中禁止重复提交
-    ErrorText   string
-    Dirty       bool                 // true 时启用 Apply 主按钮
-}
-
-type Props struct {
-    Model    Model
-    Values   *Values // 调用方持有的受控草稿值
-    Sound    *audio.Service
-    OnChange func(v Values)
-    OnCancel func()
-    OnApply  func(v Values)
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例（Fixture 契约）
 

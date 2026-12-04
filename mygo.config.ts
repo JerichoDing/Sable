@@ -1,3 +1,5 @@
+import { output as sidecarOutput } from "./sidecar/scripts/build-target.ts";
+
 // MyGo evaluates this for each command. Keep the test and development URL
 // schemes separate so opening a local link never selects another environment.
 export default ({ command }: { command: string }) => {
@@ -11,7 +13,7 @@ export default ({ command }: { command: string }) => {
     out: "build",
     macos: { minimumSystemVersion: "13.0" },
     linux: { comment: "Sable Agent 桌面客户端（MyGo 原生 UI）", categories: ["Utility", "Development"], webview: false },
-    resources: ["sidecar/dist/pi-sidecar"],
+    resources: [`sidecar/${sidecarOutput}`],
     icon: "resources/icon.png",
     urlSchemes: [test ? "sable-test" : dev ? "sable-dev" : "sable"],
   };

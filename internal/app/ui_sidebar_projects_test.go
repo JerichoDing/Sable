@@ -1,8 +1,10 @@
 package app
 
 import (
+	"image/color"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
@@ -43,6 +45,83 @@ func TestSidebarProjectDisclosureKeepsSelection(t *testing.T) {
 			tt.Frame()
 			if _, ok := tt.Find("会话 代码审查"); !ok {
 				t.Fatal("project did not reopen")
+			}
+		})
+	}
+}
+
+// Sample a clear strip above the glyphs, across the actual title/action
+// boundary. Equal colors alone would also pass if feedback disappeared.
+func TestSidebarProjectAndSessionShareActionSurface(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		t.Run(map[bool]string{false: "light", true: "dark"}[dark], func(t *testing.T) {
+			a := newDialogTestApp()
+			root := filepath.Join(t.TempDir(), "mygo-pilot")
+			other := filepath.Join(t.TempDir(), strings.Repeat("长项目名", 12))
+			a.projectRoot, a.projectRoots = root, []string{root, other}
+			a.chat.AttachClient(nil, root, &sidebarFixtureClient{})
+			tt := foundationTester(a, 244, 250, func(c *ui.Context) {
+				ui.Column(c).Fill().Padding(theme.Space2).Background(a.pal.Sidebar).Children(func() { a.sidebarProjectsSection(c) })
+			})
+			tt.SetDark(dark)
+			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+			tt.Move(1, 249)
+			tt.Frame()
+
+			surface := func(title, action string) color.RGBA {
+				t.Helper()
+				left, right := foundationRect(t, tt, title), foundationRect(t, tt, action)
+				if left.X+left.W != right.X || left.Y != right.Y || left.H != right.H {
+					t.Fatalf("non-contiguous hit areas for %s: %+v / %+v", title, left, right)
+				}
+				img := tt.Image()
+				y := int(left.Y + theme.Space1)
+				ink := img.RGBAAt(int(right.X-theme.Space3), y)
+				for x := int(right.X - theme.Space2); x <= int(right.X+right.W/2); x++ {
+					if got := img.RGBAAt(x, y); got != ink {
+						t.Fatalf("%s has a seam at %d: %v vs %v", title, x, got, ink)
+					}
+				}
+				return ink
+			}
+			projectToggle := foundationRect(t, tt, "收起项目 "+root)
+			sessionMenu := foundationRect(t, tt, "会话操作 代码审查")
+			if projectToggle.X+projectToggle.W != sessionMenu.X+sessionMenu.W {
+				t.Fatalf("nested sessions should indent on the left only: %+v / %+v", projectToggle, sessionMenu)
+			}
+			idle := surface("会话 代码审查", "会话操作 代码审查")
+			if surface("项目 "+root, "收起项目 "+root) == idle || surface("会话 界面设计", "会话操作 界面设计") == idle {
+				t.Fatal("selected project or session lost its background")
+			}
+			if dir := os.Getenv("PROJECT_SIDEBAR_SNAPSHOT_DIR"); dir != "" {
+				writeBotIdentityPNG(t, filepath.Join(dir, "action-rows-"+map[bool]string{false: "light", true: "dark"}[dark]+".png"), tt.Image())
+			}
+			for _, pair := range [][2]string{{"会话 代码审查", "会话操作 代码审查"}, {"项目 " + other, "展开项目 " + other}} {
+				for _, label := range pair {
+					r := foundationRect(t, tt, label)
+					tt.Move(r.X+r.W/2, r.Y+r.H/2)
+					tt.Frame()
+					hover := surface(pair[0], pair[1])
+					if hover == idle {
+						t.Fatalf("hovering %s did not highlight the row", label)
+					}
+					tt.Press(r.X+r.W/2, r.Y+r.H/2)
+					tt.Frame()
+					if surface(pair[0], pair[1]) == hover {
+						t.Fatalf("pressing %s did not highlight the entire row", label)
+					}
+					tt.CancelPress()
+				}
+			}
+			if err := tt.Click("会话操作 代码审查"); err != nil {
+				t.Fatal(err)
+			}
+			tt.Frame()
+			if a.chat.SessionID() != "design" {
+				t.Fatal("opening another row's menu selected its session")
+			}
+			if _, ok := tt.Find("会话操作"); !ok {
+				t.Fatal("action did not open its menu")
 			}
 		})
 	}

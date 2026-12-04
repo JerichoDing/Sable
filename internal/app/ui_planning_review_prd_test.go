@@ -59,7 +59,7 @@ func TestReviewListDistinguishesLoadingFailureAndDateFilter(t *testing.T) {
 	}
 	assertStatus("正在加载会话…")
 	p.result.FinishError(ticket, "读取失败")
-	assertStatus("会话加载失败，请点击加载/重置重试。")
+	assertStatus("会话加载失败，请重新应用日期范围。")
 	seedWorkspaceResult(t, &p.result, p.root, reviewResult{})
 	assertStatus("还没有会话记录。")
 	seedWorkspaceResult(t, &p.result, p.root, reviewResult{query: review.Query{Start: time.Date(2026, 11, 1, 0, 0, 0, 0, time.Local)}})

@@ -558,8 +558,8 @@ func (a *App) memRow(c *ui.Context, f protocol.MemoryFile) {
 			ui.Icon(c, iconCheck).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Text).Shrink(0)
 		}
 	})
-	if row.Clicked() {
-		if !selected && a.memDraft.Dirty() {
+	if row.Clicked() && !selected {
+		if a.memDraft.Dirty() {
 			target := f
 			a.memPending = &target
 		} else {

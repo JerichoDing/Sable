@@ -89,13 +89,14 @@ Go 主进程负责原生窗口、文件与终端、会话和团队管理、本�
 
 ```bash
 # 仓库根目录；构建本机测试包或生产配置包，不代表发布
-./scripts/build.sh --env test      # Sable Test；此模式另需 python3
+./scripts/build.sh --env test      # Sable Test
 ./scripts/build.sh                 # Sable；产物在 build/
 
-# 构建与回归
-go build ./... && go vet ./internal/...
-go test ./internal/...
-(cd sidecar && bun install --frozen-lockfile && bun run typecheck && bun test)
+# 构建、类型检查和主流程验收（使用本地模型桩）
+./scripts/e2e.sh
+
+# 完整验收，追加 Go 与 sidecar 全量测试
+./scripts/e2e.sh --full
 ```
 
 测试包使用独立的名称、Bundle ID 和链接协议。验证真实 Agent 往返时，不能把找不到 sidecar 而跳过的用例算作通过；使用测试包内的 `pi-sidecar`、隔离的 HOME 和本机模型桩，按[成品验收步骤](docs/plans/pi-sdk-1.6.0.md)执行。

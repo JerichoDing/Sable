@@ -147,11 +147,11 @@ func (a *App) completionSoundRows(c *ui.Context) {
 			}
 		})
 	}
-	a.settingsRow(c, "提醒音量", fmt.Sprintf("%d%%", int(p.Volume*100)), func() {
+	a.settingsRow(c, volumePreference, fmt.Sprintf("%d%%", int(p.Volume*100)), func() {
 		volume := p.Volume * 100
-		if components.Slider(c, &volume, components.SliderOptions{
+		if a.focusSetting(volumePreference, components.Slider(c, &volume, components.SliderOptions{
 			Key: "task-sound-vol", Label: "任务声音音量", Min: 0, Max: 100, Step: 5, Width: theme.SettingsSliderWidth,
-		}).Changed() {
+		})).Changed() {
 			p.Volume = volume / 100
 			a.saveSoundPreferences(p)
 		}

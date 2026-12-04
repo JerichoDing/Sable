@@ -4,9 +4,9 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Sable — 原生桌面 Agent 客户端</title>
-  <meta name="description" content="Sable 是用 Go 与 MyGo 写成的桌面 Agent 客户端，没有 WebView，由 Pi Agent 驱动。会话、团队 Bot、文件、规划与记忆，都在一个安静的原生窗口里。" />
+  <meta name="description" content="Sable 是用 Go 与 MyGo 写成的原生桌面 Agent 客户端，由 Pi Agent 驱动。会话、团队 Bot、文件、规划与记忆，都在一个安静的原生窗口里。" />
   <meta property="og:title" content="Sable — 原生桌面 Agent 客户端" />
-  <meta property="og:description" content="Go 原生 UI · Pi Agent 驱动 · 数据留在本机。" />
+  <meta property="og:description" content="Go 原生 UI · Pi Agent 驱动 · 会话历史保存在本机。" />
   <meta property="og:image" content="assets/icon-256.png" />
   <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#16171a" media="(prefers-color-scheme: dark)" />
@@ -59,7 +59,7 @@
       </div>
 
       <div class="hero-copy">
-        <span class="pill"><i class="dot"></i>Go 原生 · 没有 WebView · Pi Agent 驱动</span>
+        <span class="pill"><i class="dot"></i>MyGo 原生界面 · Pi Agent 驱动</span>
         <h1 class="display">
           <span>你的 Agent，</span>
           <span class="grad">原生地工作。</span>
@@ -75,7 +75,7 @@
           </a>
           <a class="btn btn-ghost" href="https://github.com/JerichoDing/Sable">在 GitHub 查看</a>
         </div>
-        <p class="fine">macOS · Windows · Linux &nbsp;·&nbsp; 数据只存在本机 <code>~/.sable</code></p>
+        <p class="fine">macOS · Windows · Linux &nbsp;·&nbsp; 会话历史保存在本机</p>
       </div>
 
       <!-- Interactive app mock: mirrors the real Sable window -->
@@ -217,8 +217,8 @@
 
         <article class="card reveal" data-glow>
           <div class="card-copy">
-            <h3>接入常用渠道</h3>
-            <p>把 Bot 接进钉钉、飞书和微信，在常用的聊天里直接派活。</p>
+            <h3>外部消息渠道</h3>
+            <p>外部消息渠道尚未接入。当前可以在 Sable 群聊里 @ 成员、派发任务和查看交接记录。</p>
           </div>
           <div class="viz viz-channels" aria-hidden="true">
             <img src="assets/ch-dingding.png" alt="" /><img src="assets/ch-feishu.png" alt="" /><img src="assets/ch-wechat.png" alt="" />
@@ -253,8 +253,8 @@
 
         <article class="card reveal" data-glow>
           <div class="card-copy">
-            <h3>数据留在本机</h3>
-            <p>会话、设置和记忆都存在你的电脑上。开发、测试、正式三个环境各用各的目录，互不干扰。</p>
+            <h3>本地存储</h3>
+            <p>会话历史和设置存于本机，项目记忆随项目保存。使用远程模型时，所选上下文会发送给模型服务商。</p>
           </div>
           <div class="viz viz-local" aria-hidden="true">
             <pre><span class="k">~/</span>

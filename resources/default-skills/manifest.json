@@ -3,22 +3,22 @@
   "skills": [
     {
       "slug": "agent-collaboration",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "core",
       "isCore": false,
-      "sha256": "a650bcd557de73eaa7873a513b2c6627e71ce92c29fe9507f0148a2ad146fe0d",
+      "sha256": "09b7a95f909a56d2ac66527d832363b66eca338a8d80f0b6cc845af76e75cf37",
       "files": {
-        "SKILL.md": "022bbcc90358538f1b16a37236d9c6d6488ba8b6c542e8b8330dba8af5f47ef2"
+        "SKILL.md": "4dfa7b667a8249a0e766d9427a827da5d181d100ee39bc4e364e163e25f03caf"
       }
     },
     {
       "slug": "automation",
-      "version": "1.0.0",
+      "version": "1.0.1",
       "group": "core",
       "isCore": false,
-      "sha256": "7700b5b2c8149bf4a23d6927d7e3bbf9de0cb23a8fedc24db777446900320cbc",
+      "sha256": "60e267a179f8c53605e7d51d5b1b0a99da3eb06e6b4917b0ead96824750a62f2",
       "files": {
-        "SKILL.md": "e85e85b62cb61d34079c4feb6af81a07c535ec6b6fd856c5d3e396b1c2655338"
+        "SKILL.md": "5de62c496c230ba5ecd8ff299f8460408f8c75c0766c479d8dbb12e1fd0b1858"
       }
     },
     {
@@ -53,12 +53,12 @@
     },
     {
       "slug": "in-app-browser",
-      "version": "1.0.0",
+      "version": "2.0.1",
       "group": "core",
       "isCore": false,
-      "sha256": "b1655e84d8d3806abe486b4b4e487fa9d994dbe8515be0d92c6689d06fe4adeb",
+      "sha256": "66a83825dab44aa2709a055b47bd99d50c9db36e3d7c8fec258603720936b1ae",
       "files": {
-        "SKILL.md": "8336d4fd28e568775e1e2db117a3949421d33e8a0f51a24e38f6c96e04cf896d"
+        "SKILL.md": "eda66f915f070f4b0282129b4dfa3e8f01f22ba2a4770f2da53ee1405de70023"
       }
     },
     {
@@ -94,12 +94,12 @@
     },
     {
       "slug": "sable-coach",
-      "version": "1.0.14",
+      "version": "1.0.15",
       "group": "core",
       "isCore": true,
-      "sha256": "b43905b20708be5e690e215507530e7b3b841ab1265c77d97ecd2b61fa930663",
+      "sha256": "2468618cde37b15efb0477f67f29c9c58679ff8cec41b5c218426eae1a789240",
       "files": {
-        "SKILL.md": "5291bbce1675345b54268b9ff4cdbefca27548628eddd66be87c4a3c120ee645"
+        "SKILL.md": "7c4815c18610d92193c2929e667e5645fcdd32364201782d345a45762bd23219"
       }
     },
     {

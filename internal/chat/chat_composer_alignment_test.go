@@ -27,7 +27,7 @@ func TestComposerWelcomeAndConversationToolbars(t *testing.T) {
 					tt.Frame()
 					rect := func(label string) ui.Rect { return auditInside(t, tt, label, float32(width), 580) }
 					card, editor := rect("composer-card"), rect("消息输入")
-					left, mode, model, mic, send := rect("添加"), rect("模式 自动"), rect("模型 DeepSeek V4 Flash"), rect("语音输入不可用"), rect("发送")
+					left, mode, model, send := rect("添加"), rect("模式 自动"), rect("模型 DeepSeek V4 Flash"), rect("发送")
 					minH := theme.ChatComposerHeight
 					if welcome {
 						minH = theme.WelcomeComposerHeight
@@ -35,7 +35,7 @@ func TestComposerWelcomeAndConversationToolbars(t *testing.T) {
 					if card.H < minH || card.H > minH+2 && len(ch.pending) == 0 && !strings.Contains(ch.input, "\n") || editor.W < card.W-2*(theme.Space3+theme.ChatGlassBorder) || editor.Y+editor.H > left.Y+1 {
 						t.Fatalf("writing area: card=%+v editor=%+v tools=%+v", card, editor, left)
 					}
-					buttons := []ui.Rect{left, mode, model, mic, send}
+					buttons := []ui.Rect{left, mode, model, send}
 					for i, b := range buttons {
 						if b.X < card.X || b.X+b.W > card.X+card.W+1 || b.W <= 0 || math.Abs(float64(b.Y+b.H/2-left.Y-left.H/2)) > 1 || i > 0 && buttons[i-1].X+buttons[i-1].W > b.X+1 {
 							t.Fatalf("toolbar alignment at %d: %+v", width, buttons)
@@ -88,12 +88,12 @@ func TestComposerFooterFollowsSessionBinding(t *testing.T) {
 	ch.bindSessionLocked(protocol.SessionResponse{SessionID: "previous", ContextUsageRatio: &usage, SessionCostUSD: &cost})
 	tt := ui.NewTester(ch.ViewCompact, 375, 580)
 	tt.Frame()
-	if !tt.HasText("本任务 $0.0032") || !tt.HasText("75%") {
+	if !tt.HasText("会话估算费用 $0.0032") || !tt.HasText("75%") {
 		t.Fatal("session evidence missing")
 	}
 	ch.bindSessionLocked(protocol.SessionResponse{SessionID: "next"})
 	tt.Frame()
-	if !tt.HasText("本任务 —") || tt.HasText("75%") {
+	if !tt.HasText("会话费用 · 暂无估算") || tt.HasText("75%") {
 		t.Fatal("usage leaked across bindings")
 	}
 }

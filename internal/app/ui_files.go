@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
@@ -133,8 +134,7 @@ func (a *App) fileTree(c *ui.Context, n *fileNode) {
 				ui.Text(c, itoa(len(n.children))+" 项").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Shrink(0)
 			}
 			if a.iconButton(c.Key("files-refresh"), icons.Refresh, theme.IconSmall, a.pal.Muted, "刷新文件列表").Clicked() {
-				a.collapseFileNode(n)
-				a.loadFileChildren(n)
+				a.refreshFileTree(n)
 			}
 		})
 		if q := strings.TrimSpace(a.filesQuery); q != "" {
@@ -159,7 +159,7 @@ func (a *App) fileTree(c *ui.Context, n *fileNode) {
 				})
 			}
 		} else {
-			ui.Scroll(c.Key("file-tree-scroll")).Scrollbars(false).Grow(1).MinHeight(0).Children(func() { a.fileTreeLevel(c, n, 0) })
+			ui.Scroll(c.Key("file-tree-scroll")).Disabled(n.loading).Scrollbars(false).Grow(1).MinHeight(0).Children(func() { a.fileTreeLevel(c, n, 0) })
 		}
 	})
 }
@@ -167,7 +167,9 @@ func (a *App) fileTree(c *ui.Context, n *fileNode) {
 func (a *App) fileTreeLevel(c *ui.Context, n *fileNode, depth int) {
 	if n.loading {
 		ui.Text(c, "正在读取…").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Padding(0, theme.Space2)
-		return
+		if !n.loaded {
+			return
+		}
 	}
 	if n.loadErr != nil {
 		ui.Text(c, "读取失败："+n.loadErr.Error()).Label("文件树读取错误").FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap().Padding(0, theme.Space2)
@@ -264,15 +266,16 @@ func (a *App) fileTreeRow(c *ui.Context, n *fileNode, depth int, selected string
 
 // previewData 是当前预览内容。
 type previewData struct {
-	path    string
-	text    string // 文本/markdown 内容（读入的）
-	isMD    bool
-	source  bool
-	tooBig  bool
-	loadErr string
-	loading bool
-	isDir   bool
-	bitmap  *ui.Bitmap
+	path        string
+	text        string // 文本/markdown 内容（读入的）
+	isMD        bool
+	source      bool
+	tooBig      bool
+	unsupported string
+	loadErr     string
+	loading     bool
+	isDir       bool
+	bitmap      *ui.Bitmap
 }
 
 // Match the existing attachment decoder budget; preview never sends bytes to Pi.
@@ -304,7 +307,7 @@ func readFilePreview(path string) *previewData {
 		return p
 	}
 	if !info.Mode().IsRegular() {
-		p.loadErr = "只支持预览普通文件"
+		p.unsupported = "只支持预览普通文件"
 		return p
 	}
 	f, err := os.Open(path)
@@ -321,12 +324,12 @@ func readFilePreview(path string) *previewData {
 			return p
 		}
 		if len(data) > previewImageBytes {
-			p.loadErr = "图片不能超过 5 MB"
+			p.unsupported = "图片不能超过 5 MB"
 			return p
 		}
 		cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 		if err != nil || cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > previewImagePixels {
-			p.loadErr = "图片损坏或超过 2400 万像素"
+			p.unsupported = "图片损坏或超过 2400 万像素"
 			return p
 		}
 		p.bitmap, err = ui.DecodeBitmap(data)
@@ -341,7 +344,7 @@ func readFilePreview(path string) *previewData {
 		return p
 	}
 	if bytes.IndexByte(data, 0) >= 0 {
-		p.loadErr = "此文件不是可预览的文本文件"
+		p.unsupported = "此文件不是可预览的文本文件"
 		return p
 	}
 	if len(data) > 1024*1024 {
@@ -379,16 +382,22 @@ func (a *App) filePreviewFor(c *ui.Context, p *previewData, md *markdown.Options
 	}
 	ui.Column(c).Fill().Padding(padY, padX).Gap(theme.Space2).Children(func() {
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
-			ui.Text(c, filepath.Base(p.path)).FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).
-				TextColor(a.pal.Text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Tooltip(filepath.Base(p.path))
-			if !p.isDir {
+			name := ui.Text(c, filepath.Base(p.path)).FontSize(theme.FontTitle).FontWeight(theme.WeightLabel).
+				TextColor(a.pal.Text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			if name.Truncated() {
+				name.Tooltip(filepath.Base(p.path))
+			}
+			if !p.isDir && p.unsupported == "" {
 				refresh := a.iconButton(c.Key("file-preview-refresh"), icons.Refresh, theme.IconSmall, a.pal.Muted, "刷新文件预览").Disabled(p.loading)
 				if refresh.Clicked() {
 					a.reloadFilePreview(p)
 				}
 			}
 		})
-		ui.Text(c, p.path).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…").Shrink(0).Tooltip(p.path)
+		path := ui.Text(c, p.path).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…").Shrink(0)
+		if path.Truncated() {
+			path.Tooltip(p.path)
+		}
 		if p.isDir {
 			ui.Column(c).FillWidth().Grow(1).Center().Gap(theme.Space2).Children(func() {
 				ui.Icon(c, icons.Folder).Size(theme.IconNav, theme.IconNav).TextColor(a.pal.Muted)
@@ -401,6 +410,11 @@ func (a *App) filePreviewFor(c *ui.Context, p *previewData, md *markdown.Options
 				Model: bizcomponents.LoadingModel{Key: "file-preview-loading", Mode: bizcomponents.LoadingModeDrive, Status: bizcomponents.LoadingStatusRunning, Label: "正在读取…"},
 				Sound: a.clickAudioService(),
 			})
+			return
+		}
+		if p.unsupported != "" {
+			ui.Text(c, "此文件超出预览范围 · "+p.unsupported).Wrap().TextColor(a.pal.Muted)
+			a.ghostButton(c, "locate-preview", "在文件管理器中显示", false, func() { mygo.Shell.ShowItemInFolder(p.path) })
 			return
 		}
 		if p.loadErr != "" {
@@ -433,7 +447,8 @@ func (a *App) filePreviewFor(c *ui.Context, p *previewData, md *markdown.Options
 		}
 		ui.Scroll(c.Key("file-preview-scroll")).Scrollbars(false).Grow(1).MinHeight(0).FillWidth().Children(func() {
 			if p.isMD && !p.source {
-				markdown.View(c, p.text, md)
+				md.EnableFrontmatter()
+				markdown.View(c.Key(p.path), p.text, md)
 			} else {
 				bizcomponents.CodeBlock(c, bizcomponents.CodeBlockProps{
 					Model: bizcomponents.CodeBlockModel{
@@ -465,6 +480,58 @@ func (a *App) launchWorkspaceIO(work func() func()) {
 	}
 	go func() { a.onMain(work()) }()
 }
+func (a *App) refreshFileTree(root *fileNode) {
+	expanded := map[string]bool{}
+	var collect func(*fileNode)
+	collect = func(n *fileNode) {
+		if !n.dir || !(n.loaded || n.loading) {
+			return
+		}
+		expanded[n.path] = true
+		for i := range n.children {
+			collect(&n.children[i])
+		}
+	}
+	collect(root)
+	root.generation++
+	generation := root.generation
+	root.loading = true
+	path, name, selected := root.path, root.name, a.previewPath
+	a.launchWorkspaceIO(func() func() {
+		fresh := fileNode{path: path, name: name, dir: true}
+		var read func(*fileNode)
+		read = func(n *fileNode) {
+			n.loadChildren()
+			for i := range n.children {
+				ch := &n.children[i]
+				if ch.dir && expanded[ch.path] {
+					read(ch)
+				}
+			}
+		}
+		read(&fresh)
+		parent := selected
+		if rel, err := filepath.Rel(path, parent); parent != "" && err == nil && filepath.IsLocal(rel) {
+			for parent != path {
+				if _, err := os.Stat(parent); !os.IsNotExist(err) {
+					break
+				}
+				parent = filepath.Dir(parent)
+			}
+		}
+		return func() {
+			if root.generation != generation {
+				return
+			}
+			root.loaded, root.loading, root.children, root.loadErr = true, false, fresh.children, fresh.loadErr
+			if a.fileRoot == root && selected == a.previewPath && selected != parent {
+				a.openFolderPreview(parent)
+			}
+			a.invalidate()
+		}
+	})
+}
+
 func (a *App) collapseFileNode(n *fileNode) {
 	n.generation++
 	n.loaded = false

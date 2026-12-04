@@ -22,6 +22,10 @@ import (
 const protectedProjectMessage = "此目录包含 Sable 数据，请添加其他项目文件夹。"
 
 func projectReadError(root string, err error) string {
+	var pathErr *os.PathError
+	if errors.As(err, &pathErr) && errors.Is(err, os.ErrNotExist) && filepath.Clean(pathErr.Path) == filepath.Clean(root) {
+		return "找不到项目文件夹，请确认目录位置。"
+	}
 	if errors.Is(err, team.ErrForbidden) {
 		home, homeErr := os.UserHomeDir()
 		project, projectErr := filepath.EvalSymlinks(root)
@@ -604,12 +608,12 @@ func (a *App) reportDetachedProjectSessionError(binding team.Context, actor stri
 	}
 }
 
-func (a *App) projectArchiveButton(c *ui.Context, binding team.Context, actor, root, title string, archived, pinned, known bool, origin string) {
+func (a *App) projectArchiveButton(c *ui.Context, binding team.Context, actor, root, title string, archived, pinned, known bool, origin string) (ui.Element, bool) {
 	s := &a.projectArchive
 	owned := s.teamID == binding.Team && s.actor == actor
 	selected := owned && s.open && s.id == binding.ID && s.origin == origin
-	anchor := a.iconButton(c.Key("project-context-actions-"+binding.ID), icons.Dots, theme.IconSmall, a.pal.Muted, "项目会话操作 "+binding.ID).
-		Size(theme.ControlHeightPill, theme.ControlHeightPill).Role(ui.RolePopUpButton).Expanded(selected).Disabled(!known || owned && s.busy && s.id != binding.ID)
+	anchor := a.rowIconButton(c.Key("project-context-actions-"+binding.ID), icons.Dots, theme.IconSmall, theme.ControlHeightPill, "项目会话操作 "+binding.ID).
+		Role(ui.RolePopUpButton).Expanded(selected).Disabled(!known || owned && s.busy && s.id != binding.ID)
 	if !known {
 		anchor.Tooltip("连接后读取归档状态")
 	}
@@ -627,7 +631,7 @@ func (a *App) projectArchiveButton(c *ui.Context, binding team.Context, actor, r
 		}
 	}
 	if !selected {
-		return
+		return anchor, false
 	}
 	components.Popover(c, anchor, &s.open, components.PopoverOptions{Key: "project-context-actions", Width: theme.ComposerAddMenuWidth, Label: "项目会话操作"}, func(panel ui.Element) {
 		panel.AttachTo(anchor, ui.AnchorBottomEnd, ui.AnchorTopEnd).FocusGroup(ui.Vertical)
@@ -951,6 +955,7 @@ func (a *App) projectArchiveButton(c *ui.Context, binding team.Context, actor, r
 			anchor.Focus()
 		}
 	})
+	return anchor, selected
 }
 
 func (a *App) sidebarProjectBotSessions(c *ui.Context, root string) {
@@ -966,11 +971,15 @@ func (a *App) sidebarProjectBotSessions(c *ui.Context, root string) {
 		if message == "" {
 			message = state.statusErr
 		}
-		ui.Text(c, message).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
 		if message == protectedProjectMessage {
+			ui.Text(c, message).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap()
 			a.namedGhostButton(c, "choose-project-sidebar-"+root, "选择其他项目文件夹", a.workspacePicking, a.chooseWorkspaceDirectoryAndSwitch)
 		} else {
-			a.namedGhostButton(c, "retry-project-sidebar-"+root, "重试项目会话 "+root, state.loading, func() { a.retryProjectSidebar(root, state) })
+			ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+				ui.Text(c, message).Grow(1).MinWidth(0).FontSize(theme.FontCaption).TextColor(a.pal.Danger).Wrap().Tooltip(root)
+				a.ghostButton(c, "retry-project-sidebar-"+root, "重试", state.loading, func() { a.retryProjectSidebar(root, state) }).
+					Label("重试项目会话 " + root).Tooltip("重新读取 " + root).Shrink(0)
+			})
 		}
 	}
 	a.sidebarGroupedProjectBotSessions(c, root)
@@ -1024,7 +1033,8 @@ func (a *App) sidebarProjectBotRows(c *ui.Context, root string, state *projectSi
 		}
 		title := a.projectContextTitle(binding, state)
 		selected := !a.settingsOpen && a.nav == "chat" && a.chat != nil && a.chat.MatchesProjectContext(binding.Team, state.actor, binding.ID)
-		ui.Row(c.Key("sidebar-project-context-row-" + binding.ID)).FillWidth().AlignItems(ui.Center).Children(func() {
+		surface := ui.Row(c.Key("sidebar-project-context-row-" + binding.ID)).FillWidth().AlignItems(ui.Center)
+		surface.Children(func() {
 			height := theme.ControlHeightPill
 			if a.sidebarSessionPreview {
 				height = theme.SessionRowHeight
@@ -1032,7 +1042,7 @@ func (a *App) sidebarProjectBotRows(c *ui.Context, root string, state *projectSi
 			row := ui.ButtonBase(c.Key("sidebar-project-context-" + binding.ID)).Grow(1).Basis(0).MinWidth(0).Height(height).
 				PaddingX(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusInput).AlignItems(ui.Center).Justify(ui.Start).
 				Label("项目侧栏 Bot 会话 " + binding.ID).Tooltip(binding.Name + " · " + title).Checked(selected)
-			listRowFeedback(c, row, a.pal, selected)
+
 			if a.sidebarReveal == "project-session:"+binding.Team+":"+binding.ID {
 				row.ScrollIntoView()
 			}
@@ -1063,7 +1073,8 @@ func (a *App) sidebarProjectBotRows(c *ui.Context, root string, state *projectSi
 			if pinnedOnly {
 				origin = "pinned"
 			}
-			a.projectArchiveButton(c, binding, state.actor, root, title, archived, pinned, known, origin)
+			action, open := a.projectArchiveButton(c, binding, state.actor, root, title, archived, pinned, known, origin)
+			components.StyleActionRow(c, surface, selected || open, row, action)
 		})
 	}
 }
@@ -1489,11 +1500,12 @@ func (a *App) projectView(c *ui.Context) {
 							continue
 						}
 						title := a.projectContextTitle(binding, state)
-						ui.Row(c.Key("project-page-context-row-" + binding.ID)).FillWidth().AlignItems(ui.Center).Children(func() {
+						surface := ui.Row(c.Key("project-page-context-row-" + binding.ID)).FillWidth().AlignItems(ui.Center)
+						surface.Children(func() {
 							row := ui.ButtonBase(c.Key("project-context-" + binding.ID)).Grow(1).Basis(0).MinWidth(0).Height(theme.SessionRowHeight).
 								PaddingX(theme.Space2).Gap(theme.Space3).Radius(theme.RadiusInput).AlignItems(ui.Center).Justify(ui.Start).
 								Label("项目 Bot 会话 " + binding.ID).Description(title + " · " + binding.Name).Disabled(p.loading || !a.projectTeamReady())
-							listRowFeedback(c, row, a.pal, false)
+
 							row.Children(func() {
 								ui.Icon(c, icons.Folder).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted).Shrink(0)
 								ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
@@ -1510,7 +1522,8 @@ func (a *App) projectView(c *ui.Context) {
 							if row.Clicked() {
 								a.openSidebarProjectContext(binding, source, state.actor, state.archived[binding.ID], state.known[binding.ID])
 							}
-							a.projectArchiveButton(c, binding, state.actor, source, title, state.archived[binding.ID], state.pinned[binding.ID], state.known[binding.ID], "page")
+							action, open := a.projectArchiveButton(c, binding, state.actor, source, title, state.archived[binding.ID], state.pinned[binding.ID], state.known[binding.ID], "page")
+							components.StyleActionRow(c, surface, open, row, action)
 						})
 					}
 				}

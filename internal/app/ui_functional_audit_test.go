@@ -55,9 +55,9 @@ func TestFunctionalAuditDelegationLongTitle(t *testing.T) {
 func TestFunctionalAuditHistoryDoesNotShowPreviousTask(t *testing.T) {
 	resetAutoState()
 	defer resetAutoState()
-	autoHistoryOpen = "old"
-	autoHistoryCache = []automation.RunRecord{{TaskID: "old", Summary: "old-task-evidence"}}
 	a := newDialogTestApp()
+	a.autoHistory.taskID = "old"
+	a.autoHistory.records = []automation.RunRecord{{TaskID: "old", Summary: "old-task-evidence"}}
 	tt := ui.NewTester(func(c *ui.Context) {
 		a.pal = theme.PaletteFor(c.Theme())
 		a.autoHistoryRow(c, automation.Task{ID: "new"})
@@ -66,7 +66,7 @@ func TestFunctionalAuditHistoryDoesNotShowPreviousTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if tt.HasText("old-task-evidence") || len(autoHistoryCache) != 0 {
+	if tt.HasText("old-task-evidence") || len(a.autoHistory.records) != 0 {
 		t.Fatal("switching task exposes previous task's history")
 	}
 }

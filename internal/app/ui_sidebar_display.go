@@ -32,9 +32,8 @@ func (a *App) revealSidebarSessionStatus(archived, pinned bool) {
 	}
 }
 
-func (a *App) sidebarSessionDisplayButton(c *ui.Context) {
-	anchor := a.iconButton(c.Key("sidebar-display"), icons.Sliders, theme.CompactGlyph, a.pal.Muted, "会话列表显示设置").
-		Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall).
+func (a *App) sidebarSessionDisplayButton(c *ui.Context) ui.Element {
+	anchor := a.rowIconButton(c.Key("sidebar-display"), icons.Sliders, theme.CompactGlyph, theme.SidebarSectionHeight, "会话列表显示设置").
 		Role(ui.RolePopUpButton).Expanded(a.sidebarDisplayOpen)
 	if a.sidebarDisplayRefocus {
 		anchor.Focus()
@@ -99,4 +98,5 @@ func (a *App) sidebarSessionDisplayButton(c *ui.Context) {
 			anchor.Focus()
 		}
 	})
+	return anchor
 }

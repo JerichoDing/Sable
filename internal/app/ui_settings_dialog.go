@@ -32,7 +32,7 @@ var settingsNavTabs = []settingsNavItem{
 	{id: "bots", label: "Bot", keywords: "团队 bot main chief 私密 隔离 归档 置顶 角色", icon: iconBotFace},
 	{id: "group-chats", label: "群聊", keywords: "群聊 成员 admin 全员发言 群公告 协作", icon: iconUsers},
 	{id: "connectors", label: "连接器", keywords: "mcp server 工具 连接器 oauth", icon: iconAdvanced},
-	{id: "im", label: "IM", keywords: "飞书 钉钉 企微 telegram slack", icon: iconChat},
+	{id: "im", label: "IM", keywords: "飞书 飞书工具 消息渠道 lark cli", icon: iconChat},
 	{id: "capabilities", label: "能力", keywords: "skill 技能 能力包 pack", icon: icons.Plug},
 	{id: "browser", label: "浏览器", keywords: "内置网页 url 标签页 browser", icon: iconGlobe},
 	{id: "computer", label: "电脑操控", keywords: "屏幕录制 辅助功能 窗口 桌面 computer use", icon: iconMonitor},
@@ -67,6 +67,9 @@ func (a *App) settingsDialog(c *ui.Context) {
 		a.settingsQuery = ""
 		return
 	} else if justOpened {
+		a.settingsSeenRows = nil
+		a.settingsSeenTab = ""
+		a.settingsJump = ""
 		a.loginLoaded = false
 		if mygo.App.IsReady() {
 			a.refreshLoginStatus(mygo.App.OpenAtLogin)
@@ -139,13 +142,15 @@ func (a *App) settingsDialog(c *ui.Context) {
 						}
 					}
 				}
-				ui.Row(c.Key("settings-header")).FillWidth().Height(headerH).Shrink(0).
-					Padding(0, theme.SettingsHeaderRight, 0, contentPadX).AlignItems(ui.Center).
-					Material(glass.ScrollEdge{Hard: true, Background: p.Bg}).
-					BorderWidth(0, 0, theme.SettingsRule, 0).BorderColor(p.Hairline).Children(func() {
-					ui.Text(c, title).FontSize(theme.SidebarBrandFont).FontWeight(theme.WeightBold).TextColor(p.Text).
-						SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Label("设置页标题")
-				})
+				if !narrow || query != "" {
+					ui.Row(c.Key("settings-header")).FillWidth().Height(headerH).Shrink(0).
+						Padding(0, theme.SettingsHeaderRight, 0, contentPadX).AlignItems(ui.Center).
+						Material(glass.ScrollEdge{Hard: true, Background: p.Bg}).
+						BorderWidth(0, 0, theme.SettingsRule, 0).BorderColor(p.Hairline).Children(func() {
+						ui.Text(c, title).FontSize(theme.SidebarBrandFont).FontWeight(theme.WeightBold).TextColor(p.Text).
+							SingleLine().Ellipsis("…").Grow(1).MinWidth(0).Label("设置页标题")
+					})
+				}
 				if a.appearanceError != "" {
 					ui.Box(c).FillWidth().Padding(theme.Space2, contentPadX).Shrink(0).Children(func() {
 						a.settingsNote(c, a.appearanceError, p.Danger).Label("设置保存错误")
@@ -157,23 +162,19 @@ func (a *App) settingsDialog(c *ui.Context) {
 					ui.Column(c).FillWidth().Justify(ui.Start).
 						Padding(theme.Space3, contentPadX, theme.Space6, contentPadX).Gap(theme.Space4).Children(func() {
 						if query == "" {
+							a.settingsSeenTab = a.settingsTab
+							a.settingsSeenRows = a.settingsSeenRows[:0]
 							a.settingsTabContent(c)
 							return
 						}
-						found := false
-						for _, tab := range settingsNavTabs {
-							if settingsMatch(query, tab.label, tab.keywords, tab.id) {
-								found = true
-								ui.Column(c.Key("search-sec-" + tab.id)).FillWidth().Gap(theme.Space2).Children(func() {
-									ui.Text(c, tab.label).FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).
-										TextColor(p.AccentInk).PaddingX(theme.Space1)
-									a.settingsTabContentFor(c, tab.id)
-								})
-							}
+						results := a.findSettings(query)
+						for _, result := range results {
+							a.ghostButton(c, "setting-result-"+result.tab.id+"-"+result.label, result.caption(), false, func() { a.openSettingResult(result) })
 						}
-						if !found {
-							ui.Text(c, "未找到匹配的设置项").FontSize(theme.FontBody).TextColor(p.Muted).Margin(theme.Space3, theme.Space1, 0, theme.Space1)
+						if len(results) == 0 {
+							ui.Text(c, "未找到匹配的设置项").FontSize(theme.FontBody).TextColor(p.Muted)
 						}
+
 					})
 				})
 			})
@@ -244,6 +245,11 @@ func (a *App) settingsSearch(c *ui.Context, p theme.Palette, focus bool) {
 			in.Focus()
 		}
 		protectIMEEscape(in)
+		if in.Submitted() && !in.Composing() {
+			if results := a.findSettings(strings.ToLower(strings.TrimSpace(a.settingsQuery))); len(results) > 0 {
+				a.openSettingResult(results[0])
+			}
+		}
 		if a.settingsQuery != "" {
 			clearBtn := ui.ButtonBase(c.Key("clear-settings-search")).Size(theme.SettingsClearSize, theme.SettingsClearSize).Center().Shrink(0).
 				KeepFocus().FocusRing(false).Label("清除设置搜索")
@@ -481,7 +487,12 @@ func (a *App) settingsSection(c *ui.Context, title string, content func()) {
 }
 
 func (a *App) settingsSectionWithAction(c *ui.Context, title string, action, content func()) {
-	ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
+	a.indexSettingsRow(title)
+	section := ui.Column(c).FillWidth().Gap(theme.Space2)
+	if title == a.settingsJump {
+		a.focusSetting(title, section.TabStop(true))
+	}
+	section.Children(func() {
 		ui.Row(c).FillWidth().PaddingX(theme.Space1).AlignItems(ui.Center).Gap(theme.Space2).Children(func() {
 			ui.Text(c, title).FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
 			if action != nil {
@@ -497,7 +508,12 @@ func (a *App) settingsSectionWithAction(c *ui.Context, title string, action, con
 // List cards match Beautiful UI's settingsGroup: Radius(10), Card surface, 1px
 // Hairline border and LineSoft dividers, 36-DIP minimum row height with Padding(10, 16).
 func (a *App) settingsListSection(c *ui.Context, title string, content func()) {
-	ui.Column(c).FillWidth().Gap(theme.Space2).Children(func() {
+	a.indexSettingsRow(title)
+	section := ui.Column(c).FillWidth().Gap(theme.Space2)
+	if title == a.settingsJump {
+		a.focusSetting(title, section.TabStop(true))
+	}
+	section.Children(func() {
 		ui.Text(c, title).PaddingX(theme.Space1).FontSize(theme.FontCaption).FontWeight(theme.WeightLabel).TextColor(a.pal.Muted)
 		a.settingsCardRows(c, content)
 	})

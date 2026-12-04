@@ -334,7 +334,25 @@ func TestPiSDKChatUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	editor, ok := d.view.Find("消息输入")
-	if !ok || !d.view.DropFiles(editor.X+editor.W/2, editor.Y+editor.H/2, photo) {
+	if !ok {
+		t.Fatal("composer editor missing")
+	}
+	x, y := editor.X+editor.W/2, editor.Y+editor.H/2
+	if !d.view.DragFiles(x, y) {
+		t.Fatal("composer did not accept file drag")
+	}
+	card, ok := d.view.Access("composer-card")
+	if !ok || card.Description != "文件拖放区域" {
+		t.Fatal("drag did not mark the composer as the drop target")
+	}
+	d.view.DragFilesOut()
+	if card, _ := d.view.Access("composer-card"); card.Description == "文件拖放区域" {
+		t.Fatal("composer kept drag feedback after leaving")
+	}
+	if len(d.chat.pending) != 0 || d.chat.composer.loading != 0 {
+		t.Fatal("cancelled drag added an attachment")
+	}
+	if !d.view.DropFiles(x, y, photo) {
 		t.Fatal("composer did not accept the file drop")
 	}
 	d.wait(t, "show dropped attachment card", func() bool { return len(d.chat.pending) == 1 && d.chat.composer.loading == 0 })

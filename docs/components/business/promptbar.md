@@ -8,75 +8,10 @@
 - **不适用**：简单设置项文本表单（请用 `input.TextField` / `input.TextArea`）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,input,typography,audio}`、`internal/icons` 与 `internal/theme`；草稿所有权、附件读取校验与模型列表均留在宿主会话层。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/promptbar/promptbar.go`
-- 包路径：`sable/internal/business/components/promptbar`
+[查看包定义](../../../internal/business/components/promptbar/)。
 
-```go
-type Mode int
-const (
-    ModePill Mode = iota // 必交默认外形：单行胶囊，多行自动延展
-    ModeRounded
-)
-
-type AttachmentChip struct {
-    ID    string
-    Label string
-    Kind  string // 可选标签，如 "图片" / "文件"
-}
-
-type Model struct {
-    Key            string
-    Mode           Mode
-    Placeholder    string
-    AriaLabel      string
-    ModelLabel     string           // 可选模型触发器文案
-    Attachments    []AttachmentChip
-    Streaming      bool             // true 时显示停止按钮替代发送按钮
-    Disabled       bool
-    SendWithEnter  bool             // Enter 发送 / Shift+Enter 换行
-    SendDisabled   bool             // 额外发送门控（如断连）
-    ShowMentionBtn bool
-    ShowCommandBtn bool
-    AutoFocus      bool
-}
-
-type Props struct {
-    Model              Model
-    Text               *string
-    Sound              *components.AudioService
-    HeaderSlot         func() // 可选顶部横幅（引用回复/排队提示）
-    LeadingSlot        func() // 可选自定义左侧动作插槽
-    ModelSlot          func() // 可选自定义模型选择器插槽
-    OnChange           func(text string)
-    OnSend             func(text string)
-    OnStop             func()
-    OnAttach           func()
-    OnRemoveAttachment func(id string)
-    OnOpenMention      func()
-    OnOpenCommand      func()
-    OnOpenModel        func()
-    OnVoice            func() // 仅当非 nil 时渲染语音按钮
-    OnTextKey          func(k ui.TextKey) bool
-}
-
-type ShellOptions struct {
-    Key       string
-    Label     string
-    Mode      Mode
-    Multiline bool
-    MaxWidth  float32
-    MinHeight float32
-    Padding   float32
-    Gap       float32
-    Focused   bool
-    Disabled  bool
-}
-
-func Shell(c *ui.Context, opts ShellOptions, content func()) ui.Element
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例与受控约定
 
@@ -178,3 +113,5 @@ promptbar.View(c, promptbar.Props{
 go test ./internal/chat -run 'TestComposer|TestUIAuditComposer|TestEnterPreference|TestTeamManagerUncertainRun' -count=5
 go test ./internal/business/components/messagequeue ./internal/business/domain/chatcore ./internal/orchestration/queue
 ```
+
+文件拖入主聊天输入区时，卡片使用主题强调色边框与浅色底；拖出即恢复，松开后才进入附件读取。

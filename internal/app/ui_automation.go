@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -73,7 +74,11 @@ func (a *App) filteredAutomations() []automation.Task {
 		} else if t.Enabled {
 			state = 0
 		}
-		if a.automationUI.filter != 3 && a.automationUI.filter != state {
+		if a.automationUI.filter == 4 {
+			if !t.NeedsAttention {
+				continue
+			}
+		} else if a.automationUI.filter != 3 && a.automationUI.filter != state {
 			continue
 		}
 		if query != "" && !strings.Contains(strings.ToLower(t.Name+" "+t.Prompt), query) {
@@ -90,6 +95,40 @@ func (a *App) filteredAutomations() []automation.Task {
 	return tasks
 }
 
+func (a *App) newAutomation() {
+	if autoDraft.id != "" {
+		autoDraft = automationDraft{minutes: 60, dayOfMonth: 1}
+	}
+	a.automationUI.creating = true
+	autoErr = ""
+}
+
+func pendingGrantAdditions(old, next *protocol.AutomationGrant) []string {
+	if next == nil {
+		return nil
+	}
+	if old == nil {
+		old = &protocol.AutomationGrant{}
+	}
+	var additions []string
+	if next.Shell && !old.Shell {
+		additions = append(additions, "执行 Shell 命令（文件、网络和进程）")
+	}
+	for _, scope := range []struct {
+		label         string
+		before, after []string
+	}{
+		{"目录", old.Roots, next.Roots}, {"工具", old.Tools, next.Tools}, {"网站", old.BrowserSites, next.BrowserSites}, {"MCP 工具", old.MCPTools, next.MCPTools}, {"日历", old.CalendarTargets, next.CalendarTargets},
+	} {
+		for _, value := range scope.after {
+			if !slices.Contains(scope.before, value) {
+				additions = append(additions, scope.label+" · "+value)
+			}
+		}
+	}
+	return additions
+}
+
 // States: filter buttons use native selected/focus feedback; forms are explicit,
 // failed saves retain drafts, deletion requires a second click with cancellation.
 func (a *App) automationSection(c *ui.Context) {
@@ -101,22 +140,33 @@ func (a *App) automationSection(c *ui.Context) {
 			a.automationForm(c)
 			return
 		}
+		attention := 0
+		for _, task := range a.autoTasks {
+			if task.NeedsAttention {
+				attention++
+			}
+		}
+		labels := []string{"已开启", "已暂停", "已结束", "全部"}
+		aria := []string{"任务筛选：已开启", "任务筛选：已暂停", "任务筛选：已结束", "任务筛选：全部"}
+		if attention > 0 || a.automationUI.filter == 4 {
+			labels = append(labels, fmt.Sprintf("需处理（%d）", attention))
+			aria = append(aria, "任务筛选：需处理")
+		}
 		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space2).Wrap().Children(func() {
 			if components.Segmented(c, &a.automationUI.filter, components.SegmentedOptions{
 				Key:        "auto-filter",
-				Labels:     []string{"已开启", "已暂停", "已结束", "全部"},
-				AriaLabels: []string{"任务筛选：已开启", "任务筛选：已暂停", "任务筛选：已结束", "任务筛选：全部"},
+				Labels:     labels,
+				AriaLabels: aria,
 				Sound:      a.clickAudioService(),
 			}) {
 				a.automationUI.deleteID = ""
+				if a.automationUI.filter == 4 {
+					a.automationUI.query = ""
+				}
 			}
 			ui.Box(c).Grow(1)
 			if a.settingsAction(c, "auto-new", "新建", settingsPrimary, false).Label("新建定时任务").Clicked() {
-				a.automationUI.creating = true
-				if autoDraft.id != "" {
-					autoDraft = automationDraft{minutes: 60, dayOfMonth: 1}
-				}
-				autoErr = ""
+				a.newAutomation()
 			}
 		})
 		a.settingsInput(c, &a.automationUI.query, "搜索自动化任务", "搜索自动化任务…", false)
@@ -124,14 +174,20 @@ func (a *App) automationSection(c *ui.Context) {
 		if len(tasks) == 0 {
 			ui.Column(c).FillWidth().PaddingY(theme.Space6).Gap(theme.Space3).AlignItems(ui.Center).
 				Radius(theme.RadiusCard).Background(a.pal.Card).Border(theme.BorderHairline, a.pal.Hairline).Children(func() {
-				label := []string{"没有已开启的自动化任务", "没有已暂停的自动化任务", "没有已结束的自动化任务", "暂无自动化任务"}[a.automationUI.filter]
+				label := []string{"没有已开启的自动化任务", "没有已暂停的自动化任务", "没有已结束的自动化任务", "暂无自动化任务", "暂无需处理的任务"}[a.automationUI.filter]
 				if strings.TrimSpace(a.automationUI.query) != "" {
 					label = "没有匹配的自动化任务"
 				}
 				ui.Text(c, label).FontSize(theme.FontSecondary).TextColor(a.pal.Muted)
-				if a.settingsAction(c, "auto-empty-new", "新建自动化任务", settingsPrimary, false).Label("auto-empty-new").Clicked() {
-					a.automationUI.creating = true
-					autoErr = ""
+				switch {
+				case a.automationUI.query != "":
+					a.namedGhostButton(c, "clear-auto-search", "清除搜索", false, func() { a.automationUI.query = "" })
+				case len(a.autoTasks) > 0:
+					a.namedGhostButton(c, "all-automations", "查看全部", false, func() { a.automationUI.filter = 3 })
+				default:
+					if a.settingsAction(c, "auto-empty-new", "新建自动化任务", settingsPrimary, false).Label("auto-empty-new").Clicked() {
+						a.newAutomation()
+					}
 				}
 			})
 		}
@@ -187,8 +243,8 @@ func (a *App) automationSection(c *ui.Context) {
 								autoErr = err.Error()
 							} else {
 								autoErr, a.automationUI.deleteID = "", ""
-								if autoHistoryOpen == t.ID {
-									autoHistoryOpen, autoHistoryCache = "", nil
+								if a.autoHistory.taskID == t.ID {
+									a.autoHistory.taskID, a.autoHistory.records = "", nil
 								}
 								a.reloadAutoTasks()
 							}
@@ -197,14 +253,15 @@ func (a *App) automationSection(c *ui.Context) {
 							a.namedGhostButton(c, "auto-delete-cancel-"+t.ID, "取消", false, func() { a.automationUI.deleteID = "" })
 						}
 					})
+					expanded := a.automationUI.expandedID == t.ID
 					detail := ""
 					switch t.Sched {
 					case "interval":
 						detail = fmt.Sprintf("每 %d 分钟", t.Minutes)
-						if t.ActiveStart != "" {
+						if expanded && t.ActiveStart != "" {
 							detail += " · 窗口 " + t.ActiveStart + "-" + t.ActiveEnd
 						}
-						if len(t.Weekdays) > 0 && len(t.Weekdays) < 7 {
+						if expanded && len(t.Weekdays) > 0 && len(t.Weekdays) < 7 {
 							detail += " · 指定周内日"
 						}
 					case "daily":
@@ -216,17 +273,17 @@ func (a *App) automationSection(c *ui.Context) {
 					case "once":
 						detail = "一次 " + t.At
 					}
-					if t.MaxRuns > 0 {
+					if expanded && t.MaxRuns > 0 {
 						detail += fmt.Sprintf(" · 已跑 %d/%d 次", t.RunCount, t.MaxRuns)
 					}
 					if !t.NextDue.IsZero() {
-						detail += " · 下次 " + t.NextDue.Format("01-02 15:04")
+						ui.Text(c, "下次运行 "+t.NextDue.Format("2006-01-02 15:04 MST")).FontSize(theme.FontSecondary).TextColor(a.pal.Text).Wrap()
 					}
-					if !t.LastRun.IsZero() {
+					if expanded && !t.LastRun.IsZero() {
 						detail += " · 上次 " + t.LastRun.Format("01-02 15:04")
 					}
-					ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(a.pal.Muted).SingleLine().Ellipsis("…")
-					if a.automationUI.expandedID == t.ID {
+					ui.Text(c, detail).FontSize(theme.FontCaption).TextColor(a.pal.Muted).Wrap()
+					if expanded {
 						ui.Text(c, t.Name).FontSize(theme.FontSecondary).TextColor(a.pal.Text)
 						ui.Text(c, t.Prompt).FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 					} else if t.Prompt != "" {
@@ -234,8 +291,11 @@ func (a *App) automationSection(c *ui.Context) {
 					}
 					if t.GrantStatus == automation.GrantPending {
 						ui.Row(c).FillWidth().Gap(theme.Space2).AlignItems(ui.Center).Wrap().Children(func() {
-							a.settingsNote(c, "待批准权限提升（高风险工具授权）", a.pal.Warning)
-							a.namedGhostButton(c, "auto-approve-grant-"+t.ID, "批准授权", a.autoStore == nil, func() {
+							a.settingsNote(c, "待批准权限提升 · 确认后启用调度", a.pal.Warning)
+							for _, addition := range pendingGrantAdditions(t.Grant, t.PendingGrant) {
+								a.settingsNote(c, addition, a.pal.Text).Wrap()
+							}
+							a.namedGhostButton(c, "auto-approve-grant-"+t.ID, "批准并启用", a.autoStore == nil, func() {
 								if _, err := a.autoStore.ApprovePendingGrant(context.Background(), t.ID, true, time.Now()); err != nil {
 									autoErr = err.Error()
 								}
@@ -439,8 +499,12 @@ func (a *App) automationScheduleFields(c *ui.Context, draft *automationDraft) {
 		})
 	case 2: // weekly
 		ui.Row(c).FillWidth().Gap(theme.Space2).Wrap().Children(func() {
-			ui.Text(c, "星期（0=日…6=六）").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
-			ui.NumberInput(c, &draft.dayOfWeek, 0, 6, 1).Label("auto-day-of-week").Width(theme.ControlHeightRow * 4)
+			ui.Text(c, "星期").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
+			days := []string{"周日", "周一", "周二", "周三", "周四", "周五", "周六"}
+			day := days[min(6, max(0, int(draft.dayOfWeek)))]
+			if ui.Select(c.Key("weekly-day"), &day, days).Label("auto-day-of-week").Changed() {
+				draft.dayOfWeek = float64(slices.Index(days, day))
+			}
 			ui.Text(c, "时刻").FontSize(theme.FontCaption).TextColor(a.pal.Muted)
 			ui.TextInput(c, &draft.at).Label("auto-at").Placeholder("09:30").Grow(1).MinWidth(theme.ControlHeightPill * 2)
 		})
@@ -520,8 +584,8 @@ func (a *App) automationGrantFields(c *ui.Context, draft *automationDraft, botBo
 			ui.Checkbox(c, &draft.shell, "执行 Shell 命令（可访问文件、网络及启动进程）").Label("auto-grant-shell")
 			ui.Checkbox(c, &draft.memory, "维护长期记忆").Label("auto-grant-memory")
 			ui.Checkbox(c, &draft.planning, "创建和更新本地任务及日程").Label("auto-grant-planning")
-			ui.TextArea(c, &draft.roots).Label("auto-grant-roots").Placeholder("附加授权目录，每行一个绝对路径").FillWidth().Height(theme.ControlHeightRow * 2)
-			ui.TextArea(c, &draft.mcpTools).Label("auto-grant-mcp").Placeholder("允许调用的 MCP 工具名称，每行一个；留空不授权").FillWidth().Height(theme.ControlHeightRow * 2)
+			ui.TextArea(c, &draft.roots).NoWrap().Label("auto-grant-roots").Placeholder("附加授权目录，每行一个绝对路径").FillWidth().Height(theme.ControlHeightRow * 2)
+			ui.TextArea(c, &draft.mcpTools).NoWrap().Label("auto-grant-mcp").Placeholder("允许调用的 MCP 工具名称，每行一个；留空不授权").FillWidth().Height(theme.ControlHeightRow * 2)
 		})
 	})
 }

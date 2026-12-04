@@ -425,10 +425,13 @@ func (a *App) conversationDockView(c *ui.Context, d *conversationDock) {
 			w, _ := c.Size()
 			available = min(workspaceWidthPreference(d.width), w-2*theme.Space6)
 		}
-		if d.splitTab != nil && d.splitTab != tab && available >= 2*theme.WorkspacePanelMinWidth {
+		if d.splitTab != nil && d.splitTab != tab && available >= 2*theme.WorkspacePanelMinWidth+theme.Space1+theme.ChatGlassBorder {
 			ui.SplitPercent(c.Key("workspace-split"), &d.splitPercent,
 				func() { a.conversationDockContent(c, d, d.splitTab) },
-				func() { a.conversationDockContent(c, d, tab) }).FillWidth().Grow(1).MinHeight(0)
+				func() { a.conversationDockContent(c, d, tab) }).
+				SplitGap(theme.Space1).
+				SplitLimits(ui.SplitLimits{FirstMin: theme.WorkspacePanelMinWidth, SecondMin: theme.WorkspacePanelMinWidth}).
+				FillWidth().Grow(1).MinHeight(0)
 		} else {
 			a.conversationDockContent(c, d, tab)
 		}

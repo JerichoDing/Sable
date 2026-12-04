@@ -3,6 +3,7 @@ package doceditor
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -35,6 +36,39 @@ func TestPreprocessWikiLinksSkipsFrontmatterAndCodeFences(t *testing.T) {
 	target, heading, ok := ParseWikiLinkURL("sable-vault://wikilink?heading=Design&target=Architecture")
 	if !ok || target != "Architecture" || heading != "Design" {
 		t.Fatalf("ParseWikiLinkURL = (%q, %q, %v)", target, heading, ok)
+	}
+}
+
+func TestWikiLinksPreserveTOMLAndUnclosedDelimiters(t *testing.T) {
+	metadata := "\ufeff+++\r\nrelated = '[[Keep]]'\r\n+++\r\n"
+	link := "[Note](sable-vault://wikilink?target=Note)"
+	if got := PreprocessWikiLinks(metadata + "[[Note]]"); got != metadata+link {
+		t.Fatalf("TOML preview = %q", got)
+	}
+	if got := PreprocessWikiLinks("---\n[[Note]]"); got != "---\n"+link {
+		t.Fatalf("unclosed delimiter hid a body link: %q", got)
+	}
+}
+
+func TestDocEditorMetadataExpansionBelongsToTheOpenNote(t *testing.T) {
+	note := Model{RelativePath: "first.md", Content: "+++\ntitle = '[[Keep]]'\n+++\nBody"}
+	tt := ui.NewTester(func(c *ui.Context) { View(c, Props{Model: note}) }, 800, 600)
+	tt.SetLocale("en")
+	tt.Frame()
+	hasMetadata := func() bool { return strings.Contains(strings.Join(tt.Texts(), "\n"), "[[Keep]]") }
+	header, ok := tt.Find("Front matter")
+	if !ok || hasMetadata() {
+		t.Fatalf("expected collapsed metadata, got %q", tt.Texts())
+	}
+	tt.ClickAt(header.X+header.W/2, header.Y+header.H/2)
+	tt.Advance(time.Second)
+	if !hasMetadata() {
+		t.Fatalf("expanded metadata lost its literal link: %q", tt.Texts())
+	}
+	note.RelativePath = "second.md"
+	tt.Frame()
+	if hasMetadata() {
+		t.Fatal("the second note inherited the first note's expanded metadata")
 	}
 }
 

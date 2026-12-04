@@ -8,49 +8,10 @@
 - **不适用**：已有具体多步工具或思考链的展示（应切换到 `thinking` / `toolchips`）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{feedback,button,audio}`、`internal/icons` 与 `internal/theme`；**组件绝不自建内部计时器**，耗时由调用方会话/任务时钟传入。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/loading/loading.go`
-- 包路径：`sable/internal/business/components/loading`
+[查看包定义](../../../internal/business/components/loading/)。
 
-```go
-type Mode int
-const (
-    ModeDrive Mode = iota // 必交默认模式：3×3 方格折线波前 (650ms)
-    ModeDots              // 3×3 圆点折线波前
-    ModeOrbit             // 3×3 外圈环绕
-)
-
-type Status int
-const (
-    StatusRunning Status = iota
-    StatusPaused
-    StatusDone
-    StatusError
-)
-
-type Model struct {
-    Key         string        // 推荐传入稳定 key（如 "chat-loading-<id>"）
-    Mode        Mode          // 默认 ModeDrive
-    Status      Status        // 默认 StatusRunning
-    Label       string        // 主状态文案（如 "正在思考…"）
-    Elapsed     time.Duration // 外部传入已耗时；<=0 且 ShowElapsed=false 时隐藏
-    ShowElapsed bool          // true 时渲染 FormatElapsed(Elapsed)
-    ErrorText   string        // StatusError 时展示错误文本
-    RetryLabel  string        // 可选，默认 "重试"
-    CancelLabel string        // 可选，默认 "停止"
-}
-
-type Props struct {
-    Model    Model
-    Sound    *audio.Service
-    OnRetry  func() // StatusError 时显示重试按钮
-    OnCancel func() // StatusRunning 时显示停止按钮
-}
-
-func FormatElapsed(d time.Duration) string
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例与受控约定
 

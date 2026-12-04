@@ -218,6 +218,10 @@ type (
 	ScrollOptions     = list.ScrollOptions
 )
 
+func StyleActionRow(c *ui.Context, surface ui.Element, active bool, primary ui.Element, trailing ...ui.Element) {
+	list.StyleActionRow(c, surface, active, primary, trailing...)
+}
+
 func ListRow(c *ui.Context, opts ListRowOptions) ui.Element { return list.ListRow(c, opts) }
 
 func Disclosure(c *ui.Context, expanded *bool, opts DisclosureOptions, body func()) ui.Element {

@@ -28,7 +28,7 @@ func TestSidebarSearchShowsEmptyStateAndUpdatesResults(t *testing.T) {
 		if !tt.HasText("没有匹配的结果") {
 			t.Fatal("search has no empty state")
 		}
-		if _, ok := tt.Find("搜索全部消息 “no-matching-item”"); !ok {
+		if _, ok := tt.Find("查看全部结果 “no-matching-item”"); !ok {
 			t.Fatal("empty state removed the full search action")
 		}
 		tt.Key(ui.Cmd, ui.KeyA)

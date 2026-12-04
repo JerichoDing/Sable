@@ -242,7 +242,7 @@ func TestSidebarSearchRevealsTeamSelection(t *testing.T) {
 			}
 			tt.Key(0, ui.KeyDown)
 			tt.Frame()
-			deepSearch, ok := tt.Access(fmt.Sprintf("搜索全部消息 “%s”", tc.query))
+			deepSearch, ok := tt.Access(fmt.Sprintf("查看全部结果 “%s”", tc.query))
 			if !ok || !deepSearch.Focused {
 				t.Fatal("keyboard selection moved onto a busy result")
 			}

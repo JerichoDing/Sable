@@ -8,7 +8,8 @@ import { resourceChanged } from "../resource-events";
 // 落 history/<name>/<ts>.md；归档 = 移动 + 索引行移除（幂等）。
 import { createHash } from "node:crypto";
 import { pilotDataContainer, pilotHome, projectDataContainer } from "../home";
-import { readdir, readFile, rename, rm, writeFile, mkdir } from "node:fs/promises";
+import { constants } from "node:fs";
+import { copyFile, readdir, readFile, rename, rm, writeFile, mkdir } from "node:fs/promises";
 import { basename, dirname, join, resolve as resolvePath } from "node:path";
 import { isMissing, MemoryBoundary } from "./paths";
 import { MemoryPreferencesStore } from "./preferences";
@@ -131,22 +132,27 @@ export class MemoryStore {
     return createHash("sha256").update(content, "utf8").digest("hex").slice(0, 12);
   }
 
-  /** 时间戳快照名：yyyyMMdd-HHmmss（同秒冲突追加 -2/-3…）。 */
-  private async snapshotName(p: ScopedPath): Promise<string> {
+  /** Publish complete historical copies without replacing an existing revision. */
+  private async keepCopy(boundary: MemoryBoundary, directory: string[], prefix: string, content: string): Promise<string> {
+    await mkdir(boundary.path(...directory), { recursive: true });
     const d = new Date();
     const p2 = (n: number) => String(n).padStart(2, "0");
-    const base = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(
-      d.getMinutes(),
-    )}${p2(d.getSeconds())}`;
-    let candidate = `${base}.md`;
-    for (let i = 2; ; i++) {
-      try {
-        await readFile(p.boundary.path("history", p.name.replace(/\.md$/, ""), candidate), "utf8");
-        candidate = `${base}-${i}.md`;
-      } catch (error) {
-        if (!isMissing(error)) throw error;
-        return candidate;
+    const stamp = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}`;
+    const temporary = boundary.path(...directory, `.memory-${crypto.randomUUID()}.tmp`);
+    try {
+      await writeFile(temporary, content, { mode: 0o600, flag: "wx" });
+      for (let n = 1; ; n++) {
+        const name = `${prefix}${stamp}${n === 1 ? "" : `-${n}`}.md`;
+        const destination = boundary.entryPath(...directory, name);
+        try {
+          await copyFile(temporary, destination, constants.COPYFILE_EXCL);
+          return destination;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+        }
       }
+    } finally {
+      await rm(temporary, { force: true });
     }
   }
 
@@ -160,11 +166,8 @@ export class MemoryStore {
       return;
     }
     const topic = p.name.replace(/\.md$/, "");
-    await mkdir(p.boundary.path("history", topic), { recursive: true });
-    const snap = await this.snapshotName(p);
-    await writeFile(p.boundary.path("history", topic, snap), current, "utf8");
+    await this.keepCopy(p.boundary, ["history", topic], "", current);
   }
-
 
   /** 历史快照列表（新→旧；ts 主体字典序 + 同秒后缀数值序）。 */
   async listVersions(args: {
@@ -328,37 +331,31 @@ export class MemoryStore {
       if (!isMissing(error)) throw error;
       throw new MemoryNotFoundError(req.name);
     }
-    const d = new Date();
-    const p2 = (n: number) => String(n).padStart(2, "0");
-    const ts = `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}-${p2(d.getHours())}${p2(
-      d.getMinutes(),
-    )}${p2(d.getSeconds())}`;
-    const archivedName = `${req.name.replace(/\.md$/, "")}-${ts}.md`;
-    // Validate both destinations before moving anything; a bad index must not
-    // be swallowed as "missing" after the source has already been archived.
-    p.boundary.path("archive", archivedName);
     const index = this.resolve("project", "MEMORY.md", req.projectRoot);
     let keptIndex: string | undefined;
     try {
       const idx = await readFile(index.boundary.path(index.name), "utf8");
       const target = req.name.replace(/\.md$/, "");
-      const kept = idx.split("\n").filter((line) => !line.includes(`](${target}.md)`) && !line.includes(`](${target})`));
-      if (kept.length !== idx.split("\n").length) {
+      const lines = idx.split("\n");
+      const kept = lines.filter((line) => !line.includes(`](${target}.md)`) && !line.includes(`](${target})`));
+      if (p.boundary.path(p.name) !== index.boundary.path(index.name) && kept.length !== lines.length) {
         index.boundary.path("history", "MEMORY");
         keptIndex = kept.join("\n");
       }
     } catch (error) {
       if (!isMissing(error)) throw error;
     }
-    await mkdir(p.boundary.path("archive"), { recursive: true });
-    await rename(p.boundary.entryPath(p.name), p.boundary.entryPath("archive", archivedName));
-
-    // 索引入口移除（MEMORY.md 不存在或无该行时跳过——幂等）。
-    if (keptIndex !== undefined) {
-      await this.snapshot(index);
-      await writeFile(index.boundary.path(index.name), keptIndex, "utf8");
+    const archived = await this.keepCopy(p.boundary, ["archive"], p.name.slice(0, -3) + "-", content);
+    try {
+      if (keptIndex !== undefined) {
+        await this.writeLocked({ projectRoot: req.projectRoot, name: index.name, content: keptIndex, scope: "project" });
+      }
+    } catch (error) {
+      await rm(archived);
+      throw error;
     }
-    resourceChanged("memory-changed", { projectRoot: req.projectRoot, resourceScope: "project", resourceName: req.name, memoryContext: this.context });
-    void content;
+    // Delete only the source entry, after its archive and index are committed.
+    await rm(p.boundary.entryPath(p.name));
+    resourceChanged("memory-changed", { projectRoot: req.projectRoot, resourceScope: "project", resourceName: p.name, memoryContext: this.context });
   }
 }

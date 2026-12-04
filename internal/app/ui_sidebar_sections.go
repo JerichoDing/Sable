@@ -53,9 +53,10 @@ func (a *App) navSelected(id string) bool {
 }
 
 // sidebarDisclosure draws a collapsible section header with chevron and optional + action button.
-func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *bool, addLabel string, onAdd func(), extra ...func(*ui.Context)) bool {
+func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *bool, addLabel string, onAdd func(), extra ...func(*ui.Context) ui.Element) bool {
 	p := a.pal
-	ui.Row(c.Key("sec-"+key)).FillWidth().AlignItems(ui.Center).Margin(theme.SidebarPad, theme.SpaceHalf, theme.Space1, theme.Space1).Shrink(0).Children(func() {
+	surface := ui.Row(c.Key("sec-"+key)).FillWidth().AlignItems(ui.Center).Margin(theme.SidebarPad, theme.SpaceHalf, theme.Space1, theme.Space1).Shrink(0)
+	surface.Children(func() {
 		b := ui.ButtonBase(c.Key("toggle")).Grow(1).Height(theme.SidebarSectionHeight).PaddingX(theme.Space1).Gap(theme.MenuPadding).Radius(theme.RadiusSmall).
 			AlignItems(ui.Center).Justify(ui.Start).Role(ui.RoleDisclosure).Label("分区 " + title)
 		if b.Clicked() {
@@ -67,13 +68,6 @@ func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *boo
 			}
 		}
 		b.Expanded(!*collapsed)
-		dbg := ui.Transparent
-		if b.Pressed() {
-			dbg = p.Press
-		} else if b.Hovered() || b.FocusVisible() {
-			dbg = p.Hover
-		}
-		b.Background(components.ColorFade(c, b, "disc-bg", dbg))
 		b.Children(func() {
 			ui.Text(c, title).FontSize(theme.SidebarSectionFont).FontWeight(theme.WeightLabel).TextColor(p.Muted).Grow(1).SingleLine().Ellipsis("…")
 			chev := ui.Icon(c.Key("chev"), icons.ChevronRight).Size(theme.IconXS, theme.IconXS).TextColor(p.Muted).Shrink(0)
@@ -83,15 +77,18 @@ func (a *App) sidebarDisclosure(c *ui.Context, key, title string, collapsed *boo
 			}
 			chev.Rotate(angle)
 		})
+		var actions []ui.Element
 		for _, render := range extra {
-			render(c)
+			actions = append(actions, render(c))
 		}
 		if onAdd != nil {
-			plus := a.iconButton(c.Key("add"), icons.Plus, theme.CompactGlyph, p.Muted, addLabel).Size(theme.SidebarSectionHeight, theme.SidebarSectionHeight).Radius(theme.RadiusSmall)
+			plus := a.rowIconButton(c.Key("add"), icons.Plus, theme.CompactGlyph, theme.SidebarSectionHeight, addLabel)
+			actions = append(actions, plus)
 			if plus.Clicked() {
 				onAdd()
 			}
 		}
+		components.StyleActionRow(c, surface, false, b, actions...)
 	})
 	return !*collapsed
 }
@@ -466,7 +463,8 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 			name = root
 		}
 		collapsed := a.projectCollapsed[root]
-		ui.Row(c.Key("project-" + root)).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+		surface := ui.Row(c.Key("project-" + root)).FillWidth().AlignItems(ui.Center)
+		surface.Children(func() {
 			chevron := icons.ChevronRight
 			toggleLabel := "展开项目 " + root
 			if !collapsed {
@@ -477,24 +475,24 @@ func (a *App) sidebarProjectsSection(c *ui.Context) {
 			row := ui.ButtonBase(c.Key("project-select")).Grow(1).Basis(0).MinWidth(0).Height(theme.ControlHeightPill).
 				PaddingX(theme.Space2).Gap(theme.Space2).Radius(theme.RadiusInput).AlignItems(ui.Center).Justify(ui.Start).
 				Label("项目 " + root).Tooltip(root).Checked(selected)
-			listRowFeedback(c, row, a.pal, selected)
 			row.Children(func() {
-				ui.Icon(c, icons.Folder).Size(theme.IconSmall, theme.IconSmall).TextColor(a.pal.Muted)
-				ui.Text(c, name).FontSize(theme.FontSecondary).TextColor(a.pal.Text).SingleLine().Ellipsis("…")
+				ui.Icon(c, icons.Folder).Size(theme.IconSmall, theme.IconSmall).Shrink(0).TextColor(a.pal.Muted)
+				ui.Text(c, name).Grow(1).MinWidth(0).FontSize(theme.FontSecondary).TextColor(a.pal.Text).SingleLine().Ellipsis("…")
 			})
 			if row.Clicked() {
 				a.openProject(root)
 			}
 			toggle := ui.ButtonBase(c.Key("project-toggle")).Size(theme.ControlHeightPill, theme.ControlHeightPill).
-				Center().Role(ui.RoleDisclosure).Expanded(!collapsed).Label(toggleLabel)
+				Shrink(0).Center().Role(ui.RoleDisclosure).Expanded(!collapsed).Label(toggleLabel)
 			toggle.Children(func() { ui.Icon(c, chevron).Size(theme.IconXS, theme.IconXS).TextColor(a.pal.Muted) })
+			components.StyleActionRow(c, surface, selected, row, toggle)
 			if toggle.Clicked() {
 				a.projectCollapsed[root] = !collapsed
 			}
 		})
 		if !collapsed {
-			ui.Column(c.Key("project-sessions-"+root)).FillWidth().Margin(0, 0, 0, theme.Space3).
-				Padding(0, theme.Space2, 0, theme.Space2).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).Children(func() {
+			ui.Column(c.Key("project-sessions-"+root)).AlignSelf(ui.Stretch).MinWidth(0).Margin(0, 0, 0, theme.Space3).
+				Padding(0, 0, 0, theme.Space2).BorderWidth(0, 0, 0, theme.BorderHairline).BorderColor(a.pal.Hairline).Children(func() {
 				state := a.ensureProjectSidebar(root)
 				filter := normalizeSidebarSessionStatus(a.sidebarSessionStatus)
 				other := state != nil && (!state.loaded || state.err != "" || (filter == "archived" && (state.loading || state.statusErr != "")))

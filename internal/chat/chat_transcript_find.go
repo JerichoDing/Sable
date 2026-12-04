@@ -2,6 +2,7 @@ package chat
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -17,14 +18,17 @@ type transcriptFind struct {
 	open, focus, returnToTools bool
 	owner, query, lastQuery    string
 	cache                      []findRow
-	hits                       []int
+	hits                       []findHit
+	pattern                    *regexp.Regexp
+	selectedStart              int
 	selected                   transcriptChunkKey
 	index                      int
 }
 
+type findHit struct{ row, start, end int }
 type findRow struct {
-	text string
-	hit  bool
+	text    string
+	matches [][]int
 }
 
 func (ch *Chat) OpenTranscriptFind() {
@@ -47,19 +51,26 @@ func (f *transcriptFind) update(rows []transcriptRow) (jump bool) {
 		clear(f.cache[len(rows):])
 	}
 	f.cache = slices.Grow(f.cache, max(0, len(rows)-len(f.cache)))[:len(rows)]
+	if changed {
+		f.pattern, _ = regexp.Compile("(?i)" + regexp.QuoteMeta(q))
+	}
+	if f.pattern == nil {
+		f.index = -1
+		return false
+	}
 	prior := f.selected
 	had := f.index >= 0 && !changed
 	f.index = -1
 	for i, r := range rows {
 		entry := &f.cache[i]
 		if changed || entry.text != r.chunkText {
-			entry.text, entry.hit = r.chunkText, strings.Contains(strings.ToLower(r.chunkText), q)
+			entry.text, entry.matches = r.chunkText, f.pattern.FindAllStringIndex(r.chunkText, -1)
 		}
-		if entry.hit {
-			if had && prior == (transcriptChunkKey{r.msg.id, r.chunkIdx}) {
+		for _, span := range entry.matches {
+			if had && f.selectedStart == span[0] && prior == (transcriptChunkKey{r.msg.id, r.chunkIdx}) {
 				f.index = len(f.hits)
 			}
-			f.hits = append(f.hits, i)
+			f.hits = append(f.hits, findHit{i, span[0], span[1]})
 		}
 	}
 	if len(f.hits) == 0 {
@@ -69,7 +80,8 @@ func (f *transcriptFind) update(rows []transcriptRow) (jump bool) {
 		return false
 	}
 	f.index = 0
-	r := rows[f.hits[0]]
+	f.selectedStart = f.hits[0].start
+	r := rows[f.hits[0].row]
 	f.selected = transcriptChunkKey{r.msg.id, r.chunkIdx}
 	return true
 }
@@ -97,7 +109,7 @@ func (ch *Chat) findBar(c *ui.Context, rows []transcriptRow) {
 		}
 		jump := f.update(rows)
 		if jump {
-			ch.list.ScrollTo(f.hits[f.index], ui.Start)
+			ch.list.ScrollTo(f.hits[f.index].row, ui.Start)
 		}
 		step := func(delta int) {
 			n := len(f.hits)
@@ -105,7 +117,8 @@ func (ch *Chat) findBar(c *ui.Context, rows []transcriptRow) {
 				return
 			}
 			f.index = (f.index + n + delta) % n
-			i := f.hits[f.index]
+			f.selectedStart = f.hits[f.index].start
+			i := f.hits[f.index].row
 			r := rows[i]
 			f.selected = transcriptChunkKey{r.msg.id, r.chunkIdx}
 			ch.list.ScrollTo(i, ui.Start)
@@ -128,7 +141,7 @@ func (ch *Chat) findBar(c *ui.Context, rows []transcriptRow) {
 			count = "无匹配"
 		}
 		if f.lastQuery != "" {
-			ui.Text(c, count).SingleLine().FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Tooltip("匹配的消息段落")
+			ui.Text(c, count).SingleLine().FontSize(theme.FontCaption).TextColor(ch.pal.Muted).Tooltip("匹配位置")
 		}
 		for _, b := range []struct {
 			label    string
@@ -143,4 +156,26 @@ func (ch *Chat) findBar(c *ui.Context, rows []transcriptRow) {
 			components.IconButton(c, components.IconButtonOptions{Key: b.label, Label: b.label, Icon: b.glyph, OnClick: b.action, Disabled: b.disabled, Sound: ch.Sound})
 		}
 	})
+	if f.index >= 0 && f.index < len(f.hits) {
+		h := f.hits[f.index]
+		txt := rows[h.row].chunkText
+		before, after := []rune(txt[:h.start]), []rune(txt[h.end:])
+		ui.RichText(c, ui.Span{Text: strings.Join(strings.Fields(string(before[max(0, len(before)-22):])), " ")}, ui.Span{Text: txt[h.start:h.end], Background: ch.pal.AccentTint, Weight: theme.WeightBold, Underline: true}, ui.Span{Text: strings.Join(strings.Fields(string(after[:min(22, len(after))])), " ")}).FontSize(theme.FontSecondary).TextColor(ch.pal.Text).MaxLines(2).Label("匹配位置预览")
+	}
+
+}
+
+// The active chunk displays its searchable source so a hit inside Markdown syntax
+// or a code block is highlighted at the same byte range as the find counter.
+func (ch *Chat) showFindHit(c *ui.Context, key transcriptChunkKey, text string, ink ui.Color) bool {
+	f := &ch.find
+	if !f.open || f.index < 0 || f.index >= len(f.hits) || f.selected != key {
+		return false
+	}
+	h := f.hits[f.index]
+	if h.end > len(text) {
+		return false
+	}
+	ui.RichText(c, ui.Span{Text: text[:h.start]}, ui.Span{Text: text[h.start:h.end], Background: ch.pal.Accent, Color: ch.pal.OnAccent, Weight: theme.WeightBold, Underline: true}, ui.Span{Text: text[h.end:]}).Wrap().Selectable().FontSize(ch.contentFontSize()).TextColor(ink).Label("当前匹配文本")
+	return true
 }

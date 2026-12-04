@@ -8,35 +8,10 @@
 - **不适用**：选中态背景（选中态须在点击当帧即时绘制，不得经 `ColorFade` 延迟）。
 - **依赖与边界**：仅依赖 `internal/theme`、Go 标准库 `time` 与 MyGo `ui`。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/motion/motion.go`
-- 包路径：`sable/internal/components/motion`
+[查看包定义](../../../internal/components/motion/)。
 
-```go
-func ColorFade(c *ui.Context, el ui.Element, key string, target ui.Color) ui.Color
-func EdgeShown(c *ui.Context, el ui.Element, shown bool) float32
-
-type CopyFeedback struct{ /* unexported */ }
-func (f *CopyFeedback) Trigger(now time.Time)
-func (f *CopyFeedback) Active(now time.Time) bool
-func (f *CopyFeedback) Mark(c *ui.Context)
-func (f *CopyFeedback) ActiveIn(c *ui.Context) bool
-
-type GlideTrack struct {
-    Visible  bool
-    TargetY  float32
-    TargetH  float32
-    CurrentY float32
-    CurrentH float32
-    Last     time.Time
-}
-func (g *GlideTrack) Install(c *ui.Context, container ui.Element, color ui.Color, radius float32)
-func (g *GlideTrack) ObserveRow(row ui.Element, index int, active bool)
-func (g *GlideTrack) Reset()
-func (g *GlideTrack) SetTarget(y, h float32)
-func (g *GlideTrack) Step(now time.Time, reduced bool) bool
-```
 
 ## 3. 最小可运行示例
 

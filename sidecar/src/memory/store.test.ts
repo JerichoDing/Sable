@@ -1,7 +1,7 @@
 // MemoryStore 单元测试（PP-01 Task 3）：路径安全、读写往返、乐观锁、
 // 历史快照、预算警告、归档语义。格式契约见 docs/memory-format.md。
-import { beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, mkdir, writeFile, readFile } from "node:fs/promises";
+import { beforeAll, setSystemTime, describe, expect, test } from "bun:test";
+import { mkdtemp, mkdir, readdir, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -100,6 +100,22 @@ describe("MemoryStore", () => {
     // 历史快照在归档后仍可读（B2 写入前快照了 B1）
     const hist = await store.listVersions({ scope: "project", name: "topic-a2.md", projectRoot });
     expect(hist.length).toBeGreaterThanOrEqual(1);
+  });
+
+  test("同一秒重复归档同名记忆保留每一份内容", async () => {
+    const args = { projectRoot, name: "repeat.md" };
+    const archive = join(projectRoot, ".sable", "memory", "archive");
+    setSystemTime(new Date(2026, 0, 1));
+    try {
+      for (const content of ["first", "second"]) {
+        await store.write({ ...args, content });
+        await store.archive(args);
+      }
+      const copies = (await readdir(archive)).filter(name => name.startsWith("repeat-"));
+      expect((await Promise.all(copies.map(name => readFile(join(archive, name), "utf8")))).sort()).toEqual(["first", "second"]);
+    } finally {
+      setSystemTime();
+    }
   });
 
   test("按版本读历史快照（只读）；非法版本名拒绝", async () => {

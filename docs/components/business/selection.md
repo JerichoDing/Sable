@@ -8,43 +8,10 @@
 - **不适用**：无法准确获取用户选区起止偏移的只读文本流（不得伪造“选中整段”并静默替换）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,input,surface,typography,audio}`、`internal/icons` 与 `internal/theme`；模型改写调用与文本写回完全由调用方负责。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/selection/selection.go`
-- 包路径：`sable/internal/business/components/selection`
+[查看包定义](../../../internal/business/components/selection/)。
 
-```go
-type Action struct {
-    ID       string
-    Label    string
-    Icon     *ui.SVG
-    Disabled bool
-}
-func DefaultActions() []Action // 返回标准预设动作集
-
-type Model struct {
-    Key          string
-    SelectedText string   // 当前选中文本只读摘录
-    Actions      []Action // 为空时默认使用 DefaultActions()
-    Placeholder  string
-    Busy         bool     // 改写生成中禁用重复触发
-    ProposedText string   // 非空时切入显式预览 + Apply/Discard 模式
-    ErrorText    string
-}
-
-type Props struct {
-    Model          Model
-    CustomPrompt   *string
-    Sound          *audio.Service
-    OnAction       func(actionID string)
-    OnSubmitCustom func(instruction string)
-    OnApply        func(proposed string)
-    OnDiscard      func()
-    OnClose        func()
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例（Fixture 契约）
 

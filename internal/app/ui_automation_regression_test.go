@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -190,5 +192,37 @@ func TestAutomationLayoutAtNarrowWidth(t *testing.T) {
 			scheduleClick(t, tt, "新建定时任务")
 			writeBotIdentityPNG(t, filepath.Join(dir, fmt.Sprintf("task-form-%v.png", dark)), tt.Image())
 		}
+	}
+}
+
+func TestNarrowAutomationGrantFieldsPreserveLogicalLines(t *testing.T) {
+	a := newDialogTestApp()
+	root := t.TempDir()
+	roots := []string{filepath.Join(root, strings.Repeat("project-", 12)), filepath.Join(root, "资料")}
+	names := []string{strings.Repeat("namespace_", 12) + "lookup", "team.list"}
+	draft := automationDraft{advanced: true, minutes: 5}
+	tt := foundationTester(a, 380, 760, func(c *ui.Context) {
+		a.settingsListSection(c, "任务设置", func() { a.automationGrantFields(c, &draft, false) })
+	})
+	for _, field := range []struct {
+		label   string
+		entries []string
+	}{{"auto-grant-roots", roots}, {"auto-grant-mcp", names}} {
+		scheduleClick(t, tt, field.label)
+		value := strings.Join(field.entries, "\n")
+		tt.Type(value)
+		tt.Frame()
+		tt.Command("selectAll")
+		tt.Command("copy")
+		if got := tt.Clipboard(); got != value {
+			t.Fatalf("%s copied %q, want %q; rect=%v draft=%q", field.label, got, value, foundationRect(t, tt, field.label), draft.roots)
+		}
+	}
+	task, err := automationTaskFromDraft(draft, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(task.Grant.Roots, append([]string{root}, roots...)) || !slices.Equal(task.Grant.MCPTools, names) {
+		t.Fatalf("grant entries changed after editing: roots=%q tools=%q", task.Grant.Roots, task.Grant.MCPTools)
 	}
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemoryStore } from "./store";
@@ -107,11 +107,16 @@ describe("memory canonical boundary", () => {
     });
   }
 
-  test("archiving an allowed in-root symlink moves the entry, not its target", async () => {
+  test("archiving an allowed in-root symlink preserves both the target and readable archive content", async () => {
     const f = fixture(); writeFileSync(join(f.memoryRoot, "real.md"), "keep target");
     symlinkSync("real.md", join(f.memoryRoot, "alias.md"));
     await f.store.archive({ projectRoot: f.projectRoot, name: "alias.md" });
     expect(readFileSync(join(f.memoryRoot, "real.md"), "utf8")).toBe("keep target");
+    const archive = join(f.memoryRoot, "archive");
+    const files = readdirSync(archive);
+    expect(files).toHaveLength(1);
+    expect(readFileSync(join(archive, files[0]), "utf8")).toBe("keep target");
+    expect(existsSync(join(f.memoryRoot, "alias.md"))).toBe(false);
   });
 
   test("missing roots remain absent on constructor/read/list; legitimate write creates them", async () => {

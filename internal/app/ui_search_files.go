@@ -117,7 +117,17 @@ func findProjectFileMatches(ctx context.Context, roots []string, query string, l
 			}
 		}
 		sort.Strings(paths)
-		for _, rel := range business.FilterMentionFiles(paths, query, min(len(paths), limit)) {
+		var exact, other []string
+		for _, p := range paths {
+			if strings.EqualFold(filepath.Base(p), query) {
+				exact = append(exact, p)
+			} else {
+				other = append(other, p)
+			}
+		}
+		ranked := exact[:min(len(exact), limit)]
+		ranked = append(ranked, business.FilterMentionFiles(other, query, limit-len(ranked))...)
+		for _, rel := range ranked {
 			result = append(result, searchFile{root: root, relative: rel})
 		}
 	}
@@ -154,7 +164,25 @@ func (a *App) searchFileItems(query string) []chat.NavigationSearchItem {
 			}},
 		)
 	}
+	counts := map[string]int{}
 	for _, file := range s.matches {
+		counts[file.root]++
+		if counts[file.root] > 8 {
+			root := file.root
+			items = append(items, chat.NavigationSearchItem{ID: "more-files:" + root, Section: "文件", Title: "在该项目中查看全部", Subtitle: root, Icon: icons.Search, Run: func() {
+				if root != a.projectRoot {
+					if err := a.switchWorkspace(root); err != nil {
+						a.showActionError(err)
+						return
+					}
+				}
+				a.navigate("files")
+				a.preview = nil
+				a.previewPath = ""
+				a.filesQuery = query
+			}})
+			continue
+		}
 		f := file
 		id := base64.RawURLEncoding.EncodeToString([]byte(f.root + "\x00" + f.relative))
 		subtitle := filepath.Base(f.root)
@@ -168,7 +196,7 @@ func (a *App) searchFileItems(query string) []chat.NavigationSearchItem {
 }
 
 func (a *App) startFileSearch(roots []string, query, scope string, keepMatches bool) {
-	a.loadFileSearch(&a.fileSearch, roots, query, scope, keepMatches, 8)
+	a.loadFileSearch(&a.fileSearch, roots, query, scope, keepMatches, 9)
 }
 func (a *App) loadFileSearch(s *fileSearchState, roots []string, query, scope string, keepMatches bool, limit int) {
 	// A new search supersedes a still-pending open from an earlier result.

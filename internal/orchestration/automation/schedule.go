@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -526,11 +527,37 @@ func PrepareManagedNotes(baseDir string, t Task) (dirPath, notesPath string, err
 	if err := os.MkdirAll(dirPath, 0o700); err != nil {
 		return "", "", err
 	}
-	if _, statErr := os.Stat(notesPath); os.IsNotExist(statErr) {
-		header := fmt.Sprintf("# %s — Automation Notes\n\n- Task ID: `%s`\n- Owner: `%s`\n\n## Run Notes\n", t.Name, t.ID, t.OwnerKind)
-		if err := os.WriteFile(notesPath, []byte(header), 0o600); err != nil {
+	info, err := os.Lstat(notesPath)
+	if os.IsNotExist(err) {
+		if err := initializeManagedNotes(dirPath, notesPath, t); err != nil {
 			return "", "", err
 		}
+		info, err = os.Lstat(notesPath)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", "", fmt.Errorf("自动化笔记不是普通文件：%s", notesPath)
 	}
 	return dirPath, notesPath, nil
+}
+
+func initializeManagedNotes(dirPath, notesPath string, t Task) error {
+	// Concurrent runs may start the same task. Publish a complete header
+	// without ever truncating notes that another run has started using.
+	f, err := os.CreateTemp(dirPath, ".notes-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, writeErr := fmt.Fprintf(f, "# %s — Automation Notes\n\n- Task ID: `%s`\n- Owner: `%s`\n\n## Run Notes\n", t.Name, t.ID, t.OwnerKind)
+	closeErr := f.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return err
+	}
+	if err := os.Link(f.Name(), notesPath); !os.IsExist(err) {
+		return err
+	}
+	return nil
 }

@@ -8,53 +8,10 @@
 - **不适用**：简单表内过滤文本框（请用 `input.TextField`）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{feedback,input,motion,audio}`、`internal/icons` 与 `internal/theme`；实际索引查询与动作路由留在宿主层。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/search/search.go`
-- 包路径：`sable/internal/business/components/search`
+[查看包定义](../../../internal/business/components/search/)。
 
-```go
-type QueryGuard struct{ /* unexported */ }
-func (g *QueryGuard) Next() uint64             // 递增查询代次并返回新 token
-func (g *QueryGuard) Current(token uint64) bool // 校验异步回调是否仍对应最新查询
-func (g *QueryGuard) Cancel()                  // 作废全部在途查询
-
-type Item struct {
-    ID       string
-    Group    string // 可选分组头（如 "会话" / "命令"）
-    Title    string
-    Subtitle string
-    Shortcut string
-    Icon     *ui.SVG
-    Disabled bool
-}
-
-type Model struct {
-    Key         string
-    Placeholder string
-    AriaLabel   string
-    Items       []Item
-    Loading     bool
-    ErrorText   string
-    EmptyTitle  string
-    EmptyHint   string
-    MaxHeight   float32 // 默认 340 DIP
-    AutoFocus   bool
-}
-
-type Props struct {
-    Model         Model
-    Query         *string
-    SelectedIndex *int
-    Sound         *audio.Service
-    OnQueryChange func(q string)
-    OnSelect      func(item Item)
-    OnClose       func()
-}
-
-func EmptyState(c *ui.Context, title, hint string) ui.Element
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例与异步隔离约定
 

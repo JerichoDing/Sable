@@ -110,8 +110,10 @@ func (a *App) loadReview(p *reviewPage, reset bool, offset int) {
 			}
 			if err == nil {
 				p.expanded = ""
-				if reset {
-					clear(p.chosen)
+				for key, m := range p.chosen {
+					if !q.Start.IsZero() && m.Modified.Before(q.Start) || !q.End.IsZero() && !m.Modified.Before(q.End) {
+						delete(p.chosen, key)
+					}
 				}
 			}
 			a.invalidate()
@@ -215,7 +217,13 @@ func (a *App) reviewView(c *ui.Context) {
 		ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			ui.TextInput(c, &p.start).Label("review-start").Placeholder("开始 YYYY-MM-DD（可空）").Grow(1).MinWidth(theme.TeamCardMinWidth)
 			ui.TextInput(c, &p.end).Label("review-end").Placeholder("结束 YYYY-MM-DD（可空）").Grow(1).MinWidth(theme.TeamCardMinWidth)
-			a.namedGhostButton(c, "review-load", "加载/重置", snapshot.Busy, func() { a.loadReview(p, true, 0) })
+			if len(p.chosen) > 0 {
+				ui.Text(c, "应用后仅保留日期范围内的选择").Wrap().FontSize(theme.FontCaption)
+			}
+			a.namedGhostButton(c, "review-load", "应用日期范围", snapshot.Busy, func() { a.loadReview(p, true, 0) })
+			if p.start != "" || p.end != "" {
+				a.namedGhostButton(c, "review-clear-dates", "清除日期", snapshot.Busy, func() { p.start, p.end = "", ""; a.loadReview(p, true, 0) })
+			}
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(theme.Space2).AlignItems(ui.Center).Children(func() {
 			ui.Text(c, "从上下文中找回思路 · 选择会话查看记录，或导出所选内容").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Grow(1).MinWidth(0).Wrap()
@@ -257,7 +265,7 @@ func (a *App) reviewView(c *ui.Context) {
 				if snapshot.Busy && !snapshot.Loaded {
 					message = "正在加载会话…"
 				} else if !snapshot.Loaded && snapshot.Err != "" {
-					message = "会话加载失败，请点击加载/重置重试。"
+					message = "会话加载失败，请重新应用日期范围。"
 				} else if !snapshot.Loaded {
 					message = "尚未加载会话。"
 				} else if data.list.Total > 0 && data.query.Offset > 0 {

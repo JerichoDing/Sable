@@ -8,41 +8,10 @@
 - **不适用**：可编辑代码缓冲区（请用 `input.TextArea`）；不可信的 Markdown 渲染。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{code,selection,audio}` 与 `internal/theme`；**永不执行代码**，超大文本默认受 `code.DefaultMaxLines`（400 行）保护。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/codeblock/codeblock.go`
-- 包路径：`sable/internal/business/components/codeblock`
+[查看包定义](../../../internal/business/components/codeblock/)。
 
-```go
-type Mode int
-const (
-    ModeCode Mode = iota // 必交模式 1：行号代码视图
-    ModeDiff             // 必交模式 2：双行号统一 Diff 视图
-)
-func (m Mode) String() string
-
-type Model struct {
-    Key         string
-    Filename    string
-    Language    string
-    Mode        Mode
-    Source      string  // ModeCode 源码文本
-    Unified     string  // ModeDiff 统一 diff 文本
-    AllowSwitch bool    // true 且同时具备 Source/Unified 时显示 Code/Diff 切换条
-    MaxLines    int     // <=0 默认 400
-    MaxHeight   float32 // >0 限制滚动视口最大高度
-    ShowCopy    bool
-}
-
-type Props struct {
-    Model        Model
-    Sound        *audio.Service
-    OnModeChange func(mode Mode)
-    OnCopy       func(raw string)
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例
 

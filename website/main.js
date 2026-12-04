@@ -9,7 +9,11 @@
   const syncSwitches = () => {
     const v = currentTheme();
     switches.forEach((group) =>
-      group.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === v)))
+      group.querySelectorAll("button").forEach((b) => {
+        const selected = b.dataset.value === v;
+        b.setAttribute("aria-checked", String(selected));
+        b.tabIndex = selected ? 0 : -1;
+      })
     );
   };
   const setTheme = (v) => {
@@ -144,11 +148,18 @@
       <li><span>docs/design-tokens.md</span><b class="add">+2</b><b class="del">−1</b></li>
     </ul>`));
 
+  const showReplay = () => {
+    const replay = push(el("button", "replay", "↻ 重播演示"));
+    replay.type = "button";
+    replay.addEventListener("click", script);
+  };
+
   const script = async () => {
     const id = ++runId;
     thread.innerHTML = "";
     if (sessionStatus) sessionStatus.textContent = "运行中 · 统一设计方案";
     await sleep(500);
+    if (id !== runId) return;
     userMsg("侧栏展开时太宽，收起后又不好看，从统一设计的角度调整一下。");
     await sleep(600);
     if (id !== runId) return;
@@ -159,16 +170,16 @@
     await aiMsg("展开宽度从 232 收到 224，拖拽范围限制在 200–288；收起后改成 56 宽的单列图标轨，所有按钮统一为 36 方格，和展开态一一对应。", id);
     if (id !== runId) return;
     await sleep(300);
+    if (id !== runId) return;
     changes();
     await sleep(500);
+    if (id !== runId) return;
     await tool("run", "运行", "go test ./internal/...", 1500, id);
     if (id !== runId) return;
     await aiMsg("测试全部通过。可以点左上角的按钮看看收起后的效果。", id);
     if (id !== runId) return;
     if (sessionStatus) sessionStatus.textContent = "已完成 · 4 个文件";
-    const replay = push(el("button", "replay", "↻ 重播演示"));
-    replay.type = "button";
-    replay.addEventListener("click", script);
+    showReplay();
   };
 
   form.addEventListener("submit", async (e) => {
@@ -178,13 +189,24 @@
     const id = ++runId; // interrupts the scripted demo
     input.value = "";
     thread.querySelector(".replay")?.remove();
+    thread.querySelector(".thinking")?.closest(".msg")?.remove();
+    thread.querySelector(".caret")?.classList.remove("caret");
+    const pending = thread.querySelector(".spin")?.parentElement;
+    if (pending) {
+      pending.textContent = "—";
+      pending.setAttribute("aria-label", "已停止");
+    }
+    if (sessionStatus) sessionStatus.textContent = "回复中";
     userMsg(text);
     await aiMsg("这是网页上的演示，不会真的调用模型。下载 Sable、接上你自己的模型，它就能读代码、改文件、跑测试，或者帮你安排一支 Bot 团队。", id);
+    if (id !== runId) return;
+    if (sessionStatus) sessionStatus.textContent = "已回复";
+    showReplay();
   });
 
   // Start the scripted conversation the first time the window is on screen.
   const demoIO = new IntersectionObserver((entries) => {
-    if (entries.some((en) => en.isIntersecting)) { demoIO.disconnect(); script(); }
+    if (entries.some((en) => en.isIntersecting)) { demoIO.disconnect(); if (runId === 0) script(); }
   }, { threshold: 0.35 });
   demoIO.observe(win);
 })();

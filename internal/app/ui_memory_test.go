@@ -978,6 +978,10 @@ func TestMemorySwitchKeepsUnsavedDraftUntilConfirmed(t *testing.T) {
 	memoryTestRead(t, a, f, q, "one.md", "original", "rev")
 	a.memDraft.Value = "unsaved draft"
 	tt.Frame()
+	scheduleClick(t, tt, "memory-file-one.md")
+	if len(q.jobs) != 0 || a.memDraft.Value != "unsaved draft" {
+		t.Fatal("reselecting the active file must preserve its draft")
+	}
 	scheduleClick(t, tt, "memory-file-two.md")
 	if a.memSelName != "one.md" || len(q.jobs) != 0 {
 		t.Fatal("switch started before confirmation")

@@ -124,6 +124,9 @@ func (ch *Chat) messageRowView(c *ui.Context, row transcriptRow) {
 								}
 							})
 						}
+						if ch.showFindHit(c, transcriptChunkKey{m.id, row.chunkIdx}, row.chunkText, ch.pal.Text) {
+							return
+						}
 						if streamingTail {
 							markdown.Stream(c, row.chunkText, &ch.md).FixedLineHeight(ch.contentLineHeight(theme.ChatAssistantLine))
 							ch.streamIndicator(c, m)
@@ -272,6 +275,9 @@ func (ch *Chat) userMessage(c *ui.Context, m *message) {
 					}
 					if m.text != "" {
 						text := m.text
+						if ch.showFindHit(c, transcriptChunkKey{m.id, 0}, text, ch.pal.OnUserBubble) {
+							return
+						}
 						if m.automationSource {
 							label := "自动化任务"
 							if m.automationName != "" {
@@ -535,7 +541,7 @@ func (ch *Chat) transcriptView(c *ui.Context, paneWidth float32, msgs []*message
 			}
 			outer.Children(func() {
 				content := ui.Column(c).FillWidth().MaxWidth(theme.ChatContentMaxWidth).MinWidth(0)
-				if ch.find.open && ch.find.index >= 0 && ch.find.index < len(ch.find.hits) && ch.find.hits[ch.find.index] == i {
+				if ch.find.open && ch.find.index >= 0 && ch.find.index < len(ch.find.hits) && ch.find.hits[ch.find.index].row == i {
 					content.Background(ch.pal.AccentTint).Radius(theme.RadiusInput).Border(theme.BorderHairline, ch.pal.AccentBorder).Label("当前查找结果")
 				}
 				if !ch.find.open && i == linkedRow {

@@ -29,8 +29,8 @@ func (a *App) startAutomation() {
 		OnChanged: func() {
 			a.reloadAutoTasks()
 			a.onMain(func() {
-				if autoHistoryOpen != "" {
-					a.loadAutoHistory(autoHistoryOpen)
+				if a.autoHistory.taskID != "" {
+					a.loadAutoHistory(a.autoHistory.taskID)
 				}
 			})
 		},

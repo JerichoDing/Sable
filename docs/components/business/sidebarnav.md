@@ -10,73 +10,10 @@
 
 宿主的展开侧栏将置顶与 Bot 放在同一滚动区，其内容高度上限为主导航与底栏之间空间的 `theme.SidebarBotsMaxPercent`（40%）。最近对话、群聊与工作台在下方独立滚动。选中搜索结果时，宿主展开目标分区并将对应行滚入视口，之后用户可继续手动滚动。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/sidebarnav/sidebarnav.go`
-- 包路径：`sable/internal/business/components/sidebarnav`
+[查看包定义](../../../internal/business/components/sidebarnav/)。
 
-```go
-type NavItem struct {
-    ID       string
-    Label    string
-    Subtitle string
-    Badge    string
-    Icon     *ui.SVG
-    Running  bool // 显示 Accent 运行状态点
-    Private  bool // 显示私密锁图标
-    Disabled bool
-}
-
-type Section struct {
-    ID       string
-    Title    string
-    Items    []NavItem
-    Action   string // 可选分区头部动作（如 "新建"）
-    ActionID string
-}
-
-type Model struct {
-    Key           string
-    WorkspaceName string
-    WorkspaceHint string
-    ActiveID      string
-    Collapsed     bool    // true 切换至 56-DIP 图标轨
-    Width         float32 // <=0 默认 theme.SidebarWidth (224)
-    TopInset      float32 // 顶部标题栏 / macOS 红绿灯安全区
-    SearchLabel   string
-    Sections      []Section
-    PrimaryAction string
-    FooterLabel   string
-}
-
-type Props struct {
-    Model             Model
-    CollapsedSections map[string]bool // 受控分组折叠表
-    Scroll            *ui.ScrollState
-    Sound             *audio.Service
-    OnSwitchWorkspace func()
-    OnToggleCollapse  func()
-    OnSearch          func()
-    OnPrimaryAction   func()
-    OnSectionAction   func(actionID string)
-    OnSelect          func(item NavItem)
-    OnFooterClick     func()
-}
-
-type RowOptions struct {
-    Key           string
-    Icon          *ui.SVG
-    Label         string
-    Selected      bool
-    SelectedLabel string // 可选非颜色选中条的无障碍标签
-    Disabled      bool
-    Sound         *audio.Service
-    OnClick       func()
-}
-
-func NavRow(c *ui.Context, opts RowOptions) ui.Element
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例
 

@@ -8,50 +8,10 @@
 - **不适用**：悬停（hover）、焦点移动、禁用/忙态控件、后台任务事件、流式 token、界面重绘、失败未执行的动作以及任务结束长提示音（后者由 `internal/notification` 负责）。
 - **依赖与边界**：仅依赖 Go 标准库与 `github.com/egoist/mygo/audio`；不依赖任何 UI 或业务包；播放器通过 `Player` 接口可注入测试 fake。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/audio/audio.go`（测试：`internal/components/audio/audio_test.go`）
-- 包路径：`sable/internal/components/audio`
+[查看包定义](../../../internal/components/audio/)。
 
-```go
-type Event string
-const (
-    EventPress   Event = "press"   // 常规按钮点击/激活
-    EventTick    Event = "tick"    // 开关/复选/单选/Tab/分段切换
-    EventRelease Event = "release" // 关闭/取消/删除/收起
-    EventPage    Event = "page"    // 导航/路由切换
-    EventPulse   Event = "pulse"   // 主提交：发送/保存/提交/创建
-)
-func (e Event) Valid() bool
-
-type Player interface {
-    Play(event Event) error
-    Close() error
-}
-
-type Options struct {
-    Enabled     bool          // 默认 false（关闭）
-    MinInterval time.Duration // 并发去重/限流窗口，默认 35ms
-    Now         func() time.Time
-}
-
-type Service struct{ /* unexported */ }
-func New(player Player, opts Options) *Service
-func (s *Service) SetEnabled(enabled bool)
-func (s *Service) Enabled() bool
-func (s *Service) Play(event Event) error
-func (s *Service) Audition(event Event) error
-func (s *Service) LastError() error
-func (s *Service) Close() error
-
-type NativePlayer struct{ /* unexported */ }
-func NewNativePlayer() *NativePlayer
-func (p *NativePlayer) Play(event Event) error
-func (p *NativePlayer) Close() error
-
-func Bind(s *Service)
-func Emit(explicit *Service, event Event)
-```
 
 ## 3. 最小可运行示例与受控约定
 

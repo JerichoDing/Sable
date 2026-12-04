@@ -8,48 +8,10 @@
 - **不适用**：模型纯文字思维链（请用 `thinking`）或独立任务队列（请用 `taskrows`）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{feedback,motion,typography,audio}`、`internal/icons` 与 `internal/theme`；工具入参/输出脱敏与截断策略由上游协议/聊天层保障。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/toolchips/toolchips.go`
-- 包路径：`sable/internal/business/components/toolchips`
+[查看包定义](../../../internal/business/components/toolchips/)。
 
-```go
-type Status int
-const (
-    StatusRunning Status = iota
-    StatusSuccess
-    StatusFailed
-    StatusCancelled
-)
-
-type ToolItem struct {
-    ID       string        // 稳定工具调用 ID
-    Name     string        // 工具名，如 "read" / "bash" / "edit"
-    Summary  string        // 简短参数/目标摘要
-    Detail   string        // 可选已脱敏只读输入/输出详情
-    Status   Status
-    Duration time.Duration // 可选耗时
-}
-
-type Model struct {
-    Key          string
-    SummaryTitle string // 可选覆盖，默认 "N 次工具调用"
-    MessageCount int    // 可选伴随消息计数
-    Items        []ToolItem
-}
-
-type Props struct {
-    Model          Model
-    Expanded       *bool          // 汇总区受控展开态
-    ExpandedItemID *string        // 可选：当前展开详情的单个 ToolItem.ID
-    Sound          *audio.Service
-    OnToggle       func(expanded bool)
-    OnSelectItem   func(item ToolItem)
-}
-
-func View(c *ui.Context, props Props) ui.Element
-func Rows(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例
 

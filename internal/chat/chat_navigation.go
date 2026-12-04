@@ -142,7 +142,8 @@ func (ch *Chat) sidebarSessions(c *ui.Context, revealID string, sessions []sessi
 		}
 		title := sessionTitle(s)
 		tip := title + " · 右键管理会话"
-		ui.Row(c.Key("sidebar-session-row-" + s.id)).FillWidth().AlignItems(ui.Center).Children(func() {
+		surface := ui.Row(c.Key("sidebar-session-row-" + s.id)).FillWidth().AlignItems(ui.Center)
+		surface.Children(func() {
 			height := theme.ControlHeightPill
 			if preview {
 				height = theme.SessionRowHeight
@@ -153,14 +154,6 @@ func (ch *Chat) sidebarSessions(c *ui.Context, revealID string, sessions []sessi
 			if revealID == s.id {
 				row.ScrollIntoView()
 			}
-			bg := ui.Transparent
-			switch {
-			case s.current || (!disabled && row.Pressed()):
-				bg = ch.pal.Press
-			case !disabled && (row.Hovered() || row.FocusVisible()):
-				bg = ch.pal.Hover
-			}
-			row.Background(components.ColorFade(c, row, "bg", bg))
 			if row.FocusVisible() {
 				row.Border(theme.BorderHairline, ch.pal.FocusRing)
 			}
@@ -249,7 +242,10 @@ func (ch *Chat) sidebarSessions(c *ui.Context, revealID string, sessions []sessi
 				}
 			}
 			if !s.teamSession {
-				ch.sidebarSessionActions(c, s, origin, disabled)
+				action, open := ch.sidebarSessionActions(c, s, origin, disabled)
+				components.StyleActionRow(c, surface, s.current || open, row, action)
+			} else {
+				components.StyleActionRow(c, surface, s.current, row)
 			}
 		})
 		if ch.RenderSessionChildren != nil {

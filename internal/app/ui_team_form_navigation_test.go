@@ -18,6 +18,9 @@ func TestTeamBotFormEscapeKeepsDraftAndCopyParent(t *testing.T) {
 	bot := a.teamUI.bots[0]
 	a.editTeamBot(bot)
 	tt := foundationTester(a, 1000, 1200, a.teamView)
+	if form, ok := tt.Access("Bot 详情表单"); !ok || form.Role != ui.RoleForm {
+		t.Fatal("missing accessible bot form")
+	}
 	scheduleClick(t, tt, "编辑Bot 名称")
 	tt.Type(" draft")
 	want := a.teamUI.draft.Name
@@ -69,6 +72,9 @@ func TestTeamGroupFormEscapeKeepsMembershipDraft(t *testing.T) {
 	a.nav, a.teamUI.tab = "team", 1
 	tt := foundationTester(a, 800, 1000, a.teamView)
 	scheduleClick(t, tt, "创建群聊")
+	if form, ok := tt.Access("创建群聊表单"); !ok || form.Role != ui.RoleForm {
+		t.Fatal("missing accessible group form")
+	}
 	scheduleClick(t, tt, "编辑群名称")
 	tt.Type("New group")
 	member := a.teamUI.bots[1]

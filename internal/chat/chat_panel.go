@@ -286,6 +286,11 @@ func (ch *Chat) rightPanelView(c *ui.Context) {
 				}
 			})
 			ch.detailSection(c, "本次会话", func() {
+				if id := ch.currentSessionID(); id != "" {
+					if ch.detailLink(c, "detail-copy-id", "复制完整会话 ID", id).Clicked() {
+						c.Services().WriteClipboard(id)
+					}
+				}
 				if ch.detailLink(c, "detail-changes", "查看工作目录变更", "文件变更").Clicked() {
 					ch.toggleChanges()
 					ch.changes.fromDetails = true

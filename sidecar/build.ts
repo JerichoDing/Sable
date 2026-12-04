@@ -5,6 +5,7 @@
 // 注意：不用 Bun.build() API——它在 compile:true 下忽略 outfile 的
 // 文件名（产物名取 entrypoint basename），已实测踩坑；CLI 版正常。
 import { $ } from "bun";
+import { bunTarget, output } from "./scripts/build-target.ts";
 import { publishBinary } from "./scripts/publish-binary";
 
 const sdk = await Bun.file(
@@ -12,11 +13,13 @@ const sdk = await Bun.file(
 ).json();
 const sdkVersion = sdk.version ?? "unknown";
 
-await publishBinary("dist/pi-sidecar", async (candidate) => {
-  await $`bun build src/main.ts src/runtime/codemode-worker.ts --compile --outfile ${candidate} --define PI_SDK_VERSION=${JSON.stringify(sdkVersion)}`;
-  if (process.platform === "darwin") {
+const flags = bunTarget ? [`--target=${bunTarget}`] : [];
+
+await publishBinary(output, async (candidate) => {
+  await $`bun build src/main.ts src/runtime/codemode-worker.ts --compile ${flags} --outfile ${candidate} --define PI_SDK_VERSION=${JSON.stringify(sdkVersion)}`;
+  if (!bunTarget && process.platform === "darwin") {
     await $`codesign -f -s - ${candidate}`.quiet();
     await $`codesign --verify --strict ${candidate}`.quiet();
   }
 });
-console.log(`built dist/pi-sidecar (pi-sdk ${sdkVersion})`);
+console.log(`built ${output} (pi-sdk ${sdkVersion})`);

@@ -32,7 +32,10 @@ func (f *reviewFake) List(_ context.Context, q review.Query) (review.ListPage, e
 	if id == "" {
 		id = "s1"
 	}
-	return review.ListPage{Sessions: []review.Session{{ID: id, File: "one.jsonl", ProjectRoot: q.ProjectRoot, Version: "v1", Modified: time.Date(2026, 11, 10, 10, 0, 0, 0, time.Local)}}, Total: 51, HasMore: q.Offset == 0}, nil
+	if q.Offset > 0 {
+		id += "-next"
+	}
+	return review.ListPage{Sessions: []review.Session{{ID: id, File: id + ".jsonl", ProjectRoot: q.ProjectRoot, Version: "v1", Modified: time.Date(2026, 11, 10, 10, 0, 0, 0, time.Local)}}, Total: 51, HasMore: q.Offset == 0}, nil
 }
 
 func TestReviewUsesRealSessionTitleAndAccessibleActions(t *testing.T) {
@@ -126,16 +129,18 @@ func TestReviewUISelectionPagingAndExport(t *testing.T) {
 	if fake.lists[len(fake.lists)-1].Offset != review.PageSize || len(a.review.chosen) != 1 {
 		t.Fatal("list page lost selection")
 	}
+	click("选择会话 s1-next")
+	click("review-load")
 	click("review-export")
-	if len(fake.exported) != 1 || fake.exportQuery.ProjectRoot != a.projectRoot {
+	if len(fake.exported) != 2 || fake.exported[0].ID == fake.exported[1].ID || fake.exportQuery.ProjectRoot != a.projectRoot {
 		t.Fatal("selection export wrong")
 	}
 	if a.review.result.Current().Data.report == "" {
 		t.Fatal("report not surfaced")
 	}
 	click("review-load")
-	if len(a.review.chosen) != 0 || a.review.result.Current().Data.current != nil {
-		t.Fatal("reload failed to reset selection and preview")
+	if len(a.review.chosen) != 2 || a.review.result.Current().Data.current != nil {
+		t.Fatal("reapplying dates should preserve both selections and close the preview")
 	}
 }
 

@@ -11,6 +11,7 @@
 package diagnostics
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -24,25 +25,25 @@ const maxLineRunes = 1024
 
 // Snapshot holds strictly non-sensitive runtime status metadata.
 type Snapshot struct {
-	GeneratedAt    time.Time
-	AppName        string
-	AppEnv         string
-	GoVersion      string
-	GOOS           string
-	GOARCH         string
-	HomeDir        string
-	DataDir        string
-	ConfigDir      string
-	ProjectRoot    string
-	ProjectCount   int
-	SidecarStatus  string
-	SidecarPath    string
-	ActiveModel    string
-	ModelCount     int
-	MCPServerCount int
-	SkillCount     int
-	SessionID      string
-	MessageStyle   string
+	GeneratedAt      time.Time
+	AppName          string
+	AppEnv           string
+	GoVersion        string
+	GOOS             string
+	GOARCH           string
+	HomeDir          string
+	DataDir          string
+	ConfigDir        string
+	ProjectRoot      string
+	ProjectCount     int
+	SidecarStatus    string
+	SidecarPath      string
+	ActiveModel      string
+	ModelCount       int
+	MCPServerCount   int
+	SkillCount       int
+	SessionID        string
+	MessageStyle     string
 	Appearance       string
 	ColorTheme       string
 	RecentErrors     []string
@@ -50,7 +51,8 @@ type Snapshot struct {
 	TelemetryTraces  string
 }
 
-var secretPattern = regexp.MustCompile(`(?i)\b(sk-[a-z0-9_-]{8,}|ghp_[a-z0-9]{16,}|gho_[a-z0-9]{16,}|xox[baprs]-[a-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._~+/-]{12,}|(?:api[_-]?key|token|secret|password)\s*[=:]\s*["']?[^\s"',;]{6,})`)
+var secretPattern = regexp.MustCompile(`(?i)\b(sk-[a-z0-9_-]{8,}|ghp_[a-z0-9]{16,}|gho_[a-z0-9]{16,}|xox[baprs]-[a-z0-9-]{10,}|Bearer\s+[A-Za-z0-9._~+/-]{12,})`)
+var credentialField = regexp.MustCompile(`(?i)["']?\b(?:api[_-]?key|(?:access[_-]?|refresh[_-]?)?token|(?:client[_-]?)?secret|password)["']?\s*[=:]\s*(?:"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[^\s,"';}]+)`)
 
 // CleanLine scrubs the user's home directory, secret-like tokens, control
 // characters, and caps line length.
@@ -62,6 +64,7 @@ func CleanLine(line, home string) string {
 		s = strings.ReplaceAll(s, home, "~")
 	}
 	s = secretPattern.ReplaceAllString(s, "[REDACTED]")
+	s = credentialField.ReplaceAllString(s, "[REDACTED]")
 	r := []rune(s)
 	if len(r) > maxLineRunes {
 		return string(r[:maxLineRunes]) + " …[cut]"
@@ -169,11 +172,16 @@ func Export(s Snapshot, outDir string) (string, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	name := fmt.Sprintf("Sable-diagnostics-%s.txt", now.Format("20060102-150405"))
-	path := filepath.Join(outDir, name)
-	body := Format(s)
-	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+	s.GeneratedAt = now
+	file, err := os.CreateTemp(outDir, "Sable-diagnostics-"+now.Format("20060102-150405")+"-*.txt")
+	if err != nil {
+		return "", fmt.Errorf("创建诊断文件失败：%w", err)
+	}
+	_, writeErr := file.WriteString(Format(s))
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		_ = os.Remove(file.Name())
 		return "", fmt.Errorf("写入诊断文件失败：%w", err)
 	}
-	return path, nil
+	return file.Name(), nil
 }

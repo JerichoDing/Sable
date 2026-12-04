@@ -150,6 +150,17 @@ func TestConversationDockSplitKeepsTabsAndClosesPinnedPane(t *testing.T) {
 	if _, ok := tt.Find("刷新文件树"); !ok {
 		t.Fatal("file pane missing in split")
 	}
+	tt.SetLocale("en")
+	for _, percent := range []float32{1, 99} {
+		d.splitPercent = percent
+		tt.Frame()
+		dock := foundationRect(t, tt, "会话工作面板")
+		divider := foundationRect(t, tt, "Divider")
+		center := divider.X + divider.W/2
+		if center-dock.X < theme.WorkspacePanelMinWidth || dock.X+dock.W-center < theme.WorkspacePanelMinWidth {
+			t.Fatalf("split %.0f squeezed a pane: divider=%+v dock=%+v", percent, divider, dock)
+		}
+	}
 	tt.SetSize(680, 580)
 	tt.Frame()
 	if _, ok := tt.Find("刷新文件树"); ok {
@@ -397,13 +408,13 @@ func TestFilePreviewBoundedAndErrors(t *testing.T) {
 	if !p.tooBig || len(p.text) != 64*1024 || p.loadErr != "" {
 		t.Fatalf("bad bounded preview %+v", p)
 	}
-	if p = readFilePreview(root); p.loadErr == "" {
+	if p = readFilePreview(root); p.unsupported == "" {
 		t.Fatal("directory accepted as text")
 	}
 	if err := os.WriteFile(path, []byte{0, 1, 2}, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if p = readFilePreview(path); p.loadErr == "" {
+	if p = readFilePreview(path); p.unsupported == "" {
 		t.Fatal("binary accepted as text")
 	}
 	n := &fileNode{path: filepath.Join(root, "missing")}

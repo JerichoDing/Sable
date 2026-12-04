@@ -9,71 +9,10 @@
 - `form.Grid2`：双列等宽紧凑属性网格（参考 `FineTuneCard` 的 `grid-cols-2 gap-2`）。
 - `form.InputWithAction`：内凹组合输入栏 + 主提交按钮（参考 Beautiful UI `EmailCapture` 的 `h-9 rounded-control bg-inset px-3 shadow-hairline` + 右侧提交按钮）。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/form/form.go`
-- 包路径：`sable/internal/components/form`
+[查看包定义](../../../internal/components/form/)。
 
-```go
-type CardOptions struct {
-    Key          string
-    Title        string
-    Subtitle     string
-    StatusLabel  string
-    StatusEdited bool
-    Dirty        bool
-    Busy         bool
-    Disabled     bool
-    ErrorText    string
-    SubmitLabel  string
-    CancelLabel  string
-    ResetLabel   string
-    FooterLeft   func()
-    Sound        *audio.Service
-    OnSubmit     func()
-    OnCancel     func()
-    OnReset      func()
-}
-
-type FieldOptions struct {
-    Key         string
-    Label       string
-    Hint        string
-    Description string
-    Error       string
-    Required    bool
-}
-
-type RowOptions struct {
-    Key         string
-    Label       string
-    Description string
-    Badge       string
-    Divider     bool
-}
-
-type InputActionOptions struct {
-    Key          string
-    Label        string
-    Placeholder  string
-    ActionLabel  string
-    Icon         *ui.SVG
-    TrailingIcon *ui.SVG
-    Error        string
-    Busy         bool
-    Disabled     bool
-    CanSubmit    bool
-    Sound        *audio.Service
-    OnChange     func(string)
-    OnSubmit     func(string)
-}
-
-func Card(c *ui.Context, opts CardOptions, body func()) ui.Element
-func Field(c *ui.Context, opts FieldOptions, control func()) ui.Element
-func Row(c *ui.Context, opts RowOptions, control func()) ui.Element
-func Grid2(c *ui.Context, key string, cells ...func()) ui.Element
-func InputWithAction(c *ui.Context, value *string, opts InputActionOptions) ui.Element
-```
 
 ## 3. 状态矩阵、明暗 Token、动效、无障碍与音效
 

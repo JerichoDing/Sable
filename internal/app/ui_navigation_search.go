@@ -54,8 +54,22 @@ func (a *App) sidebarSuggestions(query string) []chat.NavigationSearchItem {
 	// Keep matching identities reachable even when many conversations and
 	// files match the same name; the full search retains all results.
 	fileLimit := min(3, maxSuggestions-len(sessions)-min(2, len(routes)))
-	sessions = append(sessions, files[:min(len(files), fileLimit)]...)
-	return append(sessions, routes[:min(len(routes), maxSuggestions-len(sessions))]...)
+	var leading []chat.NavigationSearchItem
+	var suggestions, more []chat.NavigationSearchItem
+	for _, f := range files {
+		if strings.HasPrefix(f.ID, "file:") && strings.EqualFold(f.Title, strings.TrimSpace(query)) {
+			leading = append(leading, f)
+		} else if strings.HasPrefix(f.ID, "more-files:") {
+			more = append(more, f)
+		} else {
+			suggestions = append(suggestions, f)
+		}
+	}
+	results := append(leading[:min(len(leading), fileLimit)], sessions...)
+	results = append(results, suggestions[:min(len(suggestions), max(0, fileLimit-len(leading)))]...)
+	results = append(results, more...)
+	results = append(results, routes...)
+	return results[:min(maxSuggestions, len(results))]
 }
 
 func (a *App) addProjectSessionSearchItems(index *business.SearchCoordinator[chat.NavigationSearchItem]) {

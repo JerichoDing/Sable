@@ -8,48 +8,10 @@
 - **严禁事项**：**绝不伪造实时视频流、录屏红点（REC）或教学演示画面**；未授权或尚未捕获时必须诚实展示对应状态。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,feedback,typography,audio}`、`internal/icons` 与 `internal/theme`；屏幕捕获权限检测与 CDP 截图完全留在宿主层。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/agentscreen/agentscreen.go`
-- 包路径：`sable/internal/business/components/agentscreen`
+[查看包定义](../../../internal/business/components/agentscreen/)。
 
-```go
-type Mode int
-const (
-    ModeWorking Mode = iota // 必交模式 1：展示真实画面（ScreenSlot）或明确不可用态
-    ModeLoading             // 必交模式 2：初始化/捕获中占位与像素动效
-)
-func (m Mode) String() string
-
-type Availability int
-const (
-    Available    Availability = iota // 已获授权且已有真实画面
-    Unauthorized                     // 缺少系统屏幕录制/辅助权限
-    Empty                            // 尚未捕获画面
-    Failed                           // 捕获或连接失败
-)
-
-type Model struct {
-    Key          string
-    Mode         Mode
-    Availability Availability
-    Title        string  // 如 "桌面实时预览" / "托管浏览器画面"
-    StatusText   string  // 如当前 URL、目标名或状态说明
-    OpenLabel    string  // 可选打开按钮文案，默认 "打开"
-    Height       float32 // 预览区高度（<=0 取默认 16:10 高度）
-    ErrorText    string  // Availability==Failed 时展示
-}
-
-type Props struct {
-    Model      Model
-    ScreenSlot func() // Available + ModeWorking 时由调用方渲染真实 ui.Image
-    Sound      *audio.Service
-    OnOpen     func() // 可选：聚焦/打开目标窗口回调
-    OnRefresh  func() // 可选：重新捕获画面回调
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例
 

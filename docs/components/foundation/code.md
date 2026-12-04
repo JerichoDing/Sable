@@ -8,57 +8,10 @@
 - **不适用**：可编辑源码编辑器（请用 `input.TextArea` 或专业编辑器集成）。
 - **依赖与边界**：仅依赖 `internal/theme`、`internal/icons`、`internal/components/motion`、`internal/components/audio` 与 MyGo `ui`。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/code/code.go`
-- 包路径：`sable/internal/components/code`
+[查看包定义](../../../internal/components/code/)。
 
-```go
-const DefaultMaxLines = 400 // 超大输入默认截断保护，保障帧时间
-
-type CodeOptions struct {
-    Key       string
-    Filename  string
-    Language  string
-    Source    string
-    MaxLines  int     // <=0 时使用 DefaultMaxLines
-    MaxHeight float32
-    ShowCopy  bool
-    Sound     *audio.Service
-    OnCopy    func(raw string) // 可选自定义复制；nil 时写系统剪贴板
-}
-
-type DiffKind int
-const (
-    DiffContext DiffKind = iota
-    DiffAdd
-    DiffDel
-    DiffHunk
-)
-
-type DiffLine struct {
-    OldLine int // 0 表示该侧无行号
-    NewLine int
-    Kind    DiffKind
-    Text    string
-}
-
-type DiffOptions struct {
-    Key       string
-    Filename  string
-    Unified   string
-    Lines     []DiffLine // 非空时优先于 Unified
-    MaxLines  int
-    MaxHeight float32
-    ShowCopy  bool
-    Sound     *audio.Service
-    OnCopy    func(raw string)
-}
-
-func ParseUnifiedDiff(raw string) (lines []DiffLine, additions int, deletions int)
-func CodeView(c *ui.Context, opts CodeOptions) ui.Element
-func DiffView(c *ui.Context, opts DiffOptions) ui.Element
-```
 
 ## 3. 最小可运行示例
 

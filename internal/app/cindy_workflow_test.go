@@ -356,7 +356,7 @@ func TestCindyProjectRunRecoveryRealSDK(t *testing.T) {
 	}
 	tt.SetDark(false)
 	frame()
-	if !tt.HasText("本任务 $0.04") {
+	if !tt.HasText("会话估算费用 $0.04") {
 		t.Fatalf("composer did not show SDK session price: %v", tt.Texts())
 	}
 	snapshot("light-completed")
@@ -591,7 +591,7 @@ func TestCindyResponsiveSettingsAndProjectActions(t *testing.T) {
 			}
 			inside("关闭模型服务商配置")
 			inside("取消服务商编辑")
-			inside("添加模型")
+			inside("创建服务商与模型")
 			if size.w == 1180 {
 				snapshot("dark-model-drawer")
 			}

@@ -249,10 +249,8 @@ func (ch *Chat) currentTitle() string {
 			if ch.team.binding.ProjectTitle != "" {
 				return ch.team.binding.ProjectTitle
 			}
-			for _, msg := range ch.messages {
-				if msg.mine && msg.text != "" {
-					return sessionPreview(msg.text)
-				}
+			if title := ch.firstPromptTitle(); title != "" {
+				return title
 			}
 		}
 		return ch.team.binding.Name
@@ -263,22 +261,41 @@ func (ch *Chat) currentTitle() string {
 	}
 	for _, s := range directory {
 		if s.current {
-			return orDefault(s.name, orDefault(s.firstMessage, "新会话"))
+			if title := orDefault(s.name, s.firstMessage); title != "" {
+				return title
+			}
+			break
 		}
 	}
 	if ch.manager != nil {
 		for _, s := range ch.manager.directory[ch.projectRoot] {
 			if s.id == ch.sessionID {
-				return sessionTitle(s)
+				if title := orDefault(s.name, s.firstMessage); title != "" {
+					return title
+				}
+				break
 			}
 		}
 	}
+	return orDefault(ch.firstPromptTitle(), "新会话")
+}
+
+func (ch *Chat) firstPromptTitle() string {
 	for _, msg := range ch.messages {
 		if msg.mine {
-			return sessionPreview(msg.text)
+			if title := sessionPreview(msg.text); title != "" {
+				return title
+			}
+			if len(msg.files) > 0 {
+				name := orDefault(msg.files[0].name, "附件")
+				if len(msg.files) > 1 {
+					return fmt.Sprintf("%s 等 %d 个附件", name, len(msg.files))
+				}
+				return name
+			}
 		}
 	}
-	return "新会话"
+	return ""
 }
 
 func (ch *Chat) CurrentTitle() string { return ch.currentTitle() }

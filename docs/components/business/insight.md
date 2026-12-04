@@ -8,50 +8,10 @@
 - **不适用**：仅有单条汇总数据时强行画折线图，或将未核对的 SDK token 估算呈现为真实账单。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{button,overlay,surface,typography,audio}`、`internal/icons` 与 `internal/theme`。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/insight/insight.go`
-- 包路径：`sable/internal/business/components/insight`
+[查看包定义](../../../internal/business/components/insight/)。
 
-```go
-type DataPoint struct {
-    Label string
-    Value float64
-    Unit  string
-}
-
-type Card struct {
-    ID            string
-    Title         string
-    Metric        string      // 主指标（如 "12,480 tokens" 或 "用量未知"）
-    Delta         string      // 可选变化率（如 "+14%"），为空时隐藏
-    DeltaPositive bool
-    Summary       string
-    Series        []DataPoint // 真实序列；len(Series) < 2 时整洁省略图表
-    FollowUpLabel string      // 可选后续问题按钮文案
-}
-
-type Model struct {
-    Key        string
-    Header     string // 如 "用量概览"
-    Cards      []Card
-    ErrorText  string
-    EmptyTitle string
-    EmptyHint  string
-}
-
-type Props struct {
-    Model         Model
-    PageIndex     *int              // 受控分页下标
-    SelectedPoint *int              // 可选键盘探查数据点下标
-    Sound         *audio.Service
-    OnPageChange  func(index int)
-    OnFollowUp    func(card Card)
-    OnRetry       func()
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例
 

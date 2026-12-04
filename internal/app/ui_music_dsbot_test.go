@@ -26,7 +26,7 @@ func TestSettingsCrossSectionLiveSearch(t *testing.T) {
 	}
 	tt.Type("secret")
 	tt.Frame()
-	if !tt.HasText("团队密钥库（Secrets Vault）") || tt.HasText("默认模型") {
+	if results := a.findSettings("secret"); len(results) != 1 || results[0].tab.id != "secrets" || tt.HasText("默认模型") {
 		t.Fatalf("settings search did not filter to secrets section (query=%q, texts=%v)", a.settingsQuery, tt.Texts())
 	}
 

@@ -8,57 +8,10 @@
 - **不适用**：静态错误提醒或确认操作（请用 `typography.Badge` 或 `approval`）。
 - **依赖与边界**：仅依赖 `internal/theme`、`internal/components/audio` 与 MyGo `ui`；不持有业务计时器。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/components/feedback/feedback.go`
-- 包路径：`sable/internal/components/feedback`
+[查看包定义](../../../internal/components/feedback/)。
 
-```go
-type PixelVariant int
-const (
-    PixelDrive PixelVariant = iota // 4px 方格, 1.5px 间距, 折线波前 (650ms)
-    PixelDots                      // 4px 圆点, 折线波前 (650ms)
-    PixelOrbit                     // 3×3 外圈彗星环绕 (950ms)
-)
-
-type PixelLoaderOptions struct {
-    Key     string
-    Variant PixelVariant // 默认 PixelDrive
-    Active  bool         // false 时渲染静态暗格，零动画帧
-    Color   ui.Color     // 零值回退 p.Text
-    Label   string       // 可选无障碍标签
-}
-
-type ProgressOptions struct {
-    Key           string
-    Label         string
-    Value         float32 // Determinate=true 时 0..1
-    Determinate   bool
-    Indeterminate bool
-    CancelLabel   string
-    Sound         *audio.Service
-    OnCancel      func()
-}
-
-type StatusPulseOptions struct {
-    Key   string
-    Size  float32  // 默认 8 DIP
-    Color ui.Color // 零值回退 p.Accent
-    Live  bool     // true 时执行 1.1s 呼吸脉冲
-    Halo  bool     // true 时绘制柔和外圈光晕
-    Label string
-}
-
-func PixelLoader(c *ui.Context, opts PixelLoaderOptions) ui.Element
-func Spinner(c *ui.Context, size float32, active bool, color ui.Color) ui.Element
-func StatusPulseDot(c *ui.Context, opts StatusPulseOptions) ui.Element
-func EqualizerBars(c *ui.Context, active bool, color ui.Color) ui.Element
-func StreamCaret(c *ui.Context, active bool, color ui.Color) ui.Element
-func SignalMeter(c *ui.Context, opts SignalMeterOptions) ui.Element
-func Progress(c *ui.Context, opts ProgressOptions) ui.Element
-func Skeleton(c *ui.Context, width, height, radius float32) ui.Element
-func ListRowsSkeleton(c *ui.Context, key string, count int) ui.Element
-```
 
 ## 3. 最小可运行示例
 

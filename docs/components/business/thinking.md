@@ -8,85 +8,10 @@
 - **不适用**：模型未返回思考内容或工具事件时的占位装饰（**严禁编造推理文本、伪造搜索来源或虚构改动行数**）。
 - **基础组件依赖与边界**：仅依赖 `internal/components/{feedback,motion,typography,audio}`、`internal/icons` 与 `internal/theme`；严格只读受控展示。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/thinking/thinking.go`
-- 包路径：`sable/internal/business/components/thinking`
+[查看包定义](../../../internal/business/components/thinking/)。
 
-```go
-type Mode int
-const (
-    ModeSteps Mode = iota
-    ModeReasoning
-    ModeSearch
-    ModeCoding
-)
-func (m Mode) String() string
-
-type Status int
-const (
-    StatusRunning Status = iota
-    StatusDone
-    StatusFailed
-)
-
-type StepItem struct {
-    ID     string
-    Title  string
-    Detail string
-    Status Status
-}
-
-type SearchSource struct {
-    ID     string
-    Title  string
-    Domain string
-    URL    string
-}
-
-type CodingAction string
-const (
-    CodingRead    CodingAction = "read"
-    CodingEdit    CodingAction = "edit"
-    CodingCommand CodingAction = "command"
-)
-
-type CodingEvent struct {
-    ID      string
-    Action  CodingAction
-    Target  string // 文件路径或命令摘要
-    Added   int    // >0 时展示 +N（Success 色）
-    Removed int    // >0 时展示 -N（Danger 色）
-    Detail  string
-    Status  Status
-}
-
-type Model struct {
-    Key           string
-    Mode          Mode
-    Status        Status
-    Title         string        // 可选头部标题覆盖（如 "思考过程"）
-    Duration      time.Duration // 可选耗时
-    Steps         []StepItem
-    Reasoning     string
-    SearchQueries []string
-    SearchSources []SearchSource
-    CodingEvents  []CodingEvent
-    ErrorText     string
-    EmptyHint     string
-}
-func (m Model) HasContent() bool
-
-type Props struct {
-    Model        Model
-    Expanded     *bool                  // 受控展开状态指针
-    Sound        *audio.Service
-    OnToggle     func(expanded bool)    // 用户点击折叠头时回调
-    OnOpenSource func(src SearchSource) // ModeSearch 来源点击回调
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例与模式切换
 

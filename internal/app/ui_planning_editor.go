@@ -34,10 +34,15 @@ func planningDate(ms int64) string {
 // Opening/cancelling an editor creates a new owner even for the same row.
 func (a *App) openPlanningEditor(d *planningEditor) {
 	a.planEditorSave.Invalidate()
+	a.planPickerOpen, a.planPickerQuery = false, ""
 	a.planEdit, a.planErr = d, ""
 	a.planDiscard, a.planEditFocus = false, false
 	a.planInitial = planningEditor{}
 	if d != nil {
+		if d.allDay {
+			d.start = planDateOnly(d.start)
+			d.end = planDateOnly(d.end)
+		}
 		a.planInitial = *d
 		a.planInitial.tagIDs = slices.Clone(d.tagIDs)
 	}
@@ -143,49 +148,36 @@ func (a *App) planningEditorFields(c *ui.Context, draft *planningEditor, saving 
 			if !saving && !a.planDiscard && !notes.Composing() && (notes.Shortcut(ui.Cmd, ui.KeyEnter) || notes.Shortcut(ui.Ctrl, ui.KeyEnter)) {
 				a.savePlanningEditor(draft)
 			}
-			start := ui.TextInput(c, &draft.start).Label("planning-edit-start").Placeholder("截止或开始时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
+			startLabel, endLabel := "截止时间", "结束时间"
+			format := "YYYY-MM-DD HH:MM"
+			if draft.entity == "event" {
+				startLabel = "开始时间"
+				if ui.Checkbox(c, &draft.allDay, "全天日程").Label("planning-edit-allday").Changed() && draft.allDay {
+					draft.start = planDateOnly(draft.start)
+					draft.end = planDateOnly(draft.end)
+				}
+				if draft.allDay {
+					startLabel, endLabel, format = "开始日期", "结束日期", "YYYY-MM-DD"
+				}
+			}
+			ui.Text(c, startLabel).FontSize(theme.FontSecondary)
+			start := ui.TextInput(c, &draft.start).Label("planning-edit-start").Placeholder(format).FillWidth().Disabled(saving)
 			submit(start)
 			if draft.entity == "todo" {
 				segmented(c, &draft.priority, "无优先级", "低", "中", "高")
 			} else {
-				end := ui.TextInput(c, &draft.end).Label("planning-edit-end").Placeholder("结束时间：YYYY-MM-DD HH:MM").FillWidth().Disabled(saving)
+				ui.Text(c, endLabel).FontSize(theme.FontSecondary)
+				end := ui.TextInput(c, &draft.end).Label("planning-edit-end").Placeholder(format).FillWidth().Disabled(saving)
 				submit(end)
-				ui.Checkbox(c, &draft.allDay, "全天日程").Label("planning-edit-allday")
+				if draft.allDay && draft.start != "" {
+					end := draft.end
+					if end == "" {
+						end = draft.start
+					}
+					ui.Text(c, "全天 · "+draft.start+" 至 "+end).FontSize(theme.FontCaption)
+				}
 			}
-			ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
-				a.namedGhostButton(c, "planning-group-none", "不分组", saving, func() { draft.groupID = "" })
-				for _, group := range a.planGroups.Current().Data {
-					if (draft.entity == "todo" && group.Kind != planning.GroupKindPlanning) || (draft.entity == "event" && group.Kind != planning.GroupKindCalendar) {
-						continue
-					}
-					label := group.Name
-					if draft.groupID == group.ID {
-						label = "✓ " + label
-					}
-					gID := group.ID
-					a.namedGhostButton(c, "planning-group-"+gID, label, saving, func() { draft.groupID = gID })
-				}
-			})
-			ui.Row(c).Wrap().Gap(theme.Space2).Children(func() {
-				for _, tag := range a.planTags.Current().Data {
-					selected := false
-					for _, id := range draft.tagIDs {
-						selected = selected || id == tag.ID
-					}
-					if ui.Checkbox(c.Key("planning-tag-"+tag.ID), &selected, tag.Name).Disabled(saving).Changed() {
-						var ids []string
-						for _, id := range draft.tagIDs {
-							if id != tag.ID {
-								ids = append(ids, id)
-							}
-						}
-						if selected {
-							ids = append(ids, tag.ID)
-						}
-						draft.tagIDs = ids
-					}
-				}
-			})
+			a.planningClassificationPicker(c, draft, saving)
 		}
 		if draft.entity == "group" {
 			segmented(c, &draft.groupScope, "任务分组", "日程分组")
@@ -194,6 +186,68 @@ func (a *App) planningEditorFields(c *ui.Context, draft *planningEditor, saving 
 			trigger := ui.TextInput(c, &draft.start).Label("planning-edit-trigger").Placeholder("提醒时间：YYYY-MM-DD HH:MM").FillWidth()
 			submit(trigger)
 		}
+	})
+}
+
+func planDateOnly(text string) string {
+	if t, err := time.ParseInLocation("2006-01-02 15:04", text, time.Local); err == nil {
+		return t.Format(time.DateOnly)
+	}
+	return text
+}
+
+func (a *App) planningClassificationPicker(c *ui.Context, d *planningEditor, saving bool) {
+	groupName := "不分组"
+	var tags []string
+	for _, g := range a.planGroups.Current().Data {
+		if g.ID == d.groupID {
+			groupName = g.Name
+		}
+	}
+	for _, t := range a.planTags.Current().Data {
+		if slices.Contains(d.tagIDs, t.ID) {
+			tags = append(tags, t.Name)
+		}
+	}
+	caption := groupName
+	if len(tags) > 0 {
+		caption += " · " + strings.Join(tags, "、")
+	}
+	ui.Text(c, caption).Wrap().FontSize(theme.FontSecondary)
+	a.namedGhostButton(c, "plan-classification", map[bool]string{true: "收起分组和标签", false: "选择分组和标签"}[a.planPickerOpen], saving, func() { a.planPickerOpen = !a.planPickerOpen; a.planPickerQuery = "" })
+	if !a.planPickerOpen {
+		return
+	}
+	field := ui.TextInput(c, &a.planPickerQuery).Label("筛选分组和标签").Placeholder("搜索分组或标签").FillWidth()
+	protectIMEEscape(field)
+	q := strings.ToLower(strings.TrimSpace(a.planPickerQuery))
+	ui.Scroll(c.Key("plan-classification-options")).MaxHeight(theme.ProviderMenuMaxHeight).FillWidth().Children(func() {
+		ui.Column(c).FillWidth().Gap(theme.Space1).Children(func() {
+			a.namedGhostButton(c, "planning-group-none", "不分组", saving, func() { d.groupID = "" })
+			for _, g := range a.planGroups.Current().Data {
+				if (d.entity == "todo" && g.Kind != planning.GroupKindPlanning) || (d.entity == "event" && g.Kind != planning.GroupKindCalendar) || !strings.Contains(strings.ToLower(g.Name), q) {
+					continue
+				}
+				label := g.Name
+				if d.groupID == g.ID {
+					label = "✓ " + label
+				}
+				a.namedGhostButton(c, "planning-group-"+g.ID, label, saving, func() { d.groupID = g.ID })
+			}
+			for _, t := range a.planTags.Current().Data {
+				if !strings.Contains(strings.ToLower(t.Name), q) {
+					continue
+				}
+				selected := slices.Contains(d.tagIDs, t.ID)
+				if ui.Checkbox(c.Key("planning-tag-"+t.ID), &selected, t.Name).Disabled(saving).Changed() {
+					if selected {
+						d.tagIDs = append(d.tagIDs, t.ID)
+					} else {
+						d.tagIDs = slices.DeleteFunc(d.tagIDs, func(id string) bool { return id == t.ID })
+					}
+				}
+			}
+		})
 	})
 }
 
@@ -288,6 +342,16 @@ func (a *App) savePlanningEditor(draft *planningEditor) {
 	a.ensurePlanningContext()
 	if draft == nil || a.planEdit != draft || a.planRowBusy(draft.entity, draft.id) {
 		return
+	}
+	if draft.entity == "event" && draft.allDay {
+		for _, v := range []string{draft.start, draft.end} {
+			if v != "" {
+				if _, err := time.Parse(time.DateOnly, v); err != nil {
+					a.planErr = "全天日程请使用 YYYY-MM-DD 日期"
+					return
+				}
+			}
+		}
 	}
 	parsed, err := business.BuildCreateTodoRequest(draft.title, draft.start)
 	if err != nil {

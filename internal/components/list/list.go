@@ -11,6 +11,32 @@ import (
 	"sable/internal/theme"
 )
 
+// StyleActionRow paints one surface for adjacent, independently focusable buttons.
+// Only the controls handle input; the surrounding row must not capture clicks.
+func StyleActionRow(c *ui.Context, surface ui.Element, active bool, primary ui.Element, trailing ...ui.Element) {
+	p := theme.PaletteFor(c.Theme())
+	bg := ui.Transparent
+	observe := func(button ui.Element) {
+		if button.IsDisabled() {
+			return
+		}
+		if button.Pressed() {
+			active = true
+		}
+		if button.Hovered() || button.FocusVisible() {
+			bg = p.Hover
+		}
+	}
+	observe(primary)
+	for _, button := range trailing {
+		observe(button)
+	}
+	if active {
+		bg = p.Press
+	}
+	surface.Radius(theme.RadiusInput).Background(motion.ColorFade(c, primary, "row-bg", bg))
+}
+
 // RowOptions configures ListRow.
 type RowOptions struct {
 	Key       string
@@ -146,56 +172,53 @@ func Disclosure(c *ui.Context, expanded *bool, opts DisclosureOptions, body func
 	}
 	wrap := ui.Column(ctx).FillWidth().Gap(theme.Space1)
 	wrap.Children(func() {
-		hdr := ui.Row(c.Key("disc-hdr")).FillWidth().AlignItems(ui.Center).Gap(theme.Space1)
-		hdr.Children(func() {
-			btn := ui.ButtonBase(c.Key("disc-btn")).Role(ui.RoleDisclosure).Expanded(*expanded).
-				Label(aria).Disabled(opts.Disabled).Grow(1).Basis(0).MinWidth(0).
-				MinHeight(theme.ControlHeightRow).Padding(theme.Space1, theme.Space1+theme.SpaceHalf).
-				Gap(theme.Space1 + theme.SpaceHalf).Radius(theme.RadiusControl).
-				AlignItems(ui.Center).Justify(ui.Start)
-			bg := ui.Transparent
-			if !opts.Disabled {
-				if btn.Pressed() {
-					bg = p.Press
-				} else if btn.Hovered() {
-					bg = p.Hover
-				}
+		btn := ui.ButtonBase(c.Key("disc-btn")).Role(ui.RoleDisclosure).Expanded(*expanded).
+			Label(aria).Disabled(opts.Disabled).FillWidth().MinWidth(0).
+			MinHeight(theme.ControlHeightRow).Padding(theme.Space1, theme.Space1+theme.SpaceHalf).
+			Gap(theme.Space1 + theme.SpaceHalf).Radius(theme.RadiusControl).
+			AlignItems(ui.Center).Justify(ui.Start)
+		bg := ui.Transparent
+		if !opts.Disabled {
+			if btn.Pressed() {
+				bg = p.Press
+			} else if btn.Hovered() {
+				bg = p.Hover
 			}
-			btn.Background(motion.ColorFade(c, btn, "disc-bg", bg))
-			if opts.Disabled {
-				btn.Opacity(0.5)
+		}
+		btn.Background(motion.ColorFade(c, btn, "disc-bg", bg))
+		if opts.Disabled {
+			btn.Opacity(0.5)
+		}
+		btn.Children(func() {
+			chev := ui.Icon(c, icons.ChevronRight).Size(theme.IconXS, theme.IconXS).Shrink(0).TextColor(p.Muted)
+			angle := float32(0)
+			if *expanded {
+				angle = 90
 			}
-			btn.Children(func() {
-				chev := ui.Icon(c, icons.ChevronRight).Size(theme.IconXS, theme.IconXS).Shrink(0).TextColor(p.Muted)
-				angle := float32(0)
-				if *expanded {
-					angle = 90
-				}
-				chev.Rotate(angle)
-				if opts.Leading != nil {
-					opts.Leading()
-				}
-				ui.Text(c, opts.Title).FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).
-					TextColor(p.Text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
-				if opts.Meta != "" {
-					ui.Text(c, opts.Meta).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Shrink(0)
-				}
-			})
-			if btn.Clicked() && !opts.Disabled {
-				*expanded = !*expanded
-				if *expanded {
-					audio.Emit(opts.Sound, audio.EventPress)
-				} else {
-					audio.Emit(opts.Sound, audio.EventRelease)
-				}
-				if opts.OnToggle != nil {
-					opts.OnToggle(*expanded)
-				}
+			chev.Rotate(angle)
+			if opts.Leading != nil {
+				opts.Leading()
+			}
+			ui.Text(c, opts.Title).FontSize(theme.FontSecondary).FontWeight(theme.WeightMedium).
+				TextColor(p.Text).SingleLine().Ellipsis("…").Grow(1).MinWidth(0)
+			if opts.Meta != "" {
+				ui.Text(c, opts.Meta).FontSize(theme.FontCaption).TextColor(p.Muted).SingleLine().Shrink(0)
 			}
 			if opts.Trailing != nil {
 				ui.Row(c).Shrink(0).AlignItems(ui.Center).Gap(theme.Space1).Children(opts.Trailing)
 			}
 		})
+		if btn.Clicked() && !opts.Disabled {
+			*expanded = !*expanded
+			if *expanded {
+				audio.Emit(opts.Sound, audio.EventPress)
+			} else {
+				audio.Emit(opts.Sound, audio.EventRelease)
+			}
+			if opts.OnToggle != nil {
+				opts.OnToggle(*expanded)
+			}
+		}
 		if *expanded && body != nil {
 			ui.Column(c.Key("disc-body")).FillWidth().Padding(0, 0, 0, theme.Space4).Gap(theme.Space1).Children(body)
 		}

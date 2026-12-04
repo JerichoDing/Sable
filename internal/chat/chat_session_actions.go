@@ -39,19 +39,12 @@ func (ch *Chat) beginSessionAction(s sessionMeta, origin, action string) {
 	}
 }
 
-func (ch *Chat) sidebarSessionActions(c *ui.Context, s sessionMeta, origin string, disabled bool) {
+func (ch *Chat) sidebarSessionActions(c *ui.Context, s sessionMeta, origin string, disabled bool) (ui.Element, bool) {
 	state := &ch.sessionActions
 	selected := state.open && state.origin == origin && state.id == s.id && state.root == sessionActionRoot(ch, s)
-	button := ui.ButtonBase(c.Key("session-actions-"+s.id)).Size(theme.ControlHeightPill, theme.ControlHeightPill).
+	button := ui.ButtonBase(c.Key("session-actions-" + s.id)).Width(theme.ControlHeightPill).AlignSelf(ui.Stretch).
 		Shrink(0).Radius(theme.RadiusInput).Center().Label("会话操作 " + sessionTitle(s)).Tooltip("会话操作").
 		Role(ui.RolePopUpButton).Expanded(selected).Disabled(disabled)
-	bg := ui.Transparent
-	if selected || button.Pressed() {
-		bg = ch.pal.Press
-	} else if button.Hovered() || button.FocusVisible() {
-		bg = ch.pal.Hover
-	}
-	button.Background(components.ColorFade(c, button, "session-actions-bg", bg))
 	button.Children(func() { ui.Icon(c, icons.Dots).Size(theme.IconBody, theme.IconBody).TextColor(ch.pal.Muted) })
 	if button.Clicked() {
 		if selected {
@@ -61,6 +54,7 @@ func (ch *Chat) sidebarSessionActions(c *ui.Context, s sessionMeta, origin strin
 		}
 	}
 	ch.sessionActionPopover(c, button, s, origin, disabled)
+	return button, selected
 }
 
 func sessionActionRoot(ch *Chat, s sessionMeta) string {

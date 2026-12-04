@@ -43,6 +43,7 @@ type Row struct {
 	Progress    float32 // 0..1 when HasProgress is true
 	ErrorText   string
 	Steps       []Step
+	ActionLabel string
 	CanRetry    bool
 	CanCancel   bool
 }
@@ -63,6 +64,7 @@ type Props struct {
 	Sound       *components.AudioService
 	OnToggle    func(id string, expanded bool)
 	OnSelect    func(row Row)
+	OnAction    func(row Row)
 	OnRetry     func(row Row)
 	OnCancel    func(row Row)
 }
@@ -185,6 +187,9 @@ func View(c *ui.Context, props Props) ui.Element {
 						if props.OnSelect != nil {
 							props.OnSelect(row)
 						}
+					}
+					if row.ActionLabel != "" && props.OnAction != nil {
+						components.Button(c, components.ButtonOptions{Key: "action-" + rowID, Label: row.ActionLabel, AriaLabel: row.ActionLabel + " · " + row.Title, Size: components.SizeCompact, Variant: components.VariantNeutral, Sound: props.Sound, OnClick: func() { props.OnAction(row) }})
 					}
 					if row.Status == StatusFailed && row.CanRetry && props.OnRetry != nil {
 						components.Button(c, components.ButtonOptions{

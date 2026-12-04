@@ -191,6 +191,7 @@ func (a *App) modelForm(c *ui.Context) {
 		}
 		a.settingsNote(c, fmt.Sprintf("预设目录含 %d 个模型；可拉取此 API Key 的模型清单后选择。", len(preset.Models)), a.pal.Muted)
 		a.settingsField(c, &a.providerDraft.baseURL, "厂商 URL", "URL", "https://…", false)
+		a.providerURLHint(c)
 		hint := "输入 API Key"
 		if preset.ID == "zhipu-coding-team" {
 			hint = "API Key 或含 apiKey / organization / project 的 JSON"
@@ -201,6 +202,7 @@ func (a *App) modelForm(c *ui.Context) {
 			}
 		}
 		a.settingsField(c, &a.providerDraft.apiKey, "厂商 API Key", "API Key", hint, true)
+		a.providerKeyHint(c)
 		a.providerInspectionControls(c)
 		ui.Row(c).AlignItems(ui.Center).Gap(theme.Space3).Children(func() {
 			a.settingsNote(c, "密钥仅保存在本机，保存后不回显。", a.pal.Muted).Grow(1).Basis(0)

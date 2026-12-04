@@ -77,10 +77,10 @@ func (a *App) messageWidthRow(c *ui.Context, label string, value int, save func(
 }
 
 func (a *App) inputPreferenceRow(c *ui.Context) {
-	a.settingsRow(c, "回车发送消息", "", func() {
+	a.settingsRow(c, enterPreference, "", func() {
 		p := a.displayPrefs.Normalized()
 		value := !p.EnterInsertsNewline
-		if a.settingsSwitch(c, &value, "切换 Enter 发送", false).Changed() {
+		if a.focusSetting(enterPreference, a.settingsSwitch(c, &value, "切换 Enter 发送", false)).Changed() {
 			p.EnterInsertsNewline = !value
 			a.setDisplayPreferences(p)
 		}

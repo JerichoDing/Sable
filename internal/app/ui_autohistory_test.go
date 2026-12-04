@@ -12,7 +12,6 @@ func resetAutoState() {
 	autoDraft.activeStart, autoDraft.activeEnd = "", ""
 	autoDraft.dayOfMonth, autoDraft.dayOfWeek, autoDraft.maxRuns = 0, 0, 0
 	autoDraft.name, autoDraft.prompt, autoDraft.at = "", "", ""
-	autoHistoryOpen, autoHistoryCache, autoHistoryLoading = "", nil, false
 	autoErr = ""
 	autoRunning = map[string]bool{}
 }
@@ -81,19 +80,19 @@ func TestAutoHistoryExpand(t *testing.T) {
 		t.Fatalf("历史按钮点击失败：%v", err)
 	}
 	tt.Frame()
-	if autoHistoryOpen != "t1" {
+	if a.autoHistory.taskID != "t1" {
 		t.Fatal("未展开")
 	}
 	// autoSched 为 nil → 加载早退，空态文案渲染。
-	if !tt.HasText("暂无运行记录") {
-		t.Fatal("空态缺失")
+	if _, ok := tt.Find("auto-history-retry"); !ok {
+		t.Fatal("存储不可用时应显示重试")
 	}
 	// 收起。
 	if err := tt.Click("auto-history-t1"); err != nil {
 		t.Fatal("收起点击失败")
 	}
 	tt.Frame()
-	if autoHistoryOpen != "" {
+	if a.autoHistory.taskID != "" {
 		t.Fatal("未收起")
 	}
 }

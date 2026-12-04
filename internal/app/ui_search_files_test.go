@@ -170,7 +170,7 @@ func TestSidebarFileResultOpensPreview(t *testing.T) {
 	if err := tt.Click("搜索会话"); err != nil {
 		t.Fatal(err)
 	}
-	tt.Type("feature-note")
+	tt.Type("feature-note.md")
 	tt.Frame()
 	item, ok := tt.Access("feature-note.md")
 	if !ok || !strings.Contains(item.Description, "deep/nested") {

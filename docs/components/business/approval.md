@@ -10,71 +10,10 @@
 
 - **基础组件依赖与边界**：仅依赖 `internal/components/{surface,button,input,typography,audio}`、`internal/icons` 与 `internal/theme`；权限落盘与取消信号由调用方（`chat_view.go` / `chat_question_view.go`）处理。
 
-## 2. 文件路径与公开 Go API
+## Go API
 
-- 源码：`internal/business/components/approval/approval.go`
-- 包路径：`sable/internal/business/components/approval`
+[查看包定义](../../../internal/business/components/approval/)。
 
-```go
-type Kind int
-const (
-    KindAuthorization Kind = iota // 执行授权
-    KindQuestion                  // 交互提问
-)
-
-type Option struct {
-    ID          string
-    Label       string
-    Description string
-    Disabled    bool
-}
-
-type DetailLine struct {
-    Label string
-    Value string
-    Mono  bool
-}
-
-type Model struct {
-    Key              string
-    Kind             Kind
-    Badge            string       // 可选，默认按 Kind 取 "执行授权" / "需要确认"
-    Title            string
-    Summary          string
-    Details          []DetailLine // 只读命令/路径/参数详情（已脱敏）
-    DetailsMaxHeight float32      // >0 时放入独立滚动区，防止底部按钮被顶出视口
-    DetailsLabel     string       // 可选滚动区无障碍名称
-    Options          []Option
-    MultiSelect      bool         // true=方框复选，false=圆点单选
-    AllowCustom      bool
-    CustomHint       string
-    StepIndex        int          // 0-based
-    StepTotal        int          // >1 时显示 "1 / N" 步骤分页器
-    SelectedIDs      map[string]bool
-    Busy             bool         // 提交中禁用所有选项与按钮，防重复提交
-    ErrorText        string
-    ConfirmLabel     string
-    ConfirmAriaLabel string       // 可选无障碍名覆盖（兼容既有测试标签）
-    RejectLabel      string
-    RejectAriaLabel  string       // 可选无障碍名覆盖
-    SkipLabel        string
-    CanConfirm       bool         // 调用方控制的提交门控
-}
-
-type Props struct {
-    Model          Model
-    CustomText     *string
-    BodySlot       func() // 可选结构化自定义内容（如多题 AskUser 滚动区）
-    Sound          *audio.Service
-    OnToggleOption func(id string)
-    OnStepChange   func(nextIndex int)
-    OnConfirm      func()
-    OnReject       func()
-    OnSkip         func()
-}
-
-func View(c *ui.Context, props Props) ui.Element
-```
 
 ## 3. 最小可运行示例与受控约定
 
