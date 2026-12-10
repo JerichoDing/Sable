@@ -180,7 +180,7 @@ export const resourceRoutes: Record<string, RpcHandler> = {
     const cwd = String((params as { projectRoot?: string })?.projectRoot ?? process.cwd());
     const [globalSkills, projectSkills, defaultSkills] = await Promise.all([
       scanSkillsInDir(join(getAgentDir(), "skills"), "global"),
-      scanSkillsInDir(join(cwd, ".pi", "skills"), "project"),
+      cwd ? scanSkillsInDir(join(cwd, ".pi", "skills"), "project") : [],
       scanSkillsInDir(resolveDefaultSkillsDir(), "default"),
     ]);
     const userIds = new Set([...globalSkills, ...projectSkills].map((s) => s.id));

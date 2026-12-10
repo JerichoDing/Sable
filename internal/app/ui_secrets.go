@@ -41,7 +41,8 @@ func (a *App) bootstrapChiefTeam() {
 	}
 	root := a.projectRoot
 	if strings.TrimSpace(root) == "" {
-		root = "."
+		a.chooseWorkspaceDirectoryAndSwitch()
+		return
 	}
 	absRoot, err := filepath.Abs(root)
 	if err == nil {

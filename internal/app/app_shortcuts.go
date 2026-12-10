@@ -4,7 +4,7 @@ import "github.com/egoist/mygo/ui"
 
 // Scope navigation commands to the workspace. MyGo consumes them in the top modal.
 func (a *App) workspaceShortcuts(c *ui.Context) {
-	if a.settingsOpen || a.projectCreate != nil || a.planEdit != nil || a.chat == nil {
+	if a.settingsOpen || a.projectCreate != nil || a.planEdit != nil {
 		return
 	}
 	pressed := func(key ui.Key) bool {
@@ -15,7 +15,9 @@ func (a *App) workspaceShortcuts(c *ui.Context) {
 		a.toggleSidebar()
 	case pressed(ui.KeyK):
 		a.frame.overlay = false
-		a.chat.OpenNavigationSearch("")
+		if a.chat != nil {
+			a.chat.OpenNavigationSearch("")
+		}
 	case pressed(ui.KeyN):
 		a.newIndependentSession()
 	}
@@ -23,6 +25,8 @@ func (a *App) workspaceShortcuts(c *ui.Context) {
 
 func (a *App) newIndependentSession() {
 	if a.chat == nil {
+		a.navigate("chat")
+		a.chooseWorkspaceDirectoryAndSwitch()
 		return
 	}
 	a.settingsOpen = false

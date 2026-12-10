@@ -85,6 +85,18 @@ describe("listSkills", () => {
     expect(res.skills.find((s) => s.path.includes("skipme"))).toBeUndefined(); // 无 SKILL.md 跳过
   });
 
+  test("未关联工作区时只列出全局与内置技能", async () => {
+    const previous = process.cwd();
+    try {
+      process.chdir(projectRoot);
+      const res = await listSkills({ projectRoot: "" });
+      expect(res.skills.some((s) => s.source === "global")).toBe(true);
+      expect(res.skills.some((s) => s.source === "project")).toBe(false);
+    } finally {
+      process.chdir(previous);
+    }
+  });
+
   test("projectRoot 缺省回退 process.cwd()（不抛错）", async () => {
     const res = await listSkills(undefined);
     expect(Array.isArray(res.skills)).toBe(true);

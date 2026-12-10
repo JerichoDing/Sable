@@ -2,12 +2,14 @@ package app
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
+	"sable/internal/services/settings"
 )
 
 func TestWorkspacePickerKeepsDraftUntilSelectionAndSwitch(t *testing.T) {
@@ -100,5 +102,43 @@ func TestSidebarProjectPickerReportsErrorsAndPreservesCurrentProject(t *testing.
 	finish()
 	if before != a.projectCreate.primary() || a.projectRoot != original {
 		t.Fatal("cancel changed workspace")
+	}
+}
+
+func TestUnboundFilesPageOpensDirectoryOnlyAfterSelection(t *testing.T) {
+	a := newDialogTestApp()
+	a.nav, a.chat = "files", nil
+	a.settingsStore = settings.NewStore(filepath.Join(t.TempDir(), "prefs.json"))
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "notes.txt"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var selection []string
+	var picks int
+	a.workspacePicker = func(opts mygo.OpenDialogOptions) ([]string, error) {
+		picks++
+		if !opts.Directory || opts.Multiple || opts.DefaultPath != "" {
+			t.Fatalf("unexpected picker: %+v", opts)
+		}
+		return selection, nil
+	}
+	tt := ui.NewTester(a.view, 1180, 780)
+	tt.Frame()
+	if !tt.HasText("选择文件夹以浏览文件") || a.fileRoot != nil {
+		t.Fatal("files page tried to read a workspace before a folder was selected")
+	}
+	scheduleClick(t, tt, "选择文件夹")
+	saved, err := a.settingsStore.Load()
+	if err != nil || picks != 1 || a.chat != nil || a.term != nil || len(saved.ProjectRoots) != 0 || saved.ActiveProjectRoot != "" {
+		t.Fatalf("cancel opened a workspace: %+v %v", saved, err)
+	}
+	selection = []string{root}
+	scheduleClick(t, tt, "选择文件夹")
+	defer a.chat.Close()
+	defer a.term.Close()
+	tt.Frame()
+	saved, err = a.settingsStore.Load()
+	if err != nil || startupWorkspace(saved.ActiveProjectRoot) != root || a.nav != "files" || !tt.HasText("notes.txt") {
+		t.Fatalf("did not resume file browsing in the chosen directory: %s %+v %v", a.nav, saved, err)
 	}
 }

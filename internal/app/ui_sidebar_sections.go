@@ -153,6 +153,9 @@ func (a *App) sidebarPinnedSection(c *ui.Context) {
 }
 
 func (a *App) sidebarBotsSection(c *ui.Context) {
+	if a.chat == nil && a.projectRoot == "" && len(a.teamUI.bots) == 0 {
+		return
+	}
 	u := &a.teamUI
 	var visible []team.Bot
 	for _, b := range u.bots {

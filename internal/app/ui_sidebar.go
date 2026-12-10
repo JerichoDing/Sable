@@ -3,6 +3,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -58,7 +59,7 @@ func (a *App) sidebar(c *ui.Context) {
 	ui.Column(c).Fill().Padding(top, theme.SidebarPad, theme.SidebarPad, theme.SidebarPad).Gap(theme.SpaceHalf).DragWindow().Children(func() {
 		a.sidebarTopBar(c)
 		bizcomponents.SidebarNavRow(c, bizcomponents.SidebarNavRowOptions{
-			Key: "sidebar-new-session", Icon: icons.Plus, Label: "新建会话", Disabled: a.chat == nil,
+			Key: "sidebar-new-session", Icon: icons.Plus, Label: "新建会话", Disabled: a.workspacePicking,
 			Sound: a.clickAudioService(), OnClick: a.newIndependentSession,
 		})
 		a.planningQuickErrorAction(c, false)
@@ -114,6 +115,9 @@ func (a *App) sidebarMore(c *ui.Context) {
 }
 
 func (a *App) workspaceDisplayName() string {
+	if a.projectRoot == "" {
+		return "未选文件夹"
+	}
 	base := a.projectName(strings.TrimSpace(a.projectRoot))
 	if base == "" || base == "." || base == string(filepath.Separator) {
 		base = "Sable"
@@ -239,7 +243,7 @@ func (a *App) sourceSwitcher(c *ui.Context) {
 	if b.Changed() {
 		switch {
 		case chosen == "action:pick-ws":
-			a.beginProjectCreate(nil)
+			a.chooseWorkspaceDirectoryAndSwitch()
 		case chosen == "action:bootstrap-chief":
 			a.bootstrapChiefTeam()
 		case strings.HasPrefix(chosen, "ws:"):
@@ -268,13 +272,25 @@ func (a *App) chooseWorkspaceDirectoryAndSwitch() {
 	opts := a.workspaceDialogOptions()
 	a.launchWorkspaceIO(func() func() {
 		paths, err := pick(opts)
+		var selected string
+		if err == nil && len(paths) > 0 {
+			selected = paths[0]
+			_, err = projectDirectory(selected)
+			if err == nil && protectedProjectDirectory(selected) {
+				err = errors.New(protectedProjectMessage)
+			}
+		}
 		return func() {
 			a.workspacePicking = false
 			if err != nil {
 				a.showActionError(fmt.Errorf("选择项目文件夹失败：%w", err))
-			} else if len(paths) > 0 {
-				if err := a.switchWorkspace(paths[0]); err != nil {
+			} else if selected != "" {
+				route := a.nav
+				resumePage := a.workspacePromptTitle() != "" && route != "chat"
+				if err := a.switchWorkspace(selected); err != nil {
 					a.showActionError(fmt.Errorf("切换项目文件夹失败：%w", err))
+				} else if resumePage {
+					a.navigate(route)
 				}
 			}
 			a.invalidate()

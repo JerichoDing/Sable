@@ -8,29 +8,22 @@ import (
 	"sable/internal/services/settings"
 )
 
-func TestStartupWorkspaceRestoresDesktopButPreservesTerminalDirectory(t *testing.T) {
-	home, first, last, terminal := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
-	file := filepath.Join(home, "file")
+func TestStartupWorkspaceRequiresAnExistingSelection(t *testing.T) {
+	root, home := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Chdir(root)
+	file := filepath.Join(root, "file")
 	if err := os.WriteFile(file, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	for _, tc := range []struct {
-		name, cwd, saved string
-		roots            []string
-		want             string
-	}{
-		{"desktop", "/", last, []string{first, "/"}, last},
-		{"explicit root", "/", "/", []string{first, "/"}, "/"},
-		{"terminal", terminal, last, []string{first}, terminal},
-		{"legacy settings", "/", "", []string{"/", first}, first},
-		{"removed selection", "/", filepath.Join(home, "missing"), []string{file, first}, first},
-		{"no projects", "", "", []string{"/", file}, home},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := startupWorkspace(tc.cwd, home, tc.saved, tc.roots); got != tc.want {
-				t.Fatalf("got %q, want %q", got, tc.want)
-			}
-		})
+	for _, path := range []string{"", ".", home, file, filepath.Join(root, "missing")} {
+		if got := startupWorkspace(path); got != "" {
+			t.Fatalf("unexpected startup workspace %q for %q", got, path)
+		}
+	}
+	if got := startupWorkspace(root); got != root {
+		t.Fatalf("saved workspace was not restored: %q", got)
 	}
 }
 
@@ -52,7 +45,7 @@ func TestSelectingExistingWorkspacePersistsSelectionWithoutDuplicating(t *testin
 	if s.ActiveProjectRoot != second || len(s.ProjectRoots) != 2 || s.DefaultModel != "keep/model" {
 		t.Fatalf("selection corrupted preferences: %+v", s)
 	}
-	if got := startupWorkspace("/", t.TempDir(), s.ActiveProjectRoot, s.ProjectRoots); got != second {
+	if got := startupWorkspace(s.ActiveProjectRoot); got != second {
 		t.Fatalf("restart selected %q", got)
 	}
 	if err := os.WriteFile(path, []byte("invalid"), 0600); err != nil {

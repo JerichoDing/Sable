@@ -262,6 +262,9 @@ func (a *App) vaultRootForSessions() string {
 }
 
 func (a *App) ensureProjectRoot(root string) error {
+	if strings.TrimSpace(root) == "" {
+		return fmt.Errorf("请选择工作文件夹")
+	}
 	var err error
 	root, err = filepath.Abs(root)
 	if err != nil {

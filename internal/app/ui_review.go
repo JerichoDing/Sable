@@ -51,6 +51,9 @@ func (a *App) reviewFor() *reviewPage {
 	return a.review
 }
 func (a *App) loadReviewOnEntry() {
+	if a.workspacePromptTitle() != "" {
+		return
+	}
 	p := a.reviewFor()
 	s := p.result.Current()
 	if !s.Loaded && !s.Busy && s.Err == "" {

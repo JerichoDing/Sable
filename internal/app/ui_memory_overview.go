@@ -35,6 +35,9 @@ func (a *App) newMemoryCreation() *memoryCreateDraft {
 }
 
 func (a *App) loadMemoryOnEntry() {
+	if a.workspacePromptTitle() != "" {
+		return
+	}
 	a.ensureMemoryContext()
 	list := a.memFiles.Current()
 	if !list.Loaded && !list.Busy && list.Err == "" && a.memoryClient() != nil {

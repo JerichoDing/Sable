@@ -253,7 +253,6 @@ type App struct {
 // Run 启动应用：主窗口沿用 cloudmusic 的窗口规格——隐藏标题栏、
 // 红绿灯嵌在侧栏、侧栏系统材质、状态记忆。
 func Run() error {
-	cwd, _ := os.Getwd()
 	home, _ := os.UserHomeDir()
 	if home != "" {
 		settings.EnsureDataRoot(home)
@@ -310,15 +309,14 @@ func Run() error {
 	if a.model == "" {
 		a.model = defaultModel
 	}
-	a.projectRoot = startupWorkspace(cwd, home, lastRoot, a.projectRoots)
-	a.term = term.NewPage(a.projectRoot)
-	workspaceErr := a.ensureProjectRoot(a.projectRoot)
-	a.chat = a.newChat()
-	a.chat.OnToggleSplit = a.toggleSplit
-	a.chat.OnFork = a.forkToSplit
+	a.projectRoot = startupWorkspace(lastRoot)
+	if a.projectRoot != "" {
+		a.term = term.NewPage(a.projectRoot)
+		a.chat = a.newChat() // The window can paint before the session manager attaches.
+	}
 	if err := mygo.App.RegisterURLScheme(messagelink.Scheme(appenv.Current())); err != nil {
 		a.messageLink.registrationErr = err
-		a.chat.SetStatusError(fmt.Errorf("消息链接注册失败：%w", err))
+		a.showActionError(fmt.Errorf("消息链接注册失败：%w", err))
 	}
 	offMessageLink := mygo.App.OnOpenURL(func(raw string) { a.onMain(func() { a.receiveMessageLink(raw) }) })
 	defer offMessageLink()
@@ -339,9 +337,6 @@ func Run() error {
 			Content:              ui.View(a.view),
 		})
 		a.startSessionManager()
-		if workspaceErr != nil {
-			a.chat.SetStatusError(workspaceErr)
-		}
 		a.startAutomation()
 		a.setupShell()
 		go a.watchSidecar()
@@ -423,7 +418,7 @@ func (a *App) view(c *ui.Context) {
 		a.openPlanningEditor(nil)
 	}
 	if a.sessionManager != nil {
-		if a.nav != "chat" || a.settingsOpen {
+		if a.nav != "chat" || a.settingsOpen || a.chat == nil {
 			a.sessionManager.Show()
 		} else if d := a.currentDock(); d != nil {
 			if d.full || !a.frameLayout.inlinePanel {
@@ -458,6 +453,11 @@ func (a *App) view(c *ui.Context) {
 		ui.Box(c.Key("main")).Grow(1).Basis(0).MinWidth(0).Fill().Background(p.Bg).
 			BorderWidth(0, 0, 0, 1).BorderColor(p.Hairline).Children(func() {
 			if a.settingsOpen && (a.nav == "channels" || a.chat == nil) {
+				return
+			}
+			if title := a.workspacePromptTitle(); title != "" {
+				a.workspacePrompt(c, title)
+				a.pageTop(c)
 				return
 			}
 			switch a.nav {
@@ -550,7 +550,9 @@ func (a *App) watchSidecar() {
 	for {
 		time.Sleep(2 * time.Second)
 		next := statusOffline
-		if a.chat != nil {
+		if a.sessionManager != nil && a.sessionManager.Client() != nil {
+			next = statusOnline
+		} else if a.chat != nil {
 			if a.chat.PI() != nil {
 				next = statusOnline
 			} else if a.chat.ConnErr() != "" {

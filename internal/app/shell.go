@@ -155,7 +155,11 @@ func (a *App) prepareQuit() {
 		_ = a.teamRuntime.Close()
 	}
 	a.closeConversationDocks()
-	a.chat.Close()
-	a.term.Close()
+	if a.chat != nil {
+		a.chat.Close()
+	}
+	if a.term != nil {
+		a.term.Close()
+	}
 	a.browserHost().Close()
 }

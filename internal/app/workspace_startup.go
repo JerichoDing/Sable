@@ -5,30 +5,15 @@ import (
 	"path/filepath"
 )
 
-// LaunchServices starts app bundles at the filesystem root. That incidental
-// working directory must not become an Agent workspace. A concrete terminal
-// working directory still takes precedence over the saved desktop selection.
-func startupWorkspace(cwd, home, last string, roots []string) string {
-	valid := func(path string) bool {
-		if !filepath.IsAbs(path) {
-			return false
-		}
-		info, err := os.Stat(path)
-		return err == nil && info.IsDir()
+// Restore only a directory selected by the user. The process working directory
+// and the list of known projects do not identify an active workspace.
+func startupWorkspace(last string) string {
+	if !filepath.IsAbs(last) {
+		return ""
 	}
-	isRoot := func(path string) bool { return filepath.Dir(filepath.Clean(path)) == filepath.Clean(path) }
-	if !isRoot(cwd) && valid(cwd) {
-		return filepath.Clean(cwd)
+	info, err := os.Stat(last)
+	if err != nil || !info.IsDir() || protectedProjectDirectory(last) {
+		return ""
 	}
-	// An explicit saved selection is authoritative, including an intentionally
-	// selected filesystem root. Legacy project lists contain no such intent.
-	if valid(last) {
-		return filepath.Clean(last)
-	}
-	for _, path := range roots {
-		if !isRoot(path) && valid(path) {
-			return filepath.Clean(path)
-		}
-	}
-	return home
+	return filepath.Clean(last)
 }

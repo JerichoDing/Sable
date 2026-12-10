@@ -148,13 +148,18 @@ func (p *Page) View(c *ui.Context) {
 				for i := range p.tabs {
 					i := i
 					title := "Shell " + strconv.Itoa(i+1)
-					ui.Row(c.Key("term-tab-group-" + strconv.Itoa(i))).Shrink(0).Gap(theme.Space1).Children(func() {
+					group := ui.Row(c.Key("term-tab-group-" + strconv.Itoa(i))).Shrink(0).Gap(theme.Space1)
+					group.Children(func() {
 						row := p.tabButton(c, "term-tab-"+strconv.Itoa(i), title, i == p.active)
 						if row.Clicked() {
 							p.active = i
 						}
 						if len(p.tabs) > 1 {
-							if p.tabAction(c, "关闭终端 "+title, "", false, icons.Close).Clicked() {
+							closeButton := p.tabAction(c, "关闭终端 "+title, "", false, icons.Close)
+							if !group.Hovered() && !row.FocusVisible() && !closeButton.FocusVisible() {
+								closeButton.Opacity(0)
+							}
+							if closeButton.Clicked() {
 								closeIndex = i
 							}
 						}

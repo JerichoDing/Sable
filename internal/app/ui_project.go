@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"sable/internal/appenv"
@@ -26,24 +25,31 @@ func projectReadError(root string, err error) string {
 	if errors.As(err, &pathErr) && errors.Is(err, os.ErrNotExist) && filepath.Clean(pathErr.Path) == filepath.Clean(root) {
 		return "找不到项目文件夹，请确认目录位置。"
 	}
-	if errors.Is(err, team.ErrForbidden) {
-		home, homeErr := os.UserHomeDir()
-		project, projectErr := filepath.EvalSymlinks(root)
-		canonicalHome, canonicalErr := filepath.EvalSymlinks(home)
-		if homeErr == nil && projectErr == nil && canonicalErr == nil {
-			for _, name := range appenv.DataDirNames() {
-				data := filepath.Join(canonicalHome, name)
-				inside := func(parent, child string) bool {
-					rel, relErr := filepath.Rel(parent, child)
-					return relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
-				}
-				if inside(project, data) || inside(data, project) {
-					return protectedProjectMessage
-				}
-			}
-		}
+	if errors.Is(err, team.ErrForbidden) && protectedProjectDirectory(root) {
+		return protectedProjectMessage
 	}
 	return teamMessage(err)
+}
+
+func protectedProjectDirectory(root string) bool {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return false
+	}
+	project, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return false
+	}
+	home, err = filepath.EvalSymlinks(home)
+	if err != nil {
+		return false
+	}
+	for _, name := range appenv.DataDirNames() {
+		if pathsOverlap(project, filepath.Join(home, name)) {
+			return true
+		}
+	}
+	return false
 }
 
 type projectPageState struct {
@@ -1526,6 +1532,9 @@ func (a *App) projectView(c *ui.Context) {
 								a.openSidebarProjectContext(binding, source, state.actor, state.archived[binding.ID], state.known[binding.ID])
 							}
 							action, open := a.projectArchiveButton(c, binding, state.actor, source, title, state.archived[binding.ID], state.pinned[binding.ID], state.known[binding.ID], "page")
+							if !open && !surface.Hovered() && !row.FocusVisible() && !action.FocusVisible() {
+								action.Opacity(0)
+							}
 							components.StyleActionRow(c, surface, open, row, action)
 						})
 					}

@@ -16,7 +16,6 @@ import (
 	"sable/internal/components"
 	"sable/internal/icons"
 	"sable/internal/services/settings"
-	"sable/internal/team"
 	"sable/internal/theme"
 )
 
@@ -280,8 +279,8 @@ func (a *App) checkProjectForm(f *projectCreateForm) {
 			f.problem = "目录不可访问：" + path + " · " + err.Error()
 			return
 		}
-		if msg := projectReadError(real, team.ErrForbidden); msg == protectedProjectMessage {
-			f.problem = msg
+		if protectedProjectDirectory(real) {
+			f.problem = protectedProjectMessage
 			return
 		}
 		f.dirs[i] = real

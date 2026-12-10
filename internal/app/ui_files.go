@@ -127,13 +127,18 @@ func (a *App) fileTree(c *ui.Context, n *fileNode) {
 	tree.Children(func() {
 		search := ui.TextInput(c.Key("files-query"), &a.filesQuery).Label("搜索项目文件").Placeholder("按名称或路径搜索").FillWidth()
 		protectIMEEscape(search)
-		ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(theme.Space1).Children(func() {
+		header := ui.Row(c.Key("file-tree-heading")).FillWidth().AlignItems(ui.Center).Gap(theme.Space1)
+		header.Children(func() {
 			ui.Text(c, n.name).FontSize(theme.FontBody).FontWeight(theme.WeightLabel).TextColor(a.pal.Text).
 				SingleLine().Ellipsis("…").Tooltip(n.path).Grow(1).MinWidth(0).Padding(0, theme.Space2)
 			if n.loaded && n.loadErr == nil {
 				ui.Text(c, itoa(len(n.children))+" 项").FontSize(theme.FontCaption).TextColor(a.pal.Muted).Shrink(0)
 			}
-			if a.iconButton(c.Key("files-refresh"), icons.Refresh, theme.IconSmall, a.pal.Muted, "刷新文件列表").Clicked() {
+			refresh := a.iconButton(c.Key("files-refresh"), icons.Refresh, theme.IconSmall, a.pal.Muted, "刷新文件列表")
+			if !header.Hovered() && !refresh.FocusVisible() {
+				refresh.Opacity(0)
+			}
+			if refresh.Clicked() {
 				a.refreshFileTree(n)
 			}
 		})
@@ -211,15 +216,17 @@ func (a *App) fileTreeRow(c *ui.Context, n *fileNode, depth int, selected string
 	indent := theme.Space2 + float32(depth)*theme.Space3
 	row.Children(func() {
 		ui.Box(c).Width(indent).Shrink(0)
+		glyph := icons.FileText
 		if n.dir {
-			arrow := icons.ChevronRight
-			if n.loaded {
-				arrow = icons.ChevronDown
+			glyph = icons.Folder
+			if row.Hovered() || row.FocusVisible() {
+				glyph = icons.ChevronRight
+				if n.loaded || n.loading {
+					glyph = icons.ChevronDown
+				}
 			}
-			ui.Icon(c, arrow).Size(theme.Space3, theme.IconSmall).Shrink(0).TextColor(a.pal.Muted)
-		} else {
-			ui.Box(c).Width(theme.Space3).Shrink(0)
 		}
+		ui.Icon(c, glyph).Size(theme.IconSmall, theme.IconSmall).Margin(0, theme.Space2, 0, 0).Shrink(0).TextColor(a.pal.Muted)
 		ui.Text(c, n.name).FontSize(theme.FontBody).FontWeight(weight).TextColor(accent).
 			Basis(0).Grow(1).MinWidth(0).SingleLine().Ellipsis("…")
 		if active {

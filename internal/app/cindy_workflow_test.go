@@ -157,7 +157,8 @@ func TestCindyProjectRunRecoveryRealSDK(t *testing.T) {
 	}
 	a := newDialogTestApp()
 	a.model = "fixture/first"
-	a.projectRoot = t.TempDir()
+	initialRoot := t.TempDir()
+	a.chat = nil
 	a.settingsStore = settings.NewStore(filepath.Join(home, "prefs.json"))
 	a.syncModelConfig(models)
 	jobs := make(chan func(), 512)
@@ -178,8 +179,7 @@ func TestCindyProjectRunRecoveryRealSDK(t *testing.T) {
 		a.sidecarState = statusOnline
 	}
 	defer a.sessionManager.Close()
-	a.chat = a.sessionManager.Open(a.projectRoot, "", nil)
-	a.chats[0] = a.chat
+	a.workspacePicker = func(mygo.OpenDialogOptions) ([]string, error) { return []string{initialRoot}, nil }
 	tt := ui.NewTester(a.view, 1180, 780)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	frame := func() { tt.Frame(); tt.Frame() }
@@ -217,6 +217,12 @@ func TestCindyProjectRunRecoveryRealSDK(t *testing.T) {
 		}
 	}
 	frame()
+	if !exists("选择文件夹") || exists("消息输入") || len(a.sessionManager.All()) != 0 {
+		t.Fatal("unbound workspace did not start at the folder picker")
+	}
+	snapshot("unbound-workspace")
+	click("选择文件夹")
+	wait("folder binding", func() bool { return a.chat != nil && a.chat.ProjectRoot() == initialRoot && ready() })
 	click("新建会话")
 	wait("initial session", ready)
 	tt.Move(800, 160)

@@ -125,7 +125,7 @@ func (a *App) goForward() {
 // pageTop floats a macOS 26 hard glass.ScrollEdge strip over non-chat pages and
 // holds the Back/Forward buttons when there is navigation history (mygo-music).
 func (a *App) pageTop(c *ui.Context) {
-	if a.nav == "chat" {
+	if a.nav == "chat" && a.workspacePromptTitle() == "" {
 		return
 	}
 	top := topBar(c)

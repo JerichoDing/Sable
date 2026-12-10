@@ -162,12 +162,11 @@ func (a *App) startSessionManager() {
 			a.loadMCP()
 		}
 	}
-	a.chat = a.sessionManager.Open(a.projectRoot, "", nil)
-	if a.messageLink.registrationErr != nil {
-		a.chat.SetStatusError(fmt.Errorf("消息链接注册失败：%w", a.messageLink.registrationErr))
+	if a.projectRoot != "" {
+		a.chat = a.sessionManager.Open(a.projectRoot, "", nil)
+		a.chats[0], a.projectChats[a.projectRoot] = a.chat, a.chat
+		a.sessionManager.Show(a.chat)
 	}
-	a.chats[0], a.projectChats[a.projectRoot] = a.chat, a.chat
-	a.sessionManager.Show(a.chat)
 	if a.messageLink.pending != nil {
 		a.messageLink.pending.origin = a.teamNavigationOrigin()
 	}
